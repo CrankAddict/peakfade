@@ -30,6 +30,10 @@ node scripts/test.mjs      # runs the full suite and writes ../TEST_LOG.txt
 
 `app/wrangler.jsonc` is a template with placeholders. Keep your filled-in configuration in a private `wrangler.deploy.jsonc` next to it (it is ignored by git) and follow `app/DEPLOY.md`. Create the D1 database with EU jurisdiction if you keep the app's "stored in the EU" text.
 
+## Related
+
+Peakfade's wellness signals and body weight trend follow the rules of [Section 11](https://github.com/CrankAddict/section-11), an open protocol for AI endurance coaching by the same author ([section11.net](https://section11.net/)).
+
 ## Licence
 
 Copyright (C) 2026 CrankAddict.
