@@ -72,32 +72,44 @@ function planReadStatements(db,uid,id) {
     stmt(db,`${chain} SELECT original_at FROM planned_jabs j JOIN chain c ON c.id=j.plan_id WHERE j.user_id=? AND j.logged_jab_id IS NOT NULL`,uid,id,uid,uid),
     stmt(db,'SELECT p.*,s.timezone AS settings_zone,s.time_format FROM reminder_preferences p JOIN settings s ON s.user_id=p.user_id WHERE p.user_id=?',uid),
     stmt(db,'SELECT s.version,p.enabled FROM reminder_schedule s JOIN reminder_plan_settings p USING(user_id,plan_id) WHERE s.user_id=? AND s.plan_id=?',uid,id),
+    // plan-tidy-1 (398a item 2): the switch of the plan's current revision, the
+    // newest revision that replaced this one (this one itself when none did).
+    stmt(db,`WITH RECURSIVE later(id) AS (SELECT id FROM plans WHERE user_id=? AND id=? UNION SELECT p.id FROM plans p JOIN later l ON p.replaces_id=l.id WHERE p.user_id=?)
+      SELECT l.id,x.enabled FROM later l JOIN reminder_plan_settings x ON x.user_id=? AND x.plan_id=l.id
+      WHERE NOT EXISTS(SELECT 1 FROM plans q WHERE q.user_id=? AND q.replaces_id=l.id)`,uid,id,uid,uid,uid),
   ];
 }
 function planSnapshot(result,id) {
   const r=result.map(x=>x.results),p=r[0][0];if(!p||!r[8][0]||!r[9][0])return null;
   return {plan:{...p,medication_id:p.brand_id??p.custom_id??p.substance_id,weekdays:r[1].map(w=>w.weekday),dates:r[2].map(d=>d.local_date),steps:r[3],
     fulfilled_dates:[...r[5].map(o=>o.original_date),...r[7].map(j=>localDate(Date.parse(j.original_at),p.timezone))]},
-    overrides:r[4],root:r[6][0]?.id??id,prefs:r[8][0],schedule:r[9][0]};
+    overrides:r[4],root:r[6][0]?.id??id,prefs:r[8][0],schedule:r[9][0],current:r[10][0]??{id,enabled:r[9][0].enabled}};
 }
 export async function reminderPlan(db,uid,id) {
   return planSnapshot(await db.batch(planReadStatements(db,uid,id)),id);
 }
+// plan-tidy-1 (398a item 2): a dose this revision keeps past its end (391a, a move
+// across an edit) follows the switch of the plan's current revision, so the plan's
+// one switch in Settings covers it; this revision's other slots keep its own switch.
+const switchOn=snapshot=>snapshot.schedule.enabled||(snapshot.current?.enabled??snapshot.schedule.enabled);
 export function reminderCandidates(snapshot,now) {
-  if(!snapshot||!snapshot.prefs.enabled||!snapshot.schedule.enabled)return [];
-  const {plan,prefs,overrides,root}=snapshot;
+  if(!snapshot||!snapshot.prefs.enabled||!switchOn(snapshot))return [];
+  const {plan,prefs,overrides,root,schedule}=snapshot;
   if(!plan.active&&!plan.valid_until_at)return [];
-  const start=now-CATCH_UP_MS-AGAIN_MS,end=now+86400000+3600000;
-  return expandPlan(plan,start,end,overrides).filter(o=>o.status==='planned'&&!o.logged_jab_id&&o.at!=null).flatMap(o=>[
+  const start=now-CATCH_UP_MS-AGAIN_MS,end=now+86400000+3600000,until=plan.valid_until_at?Date.parse(plan.valid_until_at):Infinity;
+  const on=o=>o.at>=until?snapshot.current?.enabled??schedule.enabled:schedule.enabled;
+  return expandPlan(plan,start,end,overrides).filter(o=>o.status==='planned'&&!o.logged_jab_id&&o.at!=null&&on(o)).flatMap(o=>[
     {kind:'reminder',due_at:o.at-prefs.lead_minutes*60000},...(prefs.again?[{kind:'again',due_at:o.at+AGAIN_MS}]:[]),
   ].map(event=>({...event,user_id:plan.user_id,event_key:`${event.kind}:${root}:${o.original_date}`,plan_id:plan.id,original_date:o.original_date,scheduled_at:o.at,supply_id:null,
     expires_at:event.due_at+CATCH_UP_MS}))).filter(e=>e.due_at>=Math.max(now-CATCH_UP_MS,prefs.enabled_at)&&e.due_at<=now+86400000)
     .sort((a,b)=>a.due_at-b.due_at||a.event_key.localeCompare(b.event_key));
 }
+// The schedule version changes with every switch or plan change, so a switch that
+// is on (this revision's or its current revision's, as read) still holds at claim.
 const snapshotGuard=(db,s)=>stmt(db,`SELECT CASE WHEN EXISTS(SELECT 1 FROM reminder_preferences p JOIN reminder_schedule s USING(user_id)
- JOIN reminder_plan_settings x ON x.user_id=s.user_id AND x.plan_id=s.plan_id
+ JOIN reminder_plan_settings x ON x.user_id=s.user_id AND x.plan_id IN (s.plan_id,?)
  WHERE p.user_id=? AND p.version=? AND p.enabled=1 AND s.plan_id=? AND s.version=? AND x.enabled=1)
- THEN 1 ELSE json('REMINDER_CHANGED') END`,s.plan.user_id,s.prefs.version,s.plan.id,s.schedule.version);
+ THEN 1 ELSE json('REMINDER_CHANGED') END`,s.current?.id??s.plan.id,s.plan.user_id,s.prefs.version,s.plan.id,s.schedule.version);
 async function deliveryStatements(db,event,prefs) {
   const events=Array.isArray(event)?event:[event];if(!events.length)return [];
   // One D1 statement materializes all selected targets, avoiding one query
@@ -116,7 +128,7 @@ async function deliveryStatements(db,event,prefs) {
 }
 async function preparePlan(db,row,now) {
   const snap=await reminderPlan(db,row.user_id,row.plan_id);
-  if(!snap||!snap.prefs.enabled||!snap.schedule.enabled){await stmt(db,`DELETE FROM reminder_schedule WHERE user_id=? AND plan_id=?
+  if(!snap||!snap.prefs.enabled||!switchOn(snap)){await stmt(db,`DELETE FROM reminder_schedule WHERE user_id=? AND plan_id=?
     AND NOT EXISTS(SELECT 1 FROM reminder_preferences p JOIN reminder_plan_settings x USING(user_id) WHERE p.user_id=? AND x.plan_id=? AND p.enabled=1 AND x.enabled=1)`,row.user_id,row.plan_id,row.user_id,row.plan_id).run();return;}
   const events=reminderCandidates(snap,now),next=now+12*3600000;
   const inserts=await deliveryStatements(db,events,snap.prefs);

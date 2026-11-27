@@ -175,7 +175,7 @@ test('2430 previews include every requested reminder family, including the mocke
   // Only pages that show the Reminders section carry its CSS block; the others keep their earlier stylesheet bytes.
   for(const name of readdirSync(new URL('../../preview/',import.meta.url))){const html=read('../../preview/'+name);assert.equal(html.includes('/* Reminders: '),html.includes('class="panel reminders-panel"'),name);}
   // Shell files changed, so the shell version moves on (public/lib/shell-cache-classic.js).
-  assert.equal(SHELL_VERSION,'plan-next-doses-1');for(const file of ['/lib/reminders.js','/lib/reminders-ui.js','/lib/planner.js','/lib/brand.js','/lib/time.js'])assert.ok(SHELL_PATHS.includes(file));
+  assert.equal(SHELL_VERSION,'plan-tidy-1');for(const file of ['/lib/reminders.js','/lib/reminders-ui.js','/lib/planner.js','/lib/brand.js','/lib/time.js'])assert.ok(SHELL_PATHS.includes(file));
 });
 test('each preference autosaves alone with the complete set: confirmed values plus the one change, text_index included',BIND,async()=>{
   const values={channel:'email',enabled:0,lead_minutes:60,again:0,full_details:1,coach_changes:0,supply_low:0};

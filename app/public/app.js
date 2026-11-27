@@ -400,7 +400,7 @@ function draw() {
       showPlanningDialog(coachView.planDialog(data,editor,{now}),true);
     }
     entryTime.bindTimeFields(document.querySelector('#plan-form'),{settings:data.settings,timeName:'local_time',dateName:'start_date',planDates:true});
-    // A prefilled Edit plan or Replace from date is complete, so its curve shows at once.
+    // A prefilled Edit plan is complete, so its curve shows at once; Replace from date shows its waiting line until a date is chosen (398a item 4).
     if(editor.id)previewPlan();
   }
   if(tab==='plan'&&planDay){const day=root.querySelector(`[data-calendar-day="${planDay}"]`);day?.scrollIntoView({block:'center'});day?.focus({preventScroll:true});openPlanDay(planDay);}
@@ -775,10 +775,13 @@ function previewPlan(time=null) {
   const form=document.querySelector('#plan-form'),host=document.querySelector('#plan-preview');if(!form||!host)return;
   const next=document.querySelector('#plan-next-doses');
   try{
-    const f=new FormData(form),p=plannerUI.readPlanFields(f,data.settings,data);
+    const f=new FormData(form),options={now,oldId:editor?.id,fromDate:f.get('from_date')||null,replace:!!editor?.replace};
+    // 398a item 4: Replace from date waits for its date in the list and the curve alike.
+    if(plannerUI.replaceDatePending(data,options)){host.innerHTML=plannerUI.REPLACE_CURVE_PENDING;if(next)next.innerHTML=plannerUI.NEXT_DOSES_PENDING;return;}
+    const p=plannerUI.readPlanFields(f,data.settings,data);
     // 391a: Next doses reads the same draft, cutoff and time as the curve below.
-    if(next)next.innerHTML=plannerUI.renderNextDoses(data,p,{now,oldId:editor?.id,fromDate:f.get('from_date')||null,replace:!!editor?.replace});
-    const plot=plannerUI.draftPlot(data,p,{now,chartWidth:Math.max(80,host.clientWidth),oldId:editor?.id,fromDate:f.get('from_date')||null});
+    if(next)next.innerHTML=plannerUI.renderNextDoses(data,p,options);
+    const plot=plannerUI.draftPlot(data,p,{...options,chartWidth:Math.max(80,host.clientWidth)});
     host.innerHTML=plannerUI.draftPlotMarkup(plot,time);
     const graph=host.querySelector('[data-draft-graph]');
     if(graph)bindLevelInspection(graph,plot.start,plot.end,time??now+14*DAY,selected=>{

@@ -22,7 +22,12 @@ export async function remindersApi({request,db,uid,resource,id,body,env,now}) {
   }
   if(resource==='plan-reminders'&&id&&method==='PUT'){
     if(!body||Object.keys(body).length!==1||![0,1].includes(body.enabled))fail(400,'Choose on or off.');
-    const batch=await feedBatch(db,uid,[stmt(db,'UPDATE reminder_plan_settings SET enabled=? WHERE user_id=? AND plan_id=? RETURNING plan_id',body.enabled,uid,id)],{kind:'reminders',id,at:now(),visibility:'owner'}),r=batch[0].results[0];
+    // plan-tidy-1 (398a item 2): a run while the switch was off removed this plan's
+    // scheduler rows, so switching on restores them for this revision and the earlier
+    // revisions it replaced (a dose kept there follows this switch). Nothing else changes.
+    const restore=stmt(db,`WITH RECURSIVE chain(id,replaces_id) AS (SELECT id,replaces_id FROM plans WHERE user_id=? AND id=? UNION SELECT p.id,p.replaces_id FROM plans p JOIN chain c ON c.replaces_id=p.id WHERE p.user_id=?)
+      INSERT OR IGNORE INTO reminder_schedule(user_id,plan_id) SELECT ?,id FROM chain WHERE EXISTS(SELECT 1 FROM reminder_preferences WHERE user_id=? AND enabled=1)`,uid,id,uid,uid,uid);
+    const batch=await feedBatch(db,uid,[stmt(db,'UPDATE reminder_plan_settings SET enabled=? WHERE user_id=? AND plan_id=? RETURNING plan_id',body.enabled,uid,id),...(body.enabled?[restore]:[])],{kind:'reminders',id,at:now(),visibility:'owner'}),r=batch[0].results[0];
     if(!r)fail(404,'Plan not found.');return {saved:true};
   }
   if(resource==='push-subscriptions'){

@@ -87,7 +87,7 @@ export function buildPlanNextDosesPreviews(css,captureCss) {
   writeReviewPages(new URL('../../previews/',import.meta.url),[
     [NEXT_DOSES_PAGES[0],390,'light',caption('light',390,'Thu 27 Nov 2025, 09:00')+shell(page1,'plan')],
     [NEXT_DOSES_PAGES[1],390,'dark',caption('dark',390,'Thu 27 Nov 2025, 09:00','Every 10 days, Save plan pressed')+shell(page2,'plan')],
-    [NEXT_DOSES_PAGES[2],360,'light',caption('light',360,'Thu 27 Nov 2025, 09:00','Change dose from here on Thu 11 Dec, then 1.5 typed; the field keeps focus')+shell(focused,'plan')],
+    [NEXT_DOSES_PAGES[2],360,'light',caption('light',360,'Thu 27 Nov 2025, 09:00','Change from here on Thu 11 Dec, then 1.5 typed; the field keeps focus')+shell(focused,'plan')],
     [NEXT_DOSES_PAGES[3],390,'light',caption('light',390,'Thu 27 Nov 2025, 09:00','Replace from 10 Dec')+shell(page4,'plan')],
     [NEXT_DOSES_PAGES[4],390,'light',caption('light',390,'Fri 28 Nov 2025, 10:00','Edited today; Thursday’s dose was moved to Saturday')+shell(renderPlan(across.data,{now:MOVED_ACROSS_NOW}),'plan')],
     [NEXT_DOSES_PAGES[5],390,'dark',caption('dark',390,'Thu 27 Nov 2025, 09:00','Repeat every 10 days, Log dose pressed')+shell('<header class="page-heading"><h1>Log dose</h1></header>'+page6,'jabs')],

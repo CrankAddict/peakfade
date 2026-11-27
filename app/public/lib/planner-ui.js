@@ -100,7 +100,7 @@ function occurrenceRow(data,o,now,{showPlan=true}={}) {
 }
 export function orderedPlans(data,now) {
   const overrides=data.occurrence_overrides??[];
-  return withLinkedHistory(data.plans??[],overrides).map((plan,index)=>{
+  const rows=withLinkedHistory(data.plans??[],overrides).map((plan,index)=>{
     let next=Infinity;
     const consider=date=>{
       const o=occurrence(plan,date,overrides);
@@ -123,7 +123,20 @@ export function orderedPlans(data,now) {
       }
     }
     return {plan:(data.plans??[])[index],next,index};
-  }).sort((a,b)=>a.next-b.next||a.index-b.index).map(row=>row.plan);
+  });
+  // plan-tidy-1 (398a item 1): a plan also sorts by a dose still held by a revision
+  // it replaced (391a), the dose Overview names as its next one.
+  const soonest=new Map(rows.map(row=>[row.plan.id,row.next]));
+  for(const row of rows)for(const id of ownRevisions(data,row.plan,now))row.next=Math.min(row.next,soonest.get(id)??Infinity);
+  return rows.sort((a,b)=>a.next-b.next||a.index-b.index).map(row=>row.plan);
+}
+// plan-tidy-1 (398a item 1): the Plans list has one line per plan. A revision that
+// another revision replaced is no line of its own, also while it holds a kept moved
+// dose; that dose stays in Upcoming, the calendar and the other planned-dose views,
+// and Plan details and history still lists every revision.
+export function planLines(data,now) {
+  const replaced=new Set((data.plans??[]).map(p=>p.replaces_id).filter(Boolean));
+  return orderedPlans(data,now).filter(p=>!replaced.has(p.id));
 }
 export function renderPlanDetails(data){
   const time=(value,zone)=>value?formatTime(Date.parse(value),{...data.settings,timezone:zone}):'Not set';
@@ -137,7 +150,7 @@ export function renderPlan(data, { now = Date.now(), month = localDate(now,data.
   const monthEnd=wallInstant(nextMonth.toISOString().slice(0,10),'00:00',data.settings.timezone)-1;
   const entries=occurrences(data,monthStart,monthEnd), upcoming=occurrences(data,now,now+UPCOMING_DAYS*DAY).filter(o=>o.status==='planned'||o.status==='skipped');
   const showUnits=entries.some(o=>o.status!=='done'&&medicationUnit(data,o)==='IU');
-  const logDays=calendarLogDays(data,{now}),plans=orderedPlans(data,now),notedPlans=new Set();
+  const logDays=calendarLogDays(data,{now}),plans=planLines(data,now),notedPlans=new Set();
   const upcomingRows=upcoming.map(o=>{const showPlan=!notedPlans.has(o.plan_id);notedPlans.add(o.plan_id);return occurrenceRow(data,o,now,{showPlan});});
   // Garmin: one line under the title while Logged in shows a Garmin weight; the Intervals.icu line (179) likewise.
   const logged=monthEntriesView(data,month,{now}),lines=titleLines(data,logged);
@@ -317,9 +330,18 @@ export function nextDoses(data,p,{now=Date.now(),oldId,fromDate=null,replace=fal
   const rows=slots.map(o=>({kind:o.status==='skipped'?'skipped':o.clock_gap?'gap':o.moved?'moved':'planned',o,change:o.plan_id==='draft'}));
   return {start,rows:[...rows,...lost].sort((a,b)=>time(a.o)-time(b.o))};
 }
-export function renderNextDoses(data,p,{now=Date.now(),oldId,fromDate=null,replace=false,locale}={}) {
+// plan-tidy-1 (398a item 4): Replace from date shows neither Next doses nor the
+// curve until a replace date a save accepts (today or later) is chosen.
+export const REPLACE_CURVE_PENDING='<p>Choose the date to replace from to see the preview.</p>';
+export function replaceDatePending(data,{now=Date.now(),oldId,fromDate=null,replace=false}={}) {
   const old=data.plans?.find(v=>v.id===oldId);
-  if(replace&&(!validDate(fromDate)||old&&fromDate<localDate(now,old.timezone)))return NEXT_DOSES_PENDING;
+  return !!replace&&(!validDate(fromDate)||!!old&&fromDate<localDate(now,old.timezone));
+}
+// plan-tidy-1 (398a item 3): the visible label is the short one because "Change dose
+// from here" does not fit beside an ordinary row at 360 px; the accessible name keeps the day.
+export const CHANGE_FROM_HERE='Change from here';
+export function renderNextDoses(data,p,{now=Date.now(),oldId,fromDate=null,replace=false,locale}={}) {
+  if(replaceDatePending(data,{now,oldId,fromDate,replace}))return NEXT_DOSES_PENDING;
   let list;try{list=nextDoses(data,p,{now,oldId,fromDate,replace});}catch{return NEXT_DOSES_PENDING;}
   if(!list.rows.length)return '<p>No dose planned.</p>';
   const mark=decimalMark(locale);
@@ -329,7 +351,7 @@ export function renderNextDoses(data,p,{now=Date.now(),oldId,fromDate=null,repla
     const amount=mg(e(decimalText(o.dose,mark)),medicationUnit(data,o));
     const moved=kind==='moved'?`moved to ${localDate(o.at,o.timezone)===o.original_date?'':`${formatDay(o.at,settings,now,true)} `}${formatClock(o.at,settings)}`:'';
     const text=kind==='skipped'?' <span class="next-dose-status">Skipped</span>':kind==='gap'?`, ${amount} <span class="next-dose-status">Clock-change time unavailable</span>`:`, ${e(moved||formatClock(o.at,settings))}, ${amount}`;
-    return `<li class="next-dose-row" data-next-dose="${kind}"><p class="next-dose-text"><strong>${e(day)}</strong>${text}</p>${change?`<button type="button" data-editor-add="step" data-step-date="${e(o.original_date)}" aria-label="Change dose from ${e(day)}">Change dose from here</button>`:''}</li>`;
+    return `<li class="next-dose-row" data-next-dose="${kind}"><p class="next-dose-text"><strong>${e(day)}</strong>${text}</p>${change?`<button type="button" data-editor-add="step" data-step-date="${e(o.original_date)}" aria-label="Change dose from ${e(day)}">${CHANGE_FROM_HERE}</button>`:''}</li>`;
   };
   return `<ol class="next-dose-list" aria-labelledby="plan-next-doses-title">${list.rows.map(row).join('')}</ol>`;
 }
@@ -380,8 +402,8 @@ export function draftPlotMarkup(plot, time = null) {
     '<div class="readout" data-draft-readout aria-live="polite">'+renderReadout(time??now+14*DAY,jabs,substances,settings,planned)+'</div>'+
     (substances.length?'<p class="fine">Estimate, not a measured blood level.</p>':'');
 }
-export function renderDraftCurve(data,p,options) {
-  return draftPlotMarkup(draftPlot(data,p,options));
+export function renderDraftCurve(data,p,options={}) {
+  return replaceDatePending(data,options)?REPLACE_CURVE_PENDING:draftPlotMarkup(draftPlot(data,p,options));
 }
 export function renderTextSettings(data) {
   return `<section class="panel phase-text-settings"><h2>Phase texts</h2>${data.view_context?'<p class="fine">Saved text replaces the default for that medicine and phase.</p>':'<p class="fine">Each line up to 120 characters. Your text replaces the default for that medicine and phase.</p>'}${data.substances.filter(hasLevel).map(s=>`<details><summary>${e(keepMg(s.name))}</summary>${PHASES.map(phase=>{

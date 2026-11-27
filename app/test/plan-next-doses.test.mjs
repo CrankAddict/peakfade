@@ -105,7 +105,8 @@ test('391a: list rows read like the Plan page, with the plan unit, the device de
   const f = await nextFixture(t), data = await f.bootstrap();
   const draft = planner.validatePlan({...PLAN, steps:[{from_date:'2030-03-21', dose:1.2}]});
   const html = plannerUI.renderNextDoses(data, draft, {now:NOW, oldId:f.id, locale:'da-DK'});
-  const button = (date, day) => `<button type="button" data-editor-add="step" data-step-date="${date}" aria-label="Change dose from ${day}">Change dose from here</button>`;
+  // plan-tidy-1 (398a item 3): the visible label is "Change from here"; the accessible name is unchanged.
+  const button = (date, day) => `<button type="button" data-editor-add="step" data-step-date="${date}" aria-label="Change dose from ${day}">Change from here</button>`;
   assert.equal(html, '<ol class="next-dose-list" aria-labelledby="plan-next-doses-title">' +
     // Item 2: the dose moved from before the edit stays on the earlier revision with its own amount; this editor cannot change it.
     `<li class="next-dose-row" data-next-dose="moved"><p class="next-dose-text"><strong>Thu 14 Mar</strong>, moved to Sat 16 Mar 09:00, 0,8${NBSP}mg</p></li>` +
@@ -148,7 +149,7 @@ test('391a: moves and skips the save would remove appear by time within the five
   const marked = [...html.matchAll(/<li class="next-dose-row" data-next-dose="removed"><p class="next-dose-text"><span>([^<]+)<\/span> <span class="next-dose-status">Will be removed<\/span><\/p><\/li>/g)].map(m => m[1]);
   assert.deepEqual(marked, ['4 Dec (moved to 5 Dec)', '11 Dec (skipped)']);
   for (const text of marked) assert.ok(notice.includes(text), text + ' is worded as in the notice');
-  assert.equal((html.match(/Change dose from here/g) ?? []).length, 5);
+  assert.equal((html.match(/>Change from here<\/button>/g) ?? []).length, 5);
   // Nearby case: with nothing removed, no row is marked.
   assert.doesNotMatch(plannerUI.renderNextDoses(data, editedPlan(plan, {}), {now, oldId:plan.id}), /Will be removed/);
 });
@@ -226,7 +227,7 @@ test('391a: Change dose from here adds a dose row on that slot date, focuses its
   type();
   const first = h.nodes['#plan-next-doses'].innerHTML;
   assert.equal(first, expected(), 'The editor lists the same rows as the shared function');
-  assert.match(first, /data-step-date="2030-04-11" aria-label="Change dose from Thu 11 Apr">Change dose from here<\/button>/);
+  assert.match(first, /data-step-date="2030-04-11" aria-label="Change dose from Thu 11 Apr">Change from here<\/button>/);
   // Change dose from here on 11 Apr: a new row with that date, its amount focused.
   await h.click({editorAdd:'step', stepDate:'2030-04-11'}, form);
   assert.deepEqual(doses.added, [plannerUI.stepRow('2030-04-11', '', 'mg', {settings:data.settings, now:NOW})]);
@@ -507,11 +508,11 @@ test('plan-next-doses-1 previews: seven standalone pages show Next doses, Change
     assert.match(html, /Synthetic preview/, name);
     return html.split('<body>')[1];
   });
-  const rows = page => [...page.matchAll(/<li class="next-dose-row" data-next-dose="(\w+)"><p class="next-dose-text">([\s\S]*?)<\/p>(<button[^>]*>Change dose from here<\/button>)?<\/li>/g)].map(m => [m[1], m[2].replace(/<[^>]+>/g, '').replaceAll(NBSP, ' '), !!m[3]]);
+  const rows = page => [...page.matchAll(/<li class="next-dose-row" data-next-dose="(\w+)"><p class="next-dose-text">([\s\S]*?)<\/p>(<button[^>]*>Change from here<\/button>)?<\/li>/g)].map(m => [m[1], m[2].replace(/<[^>]+>/g, '').replaceAll(NBSP, ' '), !!m[3]]);
   // 01: five rows with a carried move and a carried skip, each with Change dose from here.
   assert.match(pages[0], /<h1>Edit plan<\/h1>/);
   assert.deepEqual(rows(pages[0]), [['planned', 'Thu 27 Nov, 17:00, 1.2 mg', true], ['moved', 'Thu 4 Dec, moved to Fri 5 Dec 08:00, 1.2 mg', true], ['skipped', 'Thu 11 Dec Skipped', true], ['planned', 'Thu 18 Dec, 17:00, 1.2 mg', true], ['planned', 'Thu 25 Dec, 17:00, 1.2 mg', true]]);
-  assert.match(pages[0], /aria-label="Change dose from Thu 4 Dec">Change dose from here/);
+  assert.match(pages[0], /aria-label="Change dose from Thu 4 Dec">Change from here/);
   assert.match(pages[0], /<label class="dose-date">From<input type="date" name="step_date" value="2025-11-27">/, 'The plan has a dose change from a date');
   // 02: every 10 days; the new dates and both rows marked, plus the save notice.
   assert.match(pages[1], /name="interval_days" type="number" min="1" max="90" value="10"/);
