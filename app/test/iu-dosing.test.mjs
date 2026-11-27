@@ -14,9 +14,12 @@ import { chartData } from '../server/mcp-chart.js';
 import { FIXTURE_NOW as now } from '../scripts/fixtures.mjs';
 import { iuFixture } from '../scripts/iu-previews.mjs';
 import { renderHome, renderJabs, renderJabForm } from '../public/lib/render.js';
-import { renderPlan, renderPlanEditor, renderDayMenu, renderMoveForm } from '../public/lib/planner-ui.js';
+import { renderPlan, renderPlanEditor, renderMoveForm } from '../public/lib/planner-ui.js';
 import { renderAllLogs,renderVials,renderLogForm,renderSupplyLinkDialog } from '../public/lib/logs-ui.js';
-import { renderRecapDay } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
+// 410a: the Plan calendar and Recap cells open the same shared day view.
+const recapDay=(data,day,options={})=>renderDayView(data,day,{now:options.now});
+const planDay=(data,day,options={})=>renderDayView(data,day,{now:options.now});
 import { renderDueCard } from '../public/lib/due-ui.js';
 import { historyPanel } from '../public/lib/coach-history.js';
 import { detail } from '../public/lib/coach-view.js';
@@ -32,13 +35,20 @@ const day='2030-03-14', opts={now,month:'2030-03'};
 const visible=html=>html.replaceAll('\u00a0',' ');
 test('representative mg screens match the predecessor except for mL spelling and the shared wrapping rule',()=>{
   const golden={
-    "home-phone.html": "90850388d4b513ac2cc366ccc2915846d3cd4f7ca3b82059b6666cf93317257f",
+    // overview-day-1 changes Overview itself (405c phase card, 411a Last 7 days, 420a Last dose in its card): new snapshot.
+    // overview-day-2 changes it again (430a column containers, 432a card order and fold, 431a Tip reason): new snapshot.
+    "home-phone.html": "901b9085647a2c81cbb821b3e333d8c30f54230bf92bcb5fb705cab088a4cf96",
     "plan-phone.html": "4e7d457982505a0cc892b1c13a8187a303a1dc5bc3cad16317bd5054ed1341dd",
     "jabs-desktop.html": "79c25dcc6c40d62b6534a167fb927a5a55d9d4d679f5cf46ca5ec8ca6838b221",
     "vials-desktop.html": "f36c6cca6f1f2615d9d980e95ce29409d1873aa7091497f886aa0b0222be678c"
 };
   for(const [file,hash] of Object.entries(golden)){
-    const html=readFileSync(new URL('../../preview/'+file,import.meta.url),'utf8');
+    const page=readFileSync(new URL('../../preview/'+file,import.meta.url),'utf8');
+    // overview-day-2 (430a): first undo only the two-column Lines selector and the dropped usage-only
+    // display:contents rule; this round's other rules sit inside the Overview day block undone below.
+    const lines2='.home-levels>:is(.levels,.feeling-panel),.home-side>:is(.feeling-panel,.last-days)',usageOnly='@container preview (min-width:1000px){.home-summary.usage-only .levels';
+    for(const part of [lines2,usageOnly])assert.equal(page.split(part).length,2,file+': '+part);
+    const html=page.replace(lines2,'.home-levels>:is(.levels,.feeling-panel,.last-days)').replace(usageOnly,'@container preview (min-width:1000px){.home-summary.usage-only .home-levels{display:contents}.home-summary.usage-only .levels');
     assert.doesNotMatch(html.slice(html.indexOf('<body')),/\bml\b/);
     // The preview embeds the shared stylesheet. Compare every other byte to the original snapshot.
     const wrap='.last-jab-line>.jab-summary-unit,.next-plans p>.jab-summary-unit,.plan-line{overflow-wrap:anywhere}\n.jab-summary-details>.jab-summary-unit{display:inline-block;white-space:nowrap;overflow-wrap:normal}';
@@ -52,7 +62,16 @@ test('representative mg screens match the predecessor except for mL spelling and
     const next=html.match(/\n\.next-doses\{[^\n]*\n/g)??[];assert.equal(next.length,1,file);
     // 398a (plan-tidy-1): undo only the added phone row-action size for the Next doses button.
     const compact='  /* plan-tidy-1 (398a item 3): Next doses uses the Upcoming row-action size (10px - 4px). */\n  .next-dose-row>button{padding-inline:6px}\n';assert.equal(html.split(compact).length,2,file);
-    const original=html.replace(compact,'').replace(next[0],'\n').replace(wrap,'.last-jab-line .jab-summary-unit,.next-plans .jab-summary-unit{display:inline-block;white-space:nowrap;overflow-wrap:normal}')
+    // overview-day-1 (405c, 410a, 411a): undo only this round's stylesheet block, its Lines selector, the
+    // removed week-strip and Recap day pop-up rules, and on Doses the added Facts and sources link.
+    const day1=html.slice(html.indexOf('/* Overview day 1'),html.indexOf('/* Wellness: the quick check-in'));assert.ok(day1.length>500,file);
+    const usageWeek='.usage-week{margin-top:12px}.usage-week>p{margin:0 0 4px}.usage-week-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0}.usage-week-day{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:44px;min-height:44px;font-size:14px;text-decoration:none;color:var(--text)}.usage-week-day[aria-current="date"]{font-weight:700;text-decoration:underline;text-underline-offset:3px}.usage-week-day .calendar-status{font-size:18px;line-height:20px}.usage-week-key{display:flex;flex-wrap:wrap;gap:4px 12px}.usage-week-key>span{white-space:nowrap}\n';
+    const recapDay='#recap-day-dialog{max-width:560px}\n#recap-day-dialog section{border-top:1px solid var(--border);padding:16px 0}\n#recap-day-dialog p{margin:8px 0;overflow-wrap:anywhere}\n.recap-record{padding:12px 0;border-top:1px solid var(--border)}\n.recap-record h4{font-size:14px;color:var(--muted)}\n.recap-record ul{padding-left:20px}\n';
+    const usageComment='/* Usage-only Overview has no phase column or level graph. */\n',recapWeight='.recap-weight{border-top:1px solid var(--border);padding-top:16px}\n';
+    for(const part of [usageComment,recapWeight,'.home-levels>:is(.levels,.feeling-panel,.last-days)'])assert.equal(html.split(part).length,2,file+': '+part);
+    const undone=html.replace(day1,'').replace('.home-levels>:is(.levels,.feeling-panel,.last-days)','.home-levels>:is(.levels,.feeling-panel)')
+      .replace(usageComment,usageComment+usageWeek).replace(recapWeight,recapWeight+recapDay).replace('<p class="fine"><span data-preview-link>Common side effects and tips</span></p>','');
+    const original=undone.replace(compact,'').replace(next[0],'\n').replace(wrap,'.last-jab-line .jab-summary-unit,.next-plans .jab-summary-unit{display:inline-block;white-space:nowrap;overflow-wrap:normal}')
       .replace(notice,'').replace(doses[0],'\n').replace(heading,'.dialog-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.dialog-heading h2{font-size:24px}.dialog-heading button{font-size:22px;width:44px;padding:0}')
       .replaceAll('mg/mL','mg/ml').replaceAll(' mL total',' ml total').replaceAll(' mL left',' ml left');
     assert.equal(createHash('sha256').update(original).digest('hex'),hash,file);
@@ -109,8 +128,8 @@ test('IU forms, plans, days, Recap, Overview, coach, supplies and reminders',()=
   for(const form of [renderJabForm(data,{now,jab}),renderJabForm(data,{now,occurrence:o}),renderPlanEditor(data,{now,plan})])
     assert.match(form,/Dose \(IU\)<input/);
   for(const [name,html] of Object.entries({
-    list:renderJabs(data,opts),log:renderAllLogs(data,opts),recap:renderRecapDay(data,day,opts),
-    plan:renderPlan(data,opts),move:renderMoveForm(data,o),day:renderDayMenu(data,day,opts),
+    list:renderJabs(data,opts),log:renderAllLogs(data,opts),recap:recapDay(data,day,opts),
+    plan:renderPlan(data,opts),move:renderMoveForm(data,o),day:planDay(data,day,opts),
     due:renderDueCard(data,opts),coach:detail({...data,view_context:{role:'watch',shared_name:'Demo'}},'jab',jab.id),
     home:renderHome(data,opts),
   })){assert.match(visible(html),/250 IU/,name);assert.doesNotMatch(visible(html),/250 mg/,name);}

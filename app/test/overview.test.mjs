@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync,readdirSync} from 'node:fs';
 import {DAY,HOUR,summary} from '../public/lib/engine.js';
-import {phaseAt,phaseTexts,phaseDuration,nextPhaseChange,ownDayPattern,dailyTip,DEFAULT_TIPS,WATCH} from '../public/lib/phases.js';
+import {phaseAt,phaseTexts,phaseDuration,nextPhaseChange,ownDayPattern,recentEffectTip,DEFAULT_TIPS,WATCH} from '../public/lib/phases.js';
 import {sideEffectDays} from '../public/lib/logs.js';
 import {renderPhases,graphData,phaseTextPayload,renderTextSettings,renderPlan} from '../public/lib/planner-ui.js';
 import {renderHome,renderJabForm,orderedJabSites,thresholdVisible,engineJabs} from '../public/lib/render.js';
@@ -136,7 +136,8 @@ test('O3 Watch uses at least three completed cycles and two exact-day matches, s
   assert.equal(ownDayPattern(sideEffectDays(data,opts),'semaglutide',day).count,2);
   data.side_effects.push(effect(data,jabs[1],day,'effect-1'),effect(data,jabs[2],day,'effect-1'));
   assert.match(phaseTexts(data,'semaglutide',state(data),now).watch_text,/nausea.*3 of 3/);
-  data.jabs=data.jabs.slice(0,3);assert.match(phaseTexts(data,'semaglutide',state(data),now).watch_text,/The most common side effects/);
+  // 405c: without an own pattern Overview shows no Watch at all (the default list stays in Facts and sources).
+  data.jabs=data.jabs.slice(0,3);assert.equal(phaseTexts(data,'semaglutide',state(data),now).watch_text,'');assert.doesNotMatch(renderPhases(data,now),/<dt>Watch<\/dt>|The most common side effects/);
   assert.equal(ownDayPattern(sideEffectDays(data,opts),'tirzepatide',day),null);
 });
 test('O3 long gaps keep exact-day patterns; last-eight and fixed two-match threshold are reused',()=>{
@@ -151,55 +152,54 @@ test('O3 long gaps keep exact-day patterns; last-eight and fixed two-match thres
   assert.equal(ownDayPattern(sideEffectDays(data,opts),'semaglutide',3).count,2);
   assert.equal(ownDayPattern(sideEffectDays(data,opts),'semaglutide',3).total,8);
 });
-test('O3 one tip prioritizes recent matching logs, then the own pattern, then a recent dose increase',()=>{
+test('O3 405c: a Tip only reacts to a side effect logged today or yesterday; the own pattern and a dose increase give none',()=>{
   const data=clean(),s=state(data),history=[...data.jabs].reverse();
   data.jabs[0].dose=1.2;
-  const pattern={name:'Constipation'};
-  assert.equal(dailyTip(data,'semaglutide',s,now,pattern),DEFAULT_TIPS[1]);
+  // Negative controls: a dose increase and an own pattern no longer pick a tip.
+  assert.equal(recentEffectTip(data,'semaglutide',now),null);assert.deepEqual(phaseTexts(data,'semaglutide',s,now).tips,[]);
   for(const [id,index]of [['effect-1',0],['effect-4',1],['effect-2',2],['effect-3',2],['effect-7',3]]) {
-    data.side_effects=[effect(data,data.jabs[0],3,id)];assert.equal(dailyTip(data,'semaglutide',s,now,pattern),DEFAULT_TIPS[index]);
+    data.side_effects=[effect(data,data.jabs[0],3,id)];assert.equal(recentEffectTip(data,'semaglutide',now),DEFAULT_TIPS[index]);
   }
-  data.side_effects=[effect(data,history[0],1,'effect-1')];assert.equal(dailyTip(data,'semaglutide',s,now,null),DEFAULT_TIPS[4]);
+  data.side_effects=[effect(data,history[0],1,'effect-1')];assert.equal(recentEffectTip(data,'semaglutide',now),null,'23 days ago is not recent');
   data.side_effects=[effect(data,data.jabs[0],3,'effect-1',{occurred_at:new Date(now+1).toISOString()})];
-  assert.equal(dailyTip(data,'semaglutide',s,now,null),DEFAULT_TIPS[4],'future observations excluded');
-  const html=renderPhases({...data,side_effects:[]},now).split('class="tip-lines">')[1].split('</dd>')[0];assert.equal((html.match(/<p>/g)||[]).length,1);
+  assert.equal(recentEffectTip(data,'semaglutide',now),null,'future observations excluded');
+  assert.doesNotMatch(renderPhases({...data,side_effects:[]},now),/class="tip-lines"|<dt>Tip<\/dt>/);
+  const html=renderPhases({...data,side_effects:[effect(data,data.jabs[0],3,'effect-1')]},now).split('class="tip-lines">')[1].split('</dd>')[0];assert.equal((html.match(/<p>/g)||[]).length,1);
 });
 test('O3 recent effects use today/yesterday in Settings across DST, are substance-attributed, and newest match wins',()=>{
   const data=clean(),at=Date.parse('2030-10-28T12:00:00Z');data.settings.timezone='Europe/Copenhagen';
   data.jabs=[{...data.jabs[0],occurred_at:'2030-10-25T12:00:00Z'}];
   data.side_effects=[effect(data,data.jabs[0],0,'effect-1',{occurred_at:'2030-10-26T22:10:00Z'})];
-  assert.equal(dailyTip(data,'semaglutide',{},at,null),DEFAULT_TIPS[0],'previous local day began over 24 hours ago');
+  assert.equal(recentEffectTip(data,'semaglutide',at),DEFAULT_TIPS[0],'previous local day began over 24 hours ago');
   data.side_effects.push({...data.side_effects[0],id:'new',effect_id:'effect-4',occurred_at:'2030-10-28T11:59:00Z'});
-  assert.equal(dailyTip(data,'semaglutide',{},at,null),DEFAULT_TIPS[1]);
-  data.jabs[0].substance_id='tirzepatide';assert.notEqual(dailyTip(data,'semaglutide',{},at,{name:'Less appetite'}),DEFAULT_TIPS[1]);
+  assert.equal(recentEffectTip(data,'semaglutide',at),DEFAULT_TIPS[1]);
+  data.jabs[0].substance_id='tirzepatide';assert.equal(recentEffectTip(data,'semaglutide',at),null,'another medicine\'s effect gives no tip');
+  data.side_effects=[{...data.side_effects[0],occurred_at:'2030-10-26T21:50:00Z'}];data.jabs[0].substance_id='semaglutide';
+  assert.equal(recentEffectTip(data,'semaglutide',at),null,'two local days ago (26 Oct, 23:50 CEST) is outside the last 2 days');
 });
-test('O3 dose increase lasts less than seven elapsed days across later same-dose jabs and brands',()=>{
+test('O3 405c: a dose increase no longer shows the fluid tip, before or after seven days',()=>{
   const data=clean(),increase=Date.parse(data.jabs[0].occurred_at);data.jabs[0].dose=1.2;data.jabs[0].brand_id='wegovy';
   data.jabs.unshift({...data.jabs[0],id:'later',occurred_at:new Date(increase+DAY).toISOString()});
-  assert.equal(dailyTip(data,'semaglutide',{},increase+7*DAY-1,null),DEFAULT_TIPS[4]);
-  const at=increase+7*DAY,index=Math.floor(Date.parse(localDate(at,data.settings.timezone))/DAY)%5;
-  assert.equal(dailyTip(data,'semaglutide',{},at,null),DEFAULT_TIPS[index]);
-  data.jabs=data.jabs.slice(0,1);assert.equal(dailyTip(data,'semaglutide',{},at,null),DEFAULT_TIPS[index],'first jab is not an increase');
+  for(const at of [increase+DAY,increase+7*DAY-1,increase+7*DAY])assert.equal(recentEffectTip(data,'semaglutide',at),null);
+  assert.doesNotMatch(renderPhases(data,increase+2*DAY),/Keep drinking through the day/);
 });
-test('O3 rotation is stable all local day and advances through the unchanged five-tip order at midnight',()=>{
+test('O3 405c: no daily rotation; without a recent effect no local day shows a tip',()=>{
   const data=clean();data.settings.timezone='Pacific/Kiritimati';const midnight=wallInstant('2030-03-14','00:00',data.settings.timezone);
-  const a=dailyTip(data,'semaglutide',{},midnight,null),b=dailyTip(data,'semaglutide',{},midnight+23*HOUR+59*60000,null),c=dailyTip(data,'semaglutide',{},midnight+DAY,null);
-  assert.equal(a,b);assert.equal(DEFAULT_TIPS.indexOf(c),(DEFAULT_TIPS.indexOf(a)+1)%5);
-  assert.equal(new Set(Array.from({length:5},(_,i)=>dailyTip(data,'semaglutide',{},midnight+i*DAY,null))).size,5);
+  for(let i=0;i<5;i++){assert.equal(recentEffectTip(data,'semaglutide',midnight+i*DAY),null);assert.doesNotMatch(renderPhases(data,midnight+i*DAY),/<dt>Tip<\/dt>/);}
 });
-test('O3 saved fields remain Your text, blank fields keep dynamic defaults and no payload is synthesized',()=>{
+test('O3 saved fields remain Your text, a blank Watch stays empty without an own pattern and no payload is synthesized',()=>{
   const data=clean(),s=state(data),saved={substance_key:'semaglutide',phase:s.phase,now_text:'My note',watch_text:'',tip_text:'First saved line\nSecond saved line'};
   data.phase_text_overrides=[saved];const before=structuredClone(data),text=phaseTexts(data,'semaglutide',s,now),html=renderPhases(data,now);
-  assert.equal(text.now_text,saved.now_text);assert.match(text.watch_text,/most common/);assert.deepEqual(text.tips.map(t=>t.text),saved.tip_text.split('\n'));
+  assert.equal(text.now_text,saved.now_text);assert.equal(text.watch_text,'');assert.deepEqual(text.tips.map(t=>t.text),saved.tip_text.split('\n'));
   assert.equal((html.match(/<small>Your text<\/small>/g)||[]).length,2);assert.deepEqual(data,before);
   const fields={phase:s.phase,now_text:'Mine',watch_text:'',tip_text:''};assert.deepEqual(phaseTextPayload({...data,phase_text_overrides:[]},'semaglutide',fields),fields);
   assert.match(renderTextSettings(data),/First saved line/);
 });
-test('O4 Retatrutide gets exact Watch and one of the same tips; all five and supplied sources stay in Facts',()=>{
+test('O4 405c: Retatrutide shows no default Watch or Tip on Overview; its exact Watch, all five tips and supplied sources stay in Facts',()=>{
   const data=clean();data.jabs=data.jabs.map(j=>({...j,substance_id:'retatrutide',brand_id:'retatrutide'}));
   const g=graphData(data,now,now+7*DAY),s=phaseAt(g.jabs,[],data.substances[2],now,data.settings),text=phaseTexts(data,'retatrutide',s,now);
-  assert.equal(text.watch_text,'From clinical trials: the most common side effects were stomach and bowel problems, such as nausea, diarrhoea, vomiting and constipation. They were mostly mild to moderate and more common at higher doses.');
-  assert.equal(text.tips.length,1);assert.ok(DEFAULT_TIPS.includes(text.tips[0]));
+  assert.equal(text.watch_text,'');assert.deepEqual(text.tips,[]);
+  data.side_effects=[effect(data,data.jabs[0],3,'effect-1')];assert.deepEqual(phaseTexts(data,'retatrutide',s,now).tips,[DEFAULT_TIPS[0]]);data.side_effects=[];
   const html=renderSources(data),reta=html.split('id="source-side-effects-retatrutide"')[1].split('</div>')[0];
   assert.ok(reta.includes(e(WATCH.retatrutide)));for(const key of ['triumph1','retaPhase2','retaResults'])assert.ok(reta.includes(e(REFERENCES[key].url)));
   assert.match(reta,/Checked 12 Nov 2026/);assert.doesNotMatch(reta,/%|approved|press release/i);
@@ -240,9 +240,11 @@ test('O8 moved labels and offset fallbacks do not repeat',()=>{
   assert.match(renderLogRow(data,{kind:'occurrence',id:'moved',day:'2030-03-16',at:item.at,item:{...item,at:now-DAY}},opts),/Not logged<\/span> · <span class="entry-unit">Moved from/);
   assert.equal(zoneOptionLabel('America/St_Johns',Date.parse('2030-01-14T12:00Z')),'St Johns (UTC-3:30)');assert.equal(zoneOptionLabel('UTC',now),'UTC');assert.equal(zoneOptionLabel('Europe/Copenhagen',now),'Copenhagen, CET (UTC+1)');
 });
-test('round 3 previews use shared outputs and the same synthetic history changes top line, Now, Watch and Tip',()=>{
+test('round 3 previews use shared outputs and the same synthetic history changes top line, Now and the own-pattern Watch',()=>{
   const {data,times}=phaseDaysFixture(),views=times.map(at=>renderPhases(data,at));
-  for(const pattern of [/Day \d+ since dose · [^<]+/,/<dt>Now<\/dt><dd>[^<]+/,/<dt>Watch<\/dt><dd class="watch-lines"><p>[^<]+/,/<dt>Tip<\/dt><dd class="tip-lines"><p>[^<]+/])assert.notEqual(views[0].match(pattern)[0],views[1].match(pattern)[0]);
+  for(const pattern of [/Day \d+ since dose · [^<]+/,/<dt>Now<\/dt><dd>[^<]+/,/<dt>Watch<\/dt><dd class="watch-lines"><p>After your recent doses[^<]+/])assert.notEqual(views[0].match(pattern)[0],views[1].match(pattern)[0]);
+  // 405c: neither day has a side effect logged in the last 2 days, so neither shows a Tip.
+  for(const html of views)assert.doesNotMatch(html,/<dt>Tip<\/dt>/);
   const preview=read('../../preview/home-phase-days-phone.html');for(const html of views)assert.ok(preview.includes(html.replace(/<a\b([^>]*?)\s+href="[#/][^"]*"([^>]*)>([\s\S]*?)<\/a>/g,'<span$1$2 data-preview-link>$3</span>')));
   const files=readdirSync(new URL(previewName('../../preview/'),import.meta.url)).filter(f=>f.endsWith('.html'));assert.equal(files.length,2430);
   for(const file of files){const html=read('../../preview/'+file);assert.equal((html.match(/<h1(?:\s|>)/g)||[]).length,1,file);assert.doesNotMatch(html,/<script|<form|<(?:img|link|iframe)[^>]+(?:src|href)="https?:/);}

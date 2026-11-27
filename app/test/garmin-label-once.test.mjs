@@ -1,10 +1,14 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { renderWellness } from '../public/lib/wellness.js';
-import { renderRecap, renderRecapDay } from '../public/lib/recap-ui.js';
+import { renderRecap } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
+// 410a: the Plan calendar and Recap cells open the same shared day view.
+const recapDay=(data,day,options={})=>renderDayView(data,day,{now:options.now,staticOpen:options.staticOpen});
+const planDay=recapDay;
 import { renderHome } from '../public/lib/render.js';
 import { renderWeight, renderAllLogs } from '../public/lib/logs-ui.js';
-import { renderPlan, renderDayMenu } from '../public/lib/planner-ui.js';
+import { renderPlan } from '../public/lib/planner-ui.js';
 import { renderMetricSettings } from '../public/lib/metric-ui.js';
 import { renderGarminSettings, renderCyclePanel, ATTRIBUTION } from '../public/lib/garmin-ui.js';
 import { detail } from '../public/lib/coach-view.js';
@@ -67,16 +71,18 @@ test('mixed Garmin and manual values: one line and clean rows for both sources',
   assert.doesNotMatch(wellness,/<sup>|1: Garmin|2: Garmin/);
   const recap=renderRecap(data,recapOpts);
   underTitle(recap,'Recap');once(recap,'Recap');
-  const day=renderRecapDay(data,'2026-11-20',recapOpts);
+  const day=recapDay(data,'2026-11-20',recapOpts);
   underDialogTitle(day,'day dialog');assert.equal(lines(day),1);
-  assert.match(day,/<dt>Resting heart rate<\/dt><dd><span>47 bpm<\/span><span class="measurement-source">Garmin<\/span><\/dd>/);
+  // 418a: the Wellness signals line already has the value and its source, so Measurements leaves it out.
+  assert.match(day,/<dt>Resting heart rate<\/dt><dd><span class="signal-badge[^"]*">(?:(?!<\/dd>)[\s\S])*47 bpm · Garmin\./);
+  assert.doesNotMatch(day,/<span>47 bpm<\/span><span class="measurement-source">/);
 });
 
 test('derived-only Garmin influence: a signal colour from a Garmin value still gets the line',()=>{
   // Manual SDNN is the shown HRV each day; Section 11 reads the Garmin RMSSD for the colour.
   const days=['2026-11-15','2026-11-16','2026-11-17','2026-11-18','2026-11-19','2026-11-20','2026-11-21'];
   const manual=days.map((d,i)=>value('manual','hrv',d,40+i,{hrv_type:'SDNN'})),garmin=days.map((d,i)=>value('garmin','hrv',d,50+(i%3),{hrv_type:'RMSSD'}));
-  const data=person([...manual,...garmin]),recap=renderRecap(data,recapOpts),day=renderRecapDay(data,'2026-11-21',recapOpts);
+  const data=person([...manual,...garmin]),recap=renderRecap(data,recapOpts),day=recapDay(data,'2026-11-21',recapOpts);
   assert.match(recap,/data-recap-cell="measurement-hrv-2026-11-21"[^>]*aria-label="[^"]*HRV, 46 ms · SDNN\. Wellness signal from 50 ms · RMSSD:/);
   assert.doesNotMatch(visible(recap.replace(/<header[\s\S]*?<\/header>/,'')),/Garmin/);
   underTitle(recap,'Recap');once(recap,'Recap');
@@ -85,7 +91,7 @@ test('derived-only Garmin influence: a signal colour from a Garmin value still g
   assert.match(day,/<dt>HRV<\/dt><dd><span class="signal-badge[^"]*">[\s\S]*?<\/span> 50 ms · RMSSD · Garmin\. 7-day normal/);
   // Nearby case: without the Garmin values the same views show no line.
   const plain=person(manual);
-  none(renderRecap(plain,recapOpts),'Recap');none(renderRecapDay(plain,'2026-11-21',recapOpts),'day dialog');
+  none(renderRecap(plain,recapOpts),'Recap');none(recapDay(plain,'2026-11-21',recapOpts),'day dialog');
   assert.equal(garminWords(renderRecap(plain,recapOpts)),0);
 });
 
@@ -97,16 +103,18 @@ test('no Garmin value: screens and dialogs show no line, and it follows the data
   // A day without Garmin values: no line in its dialog, while the week has one.
   const week=person([value('garmin','resting_hr','2026-11-20',47),value('manual','sleep_hours','2026-11-21',7.5)]);
   underTitle(renderRecap(week,recapOpts),'Recap');
-  underDialogTitle(renderRecapDay(week,'2026-11-20',recapOpts),'Garmin day');
-  none(renderRecapDay(week,'2026-11-21',recapOpts),'manual day');
+  underDialogTitle(recapDay(week,'2026-11-20',recapOpts),'Garmin day');
+  none(recapDay(week,'2026-11-21',recapOpts),'manual day');
   // All entries: only while the list can show Garmin weights.
   const book=logbookData();
   underTitle(renderAllLogs(book,{now:GARMIN_NOW,month:'2026-11'}),'All entries');
   underTitle(renderAllLogs(book,{now:GARMIN_NOW,month:'2026-11',filter:'weight'}),'All entries');
   const doses=renderAllLogs(book,{now:GARMIN_NOW,month:'2026-11',filter:'jab'});
   none(doses,'All entries, Doses');assert.ok(doses.startsWith('<header class="page-heading"><h1>All entries</h1></header>'));
-  // Plan day dialog for a day with no Garmin weight.
-  none(renderDayMenu(book,'2026-11-18',{now:GARMIN_NOW,staticOpen:true}),'Plan day 18 Nov');
+  // 410a: the Plan calendar opens the shared day view, which also shows the day's Garmin body values,
+  // so a day with no Garmin weight still gets its one line; a manual-only day (above) gets none.
+  const plan18=planDay(book,'2026-11-18',{now:GARMIN_NOW,staticOpen:true});underDialogTitle(plan18,'Plan day 18 Nov');assert.equal(lines(plan18),1);
+  assert.doesNotMatch(plan18,/data-id="garmin-2026-11-18-weight"/,'no Garmin weight that day');
   // Overview with manual weights only and no Garmin wellness values: Body status 3 adds
   // today's Body status line, which counts as a Garmin-derived value when it uses one.
   const home=renderHome({...book,daily_metric_values:book.daily_metric_values.filter(r=>r.source_id!=='garmin'),weights:book.raw_weights},{now:GARMIN_NOW});
@@ -116,7 +124,7 @@ test('no Garmin value: screens and dialogs show no line, and it follows the data
   underTitle(derived,'Overview');once(derived,'Overview, Body status from Garmin');assert.match(derived,/class="body-status-line"/);
   // Garmin switched off: no line anywhere, as before.
   const off=person([value('garmin','resting_hr','2026-11-21',47)],{garmin_enabled:false,api_enabled:true});
-  for(const html of [renderWellness(off,wellnessOpts),renderRecap(off,recapOpts),renderRecapDay(off,'2026-11-21',recapOpts)])none(html,'switch off');
+  for(const html of [renderWellness(off,wellnessOpts),renderRecap(off,recapOpts),recapDay(off,'2026-11-21',recapOpts)])none(html,'switch off');
 });
 
 test('every other view with Garmin values carries its own single line under its title',()=>{
@@ -130,8 +138,8 @@ test('every other view with Garmin values carries its own single line under its 
   assert.match(pages.Weight,/<section class="panel weight-entries"><h2>Entries<\/h2><div class="entry-list-container">/);
   assert.match(pages.Overview,/<p class="weight-now" aria-label="Latest weight">82.6\u00a0kg<\/p><p class="weight-context fine">[^<]* since start · [^<·]*<\/p><button/);
   assert.match(pages.Plan,/data-id="garmin-2026-11-19-weight"><span class="entry-heading"><span class="log-entry-title"><strong>Weight<\/strong> · <span class="entry-unit">82.6\u00a0kg<\/span><\/span>/);
-  const dialogs={'day dialog':renderRecapDay(logbookData(),'2026-11-15',{...opts,staticOpen:true}),'ovulation day':renderRecapDay(logbookData(),'2026-10-30',{...opts,anchor:'2026-10-30',staticOpen:true}),
-    'pregnancy day':renderRecapDay(logbookData({pregnant:true}),'2026-11-19',{...opts,anchor:'',staticOpen:true}),'Plan day':renderDayMenu(logbookData(),'2026-11-19',{now:GARMIN_NOW,staticOpen:true})};
+  const dialogs={'day dialog':recapDay(logbookData(),'2026-11-15',{...opts,staticOpen:true}),'ovulation day':recapDay(logbookData(),'2026-10-30',{...opts,anchor:'2026-10-30',staticOpen:true}),
+    'pregnancy day':recapDay(logbookData({pregnant:true}),'2026-11-19',{...opts,anchor:'',staticOpen:true}),'Plan day':planDay(logbookData(),'2026-11-19',{now:GARMIN_NOW,staticOpen:true})};
   for(const [name,html] of Object.entries(dialogs)){underDialogTitle(html,name);assert.equal(lines(html),1,name);}
   // Cycle and pregnancy displays keep their own wording, without a label of their own.
   const cycle=renderCyclePanel(logbookData(),{now:GARMIN_NOW});

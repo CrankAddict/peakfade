@@ -1,6 +1,6 @@
-import { levelAt, peakAfterLast, HOUR, DAY } from './engine.js';
+import { levelAt, peakAfterLast, HOUR } from './engine.js';
 import { dateDistance, localDate } from './planner.js';
-import { sideEffectDays, attributeEffect, substanceOf } from './logs.js';
+import { sideEffectDays, attributeEffect } from './logs.js';
 
 export const PHASES = ['Rising','Peak','Falling','Low'];
 export const TIP_LABEL = 'Tip';
@@ -121,35 +121,42 @@ export function ownDayPattern(days, substance, day) {
   return effect?{...effect,total:row.count,day,text:`After your recent doses you logged ${effect.name.toLocaleLowerCase('en')} on day ${day}, ${effect.count} of ${row.count} times.`}:null;
 }
 const effectTip = name => ({nausea:0,constipation:1,vomiting:2,'diarrhoea':2,'less appetite':3})[name?.toLocaleLowerCase('en')];
-export function dailyTip(data, substance, state, now, pattern) {
+// 405c: Overview's Tip reacts only to a side effect logged today or yesterday (the
+// last 2 local days) for this medicine. The rotating tips, the fluid tip after a
+// dose increase and the tip picked from the day pattern are gone from Overview;
+// all five stay in Facts and sources.
+// 431a: the most recent triggering entry also names why the Tip is shown: its effect
+// name, lowercased as Watch does, and whether it was logged today or yesterday.
+export function recentEffect(data, substance, now) {
   if(!Object.hasOwn(WATCH,substance))return null;
   const zone=data.settings.timezone,today=localDate(now,zone);
-  const recent=(data.side_effects??[]).filter(entry=>{
-    const at=Date.parse(entry.occurred_at),age=dateDistance(localDate(at,zone),today);
-    return at<=now && age>=0 && age<=1 && attributeEffect(entry,data.jabs??[],zone).some(a=>a.substance===substance);
-  }).map(entry=>({...entry,tip:effectTip(data.effect_types?.find(e=>e.id===entry.effect_id)?.name??entry.type)}))
+  const recent=(data.side_effects??[]).map(entry=>{
+    const at=Date.parse(entry.occurred_at),name=data.effect_types?.find(e=>e.id===entry.effect_id)?.name??entry.type;
+    return {...entry,name,age:dateDistance(localDate(at,zone),today),tip:effectTip(name)};
+  }).filter(entry=>Date.parse(entry.occurred_at)<=now && entry.age>=0 && entry.age<=1 && attributeEffect(entry,data.jabs??[],zone).some(a=>a.substance===substance))
     .filter(entry=>entry.tip!=null).sort((a,b)=>Date.parse(b.occurred_at)-Date.parse(a.occurred_at)||a.tip-b.tip||String(a.id).localeCompare(String(b.id)));
-  let index=recent[0]?.tip??effectTip(pattern?.name);
-  if(index==null) {
-    const history=(data.jabs??[]).filter(j=>substanceOf(j)===substance&&Date.parse(j.occurred_at)<=now)
-      .sort((a,b)=>Date.parse(a.occurred_at)-Date.parse(b.occurred_at)||a.id.localeCompare(b.id));
-    const increased=history.some((j,i)=>i>0 && j.dose>history[i-1].dose && now-Date.parse(j.occurred_at)<7*DAY);
-    index=increased?4:((Math.floor(Date.parse(today)/DAY)%DEFAULT_TIPS.length)+DEFAULT_TIPS.length)%DEFAULT_TIPS.length;
-  }
-  return DEFAULT_TIPS[index];
+  if(!recent.length)return null;
+  const name=recent[0].name.toLocaleLowerCase('en'),when=recent[0].age===0?'today':'yesterday';
+  return {tip:DEFAULT_TIPS[recent[0].tip],name,when,reason:`Because you logged ${name} ${when}.`};
 }
+export function recentEffectTip(data, substance, now) {
+  return recentEffect(data,substance,now)?.tip??null;
+}
+// 405c: Watch is personal only: your own day pattern, or a saved Watch text. The
+// default side-effect list and the settling line stay in Facts and sources.
 export function phaseTexts(data, substance, state, now = Date.now(), days) {
   data={...data,settings:data.settings??{timezone:'UTC',time_format:'24'}};
   const defaults=defaultPhaseTexts(substance,state.phase,{...state,now,settings:data.settings});
   const pattern=ownDayPattern(days??sideEffectDays({...data,jabs:data.jabs??[],substances:data.substances??[]},{now}),substance,state.day);
-  const tip=dailyTip(data,substance,state,now,pattern);
-  const result={...defaults,watch_text:pattern?.text??defaults.watch_text,tip_text:tip?.text??'',tips:tip?[tip]:[],pattern,customizedFields:{}};
+  const recent=recentEffect(data,substance,now),tip=recent?.tip??null;
+  const result={...defaults,watch_text:pattern?.text??'',tip_text:tip?.text??'',tips:tip?[tip]:[],tip_reason:recent?.reason??'',pattern,customizedFields:{}};
   const override = (data.phase_text_overrides ?? []).find(o => o.substance_key === substance && o.phase === state.phase);
   if(override) {
     const saved=overridePhaseTexts(override);
     for(const key of ['now_text','watch_text','tip_text'])if(override[key]) {
       result[key]=saved[key];result.customizedFields[key]=true;result.customized=true;
-      if(key==='tip_text')result.tips=saved.tips;
+      // 431a: a saved Tip keeps its "Your text" marking and gets no reason line.
+      if(key==='tip_text'){result.tips=saved.tips;result.tip_reason='';}
     }
   }
   return result;

@@ -214,15 +214,28 @@ function signalDetailsView(data,day,{now=Date.now()}={}){
   // The Recovery Index has no row; the reason line names it in plain words when it decides.
   const body=bodyStatusText(signals),status=`<dt>${e(BODY_STATUS_NAME)}</dt><dd>${bodyBadge(body.status)} ${e(body.line)}${body.limited?`<p class="fine">${e(body.limited)}</p>`:''}</dd>`;
   const sources=valueSources(data,[...recorded.map(metric=>signals[metric]),...bodyStatusSources(signals)]);
-  return {...sources,html:`<section class="signal-details"><h3>${e(SIGNAL_NAME)}</h3><dl>${status}${RECAP_METRICS.map(metric=>`<dt>${e(METRIC_LABELS[metric])}</dt><dd>${metricSignalText(metric,signals[metric],data)}</dd>`).join('')}<dt>Sleep pattern <span class="fine">(context, low confidence)</span></dt><dd>${e(sleepPatternText(signals.sleep_pattern))}</dd>${doses}</dl><p class="fine signal-help">${e(SIGNAL_HELP)}</p></section>`};
+  // 418a: the day view links to Facts and sources instead of repeating the help text.
+  // The lines that show a value with its source are returned, so Measurements can leave that value out.
+  const carries=Object.fromEntries(RECAP_METRICS.filter(metric=>signals[metric]&&(signals[metric].status!=='unavailable'||signals[metric].reason===MIN_REASON)).map(metric=>[metric,signals[metric]]));
+  return {...sources,carries,html:`<section class="signal-details"><h3>${e(SIGNAL_NAME)}</h3><dl>${status}${RECAP_METRICS.map(metric=>`<dt>${e(METRIC_LABELS[metric])}</dt><dd>${metricSignalText(metric,signals[metric],data)}</dd>`).join('')}<dt>Sleep pattern <span class="fine">(context, low confidence)</span></dt><dd>${e(sleepPatternText(signals.sleep_pattern))}</dd>${doses}</dl><p class="fine"><a href="#sources/${BODY_STATUS_SOURCE}">How Body status works</a></p></section>`};
 }
-// The day dialog's Measurements and Wellness signals. {html, garmin}: garmin when
-// either shows a Garmin value or a signal from one; the dialog then carries the line.
+// 418a: Facts and sources explains Body status in its Wellness section (sources.js).
+export const BODY_STATUS_SOURCE='wellness';
+// The day view's Measurements and Wellness signals (410a, 418a). Each body value is
+// shown once: a value whose Wellness signals line has the number and the source
+// appears only there; the others stay under Measurements, which is left out when
+// nothing remains. Days without a value stay "Not recorded" only where no Wellness
+// signals block covers them. {html, garmin}: garmin when either shows a Garmin value
+// or a signal from one; the dialog then carries the line.
 export function metricDayView(data,day,options={}){
   if(!hasAppMeasurements(data))return {html:'',garmin:false,intervals:false};
   if(data.metric_summary&&(data.metric_period?.status!=='ready'||day<data.metric_period.from||day>data.metric_period.to))return {garmin:false,intervals:false,html:'<section class="measurement-details"><h3>Measurements</h3><p>Measurements are not loaded for this day.</p></section>'};
   const index=metricIndex(periodData(data)),selections=RECAP_METRICS.map(metric=>selectMetric(index,day,metric)),signals=signalDetailsView(data,day,options);
-  return {...mergeSources(valueSources(data,selections.map(s=>s.effective)),signals),html:`<section class="measurement-details"><h3>Measurements</h3><dl>${RECAP_METRICS.map((metric,i)=>`<dt>${e(METRIC_LABELS[metric])}</dt><dd>${selectionText(selections[i],data)}</dd>`).join('')}</dl></section>${signals.html}`};
+  // A value stays when its signal line shows another value or source (a signal read from a different source).
+  const shownThere=(metric,row)=>{const s=signals.carries?.[metric];return !!s&&s.value===row.value&&entrySource(s)===entrySource(row)&&(metric!=='hrv'||(s.hrv_type??null)===(row.hrv_type??null));};
+  const rows=RECAP_METRICS.map((metric,i)=>({metric,selection:selections[i]})).filter(({metric,selection})=>selection.effective?!shownThere(metric,selection.effective):!signals.html);
+  const measurements=rows.length?`<section class="measurement-details"><h3>Measurements</h3><dl>${rows.map(({metric,selection})=>`<dt>${e(METRIC_LABELS[metric])}</dt><dd>${selectionText(selection,data)}</dd>`).join('')}</dl></section>`:'';
+  return {...mergeSources(valueSources(data,selections.map(s=>s.effective)),signals),html:`${measurements}${signals.html}`};
 }
 // Body status 3 (142a): today's Body status on Overview with the level and the same one
 // reason line as the day pop-up (137b); the whole line opens today's day pop-up. No line

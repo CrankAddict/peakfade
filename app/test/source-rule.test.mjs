@@ -150,7 +150,8 @@ test('dialogs: the Manual correction text states the rule; no 128a line remains;
 test('no day asks to choose a source: Recap, the day dialog and the Wellness tile always show the counted value',()=>{
   const d={...data({sources:[source('key:ring',1),source('key:band',2)],values:[value('key:ring','hrv',DAY,40),value('key:band','hrv',DAY,41)]}),check_ins:[]};
   const now=Date.parse('2026-11-16T12:00:00Z'),day=metricDayView(d,DAY,{now}).html;
-  assert.match(day,/<dt>HRV<\/dt><dd><span>40 ms · RMSSD<\/span><span class="measurement-source">Key ring<\/span><\/dd>/);
+  // 418a: the counted value is shown once, in its Wellness signals line with its source.
+  assert.match(day,/<dt>HRV<\/dt><dd><span class="signal-badge[^"]*">(?:(?!<\/dd>)[\s\S])*40 ms · RMSSD · Key ring\./);assert.doesNotMatch(day,/<span>40 ms · RMSSD<\/span><span class="measurement-source">/);
   const grid=metricPeriodView(d,recap(d,{period:'week',anchor:DAY,now}).period).html;
   for(const html of [day,grid,renderRecap(d,{now,period:'week',anchor:DAY}),renderRecap({...d,view_context:{shared_name:'Morgan',role:'watch'}},{now,period:'week',anchor:DAY}),renderWellness(d,{now})])
     assert.doesNotMatch(html,/Choose source|choose one in Settings|The owner chooses|preferred source/);

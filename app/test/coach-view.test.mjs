@@ -7,7 +7,8 @@ import { modeBar, selector } from '../public/lib/view-mode.js';
 import { shell, renderHome, renderJabs, renderSettings } from '../public/lib/render.js';
 import { renderRecap } from '../public/lib/recap-ui.js';
 import { renderAllLogs, renderWeight, renderEffects, renderVials, renderFeelings } from '../public/lib/logs-ui.js';
-import { renderPlan, renderDayMenu, renderPlanEditor } from '../public/lib/planner-ui.js';
+import { renderPlan, renderPlanEditor } from '../public/lib/planner-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
 import { renderSources } from '../public/lib/sources.js';
 import { SHELL_PATHS, SHELL_VERSION } from '../public/lib/shell-cache.js';
 import { appetiteFixture, dueMatchedFixture, FIXTURE_NOW } from '../scripts/fixtures.mjs';
@@ -28,7 +29,7 @@ test('every shared page and day dialog retains health facts while owner mutation
   assert.match('<button data-occurrence="x" data-occ-action="taken">Log</button>'.replace(allowedPlanButtons,''),forbidden);
   const jabs=view.readOnlyMarkup(renderJabs(d,opts));for(const j of d.jabs.filter(j=>j.notes))assert.ok(jabs.includes(j.notes),j.notes);
   assert.match(jabs,/data-view-entry="jab"/);assert.doesNotMatch(jabs,/data-view-entry="checkin"/);assert.match(view.readOnlyMarkup(renderWellness(d,opts)),/data-view-entry="checkin"/);assert.doesNotMatch(jabs,/Tap a selected|How do you feel/);
-  assert.doesNotMatch(view.readOnlyMarkup(renderDayMenu(d,'2030-03-13',opts)),forbidden);
+  assert.doesNotMatch(view.readOnlyMarkup(renderDayView(d,'2030-03-13',opts)),forbidden);
   assert.doesNotMatch(view.readOnlyMarkup(renderPlanEditor(d,opts)),/<form\b|<input\b|<textarea\b/);
   assert.doesNotMatch(view.readOnlyMarkup(renderSettings(d,opts)),forbidden);
   const detail=view.detail(d,'jab',d.jabs[0].id);assert.match(detail,/Alex, running group · K4P8/);assert.match(detail,/Date/);assert.match(detail,/Notes/);assert.doesNotMatch(detail,forbidden);
@@ -71,7 +72,8 @@ test('coach Overview shares polished lines, weight and phase notes with a compac
       assert.match(html,/<p class="last-jab-line"><span class="jab-summary-unit">Last dose:/);assert.doesNotMatch(html,/View doses|checkin-graph|data-checkin-summary/);
       assert.match(html,/<div class="next-plans"><p><span class="jab-summary-unit"><strong><a[^>]+>Next dose:/);
       assert.match(html,/<div class="home-weight"><p class="weight-now"[^>]*>72.1\u00a0kg<\/p><p class="weight-context fine">[^<]+<\/p><span class="home-weight-label fine">Weight<\/span>/);
-      assert.match(html,/<\/details>\s*<div class="phase-notes"><p class="fine">Day 0 is the dose day/);
+      // 405c: a personal Tip, when there is one, sits between All phases and the notes.
+      assert.match(html,/<\/details>\s*(?:<dl class="phase-texts phase-tip">(?:(?!<\/dl>)[\s\S])*<\/dl>\s*)?<div class="phase-notes"><p class="fine">Day 0 is the dose day/);
       assert.match(html,/<section class="feeling-panel checkin-panel"[^>]+><h2 id="feeling-title">Latest check-in<\/h2><div class="checkin-controls">/);
       for(const label of ['Feel','Hunger','Cravings','Readiness'])assert.ok(html.includes('<span>'+label+'</span><span class="readonly-rating">'));
     }
@@ -118,7 +120,7 @@ test('picker uses stable links, sorts effective names then codes, puts self firs
   assert.match(view.coverView(),/Checking access…/);assert.doesNotMatch(view.coverView(),/class="empty|Connect to check access/);
 });
 test('coach modules are nonpersonal shell assets; cache policy still excludes all context-bearing API URLs',()=>{
-  assert.equal(SHELL_VERSION,'due-match-1');for(const path of ['/lib/coach-context.js','/lib/coach-view.js','/lib/coach-history.js'])assert.ok(SHELL_PATHS.includes(path));
+  assert.equal(SHELL_VERSION,'overview-day-2');for(const path of ['/lib/coach-context.js','/lib/coach-view.js','/lib/coach-history.js'])assert.ok(SHELL_PATHS.includes(path));
   assert.ok(!SHELL_PATHS.some(path=>/\/api(?:\/|$)|coach:|K4P8/.test(path)));
   for(const file of ['coach-context.js','coach-view.js','coach-history.js'])assert.doesNotMatch(readFileSync(new URL(previewName('../public/lib/'+file),import.meta.url),'utf8'),/localStorage|sessionStorage|indexedDB|cache\.put|history\.(?:replaceState|pushState)|location\./);
 });

@@ -4,7 +4,10 @@ import { weightTrendFixture, WEIGHT_TREND_NOW as now } from '../scripts/weight-t
 import { keepAmountUnits } from '../public/lib/chart.js';
 import { renderHome } from '../public/lib/render.js';
 import { renderWeight, renderAllLogs, settingsWeight, renderLogForm } from '../public/lib/logs-ui.js';
-import { renderRecap, renderRecapDay } from '../public/lib/recap-ui.js';
+import { renderRecap } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
+// 410a: Recap's day cells open the shared day view.
+const recapDay=(data,day,options={})=>renderDayView(data,day,{now:options.now});
 import { renderWellness } from '../public/lib/wellness.js';
 import { detail } from '../public/lib/coach-view.js';
 import { weightParts } from '../mcp-ui/charts.js';
@@ -24,7 +27,7 @@ for (const unit of ['kg', 'lb']) {
     const views = [
       renderHome(data, options), settingsWeight(data, now), renderWeight(data, {...options, crosshair:recent.id}),
       renderAllLogs(data, {...options, filter:'weight'}), renderWellness(data, options),
-      renderRecap(data, options), renderRecapDay(data, '2026-11-21', options),
+      renderRecap(data, options), recapDay(data, '2026-11-21', options),
       detail(coach, 'weight', recent.id), chart.graph, chart.readout,
     ];
     for (const html of views) {

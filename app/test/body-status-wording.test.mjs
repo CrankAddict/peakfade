@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { bodyStatusText,overviewBodyStatusView,runText,SIGNAL_WORDS,HRV_SIGNAL_WORDS,RESTING_HR_SIGNAL_WORDS,SLEEP_SIGNAL_WORDS,SIGNAL_HELP } from '../public/lib/metric-ui.js';
-import { renderRecap,renderRecapDay } from '../public/lib/recap-ui.js';
+import { renderRecap } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
+// 410a: Recap's day cells open the shared day view.
+const recapDay=(data,day,options={})=>renderDayView(data,day,{now:options.now});
 import { renderWellness } from '../public/lib/wellness.js';
 import { renderHome } from '../public/lib/render.js';
 import { signalsFixture,SIGNALS_NOW,overviewBodyStatusFixture,OVERVIEW_BODY_STATUS_VARIANTS } from '../scripts/signals-fixtures.mjs';
@@ -40,7 +43,7 @@ test('160a: with several P0 or P1 items Overview shows only the first; the pop-u
   const {data,now}=overviewBodyStatusFixture('first-item'),html=renderHome(data,{now});
   assert.ok(html.includes('aria-label="Body status today: Strain. HRV and resting HR together off normal, 2 days in a row. View day details."'));
   assert.ok(html.includes('<span class="body-status-line-reason">HRV and resting HR together off normal, 2 days in a row.</span>'));
-  const popup=renderRecapDay(data,'2026-11-17',{now,period:'week',anchor:'2026-11-17'});
+  const popup=recapDay(data,'2026-11-17',{now,period:'week',anchor:'2026-11-17'});
   assert.ok(popup.includes('Strain</span> HRV and resting HR together off normal, 2 days in a row. HRV low, 2 days in a row. Resting HR high, 2 days in a row.</dd>'));
 });
 test('P3, Pending, no status and the limited-data note',()=>{
@@ -73,7 +76,7 @@ test('161a: per-signal words per metric, the key and persistence',()=>{
   // No old words on Recap, Wellness, the day pop-up or Overview for the signal fixtures; the help and grid explanation stay.
   for(const kind of ['recap-week','run','sdnn','body','start','pending','coach']){
     const data=signalsFixture(kind),week={now:SIGNALS_NOW,period:'week',anchor:''};
-    for(const page of [renderRecap(data,week),renderWellness(data,{...week,periodNow:SIGNALS_NOW}),renderRecapDay(data,'2026-11-18',week),renderHome(data,{now:SIGNALS_NOW})])
+    for(const page of [renderRecap(data,week),renderWellness(data,{...week,periodNow:SIGNALS_NOW}),recapDay(data,'2026-11-18',week),renderHome(data,{now:SIGNALS_NOW})])
       assert.doesNotMatch(page.replaceAll(SIGNAL_HELP.replaceAll("'",'&#39;'),''),/well off|a bit off|within range/i,kind);
   }
   assert.ok(renderRecap(signalsFixture('body'),{now:SIGNALS_NOW,period:'week',anchor:'2026-11-09'}).includes('<p class="fine">Sleep, HRV and resting heart rate together.</p>'),'grid explanation unchanged');

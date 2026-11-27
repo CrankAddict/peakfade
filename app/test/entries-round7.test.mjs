@@ -3,7 +3,8 @@ import { renderWellness } from '../public/lib/wellness.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {renderHome,renderJabs} from '../public/lib/render.js';
-import {renderPlan,renderMonthEntries,renderDayMenu} from '../public/lib/planner-ui.js';
+import {renderPlan,renderMonthEntries} from '../public/lib/planner-ui.js';
+import {renderDayView} from '../public/lib/day-view.js';
 import {renderRecap} from '../public/lib/recap-ui.js';
 import {renderEffects,calendarLogDays,renderLogRow} from '../public/lib/logs-ui.js';
 import {allLogEntries,monthLogEntries,newestLogFirst} from '../public/lib/logs.js';
@@ -32,7 +33,7 @@ test('H: phone and laptop Overview remove the entire graph slot while retaining 
 });
 test('H: history, day details, calendar check-ins and calendar recap remain available',()=>{
   const data=round7Fixture();
-  for(const html of [renderWellness(data,opts),renderCheckIns(data,{now,history:true}),renderDayMenu(data,'2026-11-14',opts)]){
+  for(const html of [renderWellness(data,opts),renderCheckIns(data,{now,history:true}),renderDayView(data,'2026-11-14',opts)]){
     assert.match(html,/Readiness: High/);assert.match(html,/Time not set/);assert.match(html,/round7-checkin-/);
   }
   assert.ok(calendarLogDays(data,opts).get('2026-11-14').checkin>=2);

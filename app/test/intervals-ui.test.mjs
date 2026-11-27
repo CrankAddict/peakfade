@@ -2,10 +2,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync } from 'node:fs';
 import { shell, renderHome, settingsView } from '../public/lib/render.js';
-import { renderRecap, renderRecapDay } from '../public/lib/recap-ui.js';
+import { renderRecap } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
+// 410a: the Plan calendar and Recap cells open the same shared day view.
+const recapDay=(data,day,options={})=>renderDayView(data,day,{now:options.now,staticOpen:options.staticOpen});
+const planDay=recapDay;
 import { renderWellness } from '../public/lib/wellness.js';
 import { renderWeight, renderAllLogs, renderLogForm } from '../public/lib/logs-ui.js';
-import { renderPlan, renderDayMenu } from '../public/lib/planner-ui.js';
+import { renderPlan } from '../public/lib/planner-ui.js';
 import { renderMetricSettings } from '../public/lib/metric-ui.js';
 import { followedShell, detail } from '../public/lib/coach-view.js';
 import { renderIntervalsSettings, renderIntervalsDeleteDialog, callbackMessage, intervalsNote } from '../public/lib/intervals-ui.js';
@@ -106,12 +110,12 @@ const MODES={garmin:garminOnlyData,intervals:note=>intervalsOnlyData({note}),bot
 const SCREENS=[
   ['Wellness',d=>shell(renderWellness(d,opts),'wellness'),'<h1>Wellness</h1>'],
   ['Recap',d=>shell(renderRecap(d,opts),'recap'),'<h1>Recap</h1>'],
-  ['day dialog',d=>renderRecapDay(d,GAP_DAY,{...opts,staticOpen:true}),'aria-label="Close dialog">×</button></div>'],
+  ['day dialog',d=>recapDay(d,GAP_DAY,{...opts,staticOpen:true}),'aria-label="Close dialog">×</button></div>'],
   ['Overview',d=>shell(renderHome(d,{now:NOW}),'home'),'<h1>Overview</h1>'],
   ['Weight',d=>shell(renderWeight(d,{now:NOW}),'weight'),'<h1>Weight</h1>'],
   ['All entries',d=>renderAllLogs(d,{now:NOW,month:'2026-11'}),'<h1>All entries</h1>'],
   ['Plan',d=>renderPlan(d,{now:NOW,month:'2026-11'}),'<h1>Plan</h1>'],
-  ['Plan day',d=>renderDayMenu(d,'2026-11-19',{now:NOW,staticOpen:true}),'aria-label="Close dialog">×</button></div>'],
+  ['Plan day',d=>planDay(d,'2026-11-19',{now:NOW,staticOpen:true}),'aria-label="Close dialog">×</button></div>'],
   ['quick weight',d=>renderLogForm('weight',d,{now:NOW,quick:true,staticOpen:true}),'aria-label="Close dialog">×</button></div>'],
 ];
 for(const [name,render,title] of SCREENS)test(`179a on ${name}: each displayed source has one title line; the Intervals.icu note can be off`,()=>{

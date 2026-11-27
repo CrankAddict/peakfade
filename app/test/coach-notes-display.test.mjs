@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import { renderCoachNote,renderDoseNotes,noteDialog } from '../public/lib/coach-notes.js';
-import { renderPlan,renderDayMenu,renderNext } from '../public/lib/planner-ui.js';
+import { renderPlan,renderNext } from '../public/lib/planner-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
 import { renderDueCard } from '../public/lib/due-ui.js';
 import { renderUsage } from '../public/lib/render.js';
 import { planningDialog,readOnlyMarkup } from '../public/lib/coach-view.js';
@@ -52,9 +53,9 @@ test('Upcoming shows each plan note once across visible and Show all rows, retai
   for(const row of rows)assert.equal(html.split('DOSE_'+row.id).length-1,1);
   assert.ok(renderNext(data,FIXTURE_NOW).includes('PLAN_'+p.id),'deduplication does not persist into another render');
 });
-test('day menu, Overview next dose and due card retain both note identities and their owner controls',()=>{
+test('day view, Overview next dose and due card retain both note identities and their owner controls',()=>{
   const {data,p,o}=notePreviewData('owner-plan');
-  pair(renderDayMenu(data,localDate(o.at,data.settings.timezone),{now:FIXTURE_NOW}),p,o,'owner');
+  pair(renderDayView(data,localDate(o.at,data.settings.timezone),{now:FIXTURE_NOW}),p,o,'owner');
   pair(renderNext(data,FIXTURE_NOW),p,o,'owner');
   const substance=data.substances.find(s=>s.id===(p.substance_id??p.custom_id));assert.ok(substance);substance.halfLife=null;
   pair(renderUsage(data,FIXTURE_NOW),p,o,'owner');

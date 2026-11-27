@@ -3,13 +3,17 @@ import { renderSettings } from '../public/lib/render.js';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { recap, recapPeriod, recapWeight, RECAP_ROWS, answerClauses, effectSentence } from '../public/lib/recap.js';
-import { renderRecap, renderRecapDay, openRecapDay, renderRecapDates } from '../public/lib/recap-ui.js';
+import { renderRecap, renderRecapDates } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
 import { canonicalLogHash, logNavigation } from '../public/lib/logs-ui.js';
 import { renderJabs, shell } from '../public/lib/render.js';
 import * as coachView from '../public/lib/coach-view.js';
 import { recapFixture, RECAP_NOW } from '../scripts/recap-fixtures.mjs';
 import { RECAP_VARIANTS } from '../scripts/recap-previews.mjs';
 const now=RECAP_NOW,opts={now,anchor:'2026-11-14'},empty=()=>({...recapFixture('empty'),jabs:[]});
+// 410a: Recap's day cells open the shared day view (day-view.js); its sections hold the Plan rows.
+const recapDayView=(data,day,options={})=>renderDayView(data,day,{now:options.now??now});
+const daySection=(html,title)=>html.split(`<h3>${title}</h3>`)[1]?.split('</section>')[0]??'';
 const check=(id,day,values={},time='08:00:00Z')=>({id,local_date:day,time_not_set:time?0:1,occurred_at:time?`${day}T${time}`:null,...values});
 
 test('review 1: month rows align every date Monday-Sunday without removing any dialog target',()=>{
@@ -37,11 +41,11 @@ test('review 1: key uses severity names and retains the overlap explanation',()=
 test('review 1: day details show each timed effect once and only answered check-in fields',()=>{
   const data=empty();data.check_ins=[check('first','2026-11-13',{hunger:'none'}),check('second','2026-11-13',{feeling:'Poor',readiness:'low'},'18:00:00Z')];
   data.side_effects=[{id:'e1',effect_id:'effect-1',type:'Nausea',severity:1,occurred_at:'2026-11-13T09:00:00Z',notes:'First note'},{id:'e2',effect_id:'effect-1',type:'Nausea',severity:2,occurred_at:'2026-11-13T18:30:00Z',notes:'Second note'}];
-  const html=renderRecapDay(data,'2026-11-13',opts),checkins=html.split('<h3>Check-ins</h3>')[1].split('</section>')[0],effects=html.split('<h3>Side effects</h3>')[1].split('</section>')[0];
-  const records=[...checkins.matchAll(/<article[\s\S]*?<\/article>/g)].map(m=>m[0]);assert.equal(records.length,2);
-  assert.equal((records[0].match(/<li>/g)??[]).length,1);assert.match(records[0],/No hunger/);assert.match(records[0],/09:00/);
-  assert.equal((records[1].match(/<li>/g)??[]).length,2);assert.doesNotMatch(records.join(''),/Not recorded/);
-  assert.equal((effects.match(/<article/g)??[]).length,2);assert.equal((effects.match(/Nausea:/g)??[]).length,2);
+  const html=recapDayView(data,'2026-11-13',opts),checkins=daySection(html,'Check-ins'),effects=daySection(html,'Side effects');
+  const records=[...checkins.matchAll(/<button[\s\S]*?<\/button>/g)].map(m=>m[0]);assert.equal(records.length,2);
+  assert.match(records[0],/Hunger: None/);assert.doesNotMatch(records[0],/Feel:|Cravings:|Readiness:/);assert.match(records[0],/09:00/);
+  assert.match(records[1],/Feel: Poor/);assert.match(records[1],/Readiness: Low/);assert.doesNotMatch(records[1],/Hunger:|Cravings:/);assert.doesNotMatch(records.join(''),/Not recorded/);
+  assert.equal((effects.match(/<button/g)??[]).length,2);assert.equal((effects.match(/<strong>Nausea<\/strong>/g)??[]).length,2);
   assert.match(effects,/10:00/);assert.match(effects,/19:30/);assert.match(effects,/First note/);assert.match(effects,/Second note/);assert.doesNotMatch(effects,/, in \d+ entr/);
 });
 test('review 1: empty and sparse rows avoid repeated missing and zero-coverage copy',()=>{
@@ -105,7 +109,7 @@ test('repeated identical answers count once; conflicting values all count and st
   assert.deepEqual(m.rows[1].counts,[1,0,1]);assert.equal(m.rows[1].recorded,1);assert.equal(m.checkinDays,1);
   for(const index of [0,1,3]){const cell=m.rows[index].cells[4];assert.deepEqual(cell.values,[0,2]);assert.equal(cell.state,'high');assert.equal(cell.mixed,true);}
   assert.deepEqual(data,before);assert.match(renderRecap(data,opts),/Counts can overlap/);
-  assert.match(renderRecapDay(data,'2026-11-13',opts),/Felt good/);assert.match(renderRecapDay(data,'2026-11-13',opts),/Felt poor/);
+  assert.match(recapDayView(data,'2026-11-13',opts),/Feel: Good/);assert.match(recapDayView(data,'2026-11-13',opts),/Feel: Poor/);
   data.check_ins.splice(2);assert.equal(recap(data,opts).rows[1].cells[4].mixed,false);
   data.check_ins.push(check('three','2026-11-13',{hunger:'some'}),check('four','2026-11-13',{hunger:'strong'}));assert.deepEqual(recap(data,opts).rows[1].counts,[1,1,1]);
 });
@@ -122,8 +126,8 @@ test('Settings timezone re-buckets instants; date-only records retain dates and 
   data.check_ins=[check('timed','2026-11-09',{hunger:'none'},'00:30:00Z'),check('untimed','2026-11-09',{hunger:'some'},null),check('future-time','2026-11-14',{hunger:'strong'},'23:30:00Z'),check('future-day','2026-11-15',{hunger:'strong'},null)];
   assert.deepEqual(recap(data,opts).rows[1].counts,[0,1,0]);
   data.settings.timezone='Europe/Copenhagen';assert.deepEqual(recap(data,opts).rows[1].counts,[1,1,0]);
-  const d=renderRecapDay(data,'2026-11-09',opts);assert.match(d,/01:30/);assert.match(d,/Time not set/);
-  data.settings.time_format='12';assert.match(renderRecapDay(data,'2026-11-09',opts),/1:30 am/);
+  const d=recapDayView(data,'2026-11-09',opts);assert.match(d,/01:30/);assert.match(d,/Time not set/);
+  data.settings.time_format='12';assert.match(recapDayView(data,'2026-11-09',opts),/1:30 am/i);
 });
 for(const [date,instants] of [['2026-03-29',['2026-03-29T00:30:00Z','2026-03-29T01:30:00Z']],['2026-10-25',['2026-10-25T00:30:00Z','2026-10-25T01:30:00Z']]])test(`DST ${date} counts one Settings date across clock changes`,()=>{
   const data=empty();data.check_ins=instants.map((occurred_at,i)=>({id:''+i,occurred_at,time_not_set:0,hunger:i?'strong':'none'}));
@@ -141,9 +145,10 @@ test('effect identities stay separate; repeated severity days and unknown severi
   data.side_effects.push({id:'custom',effect_id:'two',type:'Same name',severity:3,occurred_at:'2026-11-13T10:00:00Z'});
   const m=recap(data,opts);assert.equal(m.effects.length,2);assert.deepEqual(m.effects[0].counts,[1,1,0,1]);assert.equal(m.effects[0].recorded,1);assert.equal(m.effects[0].cells[4].state,'unknown');assert.equal(m.effects[1].own,true);
   assert.equal(effectSentence(m.effects[0]),'Same name on 1 day (mild on 1 day, moderate on 1 day, Severity not recorded on 1 day).');
-  const detail=renderRecapDay(data,'2026-11-13',opts);assert.doesNotMatch(detail,/in 4 entries/);assert.equal((detail.match(/Same name:/g)??[]).length,5);assert.match(detail,/Your effect/);assert.match(detail,/Severity not recorded/);
+  // 410a: the day view lists each entry with the All entries row: an effect without a severity says Recorded.
+  const detail=recapDayView(data,'2026-11-13',opts);assert.doesNotMatch(detail,/in 4 entries/);assert.equal((detail.match(/<strong>Same name<\/strong>/g)??[]).length,5);assert.match(detail,/<strong>Same name<\/strong> · <span class="entry-unit">Recorded<\/span>/);
   data.effect_types[1].name='<script>bad</script>';data.side_effects[4].notes='<img onerror=bad>';
-  assert.doesNotMatch(renderRecap(data,opts)+renderRecapDay(data,'2026-11-13',opts),/<script|<img/);
+  assert.doesNotMatch(renderRecap(data,opts)+recapDayView(data,'2026-11-13',opts),/<script|<img/);
 });
 test('weight summary uses only reached period observations, units, single/same-day and date-only values',()=>{
   const data=empty();data.weights=[{id:'old',occurred_at:'2026-11-08T07:00:00Z',kg:90},{id:'first',occurred_at:'2026-11-09T07:00:00Z',kg:72.1},{id:'last',occurred_at:'2026-11-13T07:00:00Z',kg:71.4},{id:'future',occurred_at:'2026-11-14T22:00:00Z',kg:70}];
@@ -151,7 +156,7 @@ test('weight summary uses only reached period observations, units, single/same-d
   data.settings.weight_unit='lb';assert.match(recapWeight(m,data.settings),/^159.0\u00a0lb/);
   data.weights=data.weights.slice(1,2);assert.match(recapWeight(recap(data,opts),data.settings),/1 weigh-in$/);
   data.weights.push({...data.weights[0],id:'later',kg:70,occurred_at:'2026-11-09T10:00:00Z'});assert.doesNotMatch(recapWeight(recap(data,opts),data.settings),/ to /);assert.match(recapWeight(recap(data,opts),data.settings),/at 11:00/);
-  data.weights=[{id:'date-only',occurred_at:'2026-11-16T12:00:00Z',entry_date:'2026-11-13',date_only:1,kg:72}];assert.equal(recap(data,opts).weights.length,1);assert.match(renderRecapDay(data,'2026-11-13',opts),/Time not set/);
+  data.weights=[{id:'date-only',occurred_at:'2026-11-16T12:00:00Z',entry_date:'2026-11-13',date_only:1,kg:72}];assert.equal(recap(data,opts).weights.length,1);assert.match(daySection(recapDayView(data,'2026-11-13',opts),'Weight'),/<strong>Weight<\/strong> · <span class="entry-unit">158\.733 lb<\/span>[^]*<span class="entry-date fine">13 Nov<\/span>/,'72 kg in the lb setting, on its saved date without a time');
   data.weights=[];assert.equal(recapWeight(recap(data,opts),data.settings),'');
 });
 test('answer counts refresh on edit/delete and stay independent of medicines or cycle closure',()=>{
@@ -166,21 +171,11 @@ test('every week/month cell is a named native dialog button including missing an
     for(const cell of cells){assert.match(cell,/type="button"/);assert.match(cell,/aria-label="[^\"]+View day details\./);assert.match(cell,/aria-haspopup="dialog"/);assert.doesNotMatch(cell,/disabled|tabindex="-1"|aria-hidden/);}
     assert.deepEqual([...new Set(cells.map(cell=>cell.match(/data-recap-day="([^"]+)"/)[1]))],m.period.days);
   }
-  const future=renderRecapDay(empty(),'2026-11-15',opts);assert.match(future,/Not reached yet/);assert.doesNotMatch(future,/wasn't|No side effects logged/);
-  assert.throws(()=>renderRecapDay(empty(),'2026-11-01',opts),RangeError);
+  // 410a: a future day shows its plan state, not empty-section lines; any day renders, inside or outside the shown period.
+  const future=recapDayView(empty(),'2026-11-15',opts);assert.match(future,/Nothing planned on this day\./);assert.doesNotMatch(future,/wasn't|No side effects logged|Not reached yet/);
+  assert.match(recapDayView(empty(),'2026-11-01',opts),/<h2 id="day-view-title">Sun 1 Nov 2026<\/h2>/);
 });
-test('day dialog opens modally, both close buttons and native close restore the originating cell only while current',()=>{
-  for(const closeBy of ['button','native'])for(const current of [true,false]){
-    let closeHandler,focused=0,removed=0,modal=0,initialFocus=0;
-    const buttons=[{focus(){initialFocus++;}},{focus(){initialFocus++;}}];
-    const dialog={querySelectorAll:()=>buttons,querySelector:()=>buttons[0],addEventListener(type,fn){assert.equal(type,'close');closeHandler=fn;},showModal(){modal++;},close(){closeHandler();},remove(){removed++;}};
-    const root={innerHTML:'',querySelector:()=>dialog},trigger={isConnected:true,focus(){focused++;}};
-    openRecapDay({data:recapFixture(),day:'2026-11-14',now,dialogRoot:root,trigger,current:()=>current});
-    assert.equal(modal,1);assert.equal(initialFocus,1);assert.ok(buttons.every(b=>typeof b.onclick==='function'));
-    if(closeBy==='button')buttons[1].onclick();else dialog.close();
-    assert.equal(removed,1);assert.equal(focused,current?1:0);assert.match(root.innerHTML,/Some hunger|Strong hunger/);assert.doesNotMatch(root.innerHTML,/data-log-(?:new|edit|delete)|<form/);
-  }
-});
+// The day view's open, focus and close behaviour is tested with the app in test/overview-day.test.mjs.
 test('Logbook menu order, aliases, section labels and owner Doses controls are exact',()=>{
   const nav=logNavigation('recap');assert.deepEqual([...nav.matchAll(/href="#([^"]+)"/g)].map(m=>m[1]),['doses','wellness','supplies','recap','all-entries']);
   assert.equal(canonicalLogHash('#effects'),'#recap');assert.equal(canonicalLogHash('#all-logs/2026-11-13'),'#all-entries/2026-11-13');assert.equal(canonicalLogHash('#effects-other'),'#effects-other');

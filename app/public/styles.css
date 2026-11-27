@@ -233,9 +233,8 @@ footer a{color:inherit}
 .panel>.empty:first-child{border-top:0;padding-top:0}
 .occurrence-row:last-child{border-bottom:0}
 /* Usage-only Overview has no phase column or level graph. */
-.usage-week{margin-top:12px}.usage-week>p{margin:0 0 4px}.usage-week-days{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0}.usage-week-day{display:flex;flex-direction:column;align-items:center;justify-content:center;min-width:44px;min-height:44px;font-size:14px;text-decoration:none;color:var(--text)}.usage-week-day[aria-current="date"]{font-weight:700;text-decoration:underline;text-underline-offset:3px}.usage-week-day .calendar-status{font-size:18px;line-height:20px}.usage-week-key{display:flex;flex-wrap:wrap;gap:4px 12px}.usage-week-key>span{white-space:nowrap}
 @media(min-width:761px) and (max-width:999px){.home-summary .usage-medicines .levels-grid{grid-template-columns:minmax(0,1fr)}.home-summary .usage-medicines .level-card+.level-card{border-left:0;border-top:1px solid var(--border);padding:16px 0 0}}
-@media(min-width:1000px){.home-summary.usage-only .home-levels{display:contents}.home-summary.usage-only .levels,.home-summary.usage-only .checkin-panel{min-width:0}}
+@media(min-width:1000px){.home-summary.usage-only .levels,.home-summary.usage-only .checkin-panel{min-width:0}}
 .levels>.overview-first-use{padding-bottom:0}
 .overview-heading{flex-wrap:nowrap;gap:8px}.overview-heading h1{white-space:nowrap}.overview-actions{display:flex;align-items:center;gap:8px;flex:none}.overview-actions button{white-space:nowrap}.overview-log{position:relative}#overview-log-menu{position:absolute;right:0;top:calc(100% + 6px);z-index:3;width:176px;padding:4px;border:1px solid var(--border);background:var(--paper)}#overview-log-menu[hidden]{display:none}#overview-log-menu button{display:block;width:100%;border:0;text-align:left;font-weight:400}#overview-log-menu button:focus-visible{outline-offset:-2px;background:var(--hover)}
 @media(max-width:760px){.overview-actions{gap:6px}.overview-actions button{font-size:14px;padding:10px 8px}}
@@ -496,12 +495,6 @@ small{font-size:14px}
 .checkin-history{margin-top:16px;border-top:1px solid var(--border);padding-top:16px}
 .checkin-history>h3{margin:0 0 4px;font-size:16px}
 .recap-weight{border-top:1px solid var(--border);padding-top:16px}
-#recap-day-dialog{max-width:560px}
-#recap-day-dialog section{border-top:1px solid var(--border);padding:16px 0}
-#recap-day-dialog p{margin:8px 0;overflow-wrap:anywhere}
-.recap-record{padding:12px 0;border-top:1px solid var(--border)}
-.recap-record h4{font-size:14px;color:var(--muted)}
-.recap-record ul{padding-left:20px}
 .jabs-effects>.section-heading{margin-bottom:12px}
 .jab-history>.empty{border-top:0;padding-top:0}
 #app[hidden],#dialog-root[hidden],dialog[hidden]{display:none!important}
@@ -760,7 +753,7 @@ small{font-size:14px}
   .app-shell:not(:has(>.mode-bar,.main-body>.scroll-row>.log-navigation))>.sidebar,.app-shell:not(:has(.main-body>.scroll-row>.log-navigation))>.mode-bar{border-bottom:2px solid var(--muted)}
 }
 /* Blocks: the outermost sections of each page. Only the width and colour of an existing top line change. */
-:is(.main-body,[id="due-card-slot"],.page-layout,.page-weight,.all-logs-layout,.support-page)>.panel,.home-levels>:is(.levels,.feeling-panel),.phase-list>.phase-row,.page-layout>:is(.feeling-panel,.empty-vials),.wellness-checkins>.checkin-history,.page-wellness>.wellness-history>.wellness-measurement,.logs-list>.log-day{border-top-width:2px;border-top-color:var(--muted)}
+:is(.main-body,[id="due-card-slot"],.page-layout,.page-weight,.all-logs-layout,.support-page)>.panel,.home-levels>:is(.levels,.feeling-panel),.home-side>:is(.feeling-panel,.last-days),.phase-list>.phase-row,.page-layout>:is(.feeling-panel,.empty-vials),.wellness-checkins>.checkin-history,.page-wellness>.wellness-history>.wellness-measurement,.logs-list>.log-day{border-top-width:2px;border-top-color:var(--muted)}
 /* Invitations has no line between its title and its block; it gets the block line, as Settings sections have. */
 .page-settings>.incoming-invitations{border-top:2px solid var(--muted)}
 /* A session state (load error, signed out) is one section, title included, right under the menu line: no second line. */
@@ -769,6 +762,44 @@ small{font-size:14px}
 /* 322a: Plan links on Overview and Doses. */
 .page-heading+.plan-line{font-size:14px;line-height:1.5;margin:-8px 0 20px}
 .open-plan{margin-top:4px}
+/* Overview day 1 (405c, 410a, 411a) and day 2 (430a, 432a). Last 7 days: one row of Plan
+   calendar days on Overview; its block line is in the Lines block. Laptop (430a): two column
+   containers, each stacking from the top: .home-levels (Now, then the check-in) on the left and
+   .home-side (the phase card(s), then Last 7 days) on the right; the markup follows that order.
+   Without a phase card the check-in follows Last 7 days on the right.
+   Below 1000 px the containers dissolve and `order` keeps the phone order Now, Last 7 days,
+   check-in, phases. Phase card (432a): All phases directly under Now, without the details
+   divider. Day view: one dialog for every day cell. */
+.last-days{border-top:1px solid var(--border);padding:14px 0 20px;min-width:0}
+.last-days .month-grid{margin:10px 0 12px}
+.last-days .month-day{min-height:64px}
+.last-days>.calendar-log-key{margin:6px 0}
+.last-days>.fine{margin:8px 0 0}
+.phase-texts.phase-tip{margin-top:12px}
+.phase-texts.phase-now{margin-bottom:8px}
+.phase-row .all-phases{border-top:0;padding-top:0}
+@media(max-width:999px){
+  .home-summary{display:flex;flex-direction:column}
+  .home-side{display:contents}
+  .home-summary .levels{order:1}
+  .home-summary .last-days{order:2}
+  .home-summary .checkin-panel{order:3}
+  .home-summary .phase-list{order:4}
+}
+@media(min-width:1000px){
+  .home-summary .home-levels,.home-summary .home-side{display:block;min-width:0}
+}
+.day-view{max-width:560px}
+.day-view section{border-top:1px solid var(--border);padding:12px 0 4px}
+.day-view section>h3{font-size:16px;font-weight:650;margin-bottom:2px}
+.day-view p{overflow-wrap:anywhere}
+.day-view :is(.measurement-details,.signal-details,.cycle-details) p{margin:8px 0}
+.day-view .cycle-details{margin-top:0}
+.day-view .day-view-section>:is(.log-entry,.occurrence-row):last-child{border-bottom:0}
+.day-view .day-view-empty{border-top:1px solid var(--border);padding:16px 0 4px}
+.day-view .day-view-actions{border-top:1px solid var(--border);padding-top:16px;margin:8px 0}
+.day-view .day-view-actions:empty{display:none}
+.day-view .day-view-all{margin:8px 0 0}
 /* Wellness: the quick check-in and one Measurements block (latest values and every
    Log action) lead, then Weight, then History. Every block spans the content width;
    laptops share the accepted Weight split (1 : 1.2) down the whole page. */

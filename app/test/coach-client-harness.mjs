@@ -2,6 +2,7 @@ import { medicationUnit, customDoseUnit } from '../public/lib/catalog.js';
 import { updateDoseLabels } from '../public/lib/medication-ui.js';
 import { formatChartTooltip, keepAmountUnits } from '../public/lib/chart.js';
 import * as recapUI from '../public/lib/recap-ui.js';
+import * as dayView from '../public/lib/day-view.js';
 import * as dueUI from '../public/lib/due-ui.js';
 import * as coachUI from '../public/lib/coach-ui.js';
 import * as coachContext from '../public/lib/coach-context.js';
@@ -20,6 +21,8 @@ export function installCoachHarness(context) {
   context.clearInterval??=()=>{};
   Object.assign(context,dueUI,{formatChartTooltip,keepAmountUnits,medicationUnit,customDoseUnit,updateDoseLabels});
   context.coachUI=coachUI;context.recapUI=recapUI;
+  // 410a: the shared day view (public/lib/day-view.js).
+  context.dayView=dayView;
   // Pass each VM's clock/timers into the real lifecycle module. No real timer
   // or browser API is hidden in this import-stripping test adapter.
   context.coachContext={...coachContext,createViewContext:options=>coachContext.createViewContext({timer:context.setTimeout??setTimeout,cancel:context.clearTimeout??clearTimeout,...options})};

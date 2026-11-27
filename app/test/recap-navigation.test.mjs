@@ -2,7 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
 import { recap, recapNavigation, recapHistoryStart, recapPeriod, changeRecap } from '../public/lib/recap.js';
-import { renderRecap, renderRecapDay, renderRecapPicker, renderRecapPickerBody, openRecapPicker } from '../public/lib/recap-ui.js';
+import { renderRecap, renderRecapPicker, renderRecapPickerBody, openRecapPicker } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
+// 410a: Recap's day cells open the shared day view; its "Doses taken" section lists the medicines.
+const doses=(data,day,now)=>renderDayView(data,day,{now}).split('<h3>Doses taken</h3>')[1].split('</section>')[0];
+const text=html=>html.replace(/<[^>]+>/g,'').replace(/[ \t\n]+/g,' ');
 import { renderMonthPicker } from '../public/lib/logs-ui.js';
 import { readOnlyMarkup, viewAction } from '../public/lib/coach-view.js';
 import { recapFixture, RECAP_NOW as now } from '../scripts/recap-fixtures.mjs';
@@ -100,14 +104,17 @@ test('date-only check-ins/weights are not doses; a date-only medicine value neve
   assert.deepEqual(recap(d,{now}).medicines,[]);assert.equal(recap(d,{now}).checkinDays,1);
   d.jabs=[{id:'date-only',brand_id:'daily-pill',occurred_at:'2026-11-13',dose:2}];d.settings.timezone='America/Los_Angeles';
   const m=recap(d,{now});assert.equal(m.medicines[0].cells[5].count,1);assert.equal(m.medicines[0].cells[4].count,0);
-  const section=renderRecapDay(d,'2026-11-13',{now}).split('<h3>Medicines</h3>')[1].split('</section>')[0];
-  assert.match(section,/Time not set/);assert.match(section,/Daily pill · 2\u00a0mg/);assert.doesNotMatch(section,/\d\d:\d\d/);
+  const section=doses(d,'2026-11-13',now);
+  assert.match(text(section),/Daily pill · 2\u00a0mg/);assert.match(section,/<span class="entry-date fine">13 Nov<\/span>/);assert.doesNotMatch(section,/\d\d:\d\d/);
+  assert.doesNotMatch(renderDayView(d,'2026-11-12',{now}),/Daily pill/,'not moved to the previous day by the Los Angeles zone');
 });
-test('medicine dialog shows each recorded name, dose and Settings time once, escaped',()=>{
+test('medicine rows in the day view show each recorded name, dose and Settings time once, escaped and editable',()=>{
   const d=recapBuild2Fixture('dialog-medicines');d.choices[0].name='<img src=x>';
-  const section=renderRecapDay(d,'2026-11-14',{now}).split('<h3>Medicines</h3>')[1].split('</section>')[0];
-  assert.equal((section.match(/<article/g)??[]).length,4);for(const time of ['08:00','09:00','18:00','19:00'])assert.ok(section.includes(time));
-  assert.match(section,/&lt;img src=x&gt;/);assert.doesNotMatch(section,/<img|<form|data-(?:edit|delete|log-new)/);
+  const section=doses(d,'2026-11-14',now);
+  assert.equal((section.match(/<button/g)??[]).length,4);for(const time of ['08:00','09:00','18:00','19:00'])assert.ok(section.includes(time));
+  assert.match(section,/&lt;img src=x&gt;/);assert.doesNotMatch(section,/<img|<form|data-(?:delete|log-new)/);
+  // 410a: logged entries stay editable as in the Plan pop-up.
+  assert.equal((section.match(/data-edit="/g)??[]).length,4);
 });
 test('bounded month/year reuse and Monday-first, labelled week selection',()=>{
   const d=history();

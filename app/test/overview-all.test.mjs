@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { renderHome, renderJabForm, renderUsage, renderUsageWeek, usageWeek, shell, footer } from '../public/lib/render.js';
-import { renderDraftCurve, renderPlanEditor, STATUS_MARKERS } from '../public/lib/planner-ui.js';
+import { renderHome, renderJabForm, renderUsage, shell, footer } from '../public/lib/render.js';
+import { renderDraftCurve, renderPlanEditor, renderLastDays, STATUS_MARKERS } from '../public/lib/planner-ui.js';
 import { renderSources } from '../public/lib/sources.js';
 import { historyPanel } from '../public/lib/coach-history.js';
 import { localDate } from '../public/lib/planner.js';
@@ -36,19 +36,25 @@ test('dose wording guard covers every preview, accessible labels and first-use A
 });
 test('usage-only and first-use laptops use both columns; phone DOM order and modelled phases stay intact',()=>{
   const css=read('../public/styles.css');
-  assert.match(css,/@media\(min-width:1000px\)\{\.home-summary\.usage-only \.home-levels\{display:contents\}/);
+  // 430a: both columns are block containers on laptops; the usage-only one keeps no display:contents.
+  assert.match(css,/@media\(min-width:1000px\)\{\n  \.home-summary \.home-levels,\.home-summary \.home-side\{display:block;min-width:0\}\n\}/);
+  assert.doesNotMatch(css,/\.home-summary\.usage-only \.home-levels\{display:contents\}/);
   assert.doesNotMatch(css,/\.home-summary\.usage-only\{[^}]*max-width:800px/);
   assert.match(css,/@media\(min-width:761px\) and \(max-width:999px\)\{\.home-summary \.usage-medicines \.levels-grid\{grid-template-columns:minmax\(0,1fr\)\}/);
+  // Without a phase card: Now on the left; Last 7 days (when there are entries) and then the check-in on the right.
+  const side=html=>html.split('<div class="home-side">')[1]??'';
   for(const kind of ['tablets','first-use','watch-tablets','planning-tablets']) {
     const html=renderOverviewAllPreview({kind,width:1440});
     assert.match(html,/class="home-summary usage-only"/);
     assert.ok(html.indexOf('class="levels"')<html.indexOf('class="feeling-panel checkin-panel"'));
     assert.doesNotMatch(html,/class="phase-list"/);
+    assert.match(side(html),/^(?:<section class="last-days"[\s\S]*?<\/section>)?<section class="feeling-panel checkin-panel"/,kind);
   }
   for(const kind of ['glp1','testosterone','testosterone-no-plan','mixed']) {
     const html=renderHome(overviewAllFixture(kind),{now});
     assert.match(html,/class="home-summary"/);assert.match(html,/class="phase-list"/);
     assert.ok(html.indexOf('class="checkin-controls"')<html.indexOf('class="phase-list"'));
+    assert.match(side(html),/^<section class="phase-list"/,kind);assert.doesNotMatch(side(html),/checkin-panel/,kind);
   }
 });
 test('cleanup is per visible medicine and estimate; generic pages retain only the medical-advice footer',()=>{
@@ -67,17 +73,17 @@ test('cleanup is per visible medicine and estimate; generic pages retain only th
   assert.doesNotMatch(renderPlanEditor(data,{now}),/measured blood level/);
   const tablets=overviewAllFixture('tablets');assert.doesNotMatch(renderDraftCurve(tablets,tablets.plans[0],{now}),/measured blood level/);
 });
-test('C1 mixed Overview keeps the modelled last and next dose immediately before usage-only medicines',()=>{
+test('C1 mixed Overview keeps the modelled last dose in its card (420a) and the next dose immediately before usage-only medicines',()=>{
   const verify=html=>{
     const level=html.indexOf('of latest-dose peak'),last=html.indexOf('class="last-jab-line"'),next=html.indexOf('class="next-plans"'),usage=html.indexOf('class="usage-medicines"');
     assert.ok(level>=0&&level<last&&last<next&&next<usage,'level, modelled last dose, modelled next dose, then usage-only medicines');
-    assert.match(html,/<\/article><\/div><p class="last-jab-line">/);
+    assert.match(html,/<p class="last-jab-line">(?:(?!<\/article>)[^])*<\/p><\/article><\/div><div class="next-plans">/);
     assert.match(html,/Last dose: 0\.6\u00a0mg Tirzepatide/);assert.match(html,/Next dose: 1\u00a0mg Tirzepatide/);
   };
   for(const width of [360,390,1280,1440])verify(renderOverviewAllPreview({kind:'mixed',width}));
   const data=overviewAllFixture('mixed'),html=renderHome(data,{now}),usage=renderUsage(data,now);
-  const summary=html.match(/<p class="last-jab-line">[^]*?<\/p><div class="next-plans">[^]*?<\/div>/)[0];
-  assert.throws(()=>verify(html.replace(summary,'').replace(usage,usage+summary)),'the former placement after the usage legend must fail');
+  const line=html.match(/<p class="last-jab-line">[^]*?<\/p>/)[0];
+  assert.throws(()=>verify(html.replace(line,'').replace(usage,usage+line)),'a placement after the usage medicines must fail');
 });
 test('C2 first-use Plan link follows its introduction without an empty spacer or wrapper bottom padding',()=>{
   const css=read('../public/styles.css'),intro='Add a dose of any medicine or supplement to start your record.';
@@ -103,45 +109,33 @@ test('same-day threshold states a calculation without claiming no dose; planned 
   assert.doesNotMatch(renderHome(overviewAllFixture('testosterone'),{now}),/class="threshold-note"/);
   assert.match(renderHome(data,{now:now+300*DAY}),/The estimated level is at or below 10% of the latest-dose peak\./);
 });
-test('This week is seven calendar days with Plan markers, blanks and one accessible 44px link per day',()=>{
-  const data=overviewAllFixture('tablets'),days=usageWeek(data,'enclomiphene',now);
-  assert.deepEqual(days.map(day=>day.date),['2026-11-07','2026-11-08','2026-11-09','2026-11-10','2026-11-11','2026-11-12','2026-11-13']);
-  assert.deepEqual(days.map(day=>day.status),[null,'Logged','Not logged','Logged','Skipped','Not logged','Logged']);
-  assert.equal(usageWeek(data,'vitamin-d',now).at(-1).status,'Planned');
-  const html=renderUsageWeek(data,data.substances.find(s=>s.id==='enclomiphene'),now);
-  assert.equal((html.match(/class="usage-week-day"/g)||[]).length,7);
-  assert.equal((html.match(/aria-current="date"/g)||[]).length,1);
-  assert.match(html,/href="#plan\/2026-11-07" aria-label="Enclomiphene: Saturday, 7 November 2026, No entry"/);
-  assert.match(html,/aria-label="Enclomiphene: Friday, 13 November 2026, 1 logged"/);
-  for(const status of ['Logged','Skipped','Not logged','Planned'])assert.ok(renderHome(data,{now}).includes(`${STATUS_MARKERS[status]}</span> ${status}`));
-  const css=read('../public/styles.css');assert.match(css,/\.usage-week-day\{[^}]*min-width:44px;min-height:44px/);
-  assert.match(css,/\.usage-week-day\{[^}]*font-size:14px/);
-  assert.match(css,/\.usage-week-days\{display:grid;grid-template-columns:repeat\(7,minmax\(0,1fr\)\);gap:0\}/);
+// 411a: the usage cards' "This week" strips are replaced by one Last 7 days row
+// (planner-ui renderLastDays, tested in test/overview-day.test.mjs). The cards keep
+// their Last dose and Next dose lines.
+test('411a: usage cards keep Last dose and Next dose and lose the week strip; one Last 7 days row shows every mark',()=>{
+  const data=overviewAllFixture('tablets'),html=renderHome(data,{now});
+  assert.doesNotMatch(html,/usage-week|This week/);
+  for(const card of html.split('<article class="level-card">').slice(1)){assert.match(card,/Last dose: |No dose logged yet\./);assert.match(card,/Next dose: |No dose planned\./);}
+  const row=html.split('<section class="last-days"')[1].split('</section>')[0];
+  assert.deepEqual([...row.matchAll(/data-day-view="([^"]+)"/g)].map(m=>m[1]),['2026-11-07','2026-11-08','2026-11-09','2026-11-10','2026-11-11','2026-11-12','2026-11-13']);
+  assert.equal((row.match(/aria-current="date"/g)||[]).length,1);assert.match(row,/data-day-view="2026-11-13" class="month-day today"/);
+  for(const status of ['Skipped','Not logged','Planned'])assert.match(row,new RegExp(`aria-label="${status}">${STATUS_MARKERS[status]}</span>`));
+  assert.match(row,/data-log-mark="jab"/);
+  assert.equal((renderHome(data,{now}).match(/<section class="last-days"/g)||[]).length,1);
   assert.ok(7*44<=360-2*20,'seven targets fit the narrowest requested content width');
 });
-test('weekly marks preserve partial days and actual linked dates, ignore future logs and other medicines',()=>{
-  const data=overviewAllFixture('tablets'),before=JSON.stringify(data);
-  const initial=usageWeek(data,'enclomiphene',now);assert.equal(JSON.stringify(data),before);
-  const sample=data.jabs.find(j=>j.custom_id==='enclomiphene');
-  data.jabs.push({...sample,id:'extra-dose',occurred_at:'2026-11-09T08:00:00.000Z'});
-  data.jabs.push({...sample,id:'future-dose',occurred_at:'2026-11-13T22:00:00.000Z'});
-  const partial=usageWeek(data,'enclomiphene',now);assert.equal(partial[2].status,'Not logged');assert.deepEqual(partial[2].counts,{'Logged':1,'Not logged':1});
-  assert.deepEqual(partial.at(-1),initial.at(-1));
-  const linked=data.jabs.find(j=>j.id==='enclomiphene-08');linked.occurred_at='2026-11-07T21:00:00.000Z';
-  const moved=usageWeek(data,'enclomiphene',now);assert.equal(moved[0].status,'Logged');assert.equal(moved[1].status,null);
-  data.jabs=data.jabs.filter(j=>j.custom_id!=='vitamin-d');assert.deepEqual(usageWeek(data,'enclomiphene',now),moved);
-});
-test('weekly dates respect Settings DST and midnight, moved occurrences and unavailable plan times',()=>{
+test('411a: Last 7 days follows Settings DST and midnight, moved occurrences and unavailable plan times',()=>{
   const data=overviewAllFixture('tablets');data.jabs=[];data.occurrence_overrides=[];
   data.settings.timezone='Europe/Copenhagen';const at=Date.parse('2026-03-29T22:30:00Z');
   assert.equal(localDate(at,data.settings.timezone),'2026-03-30');
   data.plans=[{...data.plans[0],rule:'single',start_date:'2026-03-01',dates:['2026-03-01','2026-03-29'],local_time:'02:30',timezone:'Europe/Copenhagen'}];
   data.occurrence_overrides=[{plan_id:data.plans[0].id,original_date:'2026-03-01',scheduled_at:'2026-03-30T08:00:00Z',status:'planned'}];
   data.jabs=[{id:'local-first',custom_id:'enclomiphene',dose:1,occurred_at:'2026-03-23T23:00:00Z'}, {id:'too-old',custom_id:'enclomiphene',dose:1,occurred_at:'2026-03-23T22:59:59Z'}];
-  const days=usageWeek(data,'enclomiphene',at);
-  assert.deepEqual(days.map(d=>d.date),['2026-03-24','2026-03-25','2026-03-26','2026-03-27','2026-03-28','2026-03-29','2026-03-30']);
-  assert.deepEqual(days[0].counts,{Logged:1});assert.equal(days[5].clockGap,true);assert.equal(days[5].status,'Planned');assert.equal(days[6].status,'Planned');
-  assert.match(renderUsageWeek(data,data.substances.find(s=>s.id==='enclomiphene'),at),/clock-change time unavailable/);
+  const row=renderLastDays(data,at),cell=date=>row.split(`data-day-view="${date}"`)[1].split('</button>')[0];
+  assert.deepEqual([...row.matchAll(/data-day-view="([^"]+)"/g)].map(m=>m[1]),['2026-03-24','2026-03-25','2026-03-26','2026-03-27','2026-03-28','2026-03-29','2026-03-30']);
+  assert.match(cell('2026-03-24'),/data-log-mark="jab"/,'00:00 local on 24 Mar counts');assert.doesNotMatch(row,/2026-03-23/);
+  assert.match(cell('2026-03-29'),/aria-label="Clock-change time unavailable">◇/);assert.match(row,/Time unavailable/);
+  assert.match(cell('2026-03-30'),/aria-label="Moved">↗/,'the move to 30 Mar shows there, as on the Plan calendar');
 });
 test('custom medicines retain phases, all check-ins and user text without GLP-1 default Watch or Tips',()=>{
   const data=overviewAllFixture('testosterone'),html=renderHome(data,{now});
@@ -152,7 +146,8 @@ test('custom medicines retain phases, all check-ins and user text without GLP-1 
   }
   data.phase_text_overrides=['Rising','Peak','Falling','Low'].map(phase=>({substance_key:'overview-testosterone',phase,now_text:'My curve note',watch_text:'My observation',tip_text:'My personal text'}));
   const own=renderHome(data,{now});for(const text of ['My curve note','My observation','My personal text'])assert.ok(own.includes(text));
-  assert.match(renderHome(overviewAllFixture('glp1'),{now}),/<dt>Watch<\/dt>/);
+  // 405c: a GLP-1 medicine without an own pattern or a recent side effect shows no default Watch or Tip either.
+  assert.doesNotMatch(renderHome(overviewAllFixture('glp1'),{now}),/<dt>Watch<\/dt>|<dt>Tip<\/dt>/);
 });
 test('Facts and sources contains the exact owner purpose statement and preserves account facts',()=>{
   const html=renderSources(overviewAllFixture('first-use'));
@@ -161,7 +156,7 @@ test('Facts and sources contains the exact owner purpose statement and preserves
   assert.match(html,/A confirmed backup can also sign you in; Support cannot restore accounts/);
 });
 test('80 added previews cover all four widths and both themes; shell identifiers and 50 assets remain stable',()=>{
-  assert.equal(OVERVIEW_ALL_VARIANTS.length,80);assert.equal(SHELL_VERSION,'due-match-1');assert.equal(SHELL_PATHS.length,63);
+  assert.equal(OVERVIEW_ALL_VARIANTS.length,80);assert.equal(SHELL_VERSION,'overview-day-2');assert.equal(SHELL_PATHS.length,64);
   for(const {name,width,theme,kind} of OVERVIEW_ALL_VARIANTS) {
     const html=read('../../preview/'+name+'.html');assert.ok(html.includes(`--preview-width:${width}px`));assert.ok(html.includes(`data-theme="${theme}"`));
     assert.doesNotMatch(html,/<script\b|<form\b|href="[#/]/);

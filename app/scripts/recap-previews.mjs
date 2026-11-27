@@ -1,6 +1,7 @@
 import { writeFileSync, existsSync, lstatSync, unlinkSync } from 'node:fs';
 import { shell, renderJabs } from '../public/lib/render.js';
-import { renderRecap, renderRecapDay, renderRecapPicker } from '../public/lib/recap-ui.js';
+import { renderRecap, renderRecapPicker } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
 import { followedShell } from '../public/lib/coach-view.js';
 import { recapFixture, RECAP_NOW } from './recap-fixtures.mjs';
 import { formatReviewPreview,signalCss } from './preview-format.mjs';
@@ -35,7 +36,7 @@ export function buildRecapPreviews(directory,css,captureCss) {
     let body=tab==='jabs'?renderJabs(data,{now:RECAP_NOW}):renderRecap(data,{now:RECAP_NOW,period,anchor});
     body=shell(body,tab);
     if(data.view_context)body=followedShell(body,data.view_context,[]);
-    if(kind.startsWith('dialog'))body=`<div class="preview-scene">${body}<div class="static-overlay">${renderRecapDay(data,kind==='dialog-future'?'2026-11-15':'2026-11-14',{period,anchor,now:RECAP_NOW,staticOpen:true})}</div></div>`;
+    if(kind.startsWith('dialog'))body=`<div class="preview-scene">${body}<div class="static-overlay">${renderDayView(data,kind==='dialog-future'?'2026-11-15':'2026-11-14',{now:RECAP_NOW,staticOpen:true})}</div></div>`;
     if(kind.startsWith('picker-'))body=`<div class="preview-scene">${body}<div class="static-overlay">${renderRecapPicker(data,{period,anchor,now:RECAP_NOW,staticOpen:true})}</div></div>`;
     body=body.replace(/<(\/?)form\b/g,'<$1div').replace(/<a\b([^>]*?)\s+href="[#/][^"]*"([^>]*)>([\s\S]*?)<\/a>/g,'<span$1$2 data-preview-link>$3</span>');
     const html=`<!doctype html><html lang="en" data-theme="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${tab==='jabs'?'Doses':'Recap'} · Peakfade</title><style>${signalCss(css,body)}${captureCss}</style></head><body><div class="preview-frame" style="--preview-width:${width}px"><div class="preview-caption">Synthetic preview · ${theme} · ${width} px · 14 Nov 2026</div>${body}</div></body></html>`;

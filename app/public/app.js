@@ -11,6 +11,7 @@ import * as plannerUI from './lib/planner-ui.js';
 import * as planner from './lib/planner.js';
 import * as logsUI from './lib/logs-ui.js';
 import * as recapUI from './lib/recap-ui.js';
+import * as dayView from './lib/day-view.js';
 import * as logsController from './lib/logs-controller.js';
 import * as jabController from './lib/jab-controller.js';
 import * as sourcesUI from './lib/sources.js';
@@ -105,7 +106,7 @@ function logsDate() {
   return planner.validDate(date)?date:'';
 }
 function openLogs(date='',resetFilter=false) {
-  document.querySelector('#day-menu')?.close();if(resetFilter)logFilter='all';logLimit=40;focusLogs=!!date;logsMonth=(date||planner.localDate(Date.now(),data.settings.timezone)).slice(0,7);
+  document.querySelector('#day-view')?.close();if(resetFilter)logFilter='all';logLimit=40;focusLogs=!!date;logsMonth=(date||planner.localDate(Date.now(),data.settings.timezone)).slice(0,7);
   if(viewer.followed)selectedLogDate=date;
   const hash=`#all-entries${date&&!viewer.followed?'/'+date:''}`;
   if(location.hash===hash)draw();else location.hash=hash;
@@ -403,7 +404,7 @@ function draw() {
     // A prefilled Edit plan is complete, so its curve shows at once; Replace from date shows its waiting line until a date is chosen (398a item 4).
     if(editor.id)previewPlan();
   }
-  if(tab==='plan'&&planDay){const day=root.querySelector(`[data-calendar-day="${planDay}"]`);day?.scrollIntoView({block:'center'});day?.focus({preventScroll:true});openPlanDay(planDay);}
+  if(tab==='plan'&&planDay){const day=root.querySelector(`[data-calendar-day="${planDay}"]`);day?.scrollIntoView({block:'center'});day?.focus({preventScroll:true});void openDayView(planDay,{trigger:day,current});}
   if(tab==='home') {
     if(!viewer.followed)clearOverviewMenu=logsController.bindOverviewLogMenu(root,{document,canOpen:()=>session.status==='ready'});
     if(restoreLogFocus)document.querySelector('#overview-log-toggle')?.focus();
@@ -450,11 +451,12 @@ let loadSerial=0,pendingWrites=0;const writesSettled=[],heldFills=new Set(),edit
 const FILLS={api_keys:'api-keys',coaching:'coaching',reminders:'reminders',reminder_device:'reminders',account_email_state:'account',change_history:'change-history'};
 const FILL_SELECTOR=[...new Set(Object.values(FILLS))].map(id=>'#'+id).join(', ');
 const loadingState=value=>value?.loading===true&&!value.loaded;
-// Daniel 57652: All phases starts unfolded at the desktop breakpoint and folded on
-// phones. Once the person folds or unfolds it, that choice holds for this page load,
-// so a redraw never undoes it.
-let allPhasesChoice=null;
-const allPhasesOpen=()=>allPhasesChoice??Boolean(window.matchMedia?.(plannerUI.ALL_PHASES_OPEN_QUERY)?.matches);
+// 432a: each phase card's All phases follows its rule (open without Watch or Tip, folded
+// with either; planner-ui renderPhases). Once the person folds or unfolds one card, that
+// choice holds for that card for this page load, so a redraw never undoes it; a reload
+// applies the rule again. Nothing is stored.
+let allPhasesChoice={};
+const allPhasesOpen=()=>allPhasesChoice;
 // Page markup for the current tab, exactly as draw() writes it. A fill compares
 // one section of it before and after its read arrives.
 function pageContent(data,clock=Date.now()) {
@@ -845,14 +847,39 @@ function moveOccurrence(o) {
   });
 }
 function monthToday(){return planner.localDate(Date.now(),data.settings.timezone).slice(0,7);}
-function openPlanDay(date){
-  selectedPlanDate=date;
-  for(const day of root.querySelectorAll('[data-calendar-day]')){const selected=day.dataset.calendarDay===date;day.setAttribute('aria-pressed',String(selected));day.classList?.toggle('selected',selected);}
-  const content=plannerUI.renderDayMenu(data,date,{now:Date.now()});
+// 410a: one day view for every day cell (Plan calendar, Recap and Wellness cells, the
+// Body status line, All entries, planned rows, Overview's Last 7 days). It opens where
+// you are. With measurements paged by period, a cell outside Recap first loads the week
+// of its day (Recap and Wellness cells load their shown period before calling this).
+// Focus goes to the close button and returns to the cell, found again after a redraw.
+const DAY_TRIGGERS=[['recapCell','data-recap-cell'],['calendarDay','data-calendar-day'],['logsDay','data-logs-day'],['logDay','data-log-day'],['dayView','data-day-view']];
+async function openDayView(date,{trigger=null,load=true,current=()=>true}={}){
+  if(!data||!planner.validDate(date))return;
+  const clock=Date.now(),key=DAY_TRIGGERS.find(([name])=>trigger?.dataset?.[name]!=null),selector=key?`[${key[1]}="${trigger.dataset[key[0]]}"]`:null;
+  if(load&&data.metric_summary&&date<=planner.localDate(clock,data.settings.timezone))await ensureRecapMeasurements('week',date,clock);
+  if(!current()||!data)return;
+  if(tab==='plan'){
+    selectedPlanDate=date;
+    for(const day of root.querySelectorAll('[data-calendar-day]')){const selected=day.dataset.calendarDay===date;day.setAttribute('aria-pressed',String(selected));day.classList?.toggle('selected',selected);}
+  }
+  const content=dayView.renderDayView(data,date,{now:clock});
   dialogRoot.innerHTML=viewer.followed?coachView.readOnlyMarkup(content,canPlan()).replace('<div class="dialog-heading">',coachView.banner(data.view_context)+'<div class="dialog-heading">'):content;
-  const dialog=document.querySelector('#day-menu');dialog.showModal();
-  dialog.querySelector('[data-action="close"]').onclick=()=>dialog.close();
-  dialog.addEventListener('close',()=>{if(dialogRoot.contains(dialog))dialogRoot.innerHTML='';});
+  const dialog=document.querySelector('#day-view');if(!dialog)return;
+  const close=dialog.querySelector('.dialog-heading [data-action="close"]');
+  if(close)close.onclick=()=>dialog.close();
+  dialog.addEventListener('close',()=>{
+    // A follow-on dialog (Log dose, Move, an edit) replaces the view and keeps the focus.
+    if(!dialogRoot.contains(dialog))return;
+    dialogRoot.innerHTML='';
+    const target=(selector&&root.querySelector(selector))||trigger;
+    if(current()&&target?.isConnected)target.focus({preventScroll:true});
+  },{once:true});
+  dialog.showModal();close?.focus?.();
+}
+// The plan editor lives on Plan: from another page the day view's plan buttons open it there.
+function showPlanEditor(){
+  if(tab!=='plan'){history.replaceState(null,'','#plan');planHash='#plan';}
+  draw();
 }
 function openMonthPicker(title,year,focus){
   const heading=title.closest('.month-heading'),host=heading.parentElement;
@@ -882,9 +909,9 @@ function showPlanningDialog(html,plan=false){
 let settingsMenuHash=null,settingsFromMenu=false;
 async function pageClick(event){
   settingsMenuHash=event.target?.closest?.('[data-settings-nav] a')?.getAttribute?.('href')??null;
-  // A click on All phases' summary toggles it after this handler: remember the new state.
-  const phasesSummary=event.target?.closest?.('details.all-phases > summary');
-  if(phasesSummary)allPhasesChoice=!phasesSummary.parentElement?.open;
+  // A click on All phases' summary toggles it after this handler: remember the new state for that card.
+  const phasesSummary=event.target?.closest?.('details.all-phases > summary'),phasesCard=phasesSummary?.parentElement?.dataset?.phases;
+  if(phasesSummary&&phasesCard)allPhasesChoice={...allPhasesChoice,[phasesCard]:!phasesSummary.parentElement.open};
   const generation=dataGeneration,current=()=>generation===dataGeneration;
   const download=event.target.closest('a[download]');
   if(download?.hasAttribute?.('download')){
@@ -907,14 +934,15 @@ async function pageClick(event){
   const modeChoice=event.target.closest('[data-mode-open]');
   if(modeChoice?.dataset.modeOpen!==undefined){event.preventDefault();openModeSelector();return;}
   const planned=event.target.closest('[data-view-plan]');
-  if(viewer.followed&&planned?.dataset.viewPlan&&planner.validDate(planned.dataset.viewPlan)){event.preventDefault();month=planned.dataset.viewPlan.slice(0,7);history.replaceState(null,'','#plan');planHash='#plan';draw();openPlanDay(planned.dataset.viewPlan);return;}
+  if(viewer.followed&&planned?.dataset.viewPlan&&planner.validDate(planned.dataset.viewPlan)){event.preventDefault();month=planned.dataset.viewPlan.slice(0,7);history.replaceState(null,'','#plan');planHash='#plan';draw();await openDayView(planned.dataset.viewPlan,{current});return;}
   const entry=event.target.closest('[data-view-entry]');
   if(viewer.followed&&entry){dialogRoot.innerHTML=coachView.detail(data,entry.dataset.viewEntry,entry.dataset.id);const d=document.querySelector('#view-detail-dialog');d.showModal();d.querySelector('[data-action="close"]').onclick=()=>d.close();d.addEventListener('close',()=>{if(current())dialogRoot.innerHTML='';});return;}
   if(viewer.followed){const b=event.target.closest('button');if(b&&!coachView.viewAction(b)&&!b.hasAttribute('data-history-more')&&!(canPlan()&&coachView.planningAction(b)))return;}
   const addMedication=event.target.closest('[data-add-medication]');
   if(addMedication?.dataset.addMedication!==undefined&&data&&!viewer.followed){event.preventDefault();const select=addMedication.closest('form').querySelector('[name="medication_id"]');openMedicationDialog({data,select,dialogRoot,api:boundApi(generation),current:()=>current()&&!viewer.followed&&viewer.interactive&&session.status==='ready'});return;}
   const link=event.target.closest('[data-see-logs]');
-  if(link?.dataset.seeLogs){event.preventDefault();openLogs(link.dataset.seeLogs,true);return;}
+  // 410a: from All entries itself (its calendar opens the day view) the list keeps its filter; elsewhere it shows All.
+  if(link?.dataset.seeLogs){event.preventDefault();openLogs(link.dataset.seeLogs,tab!=='all-entries');return;}
   const button=event.target.closest('button');if(!button||!data)return;
   try {
     if(button.hasAttribute('data-level-average')){await toggleLevelAverage();return;}
@@ -969,9 +997,13 @@ async function pageClick(event){
       await ensureRecapMeasurements(period,anchor,clock);
       if(!current()||!overview&&(period!==recapPeriod||anchor!==recapAnchor))return;
       const trigger=root.querySelector(`[data-recap-cell="${button.dataset.recapCell}"]`)??button;
-      recapUI.openRecapDay({data,day:button.dataset.recapDay,period,anchor,now:clock,dialogRoot,trigger,current,identity:viewer.followed?coachView.banner(data.view_context):''});return;
+      await openDayView(button.dataset.recapDay,{trigger,load:false,current});return;
     }
-    if(button.dataset.logsDay){openLogs(button.dataset.logsDay);return;}
+    // 410a: the All entries calendar, planned rows, the Plan calendar and Overview's Last 7
+    // days open the day view in place; See in All entries inside it jumps the list.
+    if(button.dataset.logsDay||button.dataset.calendarDay||button.dataset.logDay||button.dataset.dayView){
+      await openDayView(button.dataset.logsDay??button.dataset.calendarDay??button.dataset.logDay??button.dataset.dayView,{trigger:button,current});return;
+    }
     if(button.dataset.monthPicker){if(button.getAttribute('aria-expanded')==='true')closeMonthPicker(button);else openMonthPicker(button,Number(button.dataset.shownMonth.slice(0,4)));return;}
     if(button.dataset.pickerYears){const title=pickerTitle(button.dataset.pickerFor),from=Number(button.dataset.pickerFrom);if(title)openYearPicker(title,Number(button.dataset.pickerYears),from?`[data-picker-year="${from}"]`:`[aria-label="${button.getAttribute('aria-label')}"]`);return;}
     if(button.dataset.pickerYear){const title=pickerTitle(button.dataset.pickerFor);if(title)openMonthPicker(title,Number(button.dataset.pickerYear),`[aria-label="${button.getAttribute('aria-label')}"]`);return;}
@@ -990,18 +1022,17 @@ async function pageClick(event){
     if(button.hasAttribute('data-logs-newest')){openLogs();return;}
     
     if(button.hasAttribute('data-plans-all')){const expanded=button.getAttribute('aria-expanded')!=='true';button.setAttribute('aria-expanded',String(expanded));button.textContent=expanded?'Show fewer':`Show all ${button.dataset.plansAll}`;logsController.focusListToggle(button);return;}
-    if(button.dataset.calendarDay||button.dataset.logDay){openPlanDay(button.dataset.calendarDay??button.dataset.logDay);return;}
-    if(button.dataset.dayLog){document.querySelector('#day-menu')?.close();openJab(null,null,button.dataset.dayLog);return;}
-    if(button.dataset.dayPlan){document.querySelector('#day-menu')?.close();editor={date:button.dataset.dayPlan,rule:button.dataset.dayRule};draw();return;}
-    if(button.dataset.entryZone){document.querySelector('#day-menu')?.close();logsController.openEntryZone(button.dataset.entryZone,button.dataset.id,{data,dialogRoot,api:boundApi(generation),load:()=>current()?load():undefined,message:text=>{if(current())message(text);}});return;}
-    if(button.dataset.logEdit)document.querySelector('#day-menu')?.close();
+    if(button.dataset.dayLog){document.querySelector('#day-view')?.close();openJab(null,null,button.dataset.dayLog);return;}
+    if(button.dataset.dayPlan){document.querySelector('#day-view')?.close();editor={date:button.dataset.dayPlan,rule:button.dataset.dayRule};showPlanEditor();return;}
+    if(button.dataset.entryZone){document.querySelector('#day-view')?.close();logsController.openEntryZone(button.dataset.entryZone,button.dataset.id,{data,dialogRoot,api:boundApi(generation),load:()=>current()?load():undefined,message:text=>{if(current())message(text);}});return;}
+    if(button.dataset.logEdit)document.querySelector('#day-view')?.close();
     if(await logsController.logClick(button,{data,dialogRoot,quickCheckInDraft,manageEffects:{confirmLeave:message=>current()&&viewer.interactive&&confirm(message),navigate:()=>{if(!current()||!viewer.interactive)return;if(location.hash==='#settings/effects')draw();else location.hash='#settings/effects';}},onEffectSaved:effect=>{if(current())effectSaved(effect);},api:boundApi(generation),load:()=>current()?load():undefined,message:text=>{if(current())message(text);},canSubmit:()=>current()&&session.status==='ready'&&!deletionComplete}))return;
     if(!current())return;
-    if(button.dataset.planEdit||button.dataset.planReplace){document.querySelector('#day-menu')?.close();editor={id:button.dataset.planEdit??button.dataset.planReplace,replace:!!button.dataset.planReplace};draw();return;}
+    if(button.dataset.planEdit||button.dataset.planReplace){document.querySelector('#day-view')?.close();editor={id:button.dataset.planEdit??button.dataset.planReplace,replace:!!button.dataset.planReplace};showPlanEditor();return;}
     if(button.dataset.planDelete){if(!confirm('Delete the future plan? Earlier entries and logged doses stay unchanged.'))return;await api(`plans/${button.dataset.planDelete}`,'DELETE');await load();return;}
     if(button.dataset.month){const d=new Date(`${month}-01`);d.setUTCMonth(d.getUTCMonth()+Number(button.dataset.month));month=d.toISOString().slice(0,7);draw();return;}
     if(button.dataset.occurrence){
-      const id=button.dataset.occurrence,action=button.dataset.occAction;document.querySelector('#day-menu')?.close();
+      const id=button.dataset.occurrence,action=button.dataset.occAction;document.querySelector('#day-view')?.close();
       if(action==='taken'||action==='move'){const o=await api(`occurrences/${id}`);if(!current())return;if(action==='taken')openJab(null,o);else moveOccurrence(o);}
       else if(canPlan()&&action==='skip')showPlanningDialog(coachView.planningDialog(data,coachNotes.noteDialog(data,'occurrence',id,{action:'skip'})));
       else{await api(`occurrences/${id}`,'PUT',{action});await load();}return;
@@ -1015,7 +1046,7 @@ async function pageClick(event){
       if(date)document.querySelector('#plan-doses')?.lastElementChild?.querySelector('[name="step_dose"]')?.focus();return;}
     if(button.hasAttribute('data-editor-remove')){plannerUI.clearSaveNotice(button.closest('form'));button.closest('.editor-row,.dose-row').remove();previewPlan();return;}
     if(button.dataset.range){label=button.dataset.range;range=rangeFor(label,now,engineJabs(data));crosshair=null;draw();return;}
-    if(button.dataset.edit){document.querySelector('#day-menu')?.close();openJab(button.dataset.edit);return;}
+    if(button.dataset.edit){document.querySelector('#day-view')?.close();openJab(button.dataset.edit);return;}
     if(button.dataset.delete){if(!confirm('Delete this dose?'))return;await api(`jabs/${button.dataset.delete}`,'DELETE');await load();message('Dose deleted.');return;}
     if(button.dataset.medDelete){const id=button.dataset.medDelete;if(!confirm('Reset this model to its defaults, or delete this custom medication if unused?'))return;await api(`medications/${id}`,'DELETE');await load();message('Medication updated.');return;}
     const action=button.dataset.action;
@@ -1111,7 +1142,7 @@ root.addEventListener('change',event=>{
   }
 });
 document.addEventListener('keydown',event=>{if(event.key!=='Escape')return;const picker=event.target.closest?.('.month-picker');const title=picker&&pickerTitle(picker.dataset.pickerFor);if(!title)return;event.preventDefault();closeMonthPicker(title);});
-window.addEventListener('hashchange',()=>{settingsFromMenu=settingsMenuHash===location.hash;settingsMenuHash=null;if(session.status!=='ready')return;document.querySelector('#day-menu')?.close();document.querySelector('#recap-day-dialog')?.close();document.querySelector('#recap-picker-dialog')?.close();editor=null;planHash=null;logLimit=40;focusLogs=logsUI.canonicalLogHash(location.hash).startsWith('#all-entries/');logsMonth=null;if(data){if(switchSettingsTab())return;draw();if(tab==='home'&&!viewer.followed)void dueWatch.sync();}});
+window.addEventListener('hashchange',()=>{settingsFromMenu=settingsMenuHash===location.hash;settingsMenuHash=null;if(session.status!=='ready')return;document.querySelector('#day-view')?.close();document.querySelector('#recap-picker-dialog')?.close();editor=null;planHash=null;logLimit=40;focusLogs=logsUI.canonicalLogHash(location.hash).startsWith('#all-entries/');logsMonth=null;if(data){if(switchSettingsTab())return;draw();if(tab==='home'&&!viewer.followed)void dueWatch.sync();}});
 // The browser keeps its own install banner (no preventDefault); Settings offers the same prompt.
 window.addEventListener('beforeinstallprompt',event=>{installPrompt=event;refreshInstall();});
 window.addEventListener('appinstalled',()=>{installPrompt=null;installDone=true;refreshInstall();});

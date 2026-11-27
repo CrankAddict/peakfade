@@ -5,7 +5,9 @@ import { vialUnits, vialFacts } from '../public/lib/logs.js';
 import { refreshVialUnits } from '../public/lib/jab-controller.js';
 import { renderJabForm, renderJabs, renderHome } from '../public/lib/render.js';
 import { renderVials, renderLogForm, renderAllLogs, renderLogRow, dayLogsView } from '../public/lib/logs-ui.js';
-import { renderRecapDay } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
+// 410a: Recap's day cells open the shared day view.
+const recapDay=(data,day,options={})=>renderDayView(data,day,{now:options.now});
 import { logPayload } from '../public/lib/logs-controller.js';
 import { supplyPrice } from '../public/lib/decimal.js';
 import { localDate } from '../public/lib/planner.js';
@@ -52,7 +54,7 @@ test('vial units share the dose amount pill; ordinary rows keep their markup',as
   const logged=renderJabs(data,{now}),pill='<span class="pill">2.5 mg = 25 units (0.25 mL)</span>';
   for(const [view,html] of [
     ['Doses',logged],['All entries',renderAllLogs(data,{now})],
-    ['Plan day logs',dayLogsView(data,day,{now}).html],['Recap day medicines',renderRecapDay(data,day,{now})],
+    ['Plan day logs',dayLogsView(data,day,{now}).html],['Recap day medicines',recapDay(data,day,{now})],
   ])await t.test(view,()=>{
     const markup=html.replaceAll('\u00a0',' ');
     assert.ok(markup.includes(pill),'the complete dose and conversion use the existing amount pill');

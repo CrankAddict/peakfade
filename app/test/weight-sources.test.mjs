@@ -4,8 +4,12 @@ import { readFileSync } from 'node:fs';
 import { sourceFixture, now, day } from '../scripts/weight-source-previews.mjs';
 import { renderWellness } from '../public/lib/wellness.js';
 import { renderWeight, renderWeightReadout, renderAllLogs } from '../public/lib/logs-ui.js';
-import { renderRecap, renderRecapDay } from '../public/lib/recap-ui.js';
-import { renderPlan, renderDayMenu } from '../public/lib/planner-ui.js';
+import { renderRecap } from '../public/lib/recap-ui.js';
+import { renderPlan } from '../public/lib/planner-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
+// 410a: the Plan calendar and Recap cells open the same shared day view.
+const recapDay=(data,day,options={})=>renderDayView(data,day,{now:options.now,staticOpen:options.staticOpen});
+const planDay=recapDay;
 import { detail } from '../public/lib/coach-view.js';
 import { withEffectiveWeights } from '../public/lib/daily-metrics.js';
 import { renderMetricSettings } from '../public/lib/metric-ui.js';
@@ -31,7 +35,7 @@ for(const [id,label] of [['manual','Manual'],['garmin','Garmin'],['intervals','I
     }
     assert.doesNotMatch(renderWeightReadout(d,w.id),names);
     const selected=renderAllLogs(d,{...opts,date:day});
-    for(const html of [renderDayMenu(d,day,opts),renderRecapDay(d,day,opts),selected,detail({...d,view_context:{shared_name:'Alex',role:'watch',picker_code:'TEST'}},'weight',w.id)]){
+    for(const html of [planDay(d,day,opts),recapDay(d,day,opts),selected,detail({...d,view_context:{shared_name:'Alex',role:'watch',picker_code:'TEST'}},'weight',w.id)]){
       if(expected)assert.ok(html.includes(expected));
       assert.ok(body(html).includes(label));
     }
@@ -45,7 +49,7 @@ test('title lines follow displayed values, preserve the note switch and escape j
   const sources=valueSources(d,[key,other,key,...d.daily_metric_values]);
   assert.equal(titleLines(d,sources),line('Includes data from Garmin')+line('Includes data from Intervals.icu')+line('Includes data from A &amp; B and Scale &lt;2&gt;'));
   assert.equal(titleLines({...d,intervals_note:null},sources),line('Includes data from Garmin')+line('Includes data from Intervals.icu')+line('Includes data from A &amp; B and Scale &lt;2&gt;'));
-  assert.doesNotMatch(renderDayMenu(d,'2026-11-21',opts),/class="source-attribution"/);
+  assert.doesNotMatch(planDay(d,'2026-11-21',opts),/class="source-attribution"/);
   assert.doesNotMatch(renderAllLogs(d,{...opts,filter:'jab'}),/class="source-attribution"/);
   // The imported weight on another day must not leak into the selected Manual group.
   const selected=renderAllLogs(d,{...opts,date:'2026-11-21'});
@@ -85,12 +89,20 @@ test('five standalone review pages use the requested frames, data, headings and 
     assert.ok(sample.includes('7-day average 81.5\u00a0kg')&&sample.includes('Tue 24 Nov 2026'));
     assert.ok(sample.includes('Latest weight: 81.2 kg (Intervals.icu).'),'the MCP text still identifies the source');
   }
-  const opened=pages[2].split('<dialog id="recap-day-dialog"')[1];
-  assert.ok(opened.includes(both));
-  assert.match(opened,/81\.1\u00a0kg · Garmin/);
-  assert.match(opened,/7 h 30 min<\/span><span class="measurement-source">Intervals\.icu/);
-  assert.match(opened,/54 ms · RMSSD<\/span><span class="measurement-source">Manual/);
-  assert.match(pages[3].split('<dialog id="day-menu"')[1],/81\.1\u00a0kg<\/span> · Garmin/);
-  assert.match(pages[3].split('<dialog id="day-menu"')[1],/Check-in<\/strong> · <span class="entry-unit">Feel: OK<\/span> · Manual/);
+  // 410a: Wellness (03) and Plan (04) open the same day view. 418a: a body value appears once, under
+  // Measurements or in its Wellness signals line, always with its source.
+  for(const page of [pages[2],pages[3]]){
+    const opened=page.split('<dialog id="day-view"')[1];
+    assert.ok(opened.includes(both));
+    assert.match(opened,/81\.1 kg<\/span> · Garmin/);
+    assert.match(opened,/7 h 30 min(?:<\/span><span class="measurement-source">| · )Intervals\.icu/);assert.equal(opened.split('7 h 30 min').length-1,1);
+    assert.match(opened,/54 ms · RMSSD(?:<\/span><span class="measurement-source">| · )Manual/);assert.equal(opened.split('54 ms · RMSSD').length-1,1);
+    assert.match(opened,/Check-in<\/strong> · <span class="entry-unit">Feel: OK<\/span> · Manual/);
+  }
+  // Negative control: the old Recap pop-up weight line ("81.1 kg · Garmin" in one paragraph) is gone.
+  const opened=pages[2].split('<dialog id="day-view"')[1];
+  assert.doesNotMatch(opened,/81\.1\u00a0kg · Garmin/);
+  assert.doesNotMatch(pages[3],/<dialog id="day-menu"|<dialog id="recap-day-dialog"/);
+  assert.match(pages[3].split('<dialog id="day-view"')[1],/81\.1\u00a0kg<\/span> · Garmin/);
   assert.doesNotMatch(body(pages[4]),/· (?:Manual|Garmin|Intervals\.icu)/);
 });

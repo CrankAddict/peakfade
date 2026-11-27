@@ -7,6 +7,7 @@ import * as logs from '../public/lib/logs.js';
 import * as logsUI from '../public/lib/logs-ui.js';
 import * as logsController from '../public/lib/logs-controller.js';
 import * as plannerUI from '../public/lib/planner-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
 import * as planner from '../public/lib/planner.js';
 import * as entryTime from '../public/lib/entry-time.js';
 import * as render from '../public/lib/render.js';
@@ -83,15 +84,16 @@ test('R2 each filter, bounded batches and go-to-date include empty and older-tha
   assert.throws(()=>logs.logPage(data,{date:'2030-02-30'}),/valid date/);
   assert.throws(()=>logs.logPage(data,{filter:'vial'}),/filter/);
 });
-test('R2/R3 shared compact rows route each kind, escape names and day menu and calendar share all four log types',()=>{
-  const data=calendarLogsFixture(),rows=logs.allLogEntries(data,opts),menu=plannerUI.renderDayMenu(data,'2030-03-14',opts);
+test('R2/R3 shared compact rows route each kind, escape names and day view and calendar share all four log types',()=>{
+  // 410a: the shared day view replaces the Plan day menu.
+  const data=calendarLogsFixture(),rows=logs.allLogEntries(data,opts),menu=renderDayView(data,'2030-03-14',opts);
   for(const kind of ['jab','weight','effect','checkin','vial']){
     const row=rows.find(r=>r.kind===kind&&r.day==='2030-03-14'),html=logsUI.renderLogRow(data,row,{...opts,dayHeading:true,showSource:true});assert.ok(menu.includes(html));
     const attribute=kind==='jab'?'data-edit':kind==='checkin'?'data-log-edit':'data-log-edit';assert.ok(html.includes(attribute+'='));
   }
   assert.match(menu,/href="#all-entries\/2030-03-14"[^>]*>See in All entries/);
   assert.match(menu,/Log another dose/);assert.doesNotMatch(menu,/UTC\+1/);
-  data.vials[1].name='<img src=x onerror=alert(1)>';assert.match(plannerUI.renderDayMenu(data,'2030-03-14',opts),/Started using<\/strong> &lt;img/);
+  data.vials[1].name='<img src=x onerror=alert(1)>';assert.match(renderDayView(data,'2030-03-14',opts),/Started using<\/strong> &lt;img/);
   const cells=html=>html.match(/<div class="month-grid">([\s\S]*?)<\/div>/)[1];
   const marked=cells(plannerUI.renderPlan(data,opts)),jabsOnly=cells(plannerUI.renderPlan({...data,weights:[],side_effects:[],feelings:[],check_ins:[],vials:[]},opts));
   assert.notEqual(marked,jabsOnly);for(const kind of ['weight','effect','checkin']){assert.ok(marked.includes(`data-log-mark="${kind}"`));assert.ok(!jabsOnly.includes(`data-log-mark="${kind}"`));}
@@ -146,7 +148,7 @@ function controller(data,t,confirm=()=>true) {
   const element=()=>({innerHTML:'',textContent:'',dataset:{},hidden:false,listeners:{},setAttribute(){},focus(){},scrollIntoView(){},contains(){return true;},addEventListener(type,fn){(this.listeners[type]??=[]).push(fn);},async fire(type,event){for(const fn of this.listeners[type]??[])await fn(event);},querySelector(){return null;}});
   for(const id of ['#app','#dialog-root','#message'])nodes[id]=element();
   const dialogs={};
-  for(const id of ['#day-menu','#jab-dialog','#log-dialog']){
+  for(const id of ['#day-view','#jab-dialog','#log-dialog']){
     const controls=Object.fromEntries(['[type="submit"]','#planned-jab-note','#repeat-plan','#jab-error','[role="alert"]'].map(key=>[key,element()]));
     const form={...element(),values:{},querySelector:s=>controls[s]??null,querySelectorAll:()=>[]};
     dialogs[id]={...element(),form,showModal(){this.open=true;},close(){this.open=false;return this.fire('close');},querySelector:s=>s==='form'?form:s==='[data-action="close"]'?{}:element()};
@@ -180,11 +182,11 @@ test('R2/R3 real controller routes all five edits and calendar link to the selec
   assert.match(h.nodes['#app'].innerHTML,/<h1>All entries/);
   await h.click({edit:'round2-jab'});assert.equal(h.dialogs['#jab-dialog'].open,true);assert.match(h.nodes['#dialog-root'].innerHTML,/Edit dose/);
   for(const [kind,id,title]of [['weight','round2-weight','Edit weight'],['effect','round2-effect','Edit side effect'],['vial','synthetic-vial','Edit supply']]){
-    await h.click({calendarDay:'2030-03-14'});assert.equal(h.dialogs['#day-menu'].open,true);
-    await h.click({logEdit:kind,id});assert.equal(h.dialogs['#day-menu'].open,false);assert.equal(h.dialogs['#log-dialog'].open,true);assert.ok(h.nodes['#dialog-root'].innerHTML.includes(title));
+    await h.click({calendarDay:'2030-03-14'});assert.equal(h.dialogs['#day-view'].open,true);
+    await h.click({logEdit:kind,id});assert.equal(h.dialogs['#day-view'].open,false);assert.equal(h.dialogs['#log-dialog'].open,true);assert.ok(h.nodes['#dialog-root'].innerHTML.includes(title));
   }
   await h.click({logEdit:'checkin',id:'legacy:2030-03-12'});assert.equal(h.dialogs['#log-dialog'].open,true);assert.match(h.nodes['#dialog-root'].innerHTML,/Edit check-in/);assert.match(h.nodes['#dialog-root'].innerHTML,/Time not set/);
-  await h.click({calendarDay:'2030-03-14'});await h.click({seeLogs:'2030-03-14'});h.windows.hashchange();assert.equal(h.dialogs['#day-menu'].open,false);assert.match(h.nodes['#app'].innerHTML,/id="logs-2030-03-14"/);
+  await h.click({calendarDay:'2030-03-14'});await h.click({seeLogs:'2030-03-14'});h.windows.hashchange();assert.equal(h.dialogs['#day-view'].open,false);assert.match(h.nodes['#app'].innerHTML,/id="logs-2030-03-14"/);
   assert.equal(h.requests.length,1,'Viewing and opening edits does not write or refetch');
 });
 test('R2/R4 real controller handles filters, calendar-day selection, batches and month navigation',async t=>{
@@ -194,11 +196,13 @@ test('R2/R4 real controller handles filters, calendar-day selection, batches and
   await h.click({},['data-logs-more']);assert.ok(rowCount(h.nodes['#app'].innerHTML)>40);
   for(const [filter]of logs.LOG_FILTERS){await h.nodes['#app'].fire('change',{target:{name:'log_filter',value:filter}});const kinds=[...h.nodes['#app'].innerHTML.matchAll(/data-log-kind="([^"]+)"/g)].map(m=>m[1]);assert.ok(kinds.length);assert.ok(filter==='all'||kinds.every(k=>k===(['feeling','hunger','cravings','readiness'].includes(filter)?'checkin':filter)));}
   await h.nodes['#app'].fire('change',{target:{name:'log_filter',value:'feeling'}});
-  await h.click({logsDay:'2030-03-10'});h.windows.hashchange();assert.match(h.nodes['#app'].innerHTML,/No matching entries on 10 Mar/);assert.match(h.nodes['#app'].innerHTML,/<option value="feeling" selected>/);
+  // 410a: a calendar day opens the day view in place; its See in All entries link jumps the list and keeps the filter.
+  await h.click({logsDay:'2030-03-10'});assert.equal(h.dialogs['#day-view'].open,true);assert.equal(h.location.hash,'#all-entries');
+  await h.click({seeLogs:'2030-03-10'});h.windows.hashchange();assert.equal(h.dialogs['#day-view'].open,false);assert.match(h.nodes['#app'].innerHTML,/No matching entries on 10 Mar/);assert.match(h.nodes['#app'].innerHTML,/<option value="feeling" selected>/);
   await h.click({},['data-logs-newest']);h.windows.hashchange();assert.doesNotMatch(h.nodes['#app'].innerHTML,/Nothing logged on/);
   h.location.hash='#plan';h.windows.hashchange();let html=h.nodes['#app'].innerHTML.split('<section class="month-entries">')[1].split('</section>')[0];assert.equal(rowCount(html),3);
   await h.click({seeLogs:'2030-03-31'});assert.equal(h.location.hash,'#all-entries/2030-03-31');h.windows.hashchange();assert.match(h.nodes['#app'].innerHTML,/<h1>All entries<\/h1>/);assert.match(h.nodes['#app'].innerHTML,/<option value="all" selected>/);
-  await h.click({logDay:'2030-03-15'});assert.equal(h.dialogs['#day-menu'].open,true);assert.match(h.nodes['#dialog-root'].innerHTML,/Log as done/);
+  await h.click({logDay:'2030-03-15'});assert.equal(h.dialogs['#day-view'].open,true);assert.match(h.nodes['#dialog-root'].innerHTML,/Log as done/);
 });
 test('R1-R5 and Overview previews are self-contained with mixed-history examples',()=>{
   const directory=new URL(previewName('../../preview/'),import.meta.url),names=readdirSync(directory);assert.equal(names.length,2430);
@@ -214,11 +218,13 @@ test('P2 real calendar handlers keep filter, select and scroll to exact or earli
   let scrolled=0,focused=0;
   h.nodes['#app'].querySelector=s=>s==='.log-day'?{scrollIntoView(){scrolled++;},focus(){focused++;}}:null;
   await h.nodes['#app'].fire('change',{target:{name:'log_filter',value:'weight'}});
-  await h.click({logsDay:'2030-03-14'});h.windows.hashchange();
+  // 410a: the calendar day opens the day view; See in All entries in it selects and scrolls to the day.
+  await h.click({logsDay:'2030-03-14'});assert.equal(h.dialogs['#day-view'].open,true);assert.equal(scrolled,0,'opening the day view leaves the list where it is');
+  await h.click({seeLogs:'2030-03-14'});h.windows.hashchange();
   assert.match(h.nodes['#app'].innerHTML,/data-logs-day="2030-03-14"[^>]*aria-pressed="true"/);
   assert.match(h.nodes['#app'].innerHTML,/<option value="weight" selected>/);
   assert.equal(scrolled,1);assert.equal(focused,1);
-  await h.click({logsDay:'2030-03-10'});h.windows.hashchange();
+  await h.click({logsDay:'2030-03-10'});await h.click({seeLogs:'2030-03-10'});h.windows.hashchange();
   assert.match(h.nodes['#app'].innerHTML,/No matching entries on 10 Mar\. Showing 7 Mar\./);
   assert.match(h.nodes['#app'].innerHTML,/data-logs-day="2030-03-10"[^>]*aria-pressed="true"/);
   assert.equal(scrolled,2);

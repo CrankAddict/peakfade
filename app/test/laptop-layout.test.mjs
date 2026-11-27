@@ -58,7 +58,9 @@ function laptopContract(source,width,theme) {
   assert.equal(style(r,'.log-navigation')['font-size'],'15px');
   assert.equal(style(r,'.log-navigation')['flex-wrap'],'nowrap');
   assert.equal(style(r,'.log-navigation a')['min-height'],'44px');
-  assert.equal(style(r,'.home-summary').display,width>=1000?'grid':'contents');
+  // 430a: below 1000 px the summary is a flex column only so `order` keeps the phone order.
+  assert.equal(style(r,'.home-summary').display,width>=1000?'grid':'flex');
+  for(const column of ['.home-levels','.home-side'])assert.equal(style(r,column,`.home-summary ${column}`).display,width>=1000?'block':'contents',column);
   assert.equal(style(r,'.all-logs-layout').display,width>=1000?'grid':'contents');
   if(width>=1000){
     assert.equal(style(r,'.home-summary')['grid-template-columns'],'minmax(0,1fr) minmax(0,1fr)');
@@ -103,7 +105,10 @@ test('L0 phone header, Logs row, Overview spacing/weight and dropdown stay accep
     assert.equal(style(r,'.levels-grid','.levels .levels-grid')['margin-top'],'4px');
     assert.equal(style(r,'.weight-now')['font-size'],'22px');
     assert.equal(style(r,'.weight-now','.home-summary .weight-now').margin,'0');
-    for(const selector of ['.home-summary','.home-levels','.all-logs-layout','.logs-list'])assert.equal(style(r,selector).display,'contents');
+    for(const selector of ['.home-levels','.home-side','.all-logs-layout','.logs-list'])assert.equal(style(r,selector).display,'contents');
+    // 430a: the phone summary is one flex column whose `order` gives Now, Last 7 days, check-in, phases.
+    assert.deepEqual([style(r,'.home-summary').display,style(r,'.home-summary')['flex-direction']],['flex','column']);
+    assert.deepEqual(['.levels','.last-days','.checkin-panel','.phase-list'].map(s=>style(r,`.home-summary ${s}`).order),['1','2','3','4']);
     assert.equal(style(r,'.log-filter').margin,'0 0 16px');
     assert.equal(style(r,'.log-filter select').width,'auto');
   }
@@ -129,7 +134,8 @@ test('L3 one shared Overview retains reading order and naturally growing two-med
     assert.ok(order.every((at,i)=>at>=0&&(!i||at>order[i-1])));
     assert.equal((html.match(/class="level-card"/g)||[]).length,two?2:1);
     assert.equal((html.match(/class="phase-row"/g)||[]).length,two?2:1);
-    assert.match(html,/<\/section><\/div>\s*<section class="panel graph-panel">/);
+    // 430a: the summary closes with Last 7 days in the right column (.home-side).
+    assert.match(html,/<\/section><\/div><\/div>\s*<section class="panel graph-panel">/);
   }
   // Decorative marks, the responsive SVG and the stretched Weight chart do not constrain Overview.
   // Summary clipping hides only the separator before a wrapped line; intrinsic minimum width protects the text.

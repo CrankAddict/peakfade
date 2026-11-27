@@ -84,6 +84,7 @@ test('round 2: Open coach mode is an explicit button using the existing discard 
   assert.equal(h.run('viewer.selected'),target);assert.match(h.root.innerHTML,/Coach mode · New person · N6T2/);
 });
 import * as recapUI from '../public/lib/recap-ui.js';
+import * as dayView from '../public/lib/day-view.js';
 
 test('real login landing opens once on own Overview without fetching a person, while invitation links win',async()=>{
   const values=new Map(),storage={getItem:k=>values.get(k),setItem:(k,v)=>values.set(k,v)};
@@ -164,7 +165,7 @@ function harness({empty=false,storage,hash='#doses',invitations=[],invitationErr
   const own=appetiteFixture();own.account_email='actor@example.test';own.auth_mode='own';own.settings.theme='dark';
   if(empty){for(const key of ['jabs','weights','check_ins','side_effects','vials','plans','feelings','daily_appetite'])own[key]=[];own.substances=own.substances.filter(s=>!s.custom);own.settings.setup_completed_at=null;}
   const following=[{...meta(A),id:A.slice(6),can_plan:0},{...meta(B),id:B.slice(6),can_plan:1}];
-  const context=createContext({renderWellness,loadWellness,hasAppMeasurements,...render,...chart,...dueUI,bindReferenceAdd,openMedicationDialog,planner,plannerUI,logsUI,logsController,recapUI,sourcesUI,setupUI,sessionUI,coachUI,remindersUI,bindAccountEmail,bindKeys,keyUIState,clearKeySecret,coachView,viewMode,coachHistory,entryTime,BRAND,DAY,document,location,history,sessionStorage:storage,
+  const context=createContext({renderWellness,loadWellness,hasAppMeasurements,...render,...chart,...dueUI,bindReferenceAdd,openMedicationDialog,planner,plannerUI,logsUI,logsController,recapUI,dayView,sourcesUI,setupUI,sessionUI,coachUI,remindersUI,bindAccountEmail,bindKeys,keyUIState,clearKeySecret,coachView,viewMode,coachHistory,entryTime,BRAND,DAY,document,location,history,sessionStorage:storage,
     Date:class extends Date{static now(){return FIXTURE_NOW;}},performance:{now:()=>clock},navigator:{onLine:true},
     window:{PeakfadeTheme:{apply(value){themes.push(value);}},addEventListener(k,v){windows[k]=v;}},
     setTimeout(fn,delay){timers.set(++timerId,{fn,at:clock+delay});return timerId;},clearTimeout(id){timers.delete(id);},setInterval(fn,delay){timers.set(++timerId,{fn,at:clock+delay,repeat:true});return timerId;},clearInterval(id){timers.delete(id);},
@@ -473,14 +474,15 @@ test('real app redirects old Logbook URLs and opens Recap days without introduci
     const h=harness();await settled();if(id!=='self')await ready(h,id);
     h.location.hash='#effects';h.run('draw()');assert.equal(h.location.hash,'#recap');assert.match(h.root.innerHTML,/<h1>Recap<\/h1>/);
     assert.match(h.document.title,/Recap/);assert.equal(h.run('recapPeriod'),'week');
-    h.run('recapUI={...recapUI,openRecapDay:options=>{globalThis.openedRecap=options;}}');
+    // 410a: Recap cells open the shared day view through openDayView, after loading the shown period's measurements.
+    h.run('globalThis.realOpenDayView=openDayView;openDayView=(day,options)=>{globalThis.openedRecap={day,...options};};globalThis.measured=[];globalThis.realEnsure=ensureRecapMeasurements;ensureRecapMeasurements=(period,anchor,clock)=>{measured.push(period);return realEnsure(period,anchor,clock);}');
     const before=h.calls.length;
     h.run("var recapButton={dataset:{recapPeriod:'month'},hasAttribute:n=>n==='data-recap-period'}");
     await h.run("pageClick({target:{closest:s=>s==='button'?recapButton:null}})");
     assert.equal(h.run('recapPeriod'),'month');assert.match(h.root.innerHTML,/Last 4 weeks/);
     h.run("recapButton={dataset:{recapDay:'2030-03-01'},hasAttribute:n=>n==='data-recap-day'}");
     await h.run("pageClick({target:{closest:s=>s==='button'?recapButton:null}})");
-    assert.equal(h.run('openedRecap.day'),'2030-03-01');assert.equal(h.run('openedRecap.period'),'month');
+    assert.equal(h.run('openedRecap.day'),'2030-03-01');assert.equal(h.run('measured.at(-1)'),'month');assert.equal(h.run('openedRecap.load'),false,'the Recap period is loaded, not the day\'s week');
     assert.equal(h.run('openedRecap.current()'),true);assert.equal(h.calls.length,before);
     h.run("openedRecap=null;recapButton={dataset:{recapDay:'2030-02-01'},hasAttribute:n=>n==='data-recap-day'}");
     await h.run("pageClick({target:{closest:s=>s==='button'?recapButton:null}})");
@@ -488,7 +490,10 @@ test('real app redirects old Logbook URLs and opens Recap days without introduci
     h.run("recapButton={dataset:{recapDay:'2030-03-01'},hasAttribute:n=>n==='data-recap-day'}");
     await h.run("pageClick({target:{closest:s=>s==='button'?recapButton:null}})");
     if(id!=='self'){
-      assert.match(h.run('openedRecap.identity'),/Viewing/);
+      // The real day view carries the "Viewing ..." banner and stays read-only for the coach.
+      h.run('openDayView=realOpenDayView');await h.run("pageClick({target:{closest:s=>s==='button'?recapButton:null}})");
+      assert.match(h.run('dialogRoot.innerHTML'),/<dialog id="day-view"[^>]*><aside class="view-banner"[^]*Viewing /);assert.doesNotMatch(h.run('dialogRoot.innerHTML'),/data-day-log|data-log-new|<form/);
+      h.run('openDayView=(day,options)=>{globalThis.openedRecap={day,...options};}');
       for(const hash of ['#doses','#recap']){
         h.location.hash=hash;h.run('draw()');
         for(const key of ['logNew','logEdit','logDelete','edit','delete','effectRename','effectStatus','effectAddSave']){

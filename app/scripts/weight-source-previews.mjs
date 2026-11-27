@@ -4,8 +4,8 @@ import { chartMarkup } from '../mcp-ui/charts.js';
 import { shell } from '../public/lib/render.js';
 import { renderWellness } from '../public/lib/wellness.js';
 import { renderWeight, renderAllLogs } from '../public/lib/logs-ui.js';
-import { renderRecapDay } from '../public/lib/recap-ui.js';
-import { renderPlan, renderDayMenu } from '../public/lib/planner-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
+import { renderPlan } from '../public/lib/planner-ui.js';
 import { withEffectiveWeights } from '../public/lib/daily-metrics.js';
 import { INTERVALS_GARMIN_NOTE } from '../server/intervals/core.js';
 import { wellnessFixture } from './wellness-fixtures.mjs';
@@ -63,13 +63,14 @@ export function buildWeightSourcePreviews(css,captureCss){
   const data=sourceFixture(),opts={now,periodNow:now,staticOpen:true};
   const overlay=(page,dialog)=>`<div class="preview-scene">${page}<div class="static-overlay">${dialog}</div></div>`;
   const wellness=shell(renderWellness(data,opts),'wellness');
-  const planDialog=renderDayMenu(data,day,opts);
+  // 410a: Wellness (03) and Plan (04) open the same day view.
+  const planDialog=renderDayView(data,day,opts);
   const weight=renderWeight(data,{...opts,chartWidth:660,chartHeight:360,crosshair:'intervals-weight-2026-11-24'});
   const compared=weight.replace('<section class="panel weight-entries">',match=>chartComparison(data)+match);
   const pages=[
     ['01-wellness-phone',390,'light',wellness],
     ['02-weight-readout-desktop-dark',1440,'dark',shell(compared,'weight')],
-    ['03-day-view-phone',390,'light',overlay(wellness,renderRecapDay(data,day,opts))],
+    ['03-day-view-phone',390,'light',overlay(wellness,renderDayView(data,day,opts))],
     ['04-plan-day-phone',390,'light',overlay(shell(renderPlan(data,opts),'plan'),planDialog)],
     ['05-all-entries-desktop',1440,'light',shell(renderAllLogs(data,opts),'all-entries')]
   ];

@@ -159,7 +159,7 @@ test('five-line Tip and two-line Watch overrides, length limits, isolation and r
   assert.equal((await call('a','phase-texts/tirzepatide','PUT',{...body,watch_text:Array(2).fill('x'.repeat(120)).join('\n'),tip_text:Array(5).fill('x'.repeat(120)).join('\n')})).status,200);
   for(const change of [{tip_text:'a\nb\nc\nd\ne\nf'},{tip_text:'a\n'+'x'.repeat(121)},{watch_text:'a\nb\nc'},{watch_text:'x'.repeat(121)},{watch_text:'Around 10%'},{tip_text:'Walk 3 times'},{tip_text:defaults.tip_text+' Skip a jab.'}])assert.equal((await call('a','phase-texts/tirzepatide','PUT',{...body,...change})).status,400);
   await call('a','phase-texts/tirzepatide?phase=Rising','DELETE');assert.deepEqual((await call('a','phase-texts/tirzepatide')).data,[]);
-  const reset=phaseTexts({settings:{timezone:'UTC',time_format:'24'},phase_text_overrides:[]},'tirzepatide',{phase:'Rising',last:{brand_id:'mounjaro'}},NOW);assert.ok(defaults.tips.some(t=>t.text===reset.tip_text));assert.equal(reset.tips.length,1);
+  const reset=phaseTexts({settings:{timezone:'UTC',time_format:'24'},phase_text_overrides:[]},'tirzepatide',{phase:'Rising',last:{brand_id:'mounjaro'}},NOW);assert.equal(reset.tip_text,'');assert.equal(reset.tips.length,0,'405c: after a reset, no default tip without a recent side effect');assert.equal(reset.watch_text,'');
 });
 test('four-line migration preserves round 2 overrides byte-for-byte and retains other column limits',()=>{
   const db=new DatabaseSync(':memory:');

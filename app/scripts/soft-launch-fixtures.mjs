@@ -2,7 +2,7 @@
 // renderers from synthetic data. preview/intervals-card.html shows the Intervals.icu card in
 // Settings > Connections for a tester (INTERVALS_TESTERS) and for everyone else at 360 px,
 // at 100% and 130% text; preview/overview-phases.html shows Overview with All phases at
-// phone width (folded) and desktop width (open, min-width:1000px).
+// phone and desktop width (folded by the 432a rule: the card shows Watch and Tip).
 // One page holds several frames, so each frame's ids get a suffix and its page heading is
 // shown as a styled h2: a preview file has exactly one h1 and unique ids.
 import { writeFileSync } from 'node:fs';
@@ -10,7 +10,6 @@ import { shell, renderHome, engineJabs } from '../public/lib/render.js';
 import { escapeHTML as e, rangeFor } from '../public/lib/chart.js';
 import { renderGarminSettings } from '../public/lib/garmin-ui.js';
 import { renderIntervalsSettings } from '../public/lib/intervals-ui.js';
-import { ALL_PHASES_OPEN_QUERY } from '../public/lib/planner-ui.js';
 import { settingsData, intervalsStatus, INTERVALS_NOW } from './intervals-fixtures.mjs';
 import { plannerFixture, withLogs, FIXTURE_NOW } from './fixtures.mjs';
 import { reminderCss, signalCss } from './preview-format.mjs';
@@ -27,9 +26,11 @@ export const CARD_FRAMES=Object.freeze([
   {who:'Tester (in INTERVALS_TESTERS)',comingSoon:false,scale:TEXT_SCALE},
   {who:'Everyone else',comingSoon:true,scale:TEXT_SCALE},
 ]);
+// 405c: one rule at every width. 432a: All phases is folded when the card shows Watch or Tip,
+// as this fixture's card does, so both frames show the folded start.
 export const PHASE_FRAMES=Object.freeze([
   {who:'Phone',width:360,open:false},
-  {who:'Desktop',width:1440,open:true},
+  {who:'Desktop',width:1440,open:false},
 ]);
 const settingsScene=comingSoon=>{const data=cardData(comingSoon);
   return shell(`<header class="page-heading"><h1>Settings</h1></header>${renderGarminSettings(data,{now:INTERVALS_NOW,ui:{}})}${renderIntervalsSettings(data,{now:INTERVALS_NOW,ui:{}})}`,'settings');};
@@ -56,7 +57,7 @@ function page({title,intro,frames,css,captureCss}){
 export function softLaunchPages(css,captureCss){
   const card=page({title:'Intervals.icu card',intro:'Settings > Connections at 360 px, light theme, for a tester and for everyone else, at 100% and 130% text size. Synthetic data.',css,captureCss,
     frames:CARD_FRAMES.map((f,i)=>({...f,width:360,caption:`Synthetic preview · ${f.who} · 360 px${f.scale===1?'':` · ${Math.round(f.scale*100)}% text size (zoom ${f.scale})`} · 19 Nov 2026`,body:frameBody(settingsScene(f.comingSoon),i)}))});
-  const phases=page({title:'Overview: All phases',intro:`Overview at phone and desktop width, light theme. All phases starts folded on phones and unfolded from the desktop breakpoint ${ALL_PHASES_OPEN_QUERY}. Synthetic data.`,css,captureCss,
+  const phases=page({title:'Overview: All phases',intro:'Overview at phone and desktop width, light theme. All phases is folded at every width because the card shows Watch and Tip. Synthetic data.',css,captureCss,
     frames:PHASE_FRAMES.map((f,i)=>({...f,scale:1,caption:`Synthetic preview · ${f.who} · ${f.width} px · All phases ${f.open?'unfolded':'folded'} · 14 Mar 2030`,body:frameBody(overviewScene(f.width,f.open),i)}))});
   return {'intervals-card':card,'overview-phases':phases};
 }

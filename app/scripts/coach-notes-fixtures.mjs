@@ -1,7 +1,8 @@
 import { coachPlanningFixture } from './coach-fixtures.mjs';
 import { FIXTURE_NOW,dueFixture } from './fixtures.mjs';
 import { occurrences,localDate } from '../public/lib/planner.js';
-import { renderPlan,renderDayMenu,renderNext } from '../public/lib/planner-ui.js';
+import { renderPlan,renderNext } from '../public/lib/planner-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
 import { noteDialog } from '../public/lib/coach-notes.js';
 import { renderDueCard } from '../public/lib/due-ui.js';
 import { dueOccurrences } from '../public/lib/due.js';
@@ -26,7 +27,7 @@ export function renderNotePreview({kind}){
   body=shell(body,kind.startsWith('owner-')&&['owner-next','owner-due'].includes(kind)?'home':'plan');
   if(shared)body=followedShell(body,data.view_context,[]);
   let dialog='';
-  if(kind==='owner-day')dialog=renderDayMenu(data,localDate(o.at,data.settings.timezone),{now:FIXTURE_NOW,staticOpen:true});
+  if(kind==='owner-day')dialog=renderDayView(data,localDate(o.at,data.settings.timezone),{now:FIXTURE_NOW,staticOpen:true});
   if(['coach-add','coach-edit','coach-skip'].includes(kind))dialog=planningDialog(data,noteDialog(data,kind==='coach-skip'?'occurrence':'plan',kind==='coach-skip'?o.id:p.id,{action:kind==='coach-skip'?'skip':'note'}),{staticOpen:true});
   if(kind==='coach-move')dialog=moveDialog(data,o,{staticOpen:true});
   return dialog?`<div class="preview-scene">${body}<div class="static-overlay">${dialog}</div></div>`:body;

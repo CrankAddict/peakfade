@@ -7,7 +7,8 @@ import { noteFixture,okay,PLAN,NOW,LINK } from './coach-notes-fixtures.mjs';
 import { auditCleanupStatements } from '../server/audit-retention.js';
 import { exportStatements,renderExport } from '../server/export.js';
 import { pushMessage,runReminders } from '../server/reminders.js';
-import { renderPlan,renderDayMenu,renderNext,renderPlanEditor,renderMoveForm } from '../public/lib/planner-ui.js';
+import { renderPlan,renderNext,renderPlanEditor,renderMoveForm } from '../public/lib/planner-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
 import { renderCoachNote,noteDialog } from '../public/lib/coach-notes.js';
 import { readOnlyMarkup } from '../public/lib/coach-view.js';
 import { coachPlanningFixture } from '../scripts/coach-fixtures.mjs';
@@ -64,7 +65,7 @@ test('moved, skipped, reset, ended and logged items retain history with one curr
   f.set(Date.parse('2030-03-20T12:00:00Z'));
   await okay(await f.call(path,'POST',{jab:{occurred_at:'2030-03-20T10:00:00Z',timezone:'UTC',medication_id:'ozempic',dose:.8,site_id:'s',notes:''}},own),201);
   assert.equal((await f.call(path,'PUT',note('Cannot edit logged'))).status,409);
-  const data=await okay(await f.call('bootstrap','GET',undefined,own));assert.ok(!renderDayMenu(data,'2030-03-20',{now:NOW}).includes('Before logging'));
+  const data=await okay(await f.call('bootstrap','GET',undefined,own));assert.ok(!renderDayView(data,'2030-03-20',{now:NOW}).includes('Before logging'));
   await okay(await f.call(path,'PUT',note(''),own));
   await okay(await f.call('plans/'+p.id,'PUT',note('Plan context')));
   await okay(await f.call('plans/'+p.id,'PUT',{action:'end'}));
@@ -153,7 +154,7 @@ test('opt-in notice events use the existing coach kind; push remains neutral wit
 test('shared renderers show text, preserve literal links, and expose role-correct note controls',()=>{
   const data=coachPlanningFixture(),p=data.plans.find(p=>p.active&&!p.valid_until_at),o=occurrences(data,NOW,NOW+60*86400000).find(o=>o.status==='planned');
   data.coach_notes=[{plan_id:p.id,original_date:'',text:'x'.repeat(200),occurred_at:NOW,attribution:'you (planning coach)'},{plan_id:o.plan_id,original_date:o.original_date,text:'Slot note',occurred_at:NOW,attribution:'you (planning coach)'}];
-  const plan=renderPlan(data,{now:NOW}),next=renderNext(data,NOW),day=renderDayMenu(data,o.scheduled_at.slice(0,10),{now:NOW});
+  const plan=renderPlan(data,{now:NOW}),next=renderNext(data,NOW),day=renderDayView(data,o.scheduled_at.slice(0,10),{now:NOW});
   assert.ok(plan.includes('x'.repeat(200)));assert.ok(plan.includes('Slot note'));assert.ok(next.includes('Plan note from'));assert.ok(day.includes('Slot note'));
   assert.ok(renderPlanEditor(data).includes('name="coach_note"'));assert.ok(renderMoveForm(data,o).includes('name="coach_note"'));
   assert.ok(noteDialog(data,'plan',p.id).includes('x'.repeat(200)));

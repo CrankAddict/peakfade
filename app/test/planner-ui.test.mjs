@@ -135,19 +135,28 @@ test('Home uses dynamic phase copy and retains its phase fine print',()=>{
 });
 test('daily phase text has one Sources link and no external source clutter',()=>{
   const html=plannerUI.renderPhases(data,FIXTURE_NOW);
-  assert.equal(DEFAULT_TIPS.filter(tip=>html.includes(chart.escapeHTML(tip.text))).length,1);
+  // 405c: no default tip without a side effect logged in the last 2 days; with one, exactly one.
+  assert.equal(DEFAULT_TIPS.filter(tip=>html.includes(chart.escapeHTML(tip.text))).length,0);
+  const recent=plannerUI.renderPhases({...data,effect_types:[{id:'effect-1',name:'Nausea',active:1,builtin:1}],side_effects:[{id:'recent-nausea',effect_id:'effect-1',type:'Nausea',severity:1,occurred_at:new Date(FIXTURE_NOW-3600000).toISOString()}]},FIXTURE_NOW);
+  assert.equal(DEFAULT_TIPS.filter(tip=>recent.includes(chart.escapeHTML(tip.text))).length,1);
   assert.match(html,/href="#sources\/side-effects-semaglutide">Facts and sources<\/a>/);assert.doesNotMatch(html,/href="https:|NHS,|US PI|EU SmPC/);
   const overrides=['Rising','Peak','Falling','Low'].map(phase=>({substance_key:'semaglutide',phase,now_text:'Mine',watch_text:'My observation',tip_text:'First note\nSecond note\nThird note\nFourth note'}));
   const custom=plannerUI.renderPhases({...data,phase_text_overrides:overrides},FIXTURE_NOW);assert.doesNotMatch(custom,/nhs\.uk|nutrition\.org|US PI/);assert.match(custom,/Fourth note/);assert.equal([...custom.matchAll(/<small>Your text<\/small>/g)].length,3);
-  const reset=plannerUI.renderPhases({...data,phase_text_overrides:[]},FIXTURE_NOW);assert.equal(DEFAULT_TIPS.filter(tip=>reset.includes(chart.escapeHTML(tip.text))).length,1);assert.match(reset,/>Facts and sources<\/a>/);
+  const reset=plannerUI.renderPhases({...data,phase_text_overrides:[]},FIXTURE_NOW);assert.equal(DEFAULT_TIPS.filter(tip=>reset.includes(chart.escapeHTML(tip.text))).length,0);assert.match(reset,/>Facts and sources<\/a>/);
 });
-test('only the home-phone preview opens All phases; live and other previews remain collapsed',()=>{
-  for(const name of ['home-phone','plan-phone','plan-editor-phone','graph-desktop','log-jab','switch-drugs']){
+test('405c and 432a: every Overview preview and the live render follow the All phases rule per card; pages without a phase card have none',()=>{
+  // 432a: open when the card shows neither Watch nor Tip, folded when it shows either.
+  const cards=html=>html.split('<article class="phase-row">').slice(1).map(c=>c.split('</article>')[0]);
+  const ruleHolds=html=>cards(html).every(c=>/<details class="all-phases"[^>]* open>/.test(c)===!/<dt>(?:Watch|Tip)<\/dt>/.test(c));
+  for(const [name,phaseCards] of [['home-phone',1],['plan-phone',0],['plan-editor-phone',0],['graph-desktop',1],['log-jab',1],['switch-drugs',2]]){
     const html=readFileSync(new URL(previewName(`../../preview/${name}.html`),import.meta.url),'utf8');
-    if(name==='home-phone')assert.match(html,/<details class="all-phases" open>/);
-    else assert.doesNotMatch(html,/<details class="all-phases"[^>]*\bopen\b/);
+    assert.equal(cards(html).length,phaseCards,name);assert.equal((html.match(/<details class="all-phases"/g)??[]).length,phaseCards,name);
+    assert.ok(ruleHolds(html),name);
   }
-  assert.doesNotMatch(render.renderHome(data,{now:FIXTURE_NOW}),/<details class="all-phases"[^>]*\bopen\b/);
+  // The live render follows the rule; forcing the opposite start breaks it (direct negative control).
+  const live=render.renderHome(data,{now:FIXTURE_NOW}),open=/<details class="all-phases"[^>]* open>/.test(live);
+  assert.equal(cards(live).length,1);assert.ok(ruleHolds(live));
+  assert.equal(ruleHolds(render.renderHome(data,{now:FIXTURE_NOW,phasesOpen:!open})),false);
 });
 test('phase starts are approximate whole hours while both planned and logged dose times stay exact',()=>{
   const at=Date.parse('2030-03-13T14:49:00Z'),nextAt=Date.parse('2030-03-15T16:17:00Z');

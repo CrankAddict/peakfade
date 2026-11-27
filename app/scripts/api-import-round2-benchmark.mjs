@@ -8,7 +8,8 @@ import { seedDailyHistory } from '../test/api-import-round2-fixtures.mjs';
 import { createApp,api } from '../server/worker.js';
 import { populateDense,sqliteCpuMeter } from './api-benchmark-support.mjs';
 import { loadMetricWeights } from '../public/lib/daily-metrics.js';
-import { renderRecap,renderRecapDay } from '../public/lib/recap-ui.js';
+import { renderRecap } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
 import { renderMetricSettings } from '../public/lib/metric-ui.js';
 const [beforeRoot,output]=process.argv.slice(2);assert.ok(beforeRoot&&output);
 const {createApp:beforeApp}=await import(pathToFileURL(resolve(beforeRoot,'server/worker.js')));
@@ -52,7 +53,7 @@ for(const years of [1,3])for(const row of cases){
   }
   measurements.push({years,name:row.name,warmup,samples});console.log(years+'y '+row.name+': '+samples.map(s=>s.worker_cpu_estimate_ms.toFixed(2)).join(', ')+' Worker ms');
 }
-for(const [name,fn] of [['Recap month',()=>renderRecap(finalData,{now:NOW,period:'month',anchor:'2026-10-15'})],['Recap day',()=>renderRecapDay(finalData,'2026-10-15',{now:NOW,period:'month',anchor:'2026-10-15'})],['Settings sources',()=>renderMetricSettings(finalData,{now:NOW})]]){
+for(const [name,fn] of [['Recap month',()=>renderRecap(finalData,{now:NOW,period:'month',anchor:'2026-10-15'})],['Recap day',()=>renderDayView(finalData,'2026-10-15',{now:NOW,period:'month',anchor:'2026-10-15'})],['Settings sources',()=>renderMetricSettings(finalData,{now:NOW})]]){
   const samples=[];for(let i=0;i<4;i++){const cpu=process.cpuUsage(),value=fn(),delta=process.cpuUsage(cpu);if(i)samples.push({cpu_ms:(delta.user+delta.system)/1000,bytes:Buffer.byteLength(value)});}client.push({name,samples});
 }
 writeFileSync(output,JSON.stringify({runtime:process.version,fixture:{dense_days:730,manual_weights:731,check_ins:731,doses:316,plans:4,retained_feed:1775,imported_years:[1,3],metrics_per_day:5,per_value_audit:true},note:'One warmup and three fresh-fixture samples. Full createApp fetch path with synthetic authenticated identities and injected app read dispatcher; production API constant remains false. Native SQLite CPU and materialization subtracted, as in C. No live CPU or billed-row proof. Client functions run under Node, not a browser.',measurements,client},null,2)+'\n');

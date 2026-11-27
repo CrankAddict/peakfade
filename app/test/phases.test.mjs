@@ -48,7 +48,9 @@ test('next logged dose bounds historical cycles; unrelated substance never chang
 });
 test('Watch stays substance-based across dose changes and all phase defaults are bounded',()=>{
   const logged=[jab(base-7*DAY,.4),jab(base,.8)],state=phaseAt(logged,[],s,base+DAY,settings);
-  assert.equal(state.increased,true);assert.match(phaseTexts({settings},s.id,state,base+DAY).watch_text,/starting the medicine or increasing the dose/);
+  // 405c: Overview's Watch is personal only; the settling line stays in the defaults (Facts and sources, the editor).
+  assert.equal(state.increased,true);assert.equal(phaseTexts({settings},s.id,state,base+DAY).watch_text,'');
+  assert.match(defaultPhaseTexts(s.id,state.phase,state).watch_text,/starting the medicine or increasing the dose/);
   assert.equal(phaseAt([jab(base-7*DAY,.8),jab(base,.4)],[],s,base+DAY,settings).increased,false);
   for(const substance of SUBSTANCES.map(s=>s.id).concat('custom-one'))for(const phase of PHASES)for(const medication_id of [undefined,'wegovy','zepbound']){
     const t=defaultPhaseTexts(substance,phase,{increased:false,medication_id:substance==='custom-one'||substance==='retatrutide'?undefined:medication_id});

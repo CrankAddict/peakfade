@@ -1,15 +1,14 @@
-import { amountWithUnit, keepMg, escapeHTML as e } from './chart.js';
-import { formatClock, countText } from './time.js';
-import { kgToUnit } from './logs.js';
+import { escapeHTML as e } from './chart.js';
+import { countText } from './time.js';
 import { withEffectiveWeights } from './daily-metrics.js';
-import { metricPeriodView,metricDayView,hasAppMeasurements } from './metric-ui.js';
+import { metricPeriodView,hasAppMeasurements } from './metric-ui.js';
 import { SIGNAL_NAME } from './wellness-signals.js';
-import { garminOn,renderCycleRow,renderCycleDay } from './garmin-ui.js';
-import { entrySource,valueSources,titleLines } from './intervals-ui.js';
-import { recap, recapDate, recapRange, recapWeight, recapNavigation, shiftRecap, weekStart, recapWeekday, recapDayNumber, recapGridOffset, recapGridHeadings, rollingLabel, recapMedicine, RECAP_PERIODS, RECAP_ROWS, effectSentence, effectKey, severityIndex, SEVERITY_WORDS } from './recap.js';
+import { garminOn,renderCycleRow } from './garmin-ui.js';
+import { valueSources,titleLines } from './intervals-ui.js';
+import { recap, recapDate, recapRange, recapWeight, recapNavigation, shiftRecap, weekStart, recapWeekday, recapDayNumber, recapGridOffset, recapGridHeadings, rollingLabel, RECAP_PERIODS, effectSentence, SEVERITY_WORDS } from './recap.js';
 
 import { addDays, validDate } from './planner.js';
-import { loggedDoseAmount, renderMonthPicker, renderYearPicker, renderMonthCalendar } from './logs-ui.js';
+import { renderMonthPicker, renderYearPicker, renderMonthCalendar } from './logs-ui.js';
 export { changeRecap } from './recap.js';
 export { recapNavigation } from './recap.js';
 
@@ -72,42 +71,8 @@ export function renderRecap(data,options={}){
   const model=recap(data,options),p=model.period,base=renderRecapBase(data,model),measurements=metricPeriodView(data,p);
   return garminRecap(measurements.html?base.html.slice(0,-10)+measurements.html+'</section>':base.html,data,p,base,measurements);
 }
-const recordedTime=(entry,settings,unknown)=>unknown?'Time not set':formatClock(Date.parse(entry.occurred_at),settings);
-const chronological=(a,b)=>(a.occurred_at??'').localeCompare(b.occurred_at??'')||String(a.id).localeCompare(String(b.id));
-function renderRecapDayBase(data,day,model,{staticOpen=false,identity=''}={}) {
-  const entries=model.days.find(row=>row.day===day);
-  if(!entries)throw new RangeError('Choose a day in this recap period.');
-  const future=day>model.period.today,settings=data.settings;
-  const checkins=[...entries.checkins].sort(chronological),effects=[...entries.effects].sort(chronological),weights=[...entries.weights].sort(chronological);
-  const note=entry=>entry.notes?`<p class="notes">${e(keepMg(entry.notes))}</p>`:'';
-  const body=future?'<p>Not reached yet.</p>':`<section><h3>Medicines</h3>${[...entries.medicines].sort(chronological).map(entry=>`<article class="recap-record"><h4>${e(recordedTime(entry,settings,validDate(entry.occurred_at)))}</h4><p>${e(keepMg(recapMedicine(data,entry).name))} · ${loggedDoseAmount(data,entry,entry.dose,e)} · ${e(entrySource(entry))}</p></article>`).join('')||'<p>No medicines logged on this day.</p>'}</section><section><h3>Check-ins</h3>${RECAP_ROWS.filter(row=>!checkins.some(entry=>row.values.includes(entry[row.key]))).map(row=>`<p class="fine">${e(row.empty.replace('in this period','on this day'))}</p>`).join('')}${checkins.map(entry=>`<article class="recap-record"><h4>${e(recordedTime(entry,settings,entry.time_not_set))}</h4><p class="fine">${e(entrySource(entry))}</p><ul>${RECAP_ROWS.flatMap(row=>{const index=row.values.indexOf(entry[row.key]);return index<0?[]:[`<li>${e(row.phrases[index])}</li>`];}).join('')}</ul></article>`).join('')}</section><section><h3>Side effects</h3>${effects.map(entry=>{const effect=model.effects.find(row=>row.key===effectKey(entry));return `<article class="recap-record"><h4>${e(recordedTime(entry,settings,false))}</h4><p>${e(effect.label)}: ${e(SEVERITY_WORDS[severityIndex(entry.severity)])}${effect.own?' <span class="pill">Your effect</span>':''} · ${e(entrySource(entry))}</p>${note(entry)}</article>`;}).join('')||'<p>No side effects logged on this day.</p><p class="fine">This does not tell us whether you had any.</p>'}</section><section><h3>Weight</h3>${weights.map(entry=>`<article class="recap-record"><h4>${e(recordedTime(entry,settings,entry.date_only))}</h4><p>${e(amountWithUnit(kgToUnit(entry.kg,settings.weight_unit??'kg').toFixed(1),settings.weight_unit??'kg'))} · ${e(entrySource(entry))}</p>${note(entry)}</article>`).join('')||'<p>No weight recorded on this day.</p>'}</section>`;
-  // {html, garmin, intervals}: garmin (intervals) when the day's Weight section shows a Garmin (Intervals.icu) weight.
-  return {...valueSources(data,future?[]:[...weights,...entries.medicines,...checkins,...effects]),html:`<dialog id="recap-day-dialog"${staticOpen?' open class="static-dialog"':''} aria-labelledby="recap-day-title">${identity}<div class="dialog-heading"><h2 id="recap-day-title">${e(recapDate(day))}</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div><p class="fine">${e(settings.timezone)}${day===model.period.today?' · Today is still in progress.':''}</p>${body}<button type="button" data-action="close">Close</button></dialog>`};
-}
-export function renderRecapDay(data,day,options={}){
-  data=withEffectiveWeights(data);
-  const model=recap(data,options),p=model.period,base=renderRecapDayBase(data,day,model,options);
-  if(day>p.today)return base.html;
-  const metrics=metricDayView(data,day,{now:p.now});
-  let out=base.html.replace('<button type="button" data-action="close">Close</button></dialog>',()=>metrics.html+'<button type="button" data-action="close">Close</button></dialog>');
-  // Garmin: cycle context after check-ins and side effects; one line under the
-  // dialog title covers the day's Garmin values, raw or derived. The Intervals.icu
-  // line (179) follows under it for the day's Intervals.icu values.
-  const cycle=garminOn(data)?renderCycleDay(data,day):'';
-  if(cycle)out=out.replace('<section><h3>Weight</h3>',cycle+'<section><h3>Weight</h3>');
-  const lines=titleLines(data,{garmin:!!cycle},base,metrics);
-  if(lines)out=out.replace('aria-label="Close dialog">×</button></div>',()=>'aria-label="Close dialog">×</button></div>'+lines);
-  return out;
-}
-export function openRecapDay({data,day,period,anchor,now,dialogRoot,trigger,current=()=>true,identity=''}) {
-  dialogRoot.innerHTML=renderRecapDay(data,day,{period,anchor,now,identity});
-  const dialog=dialogRoot.querySelector('#recap-day-dialog');
-  for(const button of dialog.querySelectorAll('[data-action="close"]'))button.onclick=()=>dialog.close();
-  dialog.addEventListener('close',()=>{dialog.remove();if(current()&&trigger?.isConnected)trigger.focus({preventScroll:true});},{once:true});
-  dialog.showModal();dialog.querySelector('[data-action="close"]').focus();
-  return dialog;
-}
-
+// 410a: the Recap day pop-up (renderRecapDay, openRecapDay) is replaced by the shared
+// day view (day-view.js); Recap and Wellness day cells open it through app.js.
 export function renderRecapPickerBody(data,{period='week',anchor='',now=Date.now(),pickerMonth='',year,view}={}) {
   const p=recapNavigation(data,{period,anchor,now}),min=p.minStart.slice(0,7),max=p.today.slice(0,7);
   const chosen=pickerMonth||pickerDate(p).slice(0,7),shown=chosen<min?min:chosen>max?max:chosen;

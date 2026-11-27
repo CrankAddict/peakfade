@@ -14,7 +14,8 @@ import { DAY } from '../public/lib/engine.js';
 import { plannerFixture, withLogs, logsFixture, calendarLogsFixture, phaseDaysFixture, weightPreviewFixture, oralFixture, otherSuppliesFixture, appetiteFixture, FIXTURE_NOW } from './fixtures.mjs';
 import { renderMedicationDialog } from '../public/lib/medication-ui.js';
 import { renderWeight, renderVials, renderLogForm, renderAllLogs, logNavigation, logFilters, renderDeleteDialog, renderSupplyLinkDialog } from '../public/lib/logs-ui.js';
-import { renderPlan, renderPlanEditor, renderTextSettings, renderDayMenu, renderPhases } from '../public/lib/planner-ui.js';
+import { renderPlan, renderPlanEditor, renderTextSettings, renderPhases } from '../public/lib/planner-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
 import { formatDay } from '../public/lib/time.js';
 import { renderSetup } from '../public/lib/setup.js';
 import { renderSources } from '../public/lib/sources.js';
@@ -78,6 +79,7 @@ import { buildPlanMovesPreviews } from './plan-moves-previews.mjs';
 import { buildPlanNextDosesPreviews } from './plan-next-doses-previews.mjs';
 import { buildPlanTidyPreviews } from './plan-tidy-previews.mjs';
 import { buildDueMatchPreviews } from './due-match-previews.mjs';
+import { buildOverviewDayPreviews } from './overview-day-previews.mjs';
 // Historical effect fixtures now exercise their controls in Jabs.
 const renderEffects=renderJabs;
 const shell=(content,tab,...args)=>renderShell(content,tab==='effects'?(content.includes('<h1>Recap</h1>')?'recap':'jabs'):tab==='all-logs'?'all-entries':tab,...args);
@@ -204,6 +206,8 @@ export function buildPreviews({only=''}={}) {
   if(!only||only==='plan-tidy')buildPlanTidyPreviews(fullCss,captureCss);
   // 404a: three more numbered review pages in ../previews/ (test/due-match.test.mjs).
   if(!only||only==='due-match')buildDueMatchPreviews(fullCss,captureCss);
+  // overview-day-1 (405c, 407a, 410a, 411a): nine numbered review pages in ../previews/.
+  if(!only||only==='overview-day')buildOverviewDayPreviews(fullCss,captureCss);
   if(!only)buildRecapPreviews(directory,reminderCss(css),captureCss);
   if(!only)buildSignalPreviews(directory,reminderCss(css),captureCss,reminderCss(fullCss));
   if(!only)buildGarminPreviews(directory,reminderCss(fullCss),captureCss);
@@ -253,7 +257,7 @@ export function buildPreviews({only=''}={}) {
     const disabled=html=>html.replace(/<(input|select|textarea|button)\b/g,'<$1 disabled').replace(/<(\/?)form\b/g,'<$1div');
     const statePreview=shell(`<header class="page-heading"><h1>App states</h1></header><section class="panel"><h2>Signed out</h2>${renderAppState('signed-out',true)}</section><section class="panel"><h2>Open app offline</h2>${renderAppState('offline',true)}${disabled(renderHome(data,{now:FIXTURE_NOW,chartWidth:width-40,range:rangeFor('1m',FIXTURE_NOW,engineJabs(data))})).replace(/<(\/?)h([123])(?=[\s>])/g,(_,slash,level)=>`<${slash}h${Number(level)+1}`)}</section><section class="panel"><h2>Cold start offline</h2>${renderAppState('offline')}</section>`)
       .replace(/<a\b([^>]*?)\s+href="[#/][^"]*"([^>]*)>([\s\S]*?)<\/a>/g,'<span$1$2 data-preview-link>$3</span>');
-    const special=name==='setup-phone'?shell(renderSetup({timezone:'Europe/Copenhagen',time_format:'24',weight_unit:'kg'},{now:FIXTURE_NOW}),'setup'):name==='plan-day-menu-phone'?shell('<header class="page-heading"><h1>Plan</h1></header>'+renderDayMenu(data,data.jabs[0].occurred_at.slice(0,10),{now:FIXTURE_NOW,staticOpen:true}),'plan'):name==='log-jab-zone-phone'?shell('<header class="page-heading"><h1>Log dose</h1></header>'+addDialog):null;
+    const special=name==='setup-phone'?shell(renderSetup({timezone:'Europe/Copenhagen',time_format:'24',weight_unit:'kg'},{now:FIXTURE_NOW}),'setup'):name==='plan-day-menu-phone'?shell('<header class="page-heading"><h1>Plan</h1></header>'+renderDayView(data,data.jabs[0].occurred_at.slice(0,10),{now:FIXTURE_NOW,staticOpen:true}),'plan'):name==='log-jab-zone-phone'?shell('<header class="page-heading"><h1>Log dose</h1></header>'+addDialog):null;
     const phaseDays=phaseDaysFixture();
     const phasePreview=name==='home-phase-days-phone'?shell('<header class="page-heading"><h1>Overview through the week</h1></header><p class="fine">One synthetic history on two days.</p>'+phaseDays.times.map(at=>`<section class="panel"><h2>${escapeHTML(formatDay(at,phaseDays.data.settings,FIXTURE_NOW,true))}</h2>${renderPhases(phaseDays.data,at)}</section>`).join('')):null;
     const scrollPreview=name==='logs-scroll-phone'?shell('<header class="page-heading"><h1>Logbook menu</h1></header><p class="fine">Synthetic fitting and larger-text states. Arrows overlay the row edges only while it scrolls.</p>'+['light','dark'].flatMap(theme=>[360,390].map(size=>`<section class="preview-scroll-theme" data-theme="${theme}" style="--sample-width:${size}px"><h2>${theme==='light'?'Light':'Dark'} · ${size} px</h2><h3>Fits</h3>${logNavigation('all-entries')}<h3>Larger text · scroll right</h3><div class="preview-large-text">${logNavigation('all-entries').replaceAll('data-hidden-end="false"','data-hidden-end="true"')}</div></section>`)).join(''),'home'):null;
@@ -342,7 +346,7 @@ export function buildPreviews({only=''}={}) {
       if(kind==='move')dialog=coachView.moveDialog(d,occurrences(d,FIXTURE_NOW,FIXTURE_NOW+60*DAY).find(o=>o.status==='planned'),{staticOpen:true});
       if(kind==='medication')dialog=coachView.medicationDialog(d,'custom-preview',{staticOpen:true});
       if(['site','effect'].includes(kind))dialog=coachView.taxonomyDialog(d,kind==='site'?'sites':'effects',{staticOpen:true});
-      if(kind==='occurrences')dialog=coachView.readOnlyMarkup(renderDayMenu(d,localDate(occurrences(d,FIXTURE_NOW,FIXTURE_NOW+60*DAY).find(o=>o.moved).at,d.settings.timezone),{now:FIXTURE_NOW,staticOpen:true}),true).replace('<div class="dialog-heading">',coachView.banner(d.view_context)+'<div class="dialog-heading">');
+      if(kind==='occurrences')dialog=coachView.readOnlyMarkup(renderDayView(d,localDate(occurrences(d,FIXTURE_NOW,FIXTURE_NOW+60*DAY).find(o=>o.moved).at,d.settings.timezone),{now:FIXTURE_NOW,staticOpen:true}),true).replace('<div class="dialog-heading">',coachView.banner(d.view_context)+'<div class="dialog-heading">');
       if(dialog)viewPreview=`<div class="preview-scene">${viewPreview}<div class="static-overlay">${dialog}</div></div>`;
       if(kind==='denied')viewPreview=viewPreview.replace(/(<header class="page-heading">[\s\S]*?<\/header>)/,'$1<p class="notice coach-action-notice" role="alert">This action is not available while viewing shared data.</p>');
     }
@@ -435,4 +439,5 @@ const html=`<!doctype html><html lang="en" data-theme="${theme}"><head><meta cha
     writeFileSync(new URL(`${previewName(name)}.html`,directory),output);console.log(`Generated preview/${previewName(name)}.html (${width}px, inline CSS/SVG, no JavaScript)`);
   }
 }
-if(process.argv[1]===fileURLToPath(import.meta.url))buildPreviews();
+// node scripts/preview.mjs builds every page; --only=NAME builds one family (for example --only=overview-day).
+if(process.argv[1]===fileURLToPath(import.meta.url))buildPreviews({only:process.argv.find(arg=>arg.startsWith('--only='))?.slice(7)??''});

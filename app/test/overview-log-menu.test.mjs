@@ -128,7 +128,7 @@ function controller(data,t,hash='#home'){
   const controls=Object.fromEntries(['[type="submit"]','[role="alert"]','#supply-amounts','#supply-medicine','[name="medication_id"]','[name="name"]','#supply-name-label'].map(key=>[key,element()]));
   const form={...element(),values:{},querySelector:s=>controls[s]??null};
   const dialog={...element(),showModal(){this.open=true;},close(){this.open=false;this.fire('close',{});},querySelector:s=>s==='form'?form:element()};
-  document.querySelector=s=>['#log-dialog','#day-menu'].includes(s)?(nodes['#dialog-root'].innerHTML.includes(`id="${s.slice(1)}"`)?dialog:null):nodes[s]??null;
+  document.querySelector=s=>['#log-dialog','#day-view'].includes(s)?(nodes['#dialog-root'].innerHTML.includes(`id="${s.slice(1)}"`)?dialog:null):nodes[s]??null;
   nodes['#dialog-root'].contains=()=>true;
   const day=element();nodes['#app'].querySelector=s=>s.startsWith('[data-calendar-day=')?day:null;
   let rejected=false;

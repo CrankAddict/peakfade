@@ -2,7 +2,7 @@
 globalThis.PeakfadeShellCache = (() => {
   // Bump with every shell release. This list contains public, non-personalized
   // files only; API URLs and arbitrary navigation paths are never cache keys.
-  const SHELL_VERSION = 'due-match-1';
+  const SHELL_VERSION = 'overview-day-2';
   const CACHE_PREFIX = 'peakfade-shell-';
   const CACHE_NAME = CACHE_PREFIX + SHELL_VERSION;
   const SHELL_PATHS = Object.freeze([
@@ -15,7 +15,7 @@ globalThis.PeakfadeShellCache = (() => {
     '/lib/entry-time.js', '/lib/setup.js', '/lib/medication-ui.js', '/lib/decimal.js',
     '/lib/reference.js', '/lib/reference-ui.js',
     '/lib/support.js', '/lib/support-ui.js', '/lib/check-ins.js', '/lib/check-ins-ui.js',
-    '/lib/due.js', '/lib/due-ui.js', '/lib/recap.js', '/lib/recap-ui.js',
+    '/lib/due.js', '/lib/due-ui.js', '/lib/recap.js', '/lib/recap-ui.js', '/lib/day-view.js',
     '/lib/coach-notes.js', '/lib/coach-ui.js', '/lib/coach-context.js', '/lib/coach-view.js', '/lib/coach-history.js',
     '/lib/reminders.js', '/lib/reminders-ui.js',
     '/lib/account-email-ui.js', '/account-undo.js',

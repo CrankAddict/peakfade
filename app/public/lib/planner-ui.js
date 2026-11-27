@@ -6,7 +6,7 @@ import { formatTime, localInput, formatDay, formatClock, formatPhaseTime, format
 import { UPCOMING_DAYS, PROJECTION_DAYS, localDate, validDate, addDays, dateDistance, occurrence, occurrences, withLinkedHistory, occurrenceStatus, projectedJabs, validatePlan, wallInstant, carryOverrides } from './planner.js';
 import { phaseAt, phaseTexts, phaseDuration, nextPhaseChange, defaultPhaseTexts, overridePhaseTexts, PHASES, TIP_LABEL, WATCH_LIMIT, WATCH_LINES, TIP_LINES } from './phases.js';
 import { yourLogs, sideEffectDays, monthLogEntries } from './logs.js';
-import { dayLogsView, renderLogRow, renderMonthCalendar, calendarLogDays, calendarLogLabel, calendarLogMarks, calendarLogKey, calendarLabel } from './logs-ui.js';
+import { renderLogRow, renderMonthCalendar, calendarLogDays, calendarLogLabel, calendarLogMarks, calendarLogKey, calendarLabel } from './logs-ui.js';
 import { valueSources, titleLines } from './intervals-ui.js';
 import { phaseSourceLink } from './sources.js';
 import { hasLevel, customDoseUnit, medicationUnit } from './catalog.js';
@@ -66,11 +66,16 @@ export function renderPlanLine(data, now) {
   const stamp = o.at == null ? e(shownTime(data, o)) : `${e(formatDay(o.at, settings, now, true))} ${e(formatClock(o.at, settings))} ${e(shortZone(o.at, plan.timezone))}`;
   return `<p class="plan-line">Next planned dose: <strong>${mg(o.dose,medicationUnit(data,o))} ${e(keepMg(medName(data, plan.medication_id)))}</strong>, ${stamp} · ${open}</p>`;
 }
-// Daniel 57652: Overview's All phases starts unfolded at the desktop breakpoint (the
-// Overview laptop columns, styles.css @media(min-width:1000px)) and folded on phones.
-// The app decides with this query; pure renders and previews stay folded unless asked.
-export const ALL_PHASES_OPEN_QUERY='(min-width:1000px)';
-export function renderPhases(data, now, {phasesOpen=false}={}) {
+// 405c: Watch and Tip appear only when personal (phases.js phaseTexts).
+// 432a (all widths): heading, day line and progress, Next, Now, All phases, Watch with
+// its "Your logs" line, Tip, the Day 0 note and Facts and sources. All phases sits
+// directly under Now; it is open when the card shows neither Watch nor Tip and folded
+// when it shows either, saved texts included, decided per card. `phasesOpen` true or
+// false sets every card; an object keyed by medicine holds the person's own fold or
+// unfold for this page load (app.js), and other cards follow the rule.
+// 431a: a Tip from a side effect logged today or yesterday says why, in the "Your text" style.
+export const phasesOpenByRule=t=>!(t.watch_text||t.tips.length);
+export function renderPhases(data, now, {phasesOpen=null}={}) {
   const g=graphData(data,now,now+UPCOMING_DAYS*DAY),days=sideEffectDays(data,{now});
   return `<section class="phase-list" aria-label="Phases">${g.substances.map(s=>{
     const state=phaseAt(g.jabs,g.planned,s,now,data.settings); if(!state)return '';
@@ -81,18 +86,50 @@ export function renderPhases(data, now, {phasesOpen=false}={}) {
     return `<article class="phase-row"><h2>${e(keepMg(s.name))} · ${state.phase}</h2><p>Day ${state.day} since dose · ${phaseDuration(now-state.last.at)}</p>
       ${interval?`<div class="phase-progress"><span>Day ${state.day} of ${interval}</span><progress max="${interval}" value="${Math.min(interval,state.day)}" aria-label="Day ${state.day} of ${interval}"></progress></div>`:''}
       ${change?`<p class="next-phase">Next: ${change.phase} in about ${phaseDuration(change.at-now,true)}</p>`:''}
-      <dl class="phase-texts"><dt>Now</dt><dd>${e(keepMg(t.now_text))}${own('now_text')}</dd>${t.watch_text?`<dt>Watch</dt><dd class="watch-lines">${t.watch_text.split('\n').map(line=>`<p>${e(keepMg(line))}</p>`).join('')}${own('watch_text')}</dd>`:''}${t.tips.length?`<dt>${TIP_LABEL}</dt><dd class="tip-lines">${t.tips.map(tip=>`<p>${e(keepMg(tip.text))}</p>`).join('')}${own('tip_text')}</dd>`:''}</dl>
+      <dl class="phase-texts phase-now"><dt>Now</dt><dd>${e(keepMg(t.now_text))}${own('now_text')}</dd></dl>
+      ${renderAllPhases(state,data.settings,now,{open:typeof phasesOpen==='boolean'?phasesOpen:phasesOpen?.[s.id]??phasesOpenByRule(t),id:s.id})}
+      ${t.watch_text?`<dl class="phase-texts phase-watch"><dt>Watch</dt><dd class="watch-lines">${t.watch_text.split('\n').map(line=>`<p>${e(keepMg(line))}</p>`).join('')}${own('watch_text')}</dd></dl>`:''}
       ${yourLogs(data,s.id,state.day,now).slice(0,1).filter(log=>t.watch_text!==t.pattern?.text||log.effect!==t.pattern?.name).map(log=>`<p class="your-logs">${e(keepMg(log.text))}</p>`).join('')}
-      ${renderAllPhases(state,data.settings,now,{open:phasesOpen})}
+      ${t.tips.length?`<dl class="phase-texts phase-tip"><dt>${TIP_LABEL}</dt><dd class="tip-lines">${t.tips.map(tip=>`<p>${e(keepMg(tip.text))}</p>`).join('')}${own('tip_text')}${t.tip_reason?`<small class="tip-reason">${e(t.tip_reason)}</small>`:''}</dd></dl>`:''}
       <div class="phase-notes"><p class="fine">Day 0 is the dose day. Phases describe the curve, not how you feel.</p>${phaseSourceLink(s.id)}</div></article>`;
   }).join('')}</section>`;
 }
-export function renderAllPhases(state,settings,now,{open=false}={}) {
+export function renderAllPhases(state,settings,now,{open=false,id=''}={}) {
   const time=(at,curve=false)=>`<time datetime="${new Date(at).toISOString()}">${e((curve?formatCurveTime:formatPhaseTime)(at,settings,now))}</time>`;
-  return `<details class="all-phases"${open?' open':''}><summary class="disclosure-toggle">All phases (${state.phaseStarts.length})</summary><ol>${state.phaseStarts.map(p=>`<li${p.phase===state.phase?' aria-current="step"':''}><span class="phase-name"><strong>${p.phase}</strong>${p.phase===state.phase?' <span>Current</span>':''}</span>${time(p.at,true)}</li>`).join('')}${state.next?`<li><span class="phase-name">Next ${state.next.planned?'planned':'logged'} dose</span>${time(state.next.at)}</li>`:''}</ol></details>`;
+  return `<details class="all-phases"${id?` data-phases="${e(id)}"`:''}${open?' open':''}><summary class="disclosure-toggle">All phases (${state.phaseStarts.length})</summary><ol>${state.phaseStarts.map(p=>`<li${p.phase===state.phase?' aria-current="step"':''}><span class="phase-name"><strong>${p.phase}</strong>${p.phase===state.phase?' <span>Current</span>':''}</span>${time(p.at,true)}</li>`).join('')}${state.next?`<li><span class="phase-name">Next ${state.next.planned?'planned':'logged'} dose</span>${time(state.next.at)}</li>`:''}</ol></details>`;
 }
 export const STATUS_MARKERS={'Logged':'●','Planned':'□','Moved':'↗','Skipped':'×','Not logged':'·','Clock-change time unavailable':'◇'};
-function occurrenceRow(data,o,now,{showPlan=true}={}) {
+// One Plan calendar day: the log marks and each planned entry with its dose and
+// status mark. The Plan month calendar and Overview's Last 7 days (411a) share it.
+export function planDayCell(data,date,{now,entries,logDays,showUnits}) {
+  const daily=entries.filter(o=>o.status!=='done'&&(o.at==null?o.original_date:localDate(o.at,data.settings.timezone))===date),counts=logDays.get(date);
+  return {attributes:date<'1900-01-01'||date>'2199-12-31'?' disabled':'',label:`${calendarLogLabel(counts)}${daily.length?`, ${countText(daily.length,'planned entry','planned entries')}: ${daily.map(o=>`${medName(data,o.medication_id)} ${mg(o.dose,medicationUnit(data,o))}, ${occurrenceStatus(o,now)}`).join('; ')}`:''}`,
+    content:`${calendarLogMarks(counts)}${daily.map(o=>{const status=occurrenceStatus(o,now);return `<span class="calendar-entry" title="${e(keepMg(medName(data,o.medication_id)))}: ${mg(o.dose,medicationUnit(data,o))}, ${status}"><span class="calendar-dose">${showUnits?mg(o.dose,medicationUnit(data,o)):o.dose}</span> <span class="calendar-status" role="img" aria-label="${status}">${STATUS_MARKERS[status]}</span></span>`;}).join('')}`};
+}
+// The Plan calendar's status key: every mark but Logged (the log marks show doses).
+export const planLegend=entries=>`<p class="calendar-log-key calendar-legend">${Object.entries(STATUS_MARKERS).filter(([status])=>status!=='Logged'&&(status!=='Clock-change time unavailable'||entries.some(o=>o.clock_gap))).map(([status,mark])=>`<span><span class="calendar-status" aria-hidden="true">${mark}</span> ${status==='Clock-change time unavailable'?'Time unavailable':status}</span>`).join('')}</p>`;
+// 411a: one Last 7 days row on Overview for every account with data: the 7 local
+// days ending today in the Settings zone, drawn like the Plan month calendar. A day
+// opens the shared day view in place (data-day-view, app.js).
+export const LAST_DAYS=7;
+export function hasEntries(data) {
+  return ['jabs','plans','weights','side_effects','check_ins'].some(key=>(data[key]??[]).length>0);
+}
+export function renderLastDays(data,now) {
+  if(!hasEntries(data))return '';
+  const zone=data.settings.timezone,today=localDate(now,zone),first=addDays(today,-(LAST_DAYS-1));
+  const days=Array.from({length:LAST_DAYS},(_,i)=>addDays(first,i)),shown=new Set(days);
+  // Padding covers every plan zone and midnight clock gaps; the date filter picks the exact days.
+  const entries=occurrences(data,Date.parse(first)-2*DAY,Date.parse(today)+2*DAY).filter(o=>shown.has(o.at==null?o.original_date:localDate(o.at,zone)));
+  const showUnits=entries.some(o=>o.status!=='done'&&medicationUnit(data,o)==='IU'),logDays=calendarLogDays(data,{now});
+  const weekday=date=>new Intl.DateTimeFormat('en-GB',{weekday:'short',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
+  const long=date=>new Intl.DateTimeFormat('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
+  return `<section class="last-days" aria-labelledby="last-days-title"><h2 id="last-days-title">Last 7 days</h2><div class="month-grid last-days-grid">${days.map(date=>`<span class="weekday" aria-hidden="true">${weekday(date)}</span>`).join('')}${days.map(date=>{
+    const cell=planDayCell(data,date,{now,entries,logDays,showUnits});
+    return `<button type="button" data-day-view="${date}" class="month-day${date===today?' today':''}" aria-haspopup="dialog" aria-label="${e(long(date))}${e(cell.label)}${date===today?', Today':''}"${date===today?' aria-current="date"':''}><span>${Number(date.slice(-2))}</span>${cell.content}</button>`;
+  }).join('')}</div>${calendarLogKey()}${planLegend(entries)}<p class="fine">${showUnits?'':'Doses in mg. '}Tap a day for details and entries.</p></section>`;
+}
+export function occurrenceRow(data,o,now,{showPlan=true}={}) {
   const controls=o.status==='done' ? `<button data-edit="${e(o.logged_jab_id)}">Edit logged dose</button>` : `<button data-occurrence="${e(o.id)}" data-occ-action="move">Move</button>${o.status==='skipped'||o.moved?`<button data-occurrence="${e(o.id)}" data-occ-action="reset">${o.status==='skipped'?'Restore':'Reset'}</button>`:''}${o.status!=='skipped'?`<button data-occurrence="${e(o.id)}" data-occ-action="skip">Skip</button>${!o.clock_gap?`<button data-occurrence="${e(o.id)}" data-occ-action="taken">Mark as taken</button>`:''}`:''}`;
   const status=occurrenceStatus(o,now),original=o.moved?formatDay(wallInstant(o.original_date,'12:00',o.timezone),{...data.settings,timezone:o.timezone},now,true):'';
   const labels=o.moved?[status==='Moved'?'':status,`Moved from ${original}`].filter(Boolean):[status];
@@ -156,11 +193,7 @@ export function renderPlan(data, { now = Date.now(), month = localDate(now,data.
   const logged=monthEntriesView(data,month,{now}),lines=titleLines(data,logged);
   return `<header class="page-heading">${lines?`<div class="heading-title"><h1>Plan</h1>${lines}</div>`:'<h1>Plan</h1>'}<button class="primary" data-action="plan-new">Plan doses</button></header>
     <section class="panel plan-plans"><h2>Plans</h2><div id="plans-list" class="plans-list${plans.length>3?' has-more-laptop':''}">${plans.map(p=>`<article class="occurrence-row plan-row"><div class="plan-content"><p class="plan-heading"><strong class="plan-name">${e(keepMg(medName(data,p.medication_id)))}</strong> · <span class="plan-recurrence">${e(p.rule==='interval'?`Every ${countText(p.interval_days,'day')}`:p.rule==='weekdays'?'Fixed weekdays':'Chosen dates')}</span><br class="plan-phone-break"><span class="plan-laptop-separator" aria-hidden="true"> · </span><span class="plan-time">${e(p.local_time)} <span class="plan-phone-zone">${e(shortZone(now,p.timezone))}</span>${p.active&&!p.valid_until_at?`<button type="button" class="text-action zone-button plan-laptop-zone" data-plan-edit="${e(p.id)}" aria-label="Edit plan time: ${e(p.local_time)} ${e(readableZone(p.timezone))}">${e(shortZone(now,p.timezone))}</button>`:`<span class="plan-laptop-zone">${e(shortZone(now,p.timezone))}</span>`}</span>${p.valid_until_at?'<br class="plan-phone-break"><span class="plan-revision">Earlier revision</span>':''}</p>${attribution(data,'plan',p.id)}${renderCoachNote(data,'plan',p.id)}</div>${p.active&&!p.valid_until_at?`<div class="button-row"><button data-plan-edit="${e(p.id)}">Edit plan</button><button data-plan-replace="${e(p.id)}">Replace from date</button><button data-plan-delete="${e(p.id)}">Delete plan</button></div>`:''}</article>`).join('')||'<p>No plans.</p>'}${plans.length>3?`<button class="disclosure-toggle" data-plans-all="${plans.length}" aria-controls="plans-list" aria-expanded="false">Show all ${plans.length}</button>`:''}</div></section>
-    <section class="panel plan-calendar">${renderMonthCalendar(month,date=>{
-      const daily=entries.filter(o=>o.status!=='done'&&(o.at==null?o.original_date:localDate(o.at,data.settings.timezone))===date),counts=logDays.get(date);
-      return {attributes:date<'1900-01-01'||date>'2199-12-31'?' disabled':'',label:`${calendarLogLabel(counts)}${daily.length?`, ${countText(daily.length,'planned entry','planned entries')}: ${daily.map(o=>`${medName(data,o.medication_id)} ${mg(o.dose,medicationUnit(data,o))}, ${occurrenceStatus(o,now)}`).join('; ')}`:''}`,
-        content:`${calendarLogMarks(counts)}${daily.map(o=>{const status=occurrenceStatus(o,now);return `<span class="calendar-entry" title="${e(keepMg(medName(data,o.medication_id)))}: ${mg(o.dose,medicationUnit(data,o))}, ${status}"><span class="calendar-dose">${showUnits?mg(o.dose,medicationUnit(data,o)):o.dose}</span> <span class="calendar-status" role="img" aria-label="${status}">${STATUS_MARKERS[status]}</span></span>`;}).join('')}`};
-    },{today:localDate(now,data.settings.timezone),selected:day=>day===selectedDay})}${calendarLogKey()}<p class="calendar-log-key calendar-legend">${Object.entries(STATUS_MARKERS).filter(([status])=>status!=='Logged'&&(status!=='Clock-change time unavailable'||entries.some(o=>o.clock_gap))).map(([status,mark])=>`<span><span class="calendar-status" aria-hidden="true">${mark}</span> ${status==='Clock-change time unavailable'?'Time unavailable':status}</span>`).join('')}</p><p class="fine">${showUnits?'':'Doses in mg. '}Tap a day for details and entries. Calendar dates: ${e(readableZone(data.settings.timezone))}. Times use each plan’s zone.</p></section>
+    <section class="panel plan-calendar">${renderMonthCalendar(month,date=>planDayCell(data,date,{now,entries,logDays,showUnits}),{today:localDate(now,data.settings.timezone),selected:day=>day===selectedDay})}${calendarLogKey()}${planLegend(entries)}<p class="fine">${showUnits?'':'Doses in mg. '}Tap a day for details and entries. Calendar dates: ${e(readableZone(data.settings.timezone))}. Times use each plan’s zone.</p></section>
     <div class="panel plan-logged">${logged.html}</div>
     <section class="panel plan-upcoming"><h2>Upcoming</h2>${upcoming.length?upcomingRows.slice(0,5).join(''):'<p>No dose planned.</p>'}${upcoming.length>5?listRemainder('upcoming-more',upcoming.length,upcomingRows.slice(5).join('')):''}</section>${renderPlanDetails(data)}`;
 }
@@ -284,16 +317,7 @@ export function renderMoveForm(data,o) {
   const input=o.at==null?{date:o.original_date,time:o.local_time}:nativeInput(o.at,o.timezone);
   return `<dialog id="move-dialog" aria-labelledby="move-title"><form><div class="dialog-heading"><h2 id="move-title">Move planned dose</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div><p>${e(keepMg(medName(data,o.medication_id)))} · ${mg(o.dose,medicationUnit(data,o))}</p>${timeFields({zone:o.timezone,date:input.date,time:input.time,editableZone:false,timeFormat:data.settings.time_format})}${data.view_context?.role==='planning'?noteField((data.coach_notes??[]).find(n=>`${n.plan_id}:${n.original_date}`===o.id)?.text??''):''}<p role="alert"></p><button class="primary" type="submit">Save move</button></form></dialog>`;
 }
-export function renderDayMenu(data,date,{now=Date.now(),staticOpen=false}={}) {
-  const zone=data.settings.timezone,today=localDate(now,zone),start=wallInstant(date,'00:00',zone)??wallInstant(date,'12:00',zone);
-  const end=wallInstant(addDays(date,1),'00:00',zone)??(start+86400000);
-  const planned=start==null?[]:occurrences(data,start,end-1).filter(o=>o.status!=='done');
-  const logged=data.jabs.filter(j=>localDate(Date.parse(j.occurred_at),zone)===date);
-  const heading=new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(date)).replace(',', '');
-  const startPlan=`<button data-day-plan="${date}" data-day-rule="interval">Start a plan from ${date===today?'today':'this day'}</button>`;
-  const logs=dayLogsView(data,date,{now});
-  return `<dialog id="day-menu"${staticOpen?' open class="static-dialog"':''} aria-labelledby="day-menu-title"><div class="dialog-heading"><h2 id="day-menu-title">${e(heading)}</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div>${titleLines(data,logs)}${logs.html}${planned.map(o=>occurrenceRow(data,o,now).replace('Mark as taken','Log as done')+`<button data-plan-edit="${e(o.plan_id)}">Edit plan</button>`).join('')}<div class="button-row">${date<=today?`<button data-day-log="${date}">${logged.length?'Log another dose':'Log dose'}</button>${date===today?startPlan:''}`:!planned.length&&!logged.length?`<button data-day-plan="${date}" data-day-rule="single">Plan a dose on this day</button>${startPlan}`:''}</div><p><a href="#all-entries/${date}" data-see-logs="${date}">See in All entries</a></p></dialog>`;
-}
+// 410a: the Plan day pop-up (renderDayMenu) is replaced by the shared day view (day-view.js).
 // 390a: the cutoff a save would use and the moves and skips it carries or removes
 // (server/planner-api.js applies the same carryOverrides at save time).
 export function planCarry(data, p, {now=Date.now(), oldId, fromDate}={}) {

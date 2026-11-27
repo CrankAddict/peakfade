@@ -228,7 +228,8 @@ test('Overview a-f retains its layout with the approved heading link and hidden 
   assert.match(css,/\.checkin-notes p\{margin:0\}/);
   assert.match(html,/<h2 id="level-now">Now<\/h2><div class="home-weight"><p class="weight-now"[^>]*>[^<]+<\/p><p class="weight-context fine">[^<]+<\/p><button[^>]*>Log weight<\/button>/);
   assert.match(css,/\.home-summary \.weight-now\{margin:0\}/);assert.doesNotMatch(css,/\.home-summary \.home-weight button\{[^}]*grid-row/);
-  assert.match(html,/<\/details>\s*<div class="phase-notes"><p class="fine">Day 0 is the dose day\. Phases describe the curve, not how you feel\.<\/p>/);
+  // 405c and 432a: All phases, then the own-pattern Watch, then the personal Tip (a side effect logged today here), then the notes.
+  assert.match(html,/<\/details>\s*<dl class="phase-texts phase-watch"><dt>Watch<\/dt>(?:(?!<\/dl>)[\s\S])*<\/dl>\s*<dl class="phase-texts phase-tip"><dt>Tip<\/dt>(?:(?!<\/dl>)[\s\S])*<\/dl>\s*<div class="phase-notes"><p class="fine">Day 0 is the dose day\. Phases describe the curve, not how you feel\.<\/p>/);
   assert.match(css,/\.home-summary \.all-phases\{padding-bottom:0\}/);assert.match(css,/\.home-summary \.phase-notes p\{margin:0;font-size:14px\}/);
   const logs=renderWellness(data,{now:FIXTURE_NOW});assert.equal(logs.match(/<div class="checkin-notes">[\s\S]*?<\/div>/)[0],html.match(/<div class="checkin-notes">[\s\S]*?<\/div>/)[0]);
 });

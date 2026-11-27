@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { signalContext,bodyStatusSources,SIGNAL_METADATA,READINESS_METADATA,BODY_STATUS_NAME,MIN_RULE,MIN_REASON,SDNN_RULE,SAME_SOURCE_RULE,NO_SIGNALS_RULE,NO_SIGNALS_REASON,NO_LOAD_REASON,PENDING_RULE } from '../public/lib/wellness-signals.js';
-import { renderRecap,renderRecapDay } from '../public/lib/recap-ui.js';
+import { renderRecap } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
+// 410a: Recap's day cells open the shared day view.
+const recapDay=(data,day,options={})=>renderDayView(data,day,{now:options.now});
 import { renderWellness } from '../public/lib/wellness.js';
 import { bodyStatusText,BODY_STATUS_WORDS,BODY_STATUS_MARKS,SIGNAL_HELP,SDNN_SIGNAL_NOTE } from '../public/lib/metric-ui.js';
 import { renderGarminSettings } from '../public/lib/garmin-ui.js';
@@ -138,23 +141,23 @@ test('day pop-ups: Body status first with one plain reason line, then Sleep, HRV
   const lines={good:['green','✓','Good','Sleep, HRV and resting HR in range.'],watch:['amber','↓','Watch','Sleep under 7 h, resting HR high.'],
     'strain-ri':['red','↓↓','Strain','HRV and resting HR together off normal.'],limited:['green','✓','Good','Sleep in range.'],none:['unavailable','–','No status','No signal for sleep, HRV or resting HR.']};
   for(const [kind,[status,mark,word,line]] of Object.entries(lines)){
-    const part=details(renderRecapDay(data,BODY_STATUS_DIALOG_DAYS[kind],options));
+    const part=details(recapDay(data,BODY_STATUS_DIALOG_DAYS[kind],options));
     assert.ok(part.includes(`<dl><dt>Body status</dt><dd><span class="signal-badge signal-${status}"><span aria-hidden="true">${mark} </span>${word}</span> ${line}`),kind);
     assert.deepEqual([...part.matchAll(/<dt>([^<]+)/g)].map(m=>m[1].trim()),['Body status','Sleep','HRV','Resting heart rate','Sleep pattern',...(part.includes('<dt>Dose context')?['Dose context']:[])],kind);
     assert.doesNotMatch(part,/Recovery Index/,kind);assert.doesNotMatch(visible(part),FORBIDDEN,kind);
   }
-  assert.match(details(renderRecapDay(data,BODY_STATUS_DIALOG_DAYS.limited,options)),/<p class="fine">Limited data: sleep only\.<\/p>/);
-  assert.doesNotMatch(details(renderRecapDay(data,BODY_STATUS_DIALOG_DAYS.good,options)),/Limited data/,'full data: no note');
+  assert.match(details(recapDay(data,BODY_STATUS_DIALOG_DAYS.limited,options)),/<p class="fine">Limited data: sleep only\.<\/p>/);
+  assert.doesNotMatch(details(recapDay(data,BODY_STATUS_DIALOG_DAYS.good,options)),/Limited data/,'full data: no note');
   // P0 and P1 by the RI, and the minimum with its source (decision 137b).
   const run=signalsFixture('run'),runOptions={now:SIGNALS_NOW,period:'week',anchor:''};
-  assert.match(details(renderRecapDay(run,'2026-11-16',runOptions)),/Strain<\/span> HRV and resting HR together off normal\.<\/dd>/);
+  assert.match(details(recapDay(run,'2026-11-16',runOptions)),/Strain<\/span> HRV and resting HR together off normal\.<\/dd>/);
   // P1 with three items: one sentence each, in the existing order; the pop-up keeps the full text (160a).
-  assert.match(details(renderRecapDay(run,'2026-11-17',runOptions)),/Strain<\/span> HRV and resting HR together off normal, 2 days in a row\. HRV low, 2 days in a row\. Resting HR high, 2 days in a row\.<\/dd>/);
+  assert.match(details(recapDay(run,'2026-11-17',runOptions)),/Strain<\/span> HRV and resting HR together off normal, 2 days in a row\. HRV low, 2 days in a row\. Resting HR high, 2 days in a row\.<\/dd>/);
   const manual={...signalsFixture('start'),daily_metric_values:signalsFixture('start').daily_metric_values.map(r=>({...r,source_id:'manual',source_kind:'manual',source_label:'Manual'}))};
   // Intervals.icu 2: earlier values from every source count, so the minimum line names no source.
-  assert.match(details(renderRecapDay(manual,'2026-11-17',runOptions)),/HRV: not enough earlier values to compare yet \(2 of 3, Peakfade&#39;s rule\)\./);
+  assert.match(details(recapDay(manual,'2026-11-17',runOptions)),/HRV: not enough earlier values to compare yet \(2 of 3, Peakfade&#39;s rule\)\./);
   // Sleep pattern and dose context stay context lines.
-  const dose=details(renderRecapDay(signalsFixture(),'2026-11-18',runOptions));assert.match(dose,/Context only; it never changes a colour or the Body status\./);assert.match(dose,/Sleep pattern <span class="fine">\(context, low confidence\)/);
+  const dose=details(recapDay(signalsFixture(),'2026-11-18',runOptions));assert.match(dose,/Context only; it never changes a colour or the Body status\./);assert.match(dose,/Sleep pattern <span class="fine">\(context, low confidence\)/);
   assert.match(SIGNAL_HELP,/^Body status combines sleep, HRV and resting heart rate as Section 11 does: Good, Watch or Strain\./);
   assert.doesNotMatch(visible(SIGNAL_HELP),FORBIDDEN);
 });
@@ -186,7 +189,7 @@ test('Garmin (116c): the one "Includes data from Garmin" line appears when a Bod
   const data=signalsFixture('body');data.garmin_enabled=true;
   for(const r of data.daily_metric_values)Object.assign(r,{source_id:'garmin',source_kind:'provider',source_label:'Garmin'});
   const ctx=signalContext(data,{now:SIGNALS_NOW}),s=ctx.day('2026-11-13');assert.ok(bodyStatusSources(s).every(r=>r.source_id==='garmin')&&bodyStatusSources(s).length===3);
-  const dialog=renderRecapDay(data,'2026-11-13',options);assert.equal((dialog.match(/class="source-attribution"/g)??[]).length,1);
+  const dialog=recapDay(data,'2026-11-13',options);assert.equal((dialog.match(/class="source-attribution"/g)??[]).length,1);
   const page=renderWellness(data,{...options,periodNow:SIGNALS_NOW});assert.equal((page.match(/class="source-attribution"/g)??[]).length,1);
   assert.match(details(dialog),/· Garmin/,'day values identify their source');
 });
@@ -244,19 +247,21 @@ test('narrow grids: the word shows only where every cell is 60 px or wider; at 3
     assert.equal(/id="wellness-signals"/.test(html),page==='wellness',name);assert.equal(/class="recap-month"/.test(html)||/recap-date-grid recap-month/.test(html),period==='month',name);
   }
 });
-test('help: one short constant under the grids and in the day pop-up; the SDNN sentence only in the HRV row of an SDNN day (143a)',()=>{
+test('help: one short constant under the grids and one link in the day view (418a); the SDNN sentence only in the HRV row of an SDNN day (143a)',()=>{
   // Intervals.icu 2: the same-source sentence is gone with the rule; the minimum stays.
   assert.equal(SIGNAL_HELP,"Body status combines sleep, HRV and resting heart rate as Section 11 does: Good, Watch or Strain. HRV and resting heart rate are compared with your own 7-day normal, sleep with 7 and 5 hours. Peakfade adds one rule: a normal needs at least 3 values. Dose days are context only. Not medical advice.");
   assert.doesNotMatch(SIGNAL_HELP,/same source/);
   assert.equal((SIGNAL_HELP.match(/Peakfade's rule/g)??[]).length,0);
   const help=SIGNAL_HELP.replaceAll("'",'&#39;'),sdnnNote=SDNN_SIGNAL_NOTE.replaceAll("'",'&#39;'),week={now:SIGNALS_NOW,period:'week',anchor:''};
-  const plainGrid=renderRecap(signalsFixture(),week),plainDay=renderRecapDay(signalsFixture(),'2026-11-18',week);
-  for(const html of [plainGrid,plainDay])assert.ok(html.includes(`<p class="fine signal-help">${help}</p>`));
+  const plainGrid=renderRecap(signalsFixture(),week),plainDay=recapDay(signalsFixture(),'2026-11-18',week);
+  // 418a: the grids keep the help text; the day view replaces it with one link to Facts and sources, Wellness.
+  const link='<p class="fine"><a href="#sources/wellness">How Body status works</a></p>';
+  assert.ok(plainGrid.includes(`<p class="fine signal-help">${help}</p>`));assert.ok(!plainDay.includes(help));assert.ok(plainDay.includes(link));
   assert.doesNotMatch(plainGrid+plainDay,/SDNN HRV/,'no SDNN values, no SDNN sentence');
   const sdnn=signalsFixture('sdnn');
   // Body status 4 (143a): the grid says the rule under the HRV heading, so its key help is the plain constant.
   const sdnnGrid=renderRecap(sdnn,week);assert.ok(sdnnGrid.includes(`<p class="fine signal-help">${help}</p>`));assert.ok(!sdnnGrid.includes(sdnnNote),'no SDNN sentence in the grid key help');
-  const sdnnDay=renderRecapDay(sdnn,'2026-11-18',week);assert.ok(sdnnDay.includes(sdnnNote),'the HRV row of an SDNN day');assert.ok(sdnnDay.includes(`<p class="fine signal-help">${help}</p>`));
+  const sdnnDay=recapDay(sdnn,'2026-11-18',week);assert.ok(sdnnDay.includes(sdnnNote),'the HRV row of an SDNN day');assert.ok(sdnnDay.includes(link));assert.ok(!sdnnDay.includes(help));
   // 146a: no "(Apple)", since SDNN values can come from any source.
   assert.equal(SDNN_SIGNAL_NOTE,"SDNN HRV is compared only with SDNN values: Peakfade's rule, not Section 11's.");
 });

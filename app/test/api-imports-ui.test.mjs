@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync,readdirSync } from 'node:fs';
 import { importsFixture,IMPORT_NOW,IMPORT_VARIANTS,renderImportPreview } from '../scripts/api-imports-fixtures.mjs';
-import { renderRecap,renderRecapDay } from '../public/lib/recap-ui.js';
+import { renderRecap } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
+// 410a: Recap's day cells open the shared day view.
+const recapDay=(data,day,options={})=>renderDayView(data,day,{now:options.now});
 import { renderSettings } from '../public/lib/render.js';
 import { renderWeight,renderHomeWeight,renderWeightReadout,renderLogForm,renderAllLogs } from '../public/lib/logs-ui.js';
 import { metricIndex,selectMetric,withEffectiveWeights,weightEntries } from '../public/lib/daily-metrics.js';
@@ -22,7 +25,7 @@ for(const period of ['week','month'])for(const coach of [false,true])test(`${coa
   assert.match(part,/<h3 class="signal-key-title">Wellness signals<\/h3>/);
   const plain=part.replace(/<h3 class="signal-key-title">[\s\S]*?<p class="fine signal-help">[^<]*<\/p>/,'').replace(/ Wellness signal[^."]*\./g,'');
   assert.doesNotMatch(plain,/average|baseline|normal|abnormal|better|worse|trend|data-form|data-log-new|data-metric-delete/i);
-  const day=renderRecapDay(data,'2026-11-15',{...options,period});assert.match(day,/42 ms · SDNN/);assert.match(day,/Morning Shortcut/);
+  const day=recapDay(data,'2026-11-15',{...options,period});assert.match(day,/42 ms · SDNN/);assert.match(day,/Morning Shortcut/);
 });
 test('two automatic sources on one day: the first connected counts, never Choose source, for owner and coach (140a)',()=>{
   const data=importsFixture('choose'),html=renderRecap(data,options);assert.doesNotMatch(html,/Choose source|settings\/measurements/);
@@ -78,7 +81,7 @@ test('owner app source/deletion operations are unmetered and transactional; off 
 test('72 inert import previews cover both widths/themes, and new public modules are shell allowlisted',()=>{
   assert.equal(IMPORT_VARIANTS.length,72);assert.equal(readdirSync(new URL('../../preview/',import.meta.url)).length,2430);
   for(const variant of IMPORT_VARIANTS){const html=readFileSync(new URL('../../preview/'+variant.name+'.html',import.meta.url),'utf8');assert.match(html,new RegExp('--preview-width:'+variant.width+'px'));assert.match(html,new RegExp('data-theme="'+variant.theme+'"'));assert.doesNotMatch(html,/<script|<form|<iframe|\shref="[#/]/);}
-  assert.equal(SHELL_VERSION,'due-match-1');assert.equal(SHELL_PATHS.length,63);for(const file of ['daily-metrics.js','metric-ui.js','wellness-signals.js'])assert.ok(SHELL_PATHS.includes('/lib/'+file));
+  assert.equal(SHELL_VERSION,'overview-day-2');assert.equal(SHELL_PATHS.length,64);for(const file of ['daily-metrics.js','metric-ui.js','wellness-signals.js'])assert.ok(SHELL_PATHS.includes('/lib/'+file));
 });
 test('every generated preview is free of invalid-value text and imported coach previews have complete banners',()=>{
   const root=new URL('../../preview/',import.meta.url),names=readdirSync(root).filter(name=>name.endsWith('.html'));

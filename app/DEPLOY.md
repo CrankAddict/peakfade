@@ -1,5 +1,9 @@
 # Peakfade deployment
 
+## Overview day 1 and 2 candidate (405c, 407a, 410a, 411a, 418a, 419a, 420a; 430a, 431a, 432a)
+
+Public files and the embedded MCP chart resource only: no migration (the database stays at 0036), no change to `server/`, no secret, binding or cron change, and no new external request. The app shell is `overview-day-2` and keeps `/lib/day-view.js` from day 1 (64 static URLs); open windows keep the previous shell until it is replaced. `mcp-ui/resource.json` is rebuilt because it inlines changed modules and ships with the Worker; the chart it draws is unchanged. Daniel decides when to deploy.
+
 ## 7-day average candidate
 
 The 7-day average candidate requires migration `0032_level_average.sql` before the updated Worker serves requests. Existing and new accounts start with the line off. The app shell is `level-average-1`. The embedded chart resource ships with the Worker. The public calculator ships with the regenerated website. Daniel decides when to deploy each candidate.

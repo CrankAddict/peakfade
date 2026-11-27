@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { signalContext,computeReadinessDecision,generateAlerts,BODY_STATUS_NAME,MIN_RULE,MIN_REASON,SAME_SOURCE_RULE,SDNN_RULE,NO_SIGNALS_RULE,NO_SIGNALS_REASON,NO_LOAD_REASON,PENDING_RULE,PENDING_REASON,PENDING_REPLACES } from '../public/lib/wellness-signals.js';
 import { bodyStatusText,overviewBodyStatusView } from '../public/lib/metric-ui.js';
-import { renderRecap,renderRecapDay } from '../public/lib/recap-ui.js';
+import { renderRecap } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
+// 410a: Recap's day cells open the shared day view.
+const recapDay=(data,day,options={})=>renderDayView(data,day,{now:options.now,staticOpen:options.staticOpen});
 import { renderHome,shell } from '../public/lib/render.js';
 import { followedShell } from '../public/lib/coach-view.js';
 import { compactSignals } from '../server/mcp-compact.js';
@@ -87,7 +90,7 @@ test('Overview, grid cell and day pop-up show Pending on a (b) day, for the owne
   const recap=renderRecap(data,week);
   assert.match(recap,new RegExp(`<button type="button" class="measurement-day signal-pending" data-recap-day="${PENDING_ONLY_DAY}" data-recap-cell="measurement-body_status-${PENDING_ONLY_DAY}" aria-haspopup="dialog" aria-label="16 Nov: Body status, Pending\\. Needs 3 days: HRV 1, resting HR 1\\. View day details\\."`));
   assert.match(recap,/aria-label="17 Nov: Body status, Pending\. Needs 3 days: HRV 2, resting HR 2\. View day details\."/);
-  const popup=renderRecapDay(data,PENDING_ONLY_DAY,{...week,staticOpen:true});
+  const popup=recapDay(data,PENDING_ONLY_DAY,{...week,staticOpen:true});
   assert.ok(popup.includes(`<dt>Body status</dt><dd><span class="signal-badge signal-pending"><span aria-hidden="true">… </span>Pending</span> ${LINE}</dd>`));
   assert.match(popup,/<dt>Sleep<\/dt><dd><span class="signal-badge signal-unavailable"><span aria-hidden="true">– <\/span>No signal<\/span> Not recorded\.<\/dd>/);
   // Intervals.icu 2: earlier values from every source count, so the line names no source.
@@ -96,7 +99,7 @@ test('Overview, grid cell and day pop-up show Pending on a (b) day, for the owne
   assert.ok(overviewBodyStatusView(data,{now}).html);
   for(const role of ['watch','planning']){
     const coach={...data,view_context:{id:'coach:00000000-0000-4000-8000-000000000019',shared_name:'Alex',coach_rename:null,picker_code:'S1G9',role,link_version:1,subject_revision:1,checked_at:SIGNALS_NOW}};
-    assert.equal(line(followedShell(shell(renderHome(coach,{now}),'home'),coach.view_context,[])),button,role);assert.equal(renderRecapDay(coach,PENDING_ONLY_DAY,{...week,staticOpen:true}),popup,role);
+    assert.equal(line(followedShell(shell(renderHome(coach,{now}),'home'),coach.view_context,[])),button,role);assert.equal(recapDay(coach,PENDING_ONLY_DAY,{...week,staticOpen:true}),popup,role);
   }
 });
 test('previews: the (b) day on Overview (390 light and dark), its pop-up (390 light) and the Recap week (1440 light)',()=>{

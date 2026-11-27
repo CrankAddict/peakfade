@@ -1,6 +1,7 @@
 import { apiKeysFixture } from './api-keys-fixtures.mjs';
 import { shell,renderHome,settingsView,settingsNavigation } from '../public/lib/render.js';
-import { renderRecap,renderRecapDay } from '../public/lib/recap-ui.js';
+import { renderRecap } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
 import { renderWeight,renderAllLogs,renderLogForm } from '../public/lib/logs-ui.js';
 import { withEffectiveWeights } from '../public/lib/daily-metrics.js';
 import { readOnlyMarkup,banner } from '../public/lib/coach-view.js';
@@ -59,7 +60,7 @@ export function renderImportPreview({kind,width}){
   else body=renderRecap(data,options);
   if(data.view_context)body=banner(data.view_context)+readOnlyMarkup(body);
   const page=shell(body,tab,{subnav});
-  if(kind==='day')return `<div class="preview-scene">${page}<div class="static-overlay">${renderRecapDay(data,'2026-11-15',{...options,staticOpen:true})}</div></div>`;
+  if(kind==='day')return `<div class="preview-scene">${page}<div class="static-overlay">${renderDayView(data,'2026-11-15',{...options,staticOpen:true})}</div></div>`;
   if(kind==='correction')return `<div class="preview-scene">${page}<div class="static-overlay">${renderLogForm('weight',data,{item:data.weights.find(w=>w.imported),staticOpen:true,now:IMPORT_NOW})}</div></div>`;
   return page;
 }

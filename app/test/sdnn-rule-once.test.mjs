@@ -3,7 +3,11 @@ import assert from 'node:assert/strict';
 import { readFileSync,readdirSync } from 'node:fs';
 import { signalContext,SDNN_RULE } from '../public/lib/wellness-signals.js';
 import { localDate } from '../public/lib/planner.js';
-import { renderRecap,renderRecapDay } from '../public/lib/recap-ui.js';
+import { renderRecap } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
+// 410a: Recap and Wellness cells open the shared day view. 418a: its help paragraph is one link.
+const dayView=(data,day,options)=>renderDayView(data,day,{now:options.now,staticOpen:options.staticOpen});
+const HELP_LINK='<p class="fine"><a href="#sources/wellness">How Body status works</a></p>';
 import { renderWellness } from '../public/lib/wellness.js';
 import { followedShell } from '../public/lib/coach-view.js';
 import { shell } from '../public/lib/render.js';
@@ -46,21 +50,21 @@ test('Wellness page with SDNN signals (week, month, owner, coach): one statement
     assert.deepEqual(keyHelp(html),[`<p class="fine signal-help">${escaped(SIGNAL_HELP)}</p>`],name);
   }
 });
-test('day pop-up of an SDNN day: one statement, in the HRV row; its help has no SDNN sentence (unchanged)',()=>{
+test('day view of an SDNN day: one statement, in the HRV row; its help is one link with no SDNN sentence',()=>{
   const sdnn=signalsFixture('sdnn');
   for(const [name,data] of [['owner',sdnn],['coach',coach(sdnn)]])for(const day of ['2026-11-17','2026-11-18']){
-    const html=renderRecapDay(data,day,{...week,staticOpen:true});
+    const html=dayView(data,day,{...week,staticOpen:true});
     assert.equal(sdnnRuleMentions(html),1,name+' '+day);assert.deepEqual(otherSdnnText(html),[],name+' '+day);
     assert.match(html,new RegExp(`<dt>HRV</dt><dd><span class="signal-badge signal-[a-z]+">[^]*?${escaped(SDNN_SIGNAL_NOTE).replace(/[()]/g,'\\$&')}</dd>`),name+' '+day+': in the HRV row');
-    assert.deepEqual(keyHelp(html),[`<p class="fine signal-help">${escaped(SIGNAL_HELP)}</p>`],name+' '+day);
+    assert.deepEqual(keyHelp(html),[],name+' '+day);assert.equal(html.split(HELP_LINK).length-1,1,name+' '+day);
   }
   // A nearby day whose SDNN value gives no signal (outside 10 to 250 ms) shows no SDNN-based signal and no statement.
-  const none=renderRecapDay(sdnn,'2026-11-19',week);assert.match(none,/HRV outside 10 to 250 ms\./);assert.equal(sdnnRuleMentions(none),0);
+  const none=dayView(sdnn,'2026-11-19',week);assert.match(none,/HRV outside 10 to 250 ms\./);assert.equal(sdnnRuleMentions(none),0);
 });
-test('screens without an SDNN-based signal say no SDNN rule: an rMSSD person on Recap, Wellness and the day pop-up',()=>{
+test('screens without an SDNN-based signal say no SDNN rule: an rMSSD person on Recap, Wellness and the day view',()=>{
   const rmssd=signalsFixture();
-  for(const [name,html] of [['recap week',renderRecap(rmssd,week)],['recap month',renderRecap(rmssd,month)],['wellness',wellnessPage(rmssd)],['day pop-up',renderRecapDay(rmssd,'2026-11-18',week)]]){
-    assert.match(html,/class="fine signal-help"/,name+' shows signals');
+  for(const [name,html] of [['recap week',renderRecap(rmssd,week)],['recap month',renderRecap(rmssd,month)],['wellness',wellnessPage(rmssd)],['day view',dayView(rmssd,'2026-11-18',week)]]){
+    assert.ok(/class="fine signal-help"/.test(html)||html.includes(HELP_LINK),name+' shows signals');
     assert.equal(sdnnRuleMentions(html),0,name);assert.doesNotMatch(visibleText(html),/SDNN/,name);assert.doesNotMatch(html,/signal-rule/,name);
   }
 });
@@ -111,8 +115,8 @@ test('147a: grid cell names never mention the SDNN rule while the line under the
     assert.ok(hrvSection(html).includes('<p class="fine signal-rule">Signals: Peakfade&#39;s SDNN rule, not Section 11&#39;s.</p>'),name+': the heading line stays');
   }
   assert.ok(cellNames(renderRecap(run,week)).includes('18 Nov: HRV, 30 ms · SDNN. Wellness signal: very low, 3 days in a row. View day details.'),'persistence kept');
-  // The day pop-up keeps its 146a sentence once.
-  assert.equal(sdnnRuleMentions(renderRecapDay(sdnn,'2026-11-18',week)),1);
+  // The day view keeps its 146a sentence once.
+  assert.equal(sdnnRuleMentions(dayView(sdnn,'2026-11-18',week)),1);
   // Negative control: the round 5 cell name would be caught.
   assert.match("18 Nov: HRV, 38 ms · SDNN · Apple Health. Wellness signal: well off your 7-day normal (Peakfade's SDNN rule).",/rule|Peakfade/);
 });

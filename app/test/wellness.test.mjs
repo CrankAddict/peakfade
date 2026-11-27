@@ -8,7 +8,10 @@ import { renderHome,renderJabs,renderSettings,shell } from '../public/lib/render
 import { renderCheckIns } from '../public/lib/check-ins-ui.js';
 import { canonicalLogHash,logNavigation } from '../public/lib/logs-ui.js';
 import { followedShell,readPage } from '../public/lib/coach-view.js';
-import { renderRecap,renderRecapDay } from '../public/lib/recap-ui.js';
+import { renderRecap } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
+// 410a: Recap's day cells open the shared day view.
+const recapDay=(data,day,options={})=>renderDayView(data,day,{now:options.now});
 import { recapHistoryStart } from '../public/lib/recap.js';
 import { metricIndex,selectMetric } from '../public/lib/daily-metrics.js';
 import { sleepParts,sleepText,metricText,renderMetricSettings } from '../public/lib/metric-ui.js';
@@ -109,7 +112,7 @@ for(const action of ['delete-entries','delete-account'])test(action+' removes Ma
 test('manual Recap works with API off; Manual counts first even before a main source, and source settings stay hidden',()=>{
   const data=wellnessFixture(),options={now:WELLNESS_NOW,anchor:'2026-11-18'};
   data.daily_metric_values=data.wellness_values;
-  assert.match(renderRecap(data,options),/recap-measurements/);assert.match(renderRecapDay(data,'2026-11-18',options),/42 ms · SDNN/);
+  assert.match(renderRecap(data,options),/recap-measurements/);assert.match(recapDay(data,'2026-11-18',options),/42 ms · SDNN/);
   assert.doesNotMatch(renderSettings(data,options),/Measurements and sources/);
   data.jabs=[];data.weights=[];data.check_ins=[];assert.equal(recapHistoryStart(data,WELLNESS_NOW),'2026-11-14');
   const row=data.daily_metric_values[0];data.daily_metric_values.push({...row,id:'connected',source_id:'connected',source_kind:'api_key',value:99});
@@ -120,7 +123,7 @@ test('manual Recap works with API off; Manual counts first even before a main so
 test('sleep score is absent from all app measurement surfaces even when supplied',()=>{
   const data=wellnessFixture();data.api_enabled=true;data.daily_metric_values=[{id:'score',metric:'sleep_score',source_id:'device',source_kind:'api_key',source_label:'Device',value:81,scale_max:100,unit:'score',local_date:'2026-11-18'}];
   data.daily_metric_values.push(...data.wellness_values);
-  for(const html of [renderWellness(data,{now:WELLNESS_NOW}),renderSettings(data),renderRecap(data,{now:WELLNESS_NOW}),renderRecapDay(data,'2026-11-18',{now:WELLNESS_NOW})])assert.doesNotMatch(html,/sleep.?score|81 \/ 100/i);
+  for(const html of [renderWellness(data,{now:WELLNESS_NOW}),renderSettings(data),renderRecap(data,{now:WELLNESS_NOW}),recapDay(data,'2026-11-18',{now:WELLNESS_NOW})])assert.doesNotMatch(html,/sleep.?score|81 \/ 100/i);
   assert.throws(()=>renderWellnessForm(data,{metric:'sleep_score'}));assert.throws(()=>wellnessPayload(data,'sleep_score',{}));
 });
 test('Wellness paging rechecks version and selection and never mutates the input',async()=>{
@@ -219,7 +222,7 @@ test('all owner and coach sleep surfaces use duration text without a redundant h
     const row={...data.wellness_values.find(row=>row.metric==='sleep_hours'),id:'imported-sleep',source_id:'device',source_kind:'api_key',source_label:'Device',value:7.35};
     data.wellness_values=[];data.daily_metric_values=[row];data.metric_sources=[{id:'device',kind:'api_key',label:'Device'}];
     const before=structuredClone(data),options={now:WELLNESS_NOW,anchor:'2026-11-18'};
-    const wellness=renderWellness(data,options),week=renderRecap(data,options),month=renderRecap(data,{...options,period:'month'}),day=renderRecapDay(data,'2026-11-18',options);
+    const wellness=renderWellness(data,options),week=renderRecap(data,options),month=renderRecap(data,{...options,period:'month'}),day=recapDay(data,'2026-11-18',options);
     for(const html of [wellness,week,month,day]){assert.match(html,/7 h 21 min/);assert.doesNotMatch(html,/7\.35|Sleep <span class="measurement-unit">/);}
     // Tile and History, plus the shared Recap day grid (its cell and spoken cell name).
     const grid=wellness.slice(wellness.indexOf('<section class="panel recap-panel wellness-signals"'),wellness.indexOf('<section class="wellness-history"'));

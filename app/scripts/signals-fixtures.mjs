@@ -1,6 +1,7 @@
 import { writeFileSync } from 'node:fs';
 import { shell,renderHome } from '../public/lib/render.js';
-import { renderRecap,renderRecapDay } from '../public/lib/recap-ui.js';
+import { renderRecap } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
 import { renderWellness } from '../public/lib/wellness.js';
 import { followedShell } from '../public/lib/coach-view.js';
 import { addDays } from '../public/lib/planner.js';
@@ -97,14 +98,14 @@ export function renderSignalPreview({kind}){
   const tab=kind==='wellness'?'wellness':'recap';
   let body=shell(kind==='wellness'?renderWellness(data,{...options,periodNow:SIGNALS_NOW}):renderRecap(data,options),tab);
   if(data.view_context)body=followedShell(body,data.view_context,[]);
-  if(SIGNAL_DIALOG_DAYS[kind])body=`<div class="preview-scene">${body}<div class="static-overlay">${renderRecapDay(data,SIGNAL_DIALOG_DAYS[kind],{...options,staticOpen:true})}</div></div>`;
+  if(SIGNAL_DIALOG_DAYS[kind])body=`<div class="preview-scene">${body}<div class="static-overlay">${renderDayView(data,SIGNAL_DIALOG_DAYS[kind],{...options,staticOpen:true})}</div></div>`;
   return body.replace(/<(\/?)form\b/g,'<$1div').replace(/<a\b([^>]*?)\s+href="[#/][^"]*"([^>]*)>([\s\S]*?)<\/a>/g,'<span$1$2 data-preview-link>$3</span>');
 }
 // Body status 1: day dialogs over the Recap week, and the Wellness grid week.
 export function renderBodyStatusPreview({kind,page,period='week'}){
   const data=signalsFixture('body'),options={now:SIGNALS_NOW,period,anchor:BODY_STATUS_WEEK},grid=kind==='grid'||kind==='narrow',wellness=kind==='grid'||page==='wellness';
   let body=shell(wellness?renderWellness(data,{...options,periodNow:SIGNALS_NOW}):renderRecap(data,options),wellness?'wellness':'recap');
-  if(!grid)body=`<div class="preview-scene">${body}<div class="static-overlay">${renderRecapDay(data,BODY_STATUS_DIALOG_DAYS[kind],{...options,staticOpen:true})}</div></div>`;
+  if(!grid)body=`<div class="preview-scene">${body}<div class="static-overlay">${renderDayView(data,BODY_STATUS_DIALOG_DAYS[kind],{...options,staticOpen:true})}</div></div>`;
   return body.replace(/<(\/?)form\b/g,'<$1div').replace(/<a\b([^>]*?)\s+href="[#/][^"]*"([^>]*)>([\s\S]*?)<\/a>/g,'<span$1$2 data-preview-link>$3</span>');
 }
 // Body status 5: Pending on the Recap week grid, Wellness and the day pop-up (17 Nov) over the Recap week.
@@ -114,7 +115,7 @@ export const BODY_STATUS_PENDING_ONLY_VARIANTS=Object.freeze([{name:'body-status
 export function renderPendingPreview({page,kind='pending'}){
   const data=signalsFixture(kind),options={now:SIGNALS_NOW,period:'week',anchor:''},wellness=page==='wellness';
   let body=shell(wellness?renderWellness(data,{...options,periodNow:SIGNALS_NOW}):renderRecap(data,options),wellness?'wellness':'recap');
-  if(page==='day')body=`<div class="preview-scene">${body}<div class="static-overlay">${renderRecapDay(data,kind==='pending-only'?PENDING_ONLY_DAY:PENDING_DAY,{...options,staticOpen:true})}</div></div>`;
+  if(page==='day')body=`<div class="preview-scene">${body}<div class="static-overlay">${renderDayView(data,kind==='pending-only'?PENDING_ONLY_DAY:PENDING_DAY,{...options,staticOpen:true})}</div></div>`;
   return body.replace(/<(\/?)form\b/g,'<$1div').replace(/<a\b([^>]*?)\s+href="[#/][^"]*"([^>]*)>([\s\S]*?)<\/a>/g,'<span$1$2 data-preview-link>$3</span>');
 }
 export function buildSignalPreviews(directory,css,captureCss,garminCss=css){

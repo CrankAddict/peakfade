@@ -22,8 +22,9 @@ const phone=width=>width<=760;
 // Each page with the signatures of its outermost blocks. My data bar pages come from the coach-mode review fixture.
 const mode=(kind,role='self')=>width=>renderModePreview({kind,role,width:Math.round(width)}).html;
 const PAGES={
-  'Overview':[mode('home'),['section.panel.due-card','section.levels','section.feeling-panel.checkin-panel','article.phase-row','section.panel.graph-panel']],
-  'Overview, planning coach':[mode('home','planning'),['section.levels','section.feeling-panel.checkin-panel','article.phase-row','section.panel.graph-panel']],
+  // 411a: Last 7 days is one more outermost Overview block, for the owner and for coaches.
+  'Overview':[mode('home'),['section.panel.due-card','section.levels','section.last-days','section.feeling-panel.checkin-panel','article.phase-row','section.panel.graph-panel']],
+  'Overview, planning coach':[mode('home','planning'),['section.levels','section.last-days','section.feeling-panel.checkin-panel','article.phase-row','section.panel.graph-panel']],
   'Doses':[mode('jabs'),['section.panel.jabs-effects','section.panel.jab-history']],
   'Doses, planning coach':[mode('jabs','planning'),['section.panel.jabs-effects','section.panel.jab-history']],
   'Wellness':[width=>renderWellnessPreview({kind:'owner',width:Math.round(width)}),['section.feeling-panel.checkin-panel','section.panel.wellness-summary','section.panel.recap-panel.wellness-signals','section.panel','div.checkin-history','section.wellness-measurement']],
@@ -99,7 +100,7 @@ test('Lines 2type: the thick line sits on the footer, the submenu and the menu-a
   for(const rule of ['.reminders-panel .reminder-other{min-width:0;padding:8px 0;border-top:1px solid var(--border)}','.page-settings .panel details{border-top:1px solid var(--border);padding:4px 0}','.mode-coach{background:var(--accent);color:var(--on-accent)}'])assert.ok(css.includes(rule),rule);
   assert.match(css,/\.wellness-tile\{[^}]*;border:1px solid var\(--border\);/);
   assert.doesNotMatch(css,/\.log-day>\.log-entry\{|\.page-settings :is\(\.coach-row,\.key-row,\.reminder-plan\)\{|\.page-settings :is\(\.site-form,\.list-name,\.own-effect-row\)\{/,'rules that only set the hairline are gone');
-  assert.equal(SHELL_VERSION,'due-match-1');
+  assert.equal(SHELL_VERSION,'overview-day-2');
 });
 
 test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages cover tablet and 130% text at 360 px',()=>{
@@ -160,9 +161,17 @@ test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages
   // the graph tools; removing the average text and moving the range buttons back reproduces a4ac07fc.
   // 329c/331a: the source labels and Wellness section order change the text on 354 of these pages.
   // 330a changes the start-based weight figures, profile controls and provider lines.
+  // overview-day-1 changes the text on 636 of the 2430 pages, compared page by page with the due-match-1 build:
+  // Overview drops the general Watch and Tip and the week strips and gains Last 7 days (405c, 411a) and each level
+  // card's own Last dose (420a); Doses gains "Common side effects and tips"; every day dialog is the shared day view
+  // with body values once and one help link (410a, 418a); Facts and sources has the new Tips sentence (419a).
+  // overview-day-2 changes the text on 307 of the 2430 pages, compared page by page with the overview-day-1 build:
+  // apart from the 431a reason line under the Tip (on 202 pages), 306 keep the same words in a new order (430a
+  // reading order Now, check-in, phase cards, Last 7 days; 432a All phases before Watch); overview-phases.html
+  // also says All phases is folded.
   assert.equal(earlier.length,2350);assert.equal(centered,53);
-  assert.equal(previous.digest('hex'),'4cc3f60d39e76aa3a4a0ff57583a6559937bcc1b5b951ddadaa0e93e48987ed3');
-  assert.equal(hash.digest('hex'),'432a63f65a62ed936b24b6c70de4f8a59eb1dc6570cbc7cc239f6411d7d4c30f');
+  assert.equal(previous.digest('hex'),'5c6269d28f43581d0c02741b5ae729e6fe849f6755b2154998f7411dd3ea5049');
+  assert.equal(hash.digest('hex'),'16253f1533d69cae19c1128898ab6ed849c74b595c86811f902a2880de7e902a');
   assert.equal(LINES_VARIANTS.length,56);
   for(const v of LINES_VARIANTS){
     const html=readFileSync(new URL(v.name+'.html',root),'utf8');assert.ok(names.includes(v.name+'.html'),v.name);

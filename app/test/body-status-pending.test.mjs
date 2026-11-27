@@ -3,7 +3,10 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { signalContext,computeReadinessDecision,generateAlerts,SIGNAL_METADATA,READINESS_METADATA,BODY_STATUS_NAME,MIN_RULE,MIN_REASON,SAME_SOURCE_RULE,NO_SIGNALS_RULE,NO_SIGNALS_REASON,NO_LOAD_REASON,PENDING_RULE,PENDING_REASON,PENDING_REPLACES } from '../public/lib/wellness-signals.js';
 import { bodyStatusText,overviewBodyStatusView,pendingText,BODY_STATUS_WORDS,BODY_STATUS_MARKS,SIGNAL_HELP } from '../public/lib/metric-ui.js';
-import { renderRecap,renderRecapDay } from '../public/lib/recap-ui.js';
+import { renderRecap } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
+// 410a: Recap's day cells open the shared day view.
+const recapDay=(data,day,options={})=>renderDayView(data,day,{now:options.now,staticOpen:options.staticOpen});
 import { renderWellness } from '../public/lib/wellness.js';
 import { renderHome,shell } from '../public/lib/render.js';
 import { followedShell } from '../public/lib/coach-view.js';
@@ -137,7 +140,7 @@ const coach=(data,role)=>({...data,view_context:{id:'coach:00000000-0000-4000-80
 test('Overview shows the Pending line, the same as the pop-up\'s first row, and opens today\'s pop-up',()=>{
   const {data,now}=overviewBodyStatusFixture('pending'),html=renderHome(data,{now}),button=line(html);
   assert.equal(button,`<button type="button" class="body-status-line" data-recap-day="${PENDING_DAY}" data-recap-cell="overview-body-status" data-overview-body-status aria-haspopup="dialog" aria-label="Body status today: Pending. ${REASON} View day details."><span class="body-status-line-label">Body status</span> <span class="signal-badge signal-pending"><span aria-hidden="true">… </span>Pending</span> <span class="body-status-line-reason">${REASON}</span></button>`);
-  const popup=renderRecapDay(data,PENDING_DAY,{now,period:'week',anchor:PENDING_DAY});
+  const popup=recapDay(data,PENDING_DAY,{now,period:'week',anchor:PENDING_DAY});
   assert.ok(popup.includes(`<dt>Body status</dt><dd><span class="signal-badge signal-pending"><span aria-hidden="true">… </span>Pending</span> ${REASON}</dd>`),'the pop-up\'s first row, without the limited-data note');
   assert.doesNotMatch(popup,/Limited data/);
   // The per-signal rows keep their "not enough earlier values" texts; Intervals.icu 2: no source is named.
@@ -179,12 +182,12 @@ test('no mid-word break at 360, 364 and 390 px: the symbol alone in phone grids,
 });
 test('coach view: the same Pending line, cells and pop-up as the owner, for both roles',()=>{
   const owner=signalsFixture('pending'),now=Date.parse('2026-11-17T20:00:00Z');
-  const ownerLine=line(renderHome(owner,{now})),ownerGrid=grid(renderRecap(owner,week)),ownerDay=renderRecapDay(owner,PENDING_DAY,week);
+  const ownerLine=line(renderHome(owner,{now})),ownerGrid=grid(renderRecap(owner,week)),ownerDay=recapDay(owner,PENDING_DAY,week);
   assert.match(ownerLine,/Pending<\/span> <span class="body-status-line-reason">Needs 3 days/);assert.match(ownerGrid,/class="measurement-day signal-pending"/);assert.match(ownerDay,/<dd><span class="signal-badge signal-pending">/);
   for(const role of ['watch','planning']){
     const data=coach(owner,role);
     assert.equal(line(followedShell(shell(renderHome(data,{now}),'home'),data.view_context,[])),ownerLine,role);
-    assert.equal(grid(renderRecap(data,week)),ownerGrid,role);assert.equal(renderRecapDay(data,PENDING_DAY,week),ownerDay,role);
+    assert.equal(grid(renderRecap(data,week)),ownerGrid,role);assert.equal(recapDay(data,PENDING_DAY,week),ownerDay,role);
     assert.ok(grid(renderWellness(data,{...week,periodNow:SIGNALS_NOW})).includes('class="measurement-day signal-pending"'),role+' Wellness');
   }
 });

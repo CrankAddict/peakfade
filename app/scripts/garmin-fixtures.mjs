@@ -3,7 +3,8 @@
 import { writeFileSync } from 'node:fs';
 import { addDays } from '../public/lib/planner.js';
 import { shell, renderHome } from '../public/lib/render.js';
-import { renderRecap, renderRecapDay } from '../public/lib/recap-ui.js';
+import { renderRecap } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
 import { renderWellness } from '../public/lib/wellness.js';
 import { renderWeight, renderAllLogs, exportSettings } from '../public/lib/logs-ui.js';
 import { renderMetricSettings } from '../public/lib/metric-ui.js';
@@ -106,9 +107,9 @@ export const GARMIN_SCREENS=Object.freeze([
   ['wellness',()=>shell(renderWellness(logbookData(),opts),'wellness')],
   ['wellness-pregnancy',()=>shell(renderWellness(logbookData({pregnant:true}),opts),'wellness')],
   ['recap',()=>recapPage(logbookData(),opts)],
-  ['day',()=>{const d=logbookData();return scene(recapPage(d,opts),renderRecapDay(d,'2026-11-15',{...opts,staticOpen:true}));}],
-  ['day-ovulation',()=>{const d=logbookData(),o={...opts,anchor:'2026-10-30'};return scene(recapPage(d,o),renderRecapDay(d,'2026-10-30',{...o,staticOpen:true}));}],
-  ['day-pregnancy',()=>{const d=logbookData({pregnant:true}),o={...opts,anchor:''};return scene(recapPage(d,o),renderRecapDay(d,'2026-11-19',{...o,staticOpen:true}));}],
+  ['day',()=>{const d=logbookData();return scene(recapPage(d,opts),renderDayView(d,'2026-11-15',{...opts,staticOpen:true}));}],
+  ['day-ovulation',()=>{const d=logbookData(),o={...opts,anchor:'2026-10-30'};return scene(recapPage(d,o),renderDayView(d,'2026-10-30',{...o,staticOpen:true}));}],
+  ['day-pregnancy',()=>{const d=logbookData({pregnant:true}),o={...opts,anchor:''};return scene(recapPage(d,o),renderDayView(d,'2026-11-19',{...o,staticOpen:true}));}],
   ['weight',()=>shell(renderWeight(logbookData(),{now:NOW}),'weight')],
   ['history',()=>{const d=logbookData();d.change_history={events:[
     {id:'garmin-import',entity_kind:'imports',entity_id:'delivery',action:'imported',actor_kind:'api_key',attribution:'via Garmin',occurred_at:Date.parse('2026-11-19T06:12:00Z'),purged:0,before_json:null,after_json:JSON.stringify({days:1,metrics:['weight','sleep_hours','hrv','resting_hr'],counts:{weight:{created:1,updated:0,unchanged:0},sleep_hours:{created:1,updated:0,unchanged:0},hrv:{created:1,updated:0,unchanged:0},resting_hr:{created:0,updated:1,unchanged:0}}})},

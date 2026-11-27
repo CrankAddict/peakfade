@@ -8,7 +8,10 @@ import { api,createApp } from '../server/worker.js';
 import { APP_METRIC_LIMITS } from '../server/metric-data.js';
 import { loadMetricWeights,withEffectiveWeights } from '../public/lib/daily-metrics.js';
 import { importsFixture,IMPORT_NOW } from '../scripts/api-imports-fixtures.mjs';
-import { renderRecap,renderRecapDay,recapNavigation } from '../public/lib/recap-ui.js';
+import { renderRecap,recapNavigation } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
+// 410a: Recap's day cells open the shared day view.
+const recapDay=(data,day,options={})=>renderDayView(data,day,{now:options.now});
 import { renderMetricSettings,hasAppMeasurements } from '../public/lib/metric-ui.js';
 const call=async(f,path,{actor='owner',context='self',enabled=true,method='GET'}={})=>{
   const request=new Request('https://app.peakfade.com/api/'+path,{method,headers:{'X-Peakfade-Context':context}});
@@ -99,12 +102,12 @@ test('compact Recap keeps three metric grids, labeled empty days, HRV type heade
   const header=variedPart.replace(/<p class="fine signal-(?:rule|help)">[^<]*<\/p>/g,'');
   assert.equal((header.match(/SDNN/g)??[]).length,1);assert.doesNotMatch(variedPart,/Other source|<sup>/);assert.match(renderRecap(varied,options),/Includes data from [^<]*Other source/);
   assert.match(html,/Weight: 84.3\u00a0kg.*83.7\u00a0kg \(/);
-  const day=renderRecapDay(data,'2026-11-15',options);assert.match(day,/<h3>Weight<\/h3>.*83.7\u00a0kg · Morning Shortcut/);assert.doesNotMatch(day,/<dt>Weight<\/dt>/);
+  const day=recapDay(data,'2026-11-15',options);assert.match(day,/<h3>Weight<\/h3>.*83.7\u00a0kg<\/span> · Morning Shortcut/,'410a: the day view lists the All entries weight row: value, then source');assert.doesNotMatch(day,/<dt>Weight<\/dt>/);
   // 146a: SDNN values from a Shortcut: the pop-up's SDNN sentence names no device.
   assert.match(day,/<dt>HRV<\/dt><dd><span class="signal-badge signal-[a-z]+">(?:(?!<\/dd>)[\s\S])*SDNN HRV is compared only with SDNN values: Peakfade&#39;s rule, not Section 11&#39;s\.<\/dd>/);assert.doesNotMatch(day,/Apple/);
-  const manual=renderRecapDay(data,'2026-11-09',options);assert.match(manual,/84.3\u00a0kg · Manual<\/p>/);assert.match(manual,/84.1\u00a0kg · Manual<\/p>/);
+  const manual=recapDay(data,'2026-11-09',options);assert.match(manual,/84.3\u00a0kg<\/span> · Manual<\/span>/);assert.match(manual,/84.1\u00a0kg<\/span> · Manual<\/span>/);
   const pending={...data,metric_summary:{has_imports:true,first_date:'2026-11-09'}};
-  assert.match(renderRecap(pending,options),/Loading measurements/);assert.doesNotMatch(renderRecapDay(pending,'2026-11-15',options),/<dt>HRV<\/dt>/);
+  assert.match(renderRecap(pending,options),/Loading measurements/);assert.doesNotMatch(recapDay(pending,'2026-11-15',options),/<dt>HRV<\/dt>/);
 });
 test('period loader rejects late periods and contexts, keeps failed data explicit, and restores a focused cell',async()=>{
   const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),code=source.slice(source.indexOf('function ensureRecapMeasurements('),source.indexOf('\nfunction draw()'));

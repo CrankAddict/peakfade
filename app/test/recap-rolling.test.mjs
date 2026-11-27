@@ -2,7 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { addDays } from '../public/lib/planner.js';
 import { recap, recapNavigation, changeRecap } from '../public/lib/recap.js';
-import { renderRecap, renderRecapDay, renderRecapPickerBody, renderSignalGrid } from '../public/lib/recap-ui.js';
+import { renderRecap, renderRecapPickerBody, renderSignalGrid } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
 import { readOnlyMarkup } from '../public/lib/coach-view.js';
 import { signalsFixture } from '../scripts/signals-fixtures.mjs';
 
@@ -92,8 +93,9 @@ test('all Recap rows, measurements, Wellness and coach day details use the same 
         if(page===html)assert.ok(groups.some(g=>g[1]==='Menstrual cycle by day'));
         for(const [,name,cells] of groups)assert.deepEqual([...cells.matchAll(/data-recap-day="([^"]+)"/g)].map(m=>m[1]),days,name);
       }
-      for(const day of [start,today])assert.match(renderRecapDay(data,day,opts),/Felt good/);
-      for(const day of outside)assert.throws(()=>renderRecapDay(data,day,opts),RangeError);
+      // 410a: the shared day view shows any day, so days outside the period render too (no RangeError).
+      for(const day of [start,today])assert.match(renderDayView(data,day,{now:opts.now}),/Feel: Good/);
+      for(const day of outside)assert.match(renderDayView(data,day,{now:opts.now}),/id="day-view-title"/);
     }
   }
 });

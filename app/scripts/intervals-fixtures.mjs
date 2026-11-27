@@ -3,7 +3,8 @@
 // line on and off, rendered by the real app renderers with synthetic data.
 import { writeFileSync } from 'node:fs';
 import { shell, renderHome, settingsPage as settingsTabPage } from '../public/lib/render.js';
-import { renderRecap, renderRecapDay } from '../public/lib/recap-ui.js';
+import { renderRecap } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
 import { renderWellness } from '../public/lib/wellness.js';
 import { renderWeight } from '../public/lib/logs-ui.js';
 import { renderMetricSettings } from '../public/lib/metric-ui.js';
@@ -117,13 +118,13 @@ export const INTERVALS_SCREENS=Object.freeze([
   ['wellness-intervals',()=>shell(renderWellness(intervalsOnlyData(),opts),'wellness')],
   ['wellness-intervals-note-off',()=>shell(renderWellness(intervalsOnlyData({note:false}),opts),'wellness')],
   ['recap',()=>shell(renderRecap(mixedData(),opts),'recap')],
-  ['day',()=>{const d=mixedData();return scene(shell(renderRecap(d,opts),'recap'),renderRecapDay(d,GAP_DAY,{...opts,staticOpen:true}));}],
-  ['day-intervals',()=>{const d=intervalsOnlyData();return scene(shell(renderRecap(d,opts),'recap'),renderRecapDay(d,GAP_DAY,{...opts,staticOpen:true}));}],
+  ['day',()=>{const d=mixedData();return scene(shell(renderRecap(d,opts),'recap'),renderDayView(d,GAP_DAY,{...opts,staticOpen:true}));}],
+  ['day-intervals',()=>{const d=intervalsOnlyData();return scene(shell(renderRecap(d,opts),'recap'),renderDayView(d,GAP_DAY,{...opts,staticOpen:true}));}],
   ['weight',()=>shell(renderWeight(intervalsOnlyData(),{now:NOW}),'weight')],
   ['overview',()=>shell(renderHome(intervalsOnlyData(),{now:NOW}),'home')],
   // Intervals.icu 2, source rule for Body status: one normal from Garmin, Intervals.icu and Manual values.
   ['wellness-normal',()=>shell(renderWellness(mixedNormalData(),opts),'wellness')],
-  ['day-normal',()=>{const d=mixedNormalData();return scene(shell(renderRecap(d,opts),'recap'),renderRecapDay(d,NORMAL_DAY,{...opts,staticOpen:true}));}],
+  ['day-normal',()=>{const d=mixedNormalData();return scene(shell(renderRecap(d,opts),'recap'),renderDayView(d,NORMAL_DAY,{...opts,staticOpen:true}));}],
   // Intervals.icu 3 (190a), switched on: without the four secrets (configured false) and with them.
   ['connections-not-configured',()=>connectionsTab(none({configured:false}))],
   ['connections-configured',()=>connectionsTab(none())],

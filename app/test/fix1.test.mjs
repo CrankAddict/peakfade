@@ -12,6 +12,7 @@ import * as setupUI from '../public/lib/setup.js';
 import * as render from '../public/lib/render.js';
 import * as dueUI from '../public/lib/due-ui.js';
 import * as plannerUI from '../public/lib/planner-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
 import * as planner from '../public/lib/planner.js';
 import * as logsUI from '../public/lib/logs-ui.js';
 import * as logsController from '../public/lib/logs-controller.js';
@@ -35,7 +36,7 @@ test('F0 Workers init guard rejects browser-only options and redirect error, acc
   for(const init of [{redirect:'error'},{credentials:'omit'},{mode:'cors'},{referrer:'https://example.test'},{referrerPolicy:'no-referrer'}])assert.throws(()=>workerRequest('https://example.test',init));
   for(const redirect of ['manual','follow'])assert.equal(workerRequest('https://example.test',{redirect,cache:'no-store',signal:new AbortController().signal}).redirect,redirect);
   for(const file of readdirSync(new URL('../server/',import.meta.url)).filter(f=>f.endsWith('.js'))){const source=read('../server/'+file);assert.doesNotMatch(source,/\b(?:credentials|mode|referrer|referrerPolicy)\s*:|redirect\s*:\s*['"]error['"]/);}
-  assert.equal(SHELL_VERSION,'due-match-1');for(const path of ['/lib/entry-time.js','/lib/setup.js','/lib/medication-ui.js'])assert.ok(SHELL_PATHS.includes(path));
+  assert.equal(SHELL_VERSION,'overview-day-2');for(const path of ['/lib/entry-time.js','/lib/setup.js','/lib/medication-ui.js'])assert.ok(SHELL_PATHS.includes(path));
   assert.match(read('../public/styles.css'),/#connection-state\[hidden\]\{display:none\}/);
 });
 test('F1 real grouped zone selects replace datalists and plan edits use Settings zone',()=>{
@@ -141,24 +142,26 @@ test('F7 Settings latest weight is derived from history and F8 no-pen link retai
   assert.match(read('../public/app.js'),/confirm\('Leave this unsaved dose to add a pen, vial or pack\?'\)/);
   assert.match(logsUI.renderVials(data),/<h1>Supplies/);assert.doesNotMatch(logsUI.logNavigation('vials'),/Vials and pens/);
 });
-test('F9 accessible calendar cells and day menus cover past, today, future, planned and multiple logged doses',()=>{
+test('F9 accessible calendar cells and day views cover past, today, future, planned and multiple logged doses',()=>{
   const data=withLogs(plannerFixture()),empty={...data,plans:[],jabs:[]};
   assert.equal([...plannerUI.renderPlan(data,{now:FIXTURE_NOW}).matchAll(/<button[^>]+data-calendar-day=/g)].length,42);assert.match(plannerUI.renderPlan(data,{now:FIXTURE_NOW}),/>Plan doses<\/button>/);
-  const future=plannerUI.renderDayMenu(empty,'2030-03-20',{now:FIXTURE_NOW});assert.match(future,/Plan a dose on this day/);assert.match(future,/Start a plan from this day/);
-  const today=plannerUI.renderDayMenu(empty,'2030-03-14',{now:FIXTURE_NOW});assert.match(today,/>Log dose/);assert.match(today,/Start a plan from today/);
-  const past=plannerUI.renderDayMenu(empty,'2030-03-13',{now:FIXTURE_NOW});assert.match(past,/data-day-log="2030-03-13"/);assert.doesNotMatch(past,/Start a plan/);
-  const planned=plannerUI.renderDayMenu(data,'2030-03-15',{now:FIXTURE_NOW});for(const label of ['Log as done','Move','Skip','Edit plan'])assert.ok(planned.includes(label));
+  // 410a: the shared day view keeps the Plan day menu's actions.
+  const future=renderDayView(empty,'2030-03-20',{now:FIXTURE_NOW});assert.match(future,/Plan a dose on this day/);assert.match(future,/Start a plan from this day/);
+  const today=renderDayView(empty,'2030-03-14',{now:FIXTURE_NOW});assert.match(today,/>Log dose/);assert.match(today,/Start a plan from today/);
+  const past=renderDayView(empty,'2030-03-13',{now:FIXTURE_NOW});assert.match(past,/data-day-log="2030-03-13"/);assert.doesNotMatch(past,/Start a plan/);
+  const planned=renderDayView(data,'2030-03-15',{now:FIXTURE_NOW});for(const label of ['Log as done','Move','Skip','Edit plan'])assert.ok(planned.includes(label));
+  assert.doesNotMatch(planned,/Plan a dose on this day/,'a future day with a planned dose offers no new single dose');
   const logged={...empty,jabs:[{...data.jabs[0],id:'one',occurred_at:'2030-03-13T10:00Z'},{...data.jabs[0],id:'two',occurred_at:'2030-03-13T11:00Z'}]};
-  const menu=plannerUI.renderDayMenu(logged,'2030-03-13',{now:FIXTURE_NOW});for(const id of ['one','two'])assert.ok(menu.includes(`data-edit="${id}"`));assert.match(menu,/Log another dose/);assert.match(plannerUI.renderPlan(logged,{now:FIXTURE_NOW}),/2 logged doses/);
+  const menu=renderDayView(logged,'2030-03-13',{now:FIXTURE_NOW});for(const id of ['one','two'])assert.ok(menu.includes(`data-edit="${id}"`));assert.match(menu,/Log another dose/);assert.match(plannerUI.renderPlan(logged,{now:FIXTURE_NOW}),/2 logged doses/);
   const editor=plannerUI.renderPlanEditor(data,{now:FIXTURE_NOW,date:'2030-03-20',rule:'single'});assert.match(editor,/name="start_date"[^>]+value="2030-03-20"/);assert.match(editor,/name="dates"[^>]+value="2030-03-20"/);assert.match(editor,/value="single" selected/);
   assert.match(render.renderJabForm(data,{now:FIXTURE_NOW,date:'2030-03-13'}),/name="date"[^>]*value="2030-03-13"/);
 });
-test('R2a every day-menu state has a readable civil-date heading without a zone-induced day shift',()=>{
+test('R2a every day-view state has a readable civil-date heading without a zone-induced day shift',()=>{
   const data=withLogs(plannerFixture()),empty={...data,plans:[],jabs:[]};
   const cases=[[empty,'2030-03-13','Wed 13 Mar 2030'],[empty,'2030-03-14','Thu 14 Mar 2030'],[empty,'2030-03-20','Wed 20 Mar 2030'],[data,'2030-03-15','Fri 15 Mar 2030'],[data,'2030-03-11','Mon 11 Mar 2030'],[empty,'2031-01-01','Wed 1 Jan 2031']];
   for(const timezone of [zone,'America/Los_Angeles','Pacific/Kiritimati'])for(const time_format of ['12','24'])for(const [fixture,date,heading] of cases){
-    const html=plannerUI.renderDayMenu({...fixture,settings:{...fixture.settings,timezone,time_format}},date,{now:FIXTURE_NOW});
-    assert.equal(html.match(/id="day-menu-title">([^<]+)</)[1],heading);
+    const html=renderDayView({...fixture,settings:{...fixture.settings,timezone,time_format}},date,{now:FIXTURE_NOW});
+    assert.equal(html.match(/id="day-view-title">([^<]+)</)[1],heading);
     assert.doesNotMatch(html,/<h2[^>]*>\d{4}-\d{2}-\d{2}</);
   }
 });
@@ -195,7 +198,7 @@ test('R2b UI excludes raw IANA identifiers everywhere',()=>{
   noRawZoneLabels('<option value="Europe/Copenhagen">Copenhagen (Europe)</option>');
   const data=withLogs(plannerFixture()),opts={now:FIXTURE_NOW};
   const settingsHTML=render.renderSettings(data,opts);
-  const pages=[render.renderHome(data,opts),render.renderJabs(data,opts),settingsHTML,render.renderSettings({...data,api_enabled:true},opts),render.renderJabForm(data,opts),plannerUI.renderPlan(data,opts),plannerUI.renderPlanEditor(data,opts),plannerUI.renderDayMenu(data,'2030-03-11',opts),logsUI.renderWeight(data,opts),logsUI.renderEffects(data,opts),logsUI.renderVials(data,opts),setupUI.renderSetup({...settings,weight_unit:'kg'})];
+  const pages=[render.renderHome(data,opts),render.renderJabs(data,opts),settingsHTML,render.renderSettings({...data,api_enabled:true},opts),render.renderJabForm(data,opts),plannerUI.renderPlan(data,opts),plannerUI.renderPlanEditor(data,opts),renderDayView(data,'2030-03-11',opts),logsUI.renderWeight(data,opts),logsUI.renderEffects(data,opts),logsUI.renderVials(data,opts),setupUI.renderSetup({...settings,weight_unit:'kg'})];
   for(const kind of ['weight','effect','vial'])pages.push(logsUI.renderLogForm(kind,data,opts));
   for(const [kind,item] of [['jab',data.jabs[0]],['weight',data.weights[0]],['effect',data.side_effects[0]]])pages.push(logsUI.renderEntryZoneForm(kind,data,item,FIXTURE_NOW));
   for(const date of ['2030-03-31','2030-10-27'])pages.push(entryTime.clockQuestion(entryTime.clockState(date,'02:30',zone),'02:30',zone));
@@ -240,12 +243,12 @@ function controller(data,{hash='#doses',confirm=true}={}) {
   const element=()=>({innerHTML:'',textContent:'',dataset:{},hidden:false,listeners:{},contains(){return true;},addEventListener(type,fn){(this.listeners[type]??=[]).push(fn);},async fire(type,event){for(const fn of this.listeners[type]??[])await fn(event);}});
   for(const id of ['#app','#dialog-root','#message'])nodes[id]=element();
   const dialog=id=>{const controls=Object.fromEntries(['[type="submit"]','#planned-jab-note','#repeat-plan','#jab-error'].map(key=>[key,element()])),form={...element(),values:{date:'2030-03-11',time:'',repeat_days:''},querySelector:s=>controls[s]??null,querySelectorAll:()=>[]},close={};const node={...element(),form,showModal(){this.open=true;},close(){this.open=false;return this.fire('close');},querySelector:s=>s==='form'?form:s==='[data-action="close"]'?close:{...element(),setAttribute(){}}};nodes[id]=node;dialogs[id]=node;return node;};
-  dialog('#day-menu');dialog('#jab-dialog');
+  dialog('#day-view');dialog('#jab-dialog');
   // Containment is checked against the current serialized dialog, including
   // the delayed-close case when one dialog has already replaced another.
   nodes['#dialog-root'].contains=node=>Object.entries(dialogs).some(([id,d])=>d===node&&nodes['#dialog-root'].innerHTML.includes(`id="${id.slice(1)}"`));
   const context=createContext({...render,...dueUI,...chart,entryTime,setupUI,plannerUI,planner,logsUI,logsController,jabController,sessionUI,BRAND:{name:'Peakfade'},location,
-    document:{querySelector:s=>s==='#jab-dialog'||s==='#day-menu'?(nodes['#dialog-root'].innerHTML.includes(`id="${s.slice(1)}"`)?nodes[s]:null):nodes[s]??null,querySelectorAll:()=>[],addEventListener(){}},
+    document:{querySelector:s=>s==='#jab-dialog'||s==='#day-view'?(nodes['#dialog-root'].innerHTML.includes(`id="${s.slice(1)}"`)?nodes[s]:null):nodes[s]??null,querySelectorAll:()=>[],addEventListener(){}},
     window:{PeakfadeTheme:{apply(){}},addEventListener(k,fn){windows[k]=fn;}},Date:class extends Date{static now(){return FIXTURE_NOW;}},setInterval(){},clearInterval(){},setTimeout(){},clearTimeout(){},confirm:()=>confirm,
     FormData:class{constructor(form){this.entries=Object.entries(form.values??{});}[Symbol.iterator](){return this.entries[Symbol.iterator]();}},
     fetch:async(path,options)=>{const body=options.body?JSON.parse(options.body):null;requests.push({path,body});if(path==='/api/setup')data.settings.setup_completed_at=new Date(FIXTURE_NOW).toISOString();return Response.json(path==='/api/bootstrap'?structuredClone(data):{saved:true});},
@@ -266,10 +269,10 @@ test('F6 real controller shows setup before the requested page, and Save/Skip su
   }
   const h=controller(withLogs(plannerFixture()));await new Promise(resolve=>setImmediate(resolve));assert.match(h.nodes['#app'].innerHTML,/<h1>Doses/);
 });
-test('F8/F9 real controller routes day-menu actions and confirms before discarding a jab for Supplies',async t=>{
+test('F8/F9 real controller routes day-view actions and confirms before discarding a jab for Supplies',async t=>{
   const previous=globalThis.FormData;t.after(()=>globalThis.FormData=previous);globalThis.FormData=class{constructor(form){this.entries=Object.entries(form.values);}[Symbol.iterator](){return this.entries[Symbol.iterator]();}};
   const data=withLogs(plannerFixture()),h=controller(data,{hash:'#plan'});await new Promise(resolve=>setImmediate(resolve));
-  await h.click({calendarDay:'2030-03-20'});assert.equal(h.dialogs['#day-menu'].open,true);assert.match(h.nodes['#dialog-root'].innerHTML,/Plan a dose on this day/);
+  await h.click({calendarDay:'2030-03-20'});assert.equal(h.dialogs['#day-view'].open,true);assert.match(h.nodes['#dialog-root'].innerHTML,/Plan a dose on this day/);
   await h.click({dayPlan:'2030-03-20',dayRule:'single'},true);assert.match(h.nodes['#app'].innerHTML,/name="dates"[^>]+value="2030-03-20"/);assert.match(h.nodes['#app'].innerHTML,/value="single" selected/);
   await h.click({calendarDay:'2030-03-11'});assert.match(h.nodes['#dialog-root'].innerHTML,/Log another dose/);
   await h.click({dayLog:'2030-03-11'},true);assert.equal(h.dialogs['#jab-dialog'].open,true);assert.ok(h.dialogs['#jab-dialog'].form.listeners.submit.length);assert.match(h.nodes['#dialog-root'].innerHTML,/name="date"[^>]+value="2030-03-11"/);assert.match(h.nodes['#dialog-root'].innerHTML,/name="time" type="time" required value=""/);

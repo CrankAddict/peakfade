@@ -5,7 +5,11 @@ import { readFileSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { signalContext,pyRound,exactMean,localDater,SIGNAL_METADATA,SDNN_RULE,SECTION11_RULE,MIN_REASON,MIN_RULE } from '../public/lib/wellness-signals.js';
 import { localDate } from '../public/lib/planner.js';
-import { renderRecap,renderRecapDay,renderSignalGrid } from '../public/lib/recap-ui.js';
+import { renderRecap,renderSignalGrid } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
+import { renderSources } from '../public/lib/sources.js';
+// 410a: Recap's day cells open the shared day view.
+const recapDay=(data,day,options={})=>renderDayView(data,day,{now:options.now,staticOpen:options.staticOpen});
 import { renderWellness } from '../public/lib/wellness.js';
 import { followedShell } from '../public/lib/coach-view.js';
 import { shell } from '../public/lib/render.js';
@@ -188,7 +192,7 @@ test('signal colours use theme tokens in light and dark, inside one delimited bl
   for(const token of ['--accent','--log-effect','--log-hunger'])for(const theme of [':root{',':root[data-theme="dark"]{'])assert.ok(css.slice(css.indexOf(theme)).split('}')[0].includes(token+':'),theme+token);
 });
 test('the day dialog shows Body status first, then value, 7-day normal, change and colour, sleep pattern and dose context',()=>{
-  const day=renderRecapDay(signalsFixture(),'2026-11-18',{...recapOptions,staticOpen:true}),details=day.slice(day.indexOf('<section class="signal-details">'));
+  const day=recapDay(signalsFixture(),'2026-11-18',{...recapOptions,staticOpen:true}),details=day.slice(day.indexOf('<section class="signal-details">'));
   assert.match(details,/<dl><dt>Body status<\/dt><dd><span class="signal-badge signal-red"><span aria-hidden="true">↓↓ <\/span>Strain<\/span> HRV low, resting HR high, sleep under 7 h\.<\/dd><dt>Sleep<\/dt>/,'Body status 1: first, one reason line');
   assert.match(details,/<dt>HRV<\/dt><dd><span class="signal-badge signal-red"><span aria-hidden="true">↓↓ <\/span>Very low<\/span> 32 ms · RMSSD · Ring\. 7-day normal 43\.3 ms from 6 values; 26\.1% below\.<\/dd>/);
   assert.match(details,/<dt>Resting heart rate<\/dt><dd><span class="signal-badge signal-red"><span aria-hidden="true">↑↑ <\/span>Very high<\/span> 66 bpm · Ring\. 7-day normal 60\.4 bpm from 7 values; 5\.6 bpm above\./);
@@ -198,7 +202,9 @@ test('the day dialog shows Body status first, then value, 7-day normal, change a
   assert.match(details,/<dt>Dose context<\/dt><dd><ul><li>Weekly medicine: Day 5 after dose \(logged 13 Nov 2026\)\. Dose amount changed from 0\.5\u00a0mg to 1\u00a0mg on 13 Nov 2026\.<\/li><\/ul><p class="fine">Context only; it never changes a colour or the Body status\.<\/p>/);
   assert.doesNotMatch(details,/Daily pill/,'the daily tablet adds no dose context');
   assert.doesNotMatch(details,/because|should|recommend|skip|reduce|increase your|wait|delay|optimal|best time/i,'facts only, no advice or timing');
-  assert.match(details,/Not medical advice\./);
+  // 418a: the help paragraph (which ends "Not medical advice.") is one link to Facts and sources, Wellness, where it now stands.
+  assert.match(details,/<p class="fine"><a href="#sources\/wellness">How Body status works<\/a><\/p><\/section>/);assert.doesNotMatch(details,/Body status combines/);
+  assert.ok(renderSources(signalsFixture()).split('id="source-wellness"')[1].split('</section>')[0].includes(SIGNAL_HELP.replaceAll("'",'&#39;')));
 });
 test('SDNN-only person: the grid line and the dialog say Peakfade’s SDNN rule, not Section 11’s; the cells do not repeat it',()=>{
   const data=signalsFixture('sdnn'),html=renderRecap(data,recapOptions);
@@ -208,7 +214,7 @@ test('SDNN-only person: the grid line and the dialog say Peakfade’s SDNN rule,
   // Body status 4 (143a): the shortened SDNN sentence stays in the day pop-up's HRV row only; the grid's key help drops it.
   // 146a: the sentence names no device.
   assert.doesNotMatch(html,/SDNN HRV (\(Apple\) )?is compared only with SDNN values/);
-  assert.match(renderRecapDay(data,'2026-11-18',recapOptions),/SDNN HRV is compared only with SDNN values: Peakfade&#39;s rule, not Section 11&#39;s\./);
+  assert.match(recapDay(data,'2026-11-18',recapOptions),/SDNN HRV is compared only with SDNN values: Peakfade&#39;s rule, not Section 11&#39;s\./);
   assert.doesNotMatch(renderRecap(signalsFixture(),recapOptions),/signal-rule/,'an rMSSD person has no SDNN label');
 });
 test('Wellness shows the Recap day grid from the same functions, after Weight and before History',()=>{
@@ -231,12 +237,12 @@ test('coach mode sees the same signals read-only; a person without wellness data
     assert.ok(page.includes(renderSignalGrid(data,recapOptions)));assert.doesNotMatch(page,/data-wellness-(new|edit)|data-metric-delete|data-log-new="weight"/,role);
   }
   const none={...owner,daily_metric_values:[],metric_sources:[]};
-  for(const html of [renderRecap(none,recapOptions),renderWellness(none,{...recapOptions,periodNow:SIGNALS_NOW}),renderRecapDay(none,'2026-11-18',recapOptions)])assert.doesNotMatch(html,/signal-|Wellness signals/);
+  for(const html of [renderRecap(none,recapOptions),renderWellness(none,{...recapOptions,periodNow:SIGNALS_NOW}),recapDay(none,'2026-11-18',recapOptions)])assert.doesNotMatch(html,/signal-|Wellness signals/);
   const weightOnly={...owner,daily_metric_values:[{...owner.daily_metric_values[0],id:'w',metric:'weight',value:82,unit:'kg'}]};
   assert.doesNotMatch(renderRecap(weightOnly,recapOptions),/signal-key|signal-(green|amber|red|unavailable)/,'grids without a wellness value have no key');
 });
 test('the shell carries the new module under a new version; previews cover every requested state',()=>{
-  assert.equal(SHELL_VERSION,'due-match-1');assert.ok(SHELL_PATHS.includes('/lib/wellness-signals.js'));
+  assert.equal(SHELL_VERSION,'overview-day-2');assert.ok(SHELL_PATHS.includes('/lib/wellness-signals.js'));
   assert.equal(SIGNAL_VARIANTS.length,32);
   for(const {name,kind,width,theme} of SIGNAL_VARIANTS){
     const html=readFileSync(new URL(`../../preview/${name}.html`,import.meta.url),'utf8');
@@ -399,7 +405,7 @@ test('1c minimum: the cell has no colour, the no-signal symbol and a spoken reas
   const cell=day=>part.match(new RegExp(`<button type="button" class="measurement-day[^"]*" data-recap-day="${day}" data-recap-cell="measurement-hrv-${day}"[^>]*>[\\s\\S]*?</button>`))[0];
   assert.match(cell('2026-11-16'),/class="measurement-day signal-unavailable"/);assert.match(cell('2026-11-16'),/Wellness signal: no 7-day normal yet, 1 of the 3 values needed\. View day details\./);assert.match(cell('2026-11-16'),/<span class="signal-mark"> –<\/span>/);
   assert.match(cell('2026-11-18'),/signal-green/,'the third value gives a colour');
-  const day=renderRecapDay(data,'2026-11-17',recapOptions),details=day.slice(day.indexOf('<section class="signal-details">'));
+  const day=recapDay(data,'2026-11-17',recapOptions),details=day.slice(day.indexOf('<section class="signal-details">'));
   // Body status 1 named the source whose earlier values were missing (137b); Intervals.icu 2: values from every
   // source count. Only the day’s measured value names its source (an SDNN normal says SDNN).
   assert.match(details,/<dt>HRV<\/dt><dd><span class="signal-badge signal-unavailable"><span aria-hidden="true">– <\/span>No signal<\/span> 50 ms · RMSSD · Garmin\. HRV: not enough earlier values to compare yet \(2 of 3, Peakfade&#39;s rule\)\.<\/dd>/);
@@ -457,7 +463,7 @@ test('1c persistence: the dialog and spoken name state runs of more than 2 days 
   const data=signalsFixture('run'),html=renderRecap(data,recapOptions),part=measurements(html);
   assert.match(part,/data-recap-cell="measurement-hrv-2026-11-18"[^>]*aria-label="18 Nov: HRV, 30 ms · RMSSD\. Wellness signal: very low, 3 days in a row\. View day details\."/);
   assert.match(part,/data-recap-cell="measurement-hrv-2026-11-17"[^>]*aria-label="17 Nov: HRV, 30 ms · RMSSD\. Wellness signal: very low\. View day details\."/,'2 days: no persistence line');
-  const day=renderRecapDay(data,'2026-11-18',recapOptions),details=day.slice(day.indexOf('<section class="signal-details">'));
+  const day=recapDay(data,'2026-11-18',recapOptions),details=day.slice(day.indexOf('<section class="signal-details">'));
   // Body status 7 (161a): the run names the direction per metric.
   assert.match(details,/<dt>HRV<\/dt><dd>[^]*?28\.4% below\. Very low, 3 days in a row\.<\/dd>/);
   assert.match(details,/<dt>Resting heart rate<\/dt><dd>[^]*?6\.4 bpm above\. Very high, 3 days in a row\.<\/dd>/);

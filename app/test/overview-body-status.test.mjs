@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { renderHome,shell } from '../public/lib/render.js';
-import { renderRecapDay } from '../public/lib/recap-ui.js';
+import { renderDayView } from '../public/lib/day-view.js';
 import { followedShell,viewAction } from '../public/lib/coach-view.js';
 import { overviewBodyStatusView,BODY_STATUS_WORDS,BODY_STATUS_MARKS } from '../public/lib/metric-ui.js';
 import { signalContext } from '../public/lib/wellness-signals.js';
@@ -13,8 +13,8 @@ import { signalsFixture,SIGNALS_NOW,overviewBodyStatusFixture,OVERVIEW_BODY_STAT
 // line the day pop-up shows first (137b); the whole line opens today's day pop-up.
 const line=html=>html.match(/<button type="button" class="body-status-line"[\s\S]*?<\/button>/)?.[0]??null;
 const dayLocal=now=>new Date(now+3600000).toISOString().slice(0,10);
-// The day pop-up's first row, opened in the week of that day (what the Overview line does).
-const popupFirst=(data,day,now)=>renderRecapDay(data,day,{now,period:'week',anchor:day}).match(/<dt>Body status<\/dt><dd><span class="signal-badge signal-(\w+)"><span aria-hidden="true">([^<]+) <\/span>([^<]+)<\/span> ([^<]+?)(?:<p class="fine">|<\/dd>)/);
+// The day view's first Wellness signals row (410a: the Overview line opens the shared day view).
+const popupFirst=(data,day,now)=>renderDayView(data,day,{now}).match(/<dt>Body status<\/dt><dd><span class="signal-badge signal-(\w+)"><span aria-hidden="true">([^<]+) <\/span>([^<]+)<\/span> ([^<]+?)(?:<p class="fine">|<\/dd>)/);
 const LEVELS={good:'green',watch:'amber',strain:'red'};
 
 test('Overview shows today\'s Body status: level word and symbol as in the key, and the pop-up\'s first reason line (each level)',()=>{
@@ -46,13 +46,13 @@ test('no line without a result today, and no earlier day instead',()=>{
 test('the whole line opens today\'s day pop-up in today\'s week, whatever week Recap shows',()=>{
   const {data,now}=overviewBodyStatusFixture('watch'),today=dayLocal(now),button=line(renderHome(data,{now}));
   assert.match(button,new RegExp(`^<button type="button" class="body-status-line" data-recap-day="${today}" data-recap-cell="overview-body-status" data-overview-body-status aria-haspopup="dialog"`));
-  const dialog=renderRecapDay(data,today,{now,period:'week',anchor:today});assert.match(dialog,/<dialog id="recap-day-dialog"/);assert.match(dialog,/<dt>Body status<\/dt>/);
-  // Negative control: opening it with an earlier Recap week would fail, so app.js uses the line's day.
-  assert.throws(()=>renderRecapDay(data,today,{now,period:'week',anchor:'2026-10-20'}),RangeError);
+  const dialog=renderDayView(data,today,{now});assert.match(dialog,/<dialog id="day-view"/);assert.match(dialog,/<dt>Body status<\/dt>/);
+  // The measurements come from today's week whatever Recap shows: app.js loads the line's week first.
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8');
   assert.ok(app.includes("const overview=button.hasAttribute('data-overview-body-status');"));
   assert.ok(app.includes("const period=overview?'week':recapPeriod,anchor=overview?button.dataset.recapDay:recapAnchor,clock=Date.now();"));
-  assert.ok(app.includes('recapUI.openRecapDay({data,day:button.dataset.recapDay,period,anchor,'));
+  assert.ok(app.includes('await ensureRecapMeasurements(period,anchor,clock);'));
+  assert.ok(app.includes('await openDayView(button.dataset.recapDay,{trigger,load:false,current});'));
   assert.ok(app.includes('function ensureRecapMeasurements(period=recapPeriod,anchor=recapAnchor,clock=Date.now()){'),'Recap keeps its own period');
 });
 test('116c: a Body status from Garmin values gives Overview its one "Includes data from Garmin" line, never a second',()=>{
