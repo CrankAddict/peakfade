@@ -1,0 +1,14 @@
+import { spawnSync } from 'node:child_process';
+import { readFileSync, writeFileSync, mkdirSync, existsSync, readdirSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+const root=fileURLToPath(new URL('../',import.meta.url));
+const job=new URL('../../',import.meta.url),log=new URL('TEST_LOG.txt',job),scratch=new URL('.t3-tmp/',job);
+mkdirSync(scratch,{recursive:true});
+if(existsSync(log))writeFileSync(new URL(`test-before-${Date.now()}.txt`,scratch),readFileSync(log));
+const selected=process.argv.slice(2),available=readdirSync(`${root}test`).filter(name=>name.endsWith('.test.mjs'));
+if(selected.some(name=>!available.includes(name)))throw Error('Choose existing test filenames.');
+const args=['--test','--test-reporter=tap',...(selected.length?selected:available).sort().map(name=>`${root}test/${name}`)];
+const command=[process.execPath,...args].map(v=>`'${v.replaceAll("'","'\\''")}'`).join(' ');
+const result=spawnSync(process.execPath,args,{cwd:root,env:{...process.env,TMPDIR:fileURLToPath(scratch)},encoding:'utf8',maxBuffer:20*1024*1024});
+const output=`Full test command:\n${command}\nNode: ${process.version}\n\n${result.stdout??''}${result.stderr??''}${result.error?String(result.error)+'\n':''}\nExit status: ${result.status??1}\n`;
+writeFileSync(log,output);process.stdout.write(output);process.exitCode=result.status??1;

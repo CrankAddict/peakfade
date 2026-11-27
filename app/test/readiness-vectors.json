@@ -1,0 +1,5502 @@
+{
+ "description": "Section 11 readiness vectors for Peakfade Body status 1. args are _compute_readiness_decision keyword arguments and alerts_args are _generate_alerts keyword arguments, both in sync.py argument shapes; expected and args.alerts are the port outputs (public/lib/wellness-signals.js). derived_metrics follow sync.py lines 13074-13111 from wellness_7d, except where peakfade.rule says a Peakfade rule shaped them. peakfade shows what Peakfade adds on top (Body status level, the no-signals rule); it is not part of the sync.py output.",
+ "replay": "For each case: alerts = SyncObject._generate_alerts(**alerts_args) must equal args.alerts; SyncObject._compute_readiness_decision(**args) must equal expected. Compare parsed values (Python == treats 5 and 5.0 as equal); reason, context and threshold strings must match exactly. Integer-valued JSON numbers load as Python ints, which is how the port prints them.",
+ "cases": [
+  {
+   "name": "p3_all_green",
+   "covers": [
+    "P3",
+    "go"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 1.0,
+     "recovery_index_yesterday": 1.0
+    },
+    "alerts": [],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 1.0,
+     "recovery_index_yesterday": 1.0
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 50,
+      "restingHR": 58
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "go",
+    "priority": 3,
+    "signals": {
+     "hrv": {
+      "status": "green",
+      "value": 50,
+      "baseline_7d": 50,
+      "delta_pct": 0
+     },
+     "rhr": {
+      "status": "green",
+      "value": 58,
+      "baseline_7d": 58,
+      "delta_bpm": 0
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 1,
+      "value_yesterday": 1
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 4,
+     "amber": 0,
+     "red": 0,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P3 green light. 4 green, 0 amber (threshold 2), 0 red.",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "go",
+    "priority": 3,
+    "reason": "P3 green light. 4 green, 0 amber (threshold 2), 0 red.",
+    "statuses": {
+     "hrv": "green",
+     "rhr": "green",
+     "sleep": "green",
+     "ri": "green"
+    },
+    "alerts": []
+   },
+   "peakfade": {
+    "body_status_level": "good"
+   }
+  },
+  {
+   "name": "hrv_delta_minus_10_amber",
+   "covers": [
+    "P3",
+    "boundary HRV -10"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 90,
+     "latest_rhr": 60,
+     "hrv_baseline_7d": 100,
+     "rhr_baseline_7d": 60,
+     "recovery_index": 0.9,
+     "recovery_index_yesterday": 1.1
+    },
+    "alerts": [],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 90,
+     "latest_rhr": 60,
+     "hrv_baseline_7d": 100,
+     "rhr_baseline_7d": 60,
+     "recovery_index": 0.9,
+     "recovery_index_yesterday": 1.1
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 110,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 90,
+      "restingHR": 60
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "go",
+    "priority": 3,
+    "signals": {
+     "hrv": {
+      "status": "amber",
+      "value": 90,
+      "baseline_7d": 100,
+      "delta_pct": -10
+     },
+     "rhr": {
+      "status": "green",
+      "value": 60,
+      "baseline_7d": 60,
+      "delta_bpm": 0
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 0.9,
+      "value_yesterday": 1.1
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 3,
+     "amber": 1,
+     "red": 0,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P3 green light. 3 green, 1 amber (threshold 2), 0 red.",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "go",
+    "priority": 3,
+    "reason": "P3 green light. 3 green, 1 amber (threshold 2), 0 red.",
+    "statuses": {
+     "hrv": "amber",
+     "rhr": "green",
+     "sleep": "green",
+     "ri": "green"
+    },
+    "alerts": []
+   },
+   "peakfade": {
+    "body_status_level": "good"
+   }
+  },
+  {
+   "name": "hrv_delta_minus_9_9_green",
+   "covers": [
+    "P3",
+    "boundary HRV -10"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 90.1,
+     "latest_rhr": 60,
+     "hrv_baseline_7d": 100.0,
+     "rhr_baseline_7d": 60,
+     "recovery_index": 0.9,
+     "recovery_index_yesterday": 1.1
+    },
+    "alerts": [],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 90.1,
+     "latest_rhr": 60,
+     "hrv_baseline_7d": 100.0,
+     "rhr_baseline_7d": 60,
+     "recovery_index": 0.9,
+     "recovery_index_yesterday": 1.1
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 109.9,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 90.1,
+      "restingHR": 60
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "go",
+    "priority": 3,
+    "signals": {
+     "hrv": {
+      "status": "green",
+      "value": 90.1,
+      "baseline_7d": 100,
+      "delta_pct": -9.9
+     },
+     "rhr": {
+      "status": "green",
+      "value": 60,
+      "baseline_7d": 60,
+      "delta_bpm": 0
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 0.9,
+      "value_yesterday": 1.1
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 4,
+     "amber": 0,
+     "red": 0,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P3 green light. 4 green, 0 amber (threshold 2), 0 red.",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "go",
+    "priority": 3,
+    "reason": "P3 green light. 4 green, 0 amber (threshold 2), 0 red.",
+    "statuses": {
+     "hrv": "green",
+     "rhr": "green",
+     "sleep": "green",
+     "ri": "green"
+    },
+    "alerts": []
+   },
+   "peakfade": {
+    "body_status_level": "good"
+   }
+  },
+  {
+   "name": "rhr_delta_plus_3_amber",
+   "covers": [
+    "P3",
+    "boundary RHR +3"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 63,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 60,
+     "recovery_index": 0.95,
+     "recovery_index_yesterday": 1.05
+    },
+    "alerts": [],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 63,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 60,
+     "recovery_index": 0.95,
+     "recovery_index_yesterday": 1.05
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": 57
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 50,
+      "restingHR": 63
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "go",
+    "priority": 3,
+    "signals": {
+     "hrv": {
+      "status": "green",
+      "value": 50,
+      "baseline_7d": 50,
+      "delta_pct": 0
+     },
+     "rhr": {
+      "status": "amber",
+      "value": 63,
+      "baseline_7d": 60,
+      "delta_bpm": 3
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 0.95,
+      "value_yesterday": 1.05
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 3,
+     "amber": 1,
+     "red": 0,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P3 green light. 3 green, 1 amber (threshold 2), 0 red.",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "go",
+    "priority": 3,
+    "reason": "P3 green light. 3 green, 1 amber (threshold 2), 0 red.",
+    "statuses": {
+     "hrv": "green",
+     "rhr": "amber",
+     "sleep": "green",
+     "ri": "green"
+    },
+    "alerts": []
+   },
+   "peakfade": {
+    "body_status_level": "good"
+   }
+  },
+  {
+   "name": "rhr_delta_plus_2_9_green",
+   "covers": [
+    "P3",
+    "boundary RHR +3"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 62.9,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 60.0,
+     "recovery_index": 0.95,
+     "recovery_index_yesterday": 1.05
+    },
+    "alerts": [],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 62.9,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 60.0,
+     "recovery_index": 0.95,
+     "recovery_index_yesterday": 1.05
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": 57.1
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 50,
+      "restingHR": 62.9
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "go",
+    "priority": 3,
+    "signals": {
+     "hrv": {
+      "status": "green",
+      "value": 50,
+      "baseline_7d": 50,
+      "delta_pct": 0
+     },
+     "rhr": {
+      "status": "green",
+      "value": 62.9,
+      "baseline_7d": 60,
+      "delta_bpm": 2.9
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 0.95,
+      "value_yesterday": 1.05
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 4,
+     "amber": 0,
+     "red": 0,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P3 green light. 4 green, 0 amber (threshold 2), 0 red.",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "go",
+    "priority": 3,
+    "reason": "P3 green light. 4 green, 0 amber (threshold 2), 0 red.",
+    "statuses": {
+     "hrv": "green",
+     "rhr": "green",
+     "sleep": "green",
+     "ri": "green"
+    },
+    "alerts": []
+   },
+   "peakfade": {
+    "body_status_level": "good"
+   }
+  },
+  {
+   "name": "sleep_exactly_7h_green",
+   "covers": [
+    "P3",
+    "boundary sleep 7 h"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 1.0,
+     "recovery_index_yesterday": 1.0
+    },
+    "alerts": [],
+    "latest_wellness": {
+     "sleepSecs": 25200
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 1.0,
+     "recovery_index_yesterday": 1.0
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 50,
+      "restingHR": 58
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "go",
+    "priority": 3,
+    "signals": {
+     "hrv": {
+      "status": "green",
+      "value": 50,
+      "baseline_7d": 50,
+      "delta_pct": 0
+     },
+     "rhr": {
+      "status": "green",
+      "value": 58,
+      "baseline_7d": 58,
+      "delta_bpm": 0
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 1,
+      "value_yesterday": 1
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 4,
+     "amber": 0,
+     "red": 0,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P3 green light. 4 green, 0 amber (threshold 2), 0 red.",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "go",
+    "priority": 3,
+    "reason": "P3 green light. 4 green, 0 amber (threshold 2), 0 red.",
+    "statuses": {
+     "hrv": "green",
+     "rhr": "green",
+     "sleep": "green",
+     "ri": "green"
+    },
+    "alerts": []
+   },
+   "peakfade": {
+    "body_status_level": "good"
+   }
+  },
+  {
+   "name": "sleep_6h59m_amber",
+   "covers": [
+    "P3",
+    "boundary sleep 7 h"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 1.0,
+     "recovery_index_yesterday": 1.0
+    },
+    "alerts": [],
+    "latest_wellness": {
+     "sleepSecs": 25140
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 1.0,
+     "recovery_index_yesterday": 1.0
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 50,
+      "restingHR": 58
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "go",
+    "priority": 3,
+    "signals": {
+     "hrv": {
+      "status": "green",
+      "value": 50,
+      "baseline_7d": 50,
+      "delta_pct": 0
+     },
+     "rhr": {
+      "status": "green",
+      "value": 58,
+      "baseline_7d": 58,
+      "delta_bpm": 0
+     },
+     "sleep": {
+      "status": "amber",
+      "hours": 6.98,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 1,
+      "value_yesterday": 1
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 3,
+     "amber": 1,
+     "red": 0,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P3 green light. 3 green, 1 amber (threshold 2), 0 red.",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "go",
+    "priority": 3,
+    "reason": "P3 green light. 3 green, 1 amber (threshold 2), 0 red.",
+    "statuses": {
+     "hrv": "green",
+     "rhr": "green",
+     "sleep": "amber",
+     "ri": "green"
+    },
+    "alerts": []
+   },
+   "peakfade": {
+    "body_status_level": "good"
+   }
+  },
+  {
+   "name": "sleep_25190s_rounds_to_7h_green",
+   "covers": [
+    "P3",
+    "boundary sleep 7 h",
+    "Python round"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 1.0,
+     "recovery_index_yesterday": 1.0
+    },
+    "alerts": [],
+    "latest_wellness": {
+     "sleepSecs": 25190
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 1.0,
+     "recovery_index_yesterday": 1.0
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 50,
+      "restingHR": 58
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "go",
+    "priority": 3,
+    "signals": {
+     "hrv": {
+      "status": "green",
+      "value": 50,
+      "baseline_7d": 50,
+      "delta_pct": 0
+     },
+     "rhr": {
+      "status": "green",
+      "value": 58,
+      "baseline_7d": 58,
+      "delta_bpm": 0
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 1,
+      "value_yesterday": 1
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 4,
+     "amber": 0,
+     "red": 0,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P3 green light. 4 green, 0 amber (threshold 2), 0 red.",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "go",
+    "priority": 3,
+    "reason": "P3 green light. 4 green, 0 amber (threshold 2), 0 red.",
+    "statuses": {
+     "hrv": "green",
+     "rhr": "green",
+     "sleep": "green",
+     "ri": "green"
+    },
+    "alerts": []
+   },
+   "peakfade": {
+    "body_status_level": "good"
+   }
+  },
+  {
+   "name": "sleep_exactly_5h_amber",
+   "covers": [
+    "P3",
+    "boundary sleep 5 h"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 1.0,
+     "recovery_index_yesterday": 1.0
+    },
+    "alerts": [],
+    "latest_wellness": {
+     "sleepSecs": 18000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 1.0,
+     "recovery_index_yesterday": 1.0
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 50,
+      "restingHR": 58
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "go",
+    "priority": 3,
+    "signals": {
+     "hrv": {
+      "status": "green",
+      "value": 50,
+      "baseline_7d": 50,
+      "delta_pct": 0
+     },
+     "rhr": {
+      "status": "green",
+      "value": 58,
+      "baseline_7d": 58,
+      "delta_bpm": 0
+     },
+     "sleep": {
+      "status": "amber",
+      "hours": 5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 1,
+      "value_yesterday": 1
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 3,
+     "amber": 1,
+     "red": 0,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P3 green light. 3 green, 1 amber (threshold 2), 0 red.",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "go",
+    "priority": 3,
+    "reason": "P3 green light. 3 green, 1 amber (threshold 2), 0 red.",
+    "statuses": {
+     "hrv": "green",
+     "rhr": "green",
+     "sleep": "amber",
+     "ri": "green"
+    },
+    "alerts": []
+   },
+   "peakfade": {
+    "body_status_level": "good"
+   }
+  },
+  {
+   "name": "sleep_17990s_rounds_to_5h_amber",
+   "covers": [
+    "P3",
+    "boundary sleep 5 h",
+    "Python round"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 1.0,
+     "recovery_index_yesterday": 1.0
+    },
+    "alerts": [],
+    "latest_wellness": {
+     "sleepSecs": 17990
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 1.0,
+     "recovery_index_yesterday": 1.0
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 50,
+      "restingHR": 58
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "go",
+    "priority": 3,
+    "signals": {
+     "hrv": {
+      "status": "green",
+      "value": 50,
+      "baseline_7d": 50,
+      "delta_pct": 0
+     },
+     "rhr": {
+      "status": "green",
+      "value": 58,
+      "baseline_7d": 58,
+      "delta_bpm": 0
+     },
+     "sleep": {
+      "status": "amber",
+      "hours": 5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 1,
+      "value_yesterday": 1
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 3,
+     "amber": 1,
+     "red": 0,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P3 green light. 3 green, 1 amber (threshold 2), 0 red.",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "go",
+    "priority": 3,
+    "reason": "P3 green light. 3 green, 1 amber (threshold 2), 0 red.",
+    "statuses": {
+     "hrv": "green",
+     "rhr": "green",
+     "sleep": "amber",
+     "ri": "green"
+    },
+    "alerts": []
+   },
+   "peakfade": {
+    "body_status_level": "good"
+   }
+  },
+  {
+   "name": "sleep_missing_three_unavailable_no_note",
+   "covers": [
+    "P3",
+    "limited-data boundary (3 unavailable)"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 1.0,
+     "recovery_index_yesterday": 1.0
+    },
+    "alerts": [],
+    "latest_wellness": {
+     "sleepSecs": null
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 1.0,
+     "recovery_index_yesterday": 1.0
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 50,
+      "restingHR": 58
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "go",
+    "priority": 3,
+    "signals": {
+     "hrv": {
+      "status": "green",
+      "value": 50,
+      "baseline_7d": 50,
+      "delta_pct": 0
+     },
+     "rhr": {
+      "status": "green",
+      "value": 58,
+      "baseline_7d": 58,
+      "delta_bpm": 0
+     },
+     "sleep": {
+      "status": "unavailable",
+      "hours": null,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 1,
+      "value_yesterday": 1
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 3,
+     "amber": 0,
+     "red": 0,
+     "unavailable": 3
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P3 green light. 3 green, 0 amber (threshold 2), 0 red.",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "go",
+    "priority": 3,
+    "reason": "P3 green light. 3 green, 0 amber (threshold 2), 0 red.",
+    "statuses": {
+     "hrv": "green",
+     "rhr": "green",
+     "sleep": "unavailable",
+     "ri": "green"
+    },
+    "alerts": []
+   },
+   "peakfade": {
+    "body_status_level": "good"
+   }
+  },
+  {
+   "name": "sleep_zero_seconds_unavailable",
+   "covers": [
+    "P3",
+    "sleep 0 s"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 1.0,
+     "recovery_index_yesterday": 1.0
+    },
+    "alerts": [],
+    "latest_wellness": {
+     "sleepSecs": 0
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 1.0,
+     "recovery_index_yesterday": 1.0
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 50,
+      "restingHR": 58
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "go",
+    "priority": 3,
+    "signals": {
+     "hrv": {
+      "status": "green",
+      "value": 50,
+      "baseline_7d": 50,
+      "delta_pct": 0
+     },
+     "rhr": {
+      "status": "green",
+      "value": 58,
+      "baseline_7d": 58,
+      "delta_bpm": 0
+     },
+     "sleep": {
+      "status": "unavailable",
+      "hours": null,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 1,
+      "value_yesterday": 1
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 3,
+     "amber": 0,
+     "red": 0,
+     "unavailable": 3
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P3 green light. 3 green, 0 amber (threshold 2), 0 red.",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "go",
+    "priority": 3,
+    "reason": "P3 green light. 3 green, 0 amber (threshold 2), 0 red.",
+    "statuses": {
+     "hrv": "green",
+     "rhr": "green",
+     "sleep": "unavailable",
+     "ri": "green"
+    },
+    "alerts": []
+   },
+   "peakfade": {
+    "body_status_level": "good"
+   }
+  },
+  {
+   "name": "limited_data_sleep_only",
+   "covers": [
+    "P3",
+    "limited-data note"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": null,
+     "latest_rhr": null,
+     "hrv_baseline_7d": null,
+     "rhr_baseline_7d": null,
+     "recovery_index": null,
+     "recovery_index_yesterday": null
+    },
+    "alerts": [],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": null,
+     "latest_rhr": null,
+     "hrv_baseline_7d": null,
+     "rhr_baseline_7d": null,
+     "recovery_index": null,
+     "recovery_index_yesterday": null
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": null,
+      "restingHR": null
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": null,
+      "restingHR": null
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": null,
+      "restingHR": null
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": null,
+      "restingHR": null
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": null,
+      "restingHR": null
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": null,
+      "restingHR": null
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": null,
+      "restingHR": null
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "go",
+    "priority": 3,
+    "signals": {
+     "hrv": {
+      "status": "unavailable",
+      "value": null,
+      "baseline_7d": null,
+      "delta_pct": null
+     },
+     "rhr": {
+      "status": "unavailable",
+      "value": null,
+      "baseline_7d": null,
+      "delta_bpm": null
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "unavailable",
+      "value": null,
+      "value_yesterday": null
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 1,
+     "amber": 0,
+     "red": 0,
+     "unavailable": 5
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P3 green light. 1 green, 0 amber (threshold 2), 0 red. Note: 5 signals unavailable — limited data.",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "go",
+    "priority": 3,
+    "reason": "P3 green light. 1 green, 0 amber (threshold 2), 0 red. Note: 5 signals unavailable — limited data.",
+    "statuses": {
+     "hrv": "unavailable",
+     "rhr": "unavailable",
+     "sleep": "green",
+     "ri": "unavailable"
+    },
+    "alerts": []
+   },
+   "peakfade": {
+    "body_status_level": "good"
+   }
+  },
+  {
+   "name": "peakfade_minimum_baseline",
+   "covers": [
+    "P3",
+    "limited-data note",
+    "Peakfade minimum"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 48,
+     "latest_rhr": 60,
+     "hrv_baseline_7d": null,
+     "rhr_baseline_7d": null,
+     "recovery_index": null,
+     "recovery_index_yesterday": null
+    },
+    "alerts": [],
+    "latest_wellness": {
+     "sleepSecs": 21600
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 48,
+     "latest_rhr": 60,
+     "hrv_baseline_7d": null,
+     "rhr_baseline_7d": null,
+     "recovery_index": null,
+     "recovery_index_yesterday": null
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": null,
+      "restingHR": null
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": null,
+      "restingHR": null
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": null,
+      "restingHR": null
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": null,
+      "restingHR": null
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": null,
+      "restingHR": null
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 48,
+      "restingHR": 60
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "go",
+    "priority": 3,
+    "signals": {
+     "hrv": {
+      "status": "unavailable",
+      "value": 48,
+      "baseline_7d": null,
+      "delta_pct": null
+     },
+     "rhr": {
+      "status": "unavailable",
+      "value": 60,
+      "baseline_7d": null,
+      "delta_bpm": null
+     },
+     "sleep": {
+      "status": "amber",
+      "hours": 6,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "unavailable",
+      "value": null,
+      "value_yesterday": null
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 0,
+     "amber": 1,
+     "red": 0,
+     "unavailable": 5
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P3 green light. 0 green, 1 amber (threshold 2), 0 red. Note: 5 signals unavailable — limited data.",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "go",
+    "priority": 3,
+    "reason": "P3 green light. 0 green, 1 amber (threshold 2), 0 red. Note: 5 signals unavailable — limited data.",
+    "statuses": {
+     "hrv": "unavailable",
+     "rhr": "unavailable",
+     "sleep": "amber",
+     "ri": "unavailable"
+    },
+    "alerts": []
+   },
+   "peakfade": {
+    "body_status_level": "good",
+    "rule": "peakfade_minimum_baseline",
+    "note": "Only 2 values in D-6..D, so Peakfade passes no baselines (sync.py itself sets no minimum)."
+   }
+  },
+  {
+   "name": "no_signals",
+   "covers": [
+    "P3",
+    "Peakfade no signals"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": null,
+     "latest_rhr": null,
+     "hrv_baseline_7d": null,
+     "rhr_baseline_7d": null,
+     "recovery_index": null,
+     "recovery_index_yesterday": null
+    },
+    "alerts": [],
+    "latest_wellness": {
+     "sleepSecs": null
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": null,
+     "latest_rhr": null,
+     "hrv_baseline_7d": null,
+     "rhr_baseline_7d": null,
+     "recovery_index": null,
+     "recovery_index_yesterday": null
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": null,
+      "restingHR": null
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": null,
+      "restingHR": null
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": null,
+      "restingHR": null
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": null,
+      "restingHR": null
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": null,
+      "restingHR": null
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": null,
+      "restingHR": null
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": null,
+      "restingHR": null
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "go",
+    "priority": 3,
+    "signals": {
+     "hrv": {
+      "status": "unavailable",
+      "value": null,
+      "baseline_7d": null,
+      "delta_pct": null
+     },
+     "rhr": {
+      "status": "unavailable",
+      "value": null,
+      "baseline_7d": null,
+      "delta_bpm": null
+     },
+     "sleep": {
+      "status": "unavailable",
+      "hours": null,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "unavailable",
+      "value": null,
+      "value_yesterday": null
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 0,
+     "amber": 0,
+     "red": 0,
+     "unavailable": 6
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P3 green light. 0 green, 0 amber (threshold 2), 0 red. Note: 6 signals unavailable — limited data.",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "go",
+    "priority": 3,
+    "reason": "P3 green light. 0 green, 0 amber (threshold 2), 0 red. Note: 6 signals unavailable — limited data.",
+    "statuses": {
+     "hrv": "unavailable",
+     "rhr": "unavailable",
+     "sleep": "unavailable",
+     "ri": "unavailable"
+    },
+    "alerts": []
+   },
+   "peakfade": {
+    "body_status_level": null,
+    "rule": "peakfade_no_signals",
+    "result": "no result: recommendation and priority null, reason no_signals"
+   }
+  },
+  {
+   "name": "two_amber_watch",
+   "covers": [
+    "P2 two amber"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 63,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 60,
+     "recovery_index": 0.95,
+     "recovery_index_yesterday": 1.05
+    },
+    "alerts": [],
+    "latest_wellness": {
+     "sleepSecs": 23400
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 63,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 60,
+     "recovery_index": 0.95,
+     "recovery_index_yesterday": 1.05
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": 57
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 50,
+      "restingHR": 63
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "modify",
+    "priority": 2,
+    "signals": {
+     "hrv": {
+      "status": "green",
+      "value": 50,
+      "baseline_7d": 50,
+      "delta_pct": 0
+     },
+     "rhr": {
+      "status": "amber",
+      "value": 63,
+      "baseline_7d": 60,
+      "delta_bpm": 3
+     },
+     "sleep": {
+      "status": "amber",
+      "hours": 6.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 0.95,
+      "value_yesterday": 1.05
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 2,
+     "amber": 2,
+     "red": 0,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": {
+     "triggers": [
+      "rhr",
+      "sleep"
+     ],
+     "suggested_adjustments": {
+      "intensity": "reduce",
+      "volume": "reduce",
+      "cap_zone": null
+     }
+    },
+    "reason": "P2 signal count. 2 amber (rhr, sleep) >= threshold 2.",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "modify",
+    "priority": 2,
+    "reason": "P2 signal count. 2 amber (rhr, sleep) >= threshold 2.",
+    "statuses": {
+     "hrv": "green",
+     "rhr": "amber",
+     "sleep": "amber",
+     "ri": "green"
+    },
+    "alerts": []
+   },
+   "peakfade": {
+    "body_status_level": "watch"
+   }
+  },
+  {
+   "name": "hrv_delta_minus_20_red",
+   "covers": [
+    "P2 one red",
+    "boundary HRV -20"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 80,
+     "latest_rhr": 60,
+     "hrv_baseline_7d": 100,
+     "rhr_baseline_7d": 60,
+     "recovery_index": 0.8,
+     "recovery_index_yesterday": 1.2
+    },
+    "alerts": [
+     {
+      "metric": "hrv",
+      "value": 80,
+      "severity": "warning",
+      "threshold": "↓>20% vs baseline (100)",
+      "context": "HRV 80 is 20.0% below baseline. Monitor — alarm if persists >2 days.",
+      "persistence_days": 0,
+      "tier": 1
+     }
+    ],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 80,
+     "latest_rhr": 60,
+     "hrv_baseline_7d": 100,
+     "rhr_baseline_7d": 60,
+     "recovery_index": 0.8,
+     "recovery_index_yesterday": 1.2
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 120,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 80,
+      "restingHR": 60
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "modify",
+    "priority": 2,
+    "signals": {
+     "hrv": {
+      "status": "red",
+      "value": 80,
+      "baseline_7d": 100,
+      "delta_pct": -20
+     },
+     "rhr": {
+      "status": "green",
+      "value": 60,
+      "baseline_7d": 60,
+      "delta_bpm": 0
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 0.8,
+      "value_yesterday": 1.2
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 3,
+     "amber": 0,
+     "red": 1,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": {
+     "triggers": [
+      "hrv"
+     ],
+     "suggested_adjustments": {
+      "intensity": "reduce",
+      "volume": "preserve",
+      "cap_zone": null
+     }
+    },
+    "reason": "P2 signal count. 1 red (hrv), 0 amber ().",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "modify",
+    "priority": 2,
+    "reason": "P2 signal count. 1 red (hrv), 0 amber ().",
+    "statuses": {
+     "hrv": "red",
+     "rhr": "green",
+     "sleep": "green",
+     "ri": "green"
+    },
+    "alerts": [
+     "hrv:warning:0"
+    ]
+   },
+   "peakfade": {
+    "body_status_level": "watch"
+   }
+  },
+  {
+   "name": "hrv_minus_19_96_rounds_red_no_alert",
+   "covers": [
+    "P2 one red",
+    "boundary HRV -20",
+    "Python round"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 80.04,
+     "latest_rhr": 60,
+     "hrv_baseline_7d": 100.0,
+     "rhr_baseline_7d": 60,
+     "recovery_index": 0.8,
+     "recovery_index_yesterday": 1.2
+    },
+    "alerts": [],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 80.04,
+     "latest_rhr": 60,
+     "hrv_baseline_7d": 100.0,
+     "rhr_baseline_7d": 60,
+     "recovery_index": 0.8,
+     "recovery_index_yesterday": 1.2
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 119.96,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 80.04,
+      "restingHR": 60
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "modify",
+    "priority": 2,
+    "signals": {
+     "hrv": {
+      "status": "red",
+      "value": 80,
+      "baseline_7d": 100,
+      "delta_pct": -20
+     },
+     "rhr": {
+      "status": "green",
+      "value": 60,
+      "baseline_7d": 60,
+      "delta_bpm": 0
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 0.8,
+      "value_yesterday": 1.2
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 3,
+     "amber": 0,
+     "red": 1,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": {
+     "triggers": [
+      "hrv"
+     ],
+     "suggested_adjustments": {
+      "intensity": "reduce",
+      "volume": "preserve",
+      "cap_zone": null
+     }
+    },
+    "reason": "P2 signal count. 1 red (hrv), 0 amber ().",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "modify",
+    "priority": 2,
+    "reason": "P2 signal count. 1 red (hrv), 0 amber ().",
+    "statuses": {
+     "hrv": "red",
+     "rhr": "green",
+     "sleep": "green",
+     "ri": "green"
+    },
+    "alerts": []
+   },
+   "peakfade": {
+    "body_status_level": "watch"
+   }
+  },
+  {
+   "name": "hrv_minus_19_9_amber",
+   "covers": [
+    "P3",
+    "boundary HRV -20"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 80.1,
+     "latest_rhr": 60,
+     "hrv_baseline_7d": 100.0,
+     "rhr_baseline_7d": 60,
+     "recovery_index": 0.8,
+     "recovery_index_yesterday": 1.2
+    },
+    "alerts": [],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 80.1,
+     "latest_rhr": 60,
+     "hrv_baseline_7d": 100.0,
+     "rhr_baseline_7d": 60,
+     "recovery_index": 0.8,
+     "recovery_index_yesterday": 1.2
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 100,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 119.9,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 80.1,
+      "restingHR": 60
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "go",
+    "priority": 3,
+    "signals": {
+     "hrv": {
+      "status": "amber",
+      "value": 80.1,
+      "baseline_7d": 100,
+      "delta_pct": -19.9
+     },
+     "rhr": {
+      "status": "green",
+      "value": 60,
+      "baseline_7d": 60,
+      "delta_bpm": 0
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 0.8,
+      "value_yesterday": 1.2
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 3,
+     "amber": 1,
+     "red": 0,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P3 green light. 3 green, 1 amber (threshold 2), 0 red.",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "go",
+    "priority": 3,
+    "reason": "P3 green light. 3 green, 1 amber (threshold 2), 0 red.",
+    "statuses": {
+     "hrv": "amber",
+     "rhr": "green",
+     "sleep": "green",
+     "ri": "green"
+    },
+    "alerts": []
+   },
+   "peakfade": {
+    "body_status_level": "good"
+   }
+  },
+  {
+   "name": "rhr_delta_plus_5_red",
+   "covers": [
+    "P2 one red",
+    "boundary RHR +5"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 65,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 60,
+     "recovery_index": 0.92,
+     "recovery_index_yesterday": 1.09
+    },
+    "alerts": [
+     {
+      "metric": "rhr",
+      "value": 65,
+      "severity": "warning",
+      "threshold": "↑≥5bpm vs baseline (60)",
+      "context": "RHR 65 is 5bpm above baseline. Monitor — alarm if persists >2 days.",
+      "persistence_days": 1,
+      "tier": 1
+     }
+    ],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 65,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 60,
+     "recovery_index": 0.92,
+     "recovery_index_yesterday": 1.09
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": 55
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 50,
+      "restingHR": 65
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "modify",
+    "priority": 2,
+    "signals": {
+     "hrv": {
+      "status": "green",
+      "value": 50,
+      "baseline_7d": 50,
+      "delta_pct": 0
+     },
+     "rhr": {
+      "status": "red",
+      "value": 65,
+      "baseline_7d": 60,
+      "delta_bpm": 5
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 0.92,
+      "value_yesterday": 1.09
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 3,
+     "amber": 0,
+     "red": 1,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": {
+     "triggers": [
+      "rhr"
+     ],
+     "suggested_adjustments": {
+      "intensity": "reduce",
+      "volume": "preserve",
+      "cap_zone": null
+     }
+    },
+    "reason": "P2 signal count. 1 red (rhr), 0 amber ().",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "modify",
+    "priority": 2,
+    "reason": "P2 signal count. 1 red (rhr), 0 amber ().",
+    "statuses": {
+     "hrv": "green",
+     "rhr": "red",
+     "sleep": "green",
+     "ri": "green"
+    },
+    "alerts": [
+     "rhr:warning:1"
+    ]
+   },
+   "peakfade": {
+    "body_status_level": "watch"
+   }
+  },
+  {
+   "name": "rhr_plus_4_96_rounds_red_no_alert",
+   "covers": [
+    "P2 one red",
+    "boundary RHR +5",
+    "Python round"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 64.96,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 60.0,
+     "recovery_index": 0.92,
+     "recovery_index_yesterday": 1.09
+    },
+    "alerts": [],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 64.96,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 60.0,
+     "recovery_index": 0.92,
+     "recovery_index_yesterday": 1.09
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": 55.04
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 50,
+      "restingHR": 64.96
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "modify",
+    "priority": 2,
+    "signals": {
+     "hrv": {
+      "status": "green",
+      "value": 50,
+      "baseline_7d": 50,
+      "delta_pct": 0
+     },
+     "rhr": {
+      "status": "red",
+      "value": 65,
+      "baseline_7d": 60,
+      "delta_bpm": 5
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 0.92,
+      "value_yesterday": 1.09
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 3,
+     "amber": 0,
+     "red": 1,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": {
+     "triggers": [
+      "rhr"
+     ],
+     "suggested_adjustments": {
+      "intensity": "reduce",
+      "volume": "preserve",
+      "cap_zone": null
+     }
+    },
+    "reason": "P2 signal count. 1 red (rhr), 0 amber ().",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "modify",
+    "priority": 2,
+    "reason": "P2 signal count. 1 red (rhr), 0 amber ().",
+    "statuses": {
+     "hrv": "green",
+     "rhr": "red",
+     "sleep": "green",
+     "ri": "green"
+    },
+    "alerts": []
+   },
+   "peakfade": {
+    "body_status_level": "watch"
+   }
+  },
+  {
+   "name": "rhr_plus_4_9_amber",
+   "covers": [
+    "P3",
+    "boundary RHR +5"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 64.9,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 60.0,
+     "recovery_index": 0.92,
+     "recovery_index_yesterday": 1.09
+    },
+    "alerts": [],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 64.9,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 60.0,
+     "recovery_index": 0.92,
+     "recovery_index_yesterday": 1.09
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": 55.1
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 50,
+      "restingHR": 64.9
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "go",
+    "priority": 3,
+    "signals": {
+     "hrv": {
+      "status": "green",
+      "value": 50,
+      "baseline_7d": 50,
+      "delta_pct": 0
+     },
+     "rhr": {
+      "status": "amber",
+      "value": 64.9,
+      "baseline_7d": 60,
+      "delta_bpm": 4.9
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 0.92,
+      "value_yesterday": 1.09
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 3,
+     "amber": 1,
+     "red": 0,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P3 green light. 3 green, 1 amber (threshold 2), 0 red.",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "go",
+    "priority": 3,
+    "reason": "P3 green light. 3 green, 1 amber (threshold 2), 0 red.",
+    "statuses": {
+     "hrv": "green",
+     "rhr": "amber",
+     "sleep": "green",
+     "ri": "green"
+    },
+    "alerts": []
+   },
+   "peakfade": {
+    "body_status_level": "good"
+   }
+  },
+  {
+   "name": "sleep_4h59m_red",
+   "covers": [
+    "P2 one red",
+    "boundary sleep 5 h"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 1.0,
+     "recovery_index_yesterday": 1.0
+    },
+    "alerts": [],
+    "latest_wellness": {
+     "sleepSecs": 17940
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 1.0,
+     "recovery_index_yesterday": 1.0
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 50,
+      "restingHR": 58
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "modify",
+    "priority": 2,
+    "signals": {
+     "hrv": {
+      "status": "green",
+      "value": 50,
+      "baseline_7d": 50,
+      "delta_pct": 0
+     },
+     "rhr": {
+      "status": "green",
+      "value": 58,
+      "baseline_7d": 58,
+      "delta_bpm": 0
+     },
+     "sleep": {
+      "status": "red",
+      "hours": 4.98,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 1,
+      "value_yesterday": 1
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 3,
+     "amber": 0,
+     "red": 1,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": {
+     "triggers": [
+      "sleep"
+     ],
+     "suggested_adjustments": {
+      "intensity": "preserve",
+      "volume": "reduce",
+      "cap_zone": null
+     }
+    },
+    "reason": "P2 signal count. 1 red (sleep), 0 amber ().",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "modify",
+    "priority": 2,
+    "reason": "P2 signal count. 1 red (sleep), 0 amber ().",
+    "statuses": {
+     "hrv": "green",
+     "rhr": "green",
+     "sleep": "red",
+     "ri": "green"
+    },
+    "alerts": []
+   },
+   "peakfade": {
+    "body_status_level": "watch"
+   }
+  },
+  {
+   "name": "one_red_two_amber_watch",
+   "covers": [
+    "P2 one red"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 38,
+     "latest_rhr": 61.5,
+     "hrv_baseline_7d": 48.3,
+     "rhr_baseline_7d": 58.5,
+     "recovery_index": 0.75,
+     "recovery_index_yesterday": 1.04
+    },
+    "alerts": [
+     {
+      "metric": "hrv",
+      "value": 38,
+      "severity": "warning",
+      "threshold": "↓>20% vs baseline (48.3)",
+      "context": "HRV 38 is 21.3% below baseline. Monitor — alarm if persists >2 days.",
+      "persistence_days": 1,
+      "tier": 1
+     }
+    ],
+    "latest_wellness": {
+     "sleepSecs": 23400
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 38,
+     "latest_rhr": 61.5,
+     "hrv_baseline_7d": 48.3,
+     "rhr_baseline_7d": 58.5,
+     "recovery_index": 0.75,
+     "recovery_index_yesterday": 1.04
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 38,
+      "restingHR": 61.5
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "modify",
+    "priority": 2,
+    "signals": {
+     "hrv": {
+      "status": "red",
+      "value": 38,
+      "baseline_7d": 48.3,
+      "delta_pct": -21.3
+     },
+     "rhr": {
+      "status": "amber",
+      "value": 61.5,
+      "baseline_7d": 58.5,
+      "delta_bpm": 3
+     },
+     "sleep": {
+      "status": "amber",
+      "hours": 6.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 0.75,
+      "value_yesterday": 1.04
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 1,
+     "amber": 2,
+     "red": 1,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": {
+     "triggers": [
+      "hrv",
+      "rhr",
+      "sleep"
+     ],
+     "suggested_adjustments": {
+      "intensity": "reduce",
+      "volume": "reduce",
+      "cap_zone": null
+     }
+    },
+    "reason": "P2 signal count. 1 red (hrv), 2 amber (rhr, sleep).",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "modify",
+    "priority": 2,
+    "reason": "P2 signal count. 1 red (hrv), 2 amber (rhr, sleep).",
+    "statuses": {
+     "hrv": "red",
+     "rhr": "amber",
+     "sleep": "amber",
+     "ri": "green"
+    },
+    "alerts": [
+     "hrv:warning:1"
+    ]
+   },
+   "peakfade": {
+    "body_status_level": "watch"
+   }
+  },
+  {
+   "name": "two_red_strain",
+   "covers": [
+    "P2 two red"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 37,
+     "latest_rhr": 64,
+     "hrv_baseline_7d": 48.1,
+     "rhr_baseline_7d": 58.9,
+     "recovery_index": 0.71,
+     "recovery_index_yesterday": 1.06
+    },
+    "alerts": [
+     {
+      "metric": "hrv",
+      "value": 37,
+      "severity": "warning",
+      "threshold": "↓>20% vs baseline (48.1)",
+      "context": "HRV 37 is 23.1% below baseline. Monitor — alarm if persists >2 days.",
+      "persistence_days": 1,
+      "tier": 1
+     },
+     {
+      "metric": "rhr",
+      "value": 64,
+      "severity": "warning",
+      "threshold": "↑≥5bpm vs baseline (58.9)",
+      "context": "RHR 64 is 5.1bpm above baseline. Monitor — alarm if persists >2 days.",
+      "persistence_days": 1,
+      "tier": 1
+     }
+    ],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 37,
+     "latest_rhr": 64,
+     "hrv_baseline_7d": 48.1,
+     "rhr_baseline_7d": 58.9,
+     "recovery_index": 0.71,
+     "recovery_index_yesterday": 1.06
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 37,
+      "restingHR": 64
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "skip",
+    "priority": 2,
+    "signals": {
+     "hrv": {
+      "status": "red",
+      "value": 37,
+      "baseline_7d": 48.1,
+      "delta_pct": -23.1
+     },
+     "rhr": {
+      "status": "red",
+      "value": 64,
+      "baseline_7d": 58.9,
+      "delta_bpm": 5.1
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 0.71,
+      "value_yesterday": 1.06
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 2,
+     "amber": 0,
+     "red": 2,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P2 signal count. 2 red (hrv, rhr), 0 amber ().",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "skip",
+    "priority": 2,
+    "reason": "P2 signal count. 2 red (hrv, rhr), 0 amber ().",
+    "statuses": {
+     "hrv": "red",
+     "rhr": "red",
+     "sleep": "green",
+     "ri": "green"
+    },
+    "alerts": [
+     "hrv:warning:1",
+     "rhr:warning:1"
+    ]
+   },
+   "peakfade": {
+    "body_status_level": "strain"
+   }
+  },
+  {
+   "name": "two_red_hrv_sleep_strain",
+   "covers": [
+    "P2 two red"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 37,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 48.1,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 0.77,
+     "recovery_index_yesterday": 1.04
+    },
+    "alerts": [
+     {
+      "metric": "hrv",
+      "value": 37,
+      "severity": "warning",
+      "threshold": "↓>20% vs baseline (48.1)",
+      "context": "HRV 37 is 23.1% below baseline. Monitor — alarm if persists >2 days.",
+      "persistence_days": 1,
+      "tier": 1
+     }
+    ],
+    "latest_wellness": {
+     "sleepSecs": 17000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 37,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 48.1,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 0.77,
+     "recovery_index_yesterday": 1.04
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 37,
+      "restingHR": 58
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "skip",
+    "priority": 2,
+    "signals": {
+     "hrv": {
+      "status": "red",
+      "value": 37,
+      "baseline_7d": 48.1,
+      "delta_pct": -23.1
+     },
+     "rhr": {
+      "status": "green",
+      "value": 58,
+      "baseline_7d": 58,
+      "delta_bpm": 0
+     },
+     "sleep": {
+      "status": "red",
+      "hours": 4.72,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 0.77,
+      "value_yesterday": 1.04
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 2,
+     "amber": 0,
+     "red": 2,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P2 signal count. 2 red (hrv, sleep), 0 amber ().",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "skip",
+    "priority": 2,
+    "reason": "P2 signal count. 2 red (hrv, sleep), 0 amber ().",
+    "statuses": {
+     "hrv": "red",
+     "rhr": "green",
+     "sleep": "red",
+     "ri": "green"
+    },
+    "alerts": [
+     "hrv:warning:1"
+    ]
+   },
+   "peakfade": {
+    "body_status_level": "strain"
+   }
+  },
+  {
+   "name": "ri_below_0_7_two_days_p1",
+   "covers": [
+    "P1 RI persistent",
+    "alerts persistence 2"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 32,
+     "latest_rhr": 64,
+     "hrv_baseline_7d": 44.9,
+     "rhr_baseline_7d": 59.7,
+     "recovery_index": 0.66,
+     "recovery_index_yesterday": 0.66
+    },
+    "alerts": [
+     {
+      "metric": "recovery_index",
+      "value": 0.66,
+      "severity": "warning",
+      "threshold": 0.7,
+      "context": "RI 0.66 < 0.7 for 2+ consecutive days (yesterday 0.66). Monitor — if persists 3+ days, deload review required.",
+      "persistence_days": 2,
+      "tier": 1
+     },
+     {
+      "metric": "hrv",
+      "value": 32,
+      "severity": "warning",
+      "threshold": "↓>20% vs baseline (44.9)",
+      "context": "HRV 32 is 28.7% below baseline. Monitor — alarm if persists >2 days.",
+      "persistence_days": 2,
+      "tier": 1
+     }
+    ],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 32,
+     "latest_rhr": 64,
+     "hrv_baseline_7d": 44.9,
+     "rhr_baseline_7d": 59.7,
+     "recovery_index": 0.66,
+     "recovery_index_yesterday": 0.66
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 32,
+      "restingHR": 64
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 32,
+      "restingHR": 64
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "skip",
+    "priority": 1,
+    "signals": {
+     "hrv": {
+      "status": "red",
+      "value": 32,
+      "baseline_7d": 44.9,
+      "delta_pct": -28.7
+     },
+     "rhr": {
+      "status": "amber",
+      "value": 64,
+      "baseline_7d": 59.7,
+      "delta_bpm": 4.3
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "amber",
+      "value": 0.66,
+      "value_yesterday": 0.66
+     }
+    },
+    "signal_summary": {
+     "green": 1,
+     "amber": 2,
+     "red": 1,
+     "unavailable": 1
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P1 acute overload. RI 0.66 < 0.7 with persistent alerts: recovery_index, hrv.",
+    "alarm_refs": [
+     "recovery_index",
+     "hrv"
+    ]
+   },
+   "check": {
+    "recommendation": "skip",
+    "priority": 1,
+    "reason": "P1 acute overload. RI 0.66 < 0.7 with persistent alerts: recovery_index, hrv.",
+    "statuses": {
+     "hrv": "red",
+     "rhr": "amber",
+     "sleep": "green",
+     "ri": "amber"
+    },
+    "alerts": [
+     "recovery_index:warning:2",
+     "hrv:warning:2"
+    ]
+   },
+   "peakfade": {
+    "body_status_level": "strain"
+   }
+  },
+  {
+   "name": "ri_exactly_0_6_p1",
+   "covers": [
+    "P1 RI persistent",
+    "boundary RI 0.6"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 30,
+     "latest_rhr": 60,
+     "hrv_baseline_7d": 50.0,
+     "rhr_baseline_7d": 60,
+     "recovery_index": 0.6,
+     "recovery_index_yesterday": 0.65
+    },
+    "alerts": [
+     {
+      "metric": "recovery_index",
+      "value": 0.6,
+      "severity": "warning",
+      "threshold": 0.7,
+      "context": "RI 0.6 < 0.7 for 2+ consecutive days (yesterday 0.65). Monitor — if persists 3+ days, deload review required.",
+      "persistence_days": 2,
+      "tier": 1
+     },
+     {
+      "metric": "hrv",
+      "value": 30,
+      "severity": "warning",
+      "threshold": "↓>20% vs baseline (50.0)",
+      "context": "HRV 30 is 40.0% below baseline. Monitor — alarm if persists >2 days.",
+      "persistence_days": 2,
+      "tier": 1
+     }
+    ],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 30,
+     "latest_rhr": 60,
+     "hrv_baseline_7d": 50.0,
+     "rhr_baseline_7d": 60,
+     "recovery_index": 0.6,
+     "recovery_index_yesterday": 0.65
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 57.5,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 57.5,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 57.5,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 57.5,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 57.5,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 32.5,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 30,
+      "restingHR": 60
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "skip",
+    "priority": 1,
+    "signals": {
+     "hrv": {
+      "status": "red",
+      "value": 30,
+      "baseline_7d": 50,
+      "delta_pct": -40
+     },
+     "rhr": {
+      "status": "green",
+      "value": 60,
+      "baseline_7d": 60,
+      "delta_bpm": 0
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "amber",
+      "value": 0.6,
+      "value_yesterday": 0.65
+     }
+    },
+    "signal_summary": {
+     "green": 2,
+     "amber": 1,
+     "red": 1,
+     "unavailable": 1
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P1 acute overload. RI 0.6 < 0.7 with persistent alerts: recovery_index, hrv.",
+    "alarm_refs": [
+     "recovery_index",
+     "hrv"
+    ]
+   },
+   "check": {
+    "recommendation": "skip",
+    "priority": 1,
+    "reason": "P1 acute overload. RI 0.6 < 0.7 with persistent alerts: recovery_index, hrv.",
+    "statuses": {
+     "hrv": "red",
+     "rhr": "green",
+     "sleep": "green",
+     "ri": "amber"
+    },
+    "alerts": [
+     "recovery_index:warning:2",
+     "hrv:warning:2"
+    ]
+   },
+   "peakfade": {
+    "body_status_level": "strain"
+   }
+  },
+  {
+   "name": "ri_exactly_0_7_green",
+   "covers": [
+    "P2 one red",
+    "boundary RI 0.7"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 35,
+     "latest_rhr": 60,
+     "hrv_baseline_7d": 50.0,
+     "rhr_baseline_7d": 60,
+     "recovery_index": 0.7,
+     "recovery_index_yesterday": 0.65
+    },
+    "alerts": [
+     {
+      "metric": "hrv",
+      "value": 35,
+      "severity": "warning",
+      "threshold": "↓>20% vs baseline (50.0)",
+      "context": "HRV 35 is 30.0% below baseline. Monitor — alarm if persists >2 days.",
+      "persistence_days": 2,
+      "tier": 1
+     }
+    ],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 35,
+     "latest_rhr": 60,
+     "hrv_baseline_7d": 50.0,
+     "rhr_baseline_7d": 60,
+     "recovery_index": 0.7,
+     "recovery_index_yesterday": 0.65
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 56.5,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 56.5,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 56.5,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 56.5,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 56.5,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 32.5,
+      "restingHR": 60
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 35,
+      "restingHR": 60
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "modify",
+    "priority": 2,
+    "signals": {
+     "hrv": {
+      "status": "red",
+      "value": 35,
+      "baseline_7d": 50,
+      "delta_pct": -30
+     },
+     "rhr": {
+      "status": "green",
+      "value": 60,
+      "baseline_7d": 60,
+      "delta_bpm": 0
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 0.7,
+      "value_yesterday": 0.65
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 3,
+     "amber": 0,
+     "red": 1,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": {
+     "triggers": [
+      "hrv"
+     ],
+     "suggested_adjustments": {
+      "intensity": "reduce",
+      "volume": "preserve",
+      "cap_zone": null
+     }
+    },
+    "reason": "P2 signal count. 1 red (hrv), 0 amber ().",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "modify",
+    "priority": 2,
+    "reason": "P2 signal count. 1 red (hrv), 0 amber ().",
+    "statuses": {
+     "hrv": "red",
+     "rhr": "green",
+     "sleep": "green",
+     "ri": "green"
+    },
+    "alerts": [
+     "hrv:warning:2"
+    ]
+   },
+   "peakfade": {
+    "body_status_level": "watch"
+   }
+  },
+  {
+   "name": "ri_below_0_7_single_day_with_hrv_persistent_p1",
+   "covers": [
+    "P1 tier-1 persistent"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 37,
+     "latest_rhr": 65,
+     "hrv_baseline_7d": 50.0,
+     "rhr_baseline_7d": 59.9,
+     "recovery_index": 0.68,
+     "recovery_index_yesterday": 0.76
+    },
+    "alerts": [
+     {
+      "metric": "hrv",
+      "value": 37,
+      "severity": "warning",
+      "threshold": "↓>20% vs baseline (50.0)",
+      "context": "HRV 37 is 26.0% below baseline. Monitor — alarm if persists >2 days.",
+      "persistence_days": 2,
+      "tier": 1
+     },
+     {
+      "metric": "rhr",
+      "value": 65,
+      "severity": "warning",
+      "threshold": "↑≥5bpm vs baseline (59.9)",
+      "context": "RHR 65 is 5.1bpm above baseline. Monitor — alarm if persists >2 days.",
+      "persistence_days": 1,
+      "tier": 1
+     }
+    ],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 37,
+     "latest_rhr": 65,
+     "hrv_baseline_7d": 50.0,
+     "rhr_baseline_7d": 59.9,
+     "recovery_index": 0.68,
+     "recovery_index_yesterday": 0.76
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 55.1,
+      "restingHR": 59
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 55.1,
+      "restingHR": 59
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 55.1,
+      "restingHR": 59
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 55.1,
+      "restingHR": 59
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 55.1,
+      "restingHR": 59
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 37.5,
+      "restingHR": 59
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 37,
+      "restingHR": 65
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "skip",
+    "priority": 1,
+    "signals": {
+     "hrv": {
+      "status": "red",
+      "value": 37,
+      "baseline_7d": 50,
+      "delta_pct": -26
+     },
+     "rhr": {
+      "status": "red",
+      "value": 65,
+      "baseline_7d": 59.9,
+      "delta_bpm": 5.1
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 0.68,
+      "value_yesterday": 0.76
+     }
+    },
+    "signal_summary": {
+     "green": 2,
+     "amber": 0,
+     "red": 2,
+     "unavailable": 1
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P1 acute overload. RI 0.68 < 0.7 with persistent alerts: hrv.",
+    "alarm_refs": [
+     "hrv"
+    ]
+   },
+   "check": {
+    "recommendation": "skip",
+    "priority": 1,
+    "reason": "P1 acute overload. RI 0.68 < 0.7 with persistent alerts: hrv.",
+    "statuses": {
+     "hrv": "red",
+     "rhr": "red",
+     "sleep": "green",
+     "ri": "green"
+    },
+    "alerts": [
+     "hrv:warning:2",
+     "rhr:warning:1"
+    ]
+   },
+   "peakfade": {
+    "body_status_level": "strain"
+   }
+  },
+  {
+   "name": "ri_below_0_6_p0",
+   "covers": [
+    "P0 RI"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 28,
+     "latest_rhr": 66,
+     "hrv_baseline_7d": 46.9,
+     "rhr_baseline_7d": 59.1,
+     "recovery_index": 0.53,
+     "recovery_index_yesterday": 1.09
+    },
+    "alerts": [
+     {
+      "metric": "recovery_index",
+      "value": 0.53,
+      "severity": "alarm",
+      "threshold": 0.6,
+      "context": "RI 0.53 < 0.6. Immediate deload required.",
+      "persistence_days": null,
+      "tier": 1
+     },
+     {
+      "metric": "hrv",
+      "value": 28,
+      "severity": "warning",
+      "threshold": "↓>20% vs baseline (46.9)",
+      "context": "HRV 28 is 40.3% below baseline. Monitor — alarm if persists >2 days.",
+      "persistence_days": 1,
+      "tier": 1
+     },
+     {
+      "metric": "rhr",
+      "value": 66,
+      "severity": "warning",
+      "threshold": "↑≥5bpm vs baseline (59.1)",
+      "context": "RHR 66 is 6.9bpm above baseline. Monitor — alarm if persists >2 days.",
+      "persistence_days": 1,
+      "tier": 1
+     }
+    ],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 28,
+     "latest_rhr": 66,
+     "hrv_baseline_7d": 46.9,
+     "rhr_baseline_7d": 59.1,
+     "recovery_index": 0.53,
+     "recovery_index_yesterday": 1.09
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 28,
+      "restingHR": 66
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "skip",
+    "priority": 0,
+    "signals": {
+     "hrv": {
+      "status": "red",
+      "value": 28,
+      "baseline_7d": 46.9,
+      "delta_pct": -40.3
+     },
+     "rhr": {
+      "status": "red",
+      "value": 66,
+      "baseline_7d": 59.1,
+      "delta_bpm": 6.9
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "red",
+      "value": 0.53,
+      "value_yesterday": 1.09
+     }
+    },
+    "signal_summary": {
+     "green": 1,
+     "amber": 0,
+     "red": 3,
+     "unavailable": 1
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P0 safety stop. RI 0.53 < 0.6; tier-1 alarms: recovery_index.",
+    "alarm_refs": [
+     "recovery_index"
+    ]
+   },
+   "check": {
+    "recommendation": "skip",
+    "priority": 0,
+    "reason": "P0 safety stop. RI 0.53 < 0.6; tier-1 alarms: recovery_index.",
+    "statuses": {
+     "hrv": "red",
+     "rhr": "red",
+     "sleep": "green",
+     "ri": "red"
+    },
+    "alerts": [
+     "recovery_index:alarm:null",
+     "hrv:warning:1",
+     "rhr:warning:1"
+    ]
+   },
+   "peakfade": {
+    "body_status_level": "strain"
+   }
+  },
+  {
+   "name": "hrv_alarm_three_days_p0",
+   "covers": [
+    "P0 tier-1 alarm",
+    "alerts persistence >2"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 36,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 46.9,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 0.77,
+     "recovery_index_yesterday": 0.77
+    },
+    "alerts": [
+     {
+      "metric": "hrv",
+      "value": 36,
+      "severity": "alarm",
+      "threshold": "↓>20% vs baseline (46.9)",
+      "context": "HRV 36 is 23.2% below baseline, persisting 3 days.",
+      "persistence_days": 3,
+      "tier": 1
+     }
+    ],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 36,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 46.9,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 0.77,
+     "recovery_index_yesterday": 0.77
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 55,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 55,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 55,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 55,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 36,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 36,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 36,
+      "restingHR": 58
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "skip",
+    "priority": 0,
+    "signals": {
+     "hrv": {
+      "status": "red",
+      "value": 36,
+      "baseline_7d": 46.9,
+      "delta_pct": -23.2
+     },
+     "rhr": {
+      "status": "green",
+      "value": 58,
+      "baseline_7d": 58,
+      "delta_bpm": 0
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 0.77,
+      "value_yesterday": 0.77
+     }
+    },
+    "signal_summary": {
+     "green": 3,
+     "amber": 0,
+     "red": 1,
+     "unavailable": 1
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P0 safety stop. tier-1 alarms: hrv.",
+    "alarm_refs": [
+     "hrv"
+    ]
+   },
+   "check": {
+    "recommendation": "skip",
+    "priority": 0,
+    "reason": "P0 safety stop. tier-1 alarms: hrv.",
+    "statuses": {
+     "hrv": "red",
+     "rhr": "green",
+     "sleep": "green",
+     "ri": "green"
+    },
+    "alerts": [
+     "hrv:alarm:3"
+    ]
+   },
+   "peakfade": {
+    "body_status_level": "strain"
+   }
+  },
+  {
+   "name": "rhr_alarm_three_days_p0",
+   "covers": [
+    "P0 tier-1 alarm",
+    "alerts persistence >2"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 66,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 60.3,
+     "recovery_index": 0.91,
+     "recovery_index_yesterday": 0.91
+    },
+    "alerts": [
+     {
+      "metric": "rhr",
+      "value": 66,
+      "severity": "alarm",
+      "threshold": "↑≥5bpm vs baseline (60.3)",
+      "context": "RHR 66 is 5.7bpm above baseline, persisting 3 days.",
+      "persistence_days": 3,
+      "tier": 1
+     }
+    ],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 66,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 60.3,
+     "recovery_index": 0.91,
+     "recovery_index_yesterday": 0.91
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 56
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 56
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 56
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 56
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 66
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": 66
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 50,
+      "restingHR": 66
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "skip",
+    "priority": 0,
+    "signals": {
+     "hrv": {
+      "status": "green",
+      "value": 50,
+      "baseline_7d": 50,
+      "delta_pct": 0
+     },
+     "rhr": {
+      "status": "red",
+      "value": 66,
+      "baseline_7d": 60.3,
+      "delta_bpm": 5.7
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 0.91,
+      "value_yesterday": 0.91
+     }
+    },
+    "signal_summary": {
+     "green": 3,
+     "amber": 0,
+     "red": 1,
+     "unavailable": 1
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P0 safety stop. tier-1 alarms: rhr.",
+    "alarm_refs": [
+     "rhr"
+    ]
+   },
+   "check": {
+    "recommendation": "skip",
+    "priority": 0,
+    "reason": "P0 safety stop. tier-1 alarms: rhr.",
+    "statuses": {
+     "hrv": "green",
+     "rhr": "red",
+     "sleep": "green",
+     "ri": "green"
+    },
+    "alerts": [
+     "rhr:alarm:3"
+    ]
+   },
+   "peakfade": {
+    "body_status_level": "strain"
+   }
+  },
+  {
+   "name": "ri_and_alarms_p0",
+   "covers": [
+    "P0 RI",
+    "P0 tier-1 alarm"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 27,
+     "latest_rhr": 71,
+     "hrv_baseline_7d": 43.1,
+     "rhr_baseline_7d": 62.3,
+     "recovery_index": 0.55,
+     "recovery_index_yesterday": 0.55
+    },
+    "alerts": [
+     {
+      "metric": "recovery_index",
+      "value": 0.55,
+      "severity": "alarm",
+      "threshold": 0.6,
+      "context": "RI 0.55 < 0.6. Immediate deload required.",
+      "persistence_days": null,
+      "tier": 1
+     },
+     {
+      "metric": "hrv",
+      "value": 27,
+      "severity": "alarm",
+      "threshold": "↓>20% vs baseline (43.1)",
+      "context": "HRV 27 is 37.4% below baseline, persisting 3 days.",
+      "persistence_days": 3,
+      "tier": 1
+     },
+     {
+      "metric": "rhr",
+      "value": 71,
+      "severity": "alarm",
+      "threshold": "↑≥5bpm vs baseline (62.3)",
+      "context": "RHR 71 is 8.7bpm above baseline, persisting 3 days.",
+      "persistence_days": 3,
+      "tier": 1
+     }
+    ],
+    "latest_wellness": {
+     "sleepSecs": 23040
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 27,
+     "latest_rhr": 71,
+     "hrv_baseline_7d": 43.1,
+     "rhr_baseline_7d": 62.3,
+     "recovery_index": 0.55,
+     "recovery_index_yesterday": 0.55
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 55,
+      "restingHR": 56
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 55,
+      "restingHR": 56
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 55,
+      "restingHR": 56
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 55,
+      "restingHR": 56
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 28,
+      "restingHR": 70
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 27,
+      "restingHR": 71
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 27,
+      "restingHR": 71
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "skip",
+    "priority": 0,
+    "signals": {
+     "hrv": {
+      "status": "red",
+      "value": 27,
+      "baseline_7d": 43.1,
+      "delta_pct": -37.4
+     },
+     "rhr": {
+      "status": "red",
+      "value": 71,
+      "baseline_7d": 62.3,
+      "delta_bpm": 8.7
+     },
+     "sleep": {
+      "status": "amber",
+      "hours": 6.4,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "red",
+      "value": 0.55,
+      "value_yesterday": 0.55
+     }
+    },
+    "signal_summary": {
+     "green": 0,
+     "amber": 1,
+     "red": 3,
+     "unavailable": 1
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": null,
+    "reason": "P0 safety stop. RI 0.55 < 0.6; tier-1 alarms: recovery_index, hrv, rhr.",
+    "alarm_refs": [
+     "recovery_index",
+     "hrv",
+     "rhr"
+    ]
+   },
+   "check": {
+    "recommendation": "skip",
+    "priority": 0,
+    "reason": "P0 safety stop. RI 0.55 < 0.6; tier-1 alarms: recovery_index, hrv, rhr.",
+    "statuses": {
+     "hrv": "red",
+     "rhr": "red",
+     "sleep": "amber",
+     "ri": "red"
+    },
+    "alerts": [
+     "recovery_index:alarm:null",
+     "hrv:alarm:3",
+     "rhr:alarm:3"
+    ]
+   },
+   "peakfade": {
+    "body_status_level": "strain"
+   }
+  },
+  {
+   "name": "rhr_run_broken_by_missing_day",
+   "covers": [
+    "P2 one red",
+    "alerts persistence gap"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 66,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 60.7,
+     "recovery_index": 0.92,
+     "recovery_index_yesterday": null
+    },
+    "alerts": [
+     {
+      "metric": "rhr",
+      "value": 66,
+      "severity": "warning",
+      "threshold": "↑≥5bpm vs baseline (60.7)",
+      "context": "RHR 66 is 5.3bpm above baseline. Monitor — alarm if persists >2 days.",
+      "persistence_days": 1,
+      "tier": 1
+     }
+    ],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 50,
+     "latest_rhr": 66,
+     "hrv_baseline_7d": 50,
+     "rhr_baseline_7d": 60.7,
+     "recovery_index": 0.92,
+     "recovery_index_yesterday": null
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 50,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 50,
+      "restingHR": 66
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 50,
+      "restingHR": null
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 50,
+      "restingHR": 66
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "modify",
+    "priority": 2,
+    "signals": {
+     "hrv": {
+      "status": "green",
+      "value": 50,
+      "baseline_7d": 50,
+      "delta_pct": 0
+     },
+     "rhr": {
+      "status": "red",
+      "value": 66,
+      "baseline_7d": 60.7,
+      "delta_bpm": 5.3
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 0.92,
+      "value_yesterday": null
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 3,
+     "amber": 0,
+     "red": 1,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": {
+     "triggers": [
+      "rhr"
+     ],
+     "suggested_adjustments": {
+      "intensity": "reduce",
+      "volume": "preserve",
+      "cap_zone": null
+     }
+    },
+    "reason": "P2 signal count. 1 red (rhr), 0 amber ().",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "modify",
+    "priority": 2,
+    "reason": "P2 signal count. 1 red (rhr), 0 amber ().",
+    "statuses": {
+     "hrv": "green",
+     "rhr": "red",
+     "sleep": "green",
+     "ri": "green"
+    },
+    "alerts": [
+     "rhr:warning:1"
+    ]
+   },
+   "peakfade": {
+    "body_status_level": "watch"
+   }
+  },
+  {
+   "name": "sdnn_only_peakfade_rule",
+   "covers": [
+    "P2 one red",
+    "Peakfade SDNN"
+   ],
+   "args": {
+    "derived_metrics": {
+     "latest_hrv": 42,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 54,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 0.78,
+     "recovery_index_yesterday": 1.04
+    },
+    "alerts": [
+     {
+      "metric": "hrv",
+      "value": 42,
+      "severity": "warning",
+      "threshold": "↓>20% vs baseline (54)",
+      "context": "HRV 42 is 22.2% below baseline. Monitor — alarm if persists >2 days.",
+      "persistence_days": 1,
+      "tier": 1
+     }
+    ],
+    "latest_wellness": {
+     "sleepSecs": 27000
+    },
+    "activities": [],
+    "race_calendar": {},
+    "current_tsb": null
+   },
+   "alerts_args": {
+    "derived_metrics": {
+     "latest_hrv": 42,
+     "latest_rhr": 58,
+     "hrv_baseline_7d": 54,
+     "rhr_baseline_7d": 58,
+     "recovery_index": 0.78,
+     "recovery_index_yesterday": 1.04
+    },
+    "wellness_7d": [
+     {
+      "id": "2026-11-13",
+      "hrv": 56,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-14",
+      "hrv": 56,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-15",
+      "hrv": 56,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-16",
+      "hrv": 56,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-17",
+      "hrv": 56,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-18",
+      "hrv": 56,
+      "restingHR": 58
+     },
+     {
+      "id": "2026-11-19",
+      "hrv": 42,
+      "restingHR": 58
+     }
+    ],
+    "tss_7d_total": 0,
+    "tss_28d_total": 0
+   },
+   "expected": {
+    "recommendation": "modify",
+    "priority": 2,
+    "signals": {
+     "hrv": {
+      "status": "red",
+      "value": 42,
+      "baseline_7d": 54,
+      "delta_pct": -22.2
+     },
+     "rhr": {
+      "status": "green",
+      "value": 58,
+      "baseline_7d": 58,
+      "delta_bpm": 0
+     },
+     "sleep": {
+      "status": "green",
+      "hours": 7.5,
+      "quality": null
+     },
+     "acwr": {
+      "status": "unavailable",
+      "value": null,
+      "scope": "start_of_day",
+      "as_of_date": null,
+      "current_day_load_included": false
+     },
+     "ri": {
+      "status": "green",
+      "value": 0.78,
+      "value_yesterday": 1.04
+     },
+     "tsb": {
+      "status": "unavailable",
+      "value": null
+     }
+    },
+    "signal_summary": {
+     "green": 3,
+     "amber": 0,
+     "red": 1,
+     "unavailable": 2
+    },
+    "phase_context": {
+     "phase": null,
+     "phase_week": null,
+     "amber_threshold": 2,
+     "modifier_applied": "default"
+    },
+    "race_week_defers": false,
+    "modification": {
+     "triggers": [
+      "hrv"
+     ],
+     "suggested_adjustments": {
+      "intensity": "reduce",
+      "volume": "preserve",
+      "cap_zone": null
+     }
+    },
+    "reason": "P2 signal count. 1 red (hrv), 0 amber ().",
+    "alarm_refs": []
+   },
+   "check": {
+    "recommendation": "modify",
+    "priority": 2,
+    "reason": "P2 signal count. 1 red (hrv), 0 amber ().",
+    "statuses": {
+     "hrv": "red",
+     "rhr": "green",
+     "sleep": "green",
+     "ri": "green"
+    },
+    "alerts": [
+     "hrv:warning:1"
+    ]
+   },
+   "peakfade": {
+    "body_status_level": "watch",
+    "rule": "peakfade_sdnn_extension",
+    "note": "latest_hrv and wellness_7d hrv are SDNN values against an SDNN-only baseline; sync.py reads rMSSD only."
+   }
+  }
+ ]
+}

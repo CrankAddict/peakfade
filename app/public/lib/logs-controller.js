@@ -1,0 +1,303 @@
+import { mg, keepAmountUnits } from './chart.js';
+import { renderLogForm, renderEntryZoneForm, strengthText, supplyFields, supplyPriceFields, renderSupplyLinkDialog, supplyLinkTotal, linkableJabs, effectPicker, renderOwnEffectRow } from './logs-ui.js';
+import { toggleList } from './list-disclosure.js';
+export { toggleList, focusListToggle } from './list-disclosure.js';
+import { entryInstant, entrySettings, bindTimeFields } from './entry-time.js';
+import { kgToUnit, unitToKg, medicationOf, cmToFeetInches, feetInchesToCm, validateProfile, validateWeightStart } from './logs.js';
+import { jabRoute, medicationUnit } from './catalog.js';
+import { parseDecimal, supplyPrice } from './decimal.js';
+import { wellnessClick } from './wellness.js';
+import { activeCheckIn, CHECK_IN_ROWS, saveCheckIn } from './check-ins.js';
+import { bindEffectManagement } from './jab-controller.js';
+export function profilePayload(fields,settings) {
+  const unit=settings.weight_unit??'kg',old=cmToFeetInches(settings.height_cm,2);
+  let height_cm=null;
+  if(unit==='kg')height_cm=fields.height_cm.trim()===''?null:parseDecimal(fields.height_cm);
+  else if(fields.height_feet.trim()!==''||fields.height_inches.trim()!=='') {
+    if(fields.height_feet.trim()===''||fields.height_inches.trim()==='')throw new RangeError('Enter both feet and inches, or clear both.');
+    const feet=Number(fields.height_feet),inches=parseDecimal(fields.height_inches,{max:11.999999999});
+    height_cm=settings.height_cm!=null&&feet===old.feet&&inches===Number(old.inches.toFixed(2))?settings.height_cm:feetInchesToCm(feet,inches);
+  }
+  const value=fields.goal_weight.trim()===''?null:parseDecimal(fields.goal_weight);
+  const goal_weight_kg=value==null?null:settings.goal_weight_kg!=null&&value===Number(kgToUnit(settings.goal_weight_kg,unit).toFixed(1))?settings.goal_weight_kg:unitToKg(value,unit);
+  const profile=validateProfile({height_cm,goal_weight_kg});
+  if(fields.weight_start_rule===undefined)return profile;
+  const start={first_dose:null,first_weigh_in:'first_weigh_in',chosen_date:fields.weight_start_date};
+  return {...profile,weight_change_start:validateWeightStart(start[fields.weight_start_rule])};
+}
+export const resources={weight:'weights',effect:'side-effects',vial:'vials',checkin:'check-ins'};
+export const collections={weight:'weights',effect:'side_effects',vial:'vials',checkin:'check_ins'};
+export function focusAddedRows(root,selector,previous) {
+  const rows=root.querySelectorAll(selector),row=rows[previous]??rows[rows.length-1];
+  if(row){row.tabIndex=-1;row.focus({preventScroll:false});}
+}
+export function zonePayload(kind,item,fields,data) {
+  const settings=entrySettings(item,data.settings);
+  if(kind==='jab')return {occurred_at:entryInstant(item.occurred_at,fields,settings),timezone:fields.timezone,medication_id:medicationOf(item),...(medicationUnit(data,item)==='IU'?{dose_unit:'IU'}:{}),dose:item.dose,site_id:item.site_id,...(jabRoute(data,item)==='By mouth'?{}:{pain:item.pain}),notes:item.notes,vial_id:item.vial_id};
+  return logPayload(kind,{...fields,weight:String(kgToUnit(item.kg??0,data.settings.weight_unit??'kg')),effect_id:item.effect_id,severity:String(item.severity),notes:item.notes},data,item);
+}
+export function openEntryZone(kind,id,{data,dialogRoot,api,load,message}) {
+  const item=(kind==='weight'?[...(data.raw_weights??[]),...(data.weights??[])]:data[kind==='jab'?'jabs':collections[kind]]).find(row=>row.id===id);
+  dialogRoot.innerHTML=renderEntryZoneForm(kind,data,item);
+  const dialog=document.querySelector('#entry-zone-dialog'),form=dialog.querySelector('form');dialog.showModal();
+  dialog.addEventListener('close',()=>{if(dialogRoot.contains(dialog))dialogRoot.innerHTML='';});
+  dialog.querySelector('[data-action="close"]').onclick=()=>dialog.close();
+  bindTimeFields(form,{settings:entrySettings(item,data.settings),original:item.date_only?null:item.occurred_at});
+  form.querySelector('[data-zone-picker]').hidden=false;form.querySelector('[data-zone-toggle]').setAttribute('aria-expanded','true');form.querySelector('[name="timezone"]').focus();
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();const button=form.querySelector('[type="submit"]');button.disabled=true;
+    try{await api(`${kind==='jab'?'jabs':resources[kind]}/${id}`,'PUT',zonePayload(kind,item,Object.fromEntries(new FormData(form)),data));dialog.close();await load();message('Entry time zone saved.');}
+    catch(error){form.querySelector('[role="alert"]').textContent=keepAmountUnits(error.message);button.disabled=false;}
+  });
+}
+export function vialBody(v) {
+  if(v.type==='Other')return {type:v.type,name:v.name,pieces:v.pieces,first_used_override:v.first_used_override,active:v.active};
+  return {type:v.type,name:v.name,medication_id:medicationOf(v),...(v.type==='Pack'?{tablets_per_pack:v.tablets_per_pack,mg_per_tablet:v.mg_per_tablet}:{...(v.dose_unit==='IU'?{total_iu:v.total_iu}:{total_mg:v.total_mg}),total_ml:v.total_ml}),first_used_override:v.first_used_override,active:v.active};
+}
+export function logPayload(kind,f,data,item,initialAt=null) {
+  if(kind==='checkin'){
+    const settings=entrySettings(item,data.settings),timezone=f.timezone??settings.timezone;
+    return {mode:'manual',date:f.date,timezone,occurred_at:item?.time_not_set&&!f.time.trim()?null:entryInstant(item?.occurred_at,{...f,timezone},settings),...Object.fromEntries(CHECK_IN_ROWS.map(({key})=>[key,f[key]||null]))};
+  }
+  const count=kind==='vial'&&!item&&f.how_many!==undefined?{how_many:parseDecimal(f.how_many)}:{};
+  if(kind==='vial'&&f.type==='Other')return {...count,type:f.type,name:f.name,pieces:parseDecimal(f.pieces),first_used_override:f.first_used_override||null,active:item?.active??1};
+  if(kind==='vial')return {...count,...(f.price!==undefined||f.currency!==undefined?supplyPrice(f.price,f.currency):{}),type:f.type,name:f.name,medication_id:f.medication_id,...(f.type==='Pack'?{tablets_per_pack:parseDecimal(f.tablets_per_pack),mg_per_tablet:parseDecimal(f.mg_per_tablet,{min:.000001})}:{[medicationUnit(data,f.medication_id)==='IU'?'total_iu':'total_mg']:parseDecimal(f.total_iu??f.total_mg,{min:.000001}),total_ml:parseDecimal(f.total_ml,{min:.000001})}),first_used_override:f.first_used_override||null,active:item?.active??1};
+  const settings=entrySettings(item,data.settings),timezone=f.timezone??settings.timezone;
+  const original=item?.date_only?null:item?.occurred_at;
+  const occurred_at=kind==='weight'&&!f.time.trim()?null:entryInstant(original,{...f,timezone},settings);
+  if(kind==='weight') {
+    const unit=data.settings.weight_unit??'kg',value=parseDecimal(f.weight);
+    return {date:f.date,occurred_at,timezone,kg:item && value===kgToUnit(item.kg,unit)?item.kg:unitToKg(value,unit),notes:f.notes,source:'manual'};
+  }
+  return {occurred_at,timezone,effect_id:f.effect_id,severity:Number(f.severity),notes:f.notes};
+}
+export function saveEffectType(api,{id,name,active=1}) {
+  if(typeof name!=='string'||name.length>80||!name.trim())throw new Error('Invalid effect name.');
+  return api(id?`effects/${encodeURIComponent(id)}`:'effects',id?'PUT':'POST',{name,active});
+}
+export function rememberEffectType(data,effect) {
+  const list=data.effect_types??[];
+  data.effect_types=list.some(t=>t.id===effect.id)?list.map(t=>t.id===effect.id?effect:t):[...list,effect];
+}
+export function bindEffectPicker(form,{data,api,onEffectSaved=()=>{}}) {
+  let busy=false;
+  const add=async()=>{
+    if(busy)return;
+    const picker=form.querySelector('.effect-picker'),input=picker.querySelector('[name="new_effect_name"]'),button=picker.querySelector('[data-effect-add-save]'),error=picker.querySelector('[data-effect-add-error]');
+    busy=true;button.disabled=true;error.textContent='';
+    try{
+      const effect=await saveEffectType(api,{name:input.value});
+      rememberEffectType(data,effect);
+      // Only replace the picker. Severity, time fields and notes keep their nodes.
+      picker.outerHTML=effectPicker(data,{effect_id:effect.id});
+      onEffectSaved(effect);
+      form.querySelector('.effect-picker input:checked')?.focus();
+    }catch(e){error.textContent=e.message;}
+    finally{busy=false;button.disabled=false;}
+  };
+  form.addEventListener('click',event=>{
+    const button=event.target.closest('button');if(!button)return;
+    if(button.hasAttribute('data-list-toggle')){event.preventDefault();toggleList(form,button);return;}
+    if(button.hasAttribute('data-effect-add-toggle')){
+      event.preventDefault();if(busy)return;
+      const panel=form.querySelector('[data-effect-add]'),input=panel.querySelector('input');
+      panel.hidden=!panel.hidden;input.disabled=panel.hidden;button.setAttribute('aria-expanded',String(!panel.hidden));
+      if(!panel.hidden)input.focus();
+    }
+    if(button.hasAttribute('data-effect-add-save')){event.preventDefault();return add();}
+  });
+  form.addEventListener('keydown',event=>{
+    if(event.key==='Enter'&&event.target.name==='new_effect_name'){
+      event.preventDefault();event.stopPropagation();if(!event.isComposing)return add();
+    }
+  });
+  return ()=>busy;
+}
+export async function saveOwnEffect(form,{data,api,onEffectSaved=()=>{}}) {
+  if(form.dataset.saving)return;
+  const effect=data.effect_types.find(t=>t.id===form.dataset.id),buttons=[...form.querySelectorAll('button')],error=form.querySelector('[role="alert"]');
+  form.dataset.saving='true';buttons.forEach(b=>b.disabled=true);error.textContent='';
+  try{const saved=await saveEffectType(api,{id:effect.id,name:form.querySelector('[name="name"]').value,active:effect.active});rememberEffectType(data,saved);onEffectSaved(saved);}
+  catch(e){error.textContent=e.message;}
+  finally{delete form.dataset.saving;buttons.forEach(b=>b.disabled=false);}
+}
+export function openLog(kind,id,{data,dialogRoot,api,load,message,onEffectSaved,manageEffects},quick=false,showZone=false) {
+  const item=(kind==='weight'?[...(data.raw_weights??[]),...(data.weights??[])]:data[collections[kind]])?.find(v=>v.id===id)??null;
+  if(item?.daily_metric)id=null;
+  const openedAt=Date.now();dialogRoot.innerHTML=renderLogForm(kind,data,{item,quick,now:openedAt});
+  const checkInDraft={};
+  const dialog=document.querySelector('#log-dialog'),form=dialog.querySelector('form');
+  dialog.showModal();dialog.addEventListener('close',()=>{if(dialogRoot.contains(dialog))dialogRoot.innerHTML='';});
+  dialog.querySelector('[data-action="close"]').onclick=()=>dialog.close();
+  const deleteCheckIn=kind==='checkin'?form.querySelector('[data-checkin-delete]'):null;
+  if(deleteCheckIn)deleteCheckIn.onclick=async()=>{
+    if(checkInDraft.busy||checkInDraft.pending||!confirm('Delete this check-in?'))return;
+    deleteCheckIn.disabled=true;
+    try{await api(`check-ins/${encodeURIComponent(id)}`,'DELETE');dialog.close();await load();message('Check-in deleted.');}
+    catch(error){form.querySelector('[role="alert"]').textContent=error.message;deleteCheckIn.disabled=false;}
+  };
+  if(kind!=='vial')bindTimeFields(form,{settings:entrySettings(item,data.settings),original:item?.date_only?null:item?.occurred_at});
+  const addingEffect=kind==='effect'?bindEffectPicker(form,{data,api,onEffectSaved}):()=>false;
+  if(kind==='effect'&&!data.view_context&&manageEffects)bindEffectManagement(dialog,manageEffects);
+  if(showZone){form.querySelector('[data-zone-picker]').hidden=false;form.querySelector('[data-zone-toggle]').setAttribute('aria-expanded','true');form.querySelector('[name="timezone"]').focus();}
+  if(kind==='vial'){
+    const medicine=form.querySelector('[name="medication_id"]');
+    let unit=medicationUnit(data,medicine?.value??item),previousType=item?.type??'',amounts={},priceDraft=item;
+    const group=type=>type==='Other'?'other':type==='Pack'?'pack':'fluid';
+    form.addEventListener('change',event=>{
+      const medicineChanged=event.target.name==='medication_id';
+      if(!medicineChanged&&event.target.name!=='type')return;
+      const typeSelect=medicineChanged?form.querySelector('[name="type"]'):event.target;
+      const nextUnit=medicineChanged?medicationUnit(data,event.target.value):unit;
+      if(medicineChanged&&unit===nextUnit)return;
+      const draft=Object.fromEntries(new FormData(form));
+      amounts[group(previousType)]=draft;
+      if(draft.price!==undefined)priceDraft=draft;
+      if(unit!==nextUnit){
+        unit=nextUnit;amounts={};
+        const pack=[...typeSelect.options].find(o=>o.value==='Pack');
+        if(unit==='IU'){if(typeSelect.value==='Pack')typeSelect.value='';pack?.remove();}
+        else if(!pack)typeSelect.add(new Option('Pack','Pack'),[...typeSelect.options].find(o=>o.value==='Other'));
+      }
+      previousType=typeSelect.value;
+      form.querySelector('#supply-amounts').innerHTML=supplyFields(previousType,amounts[group(previousType)],unit)+supplyPriceFields(data,previousType,priceDraft);
+      const other=previousType==='Other';
+      form.querySelector('#supply-medicine').hidden=other;
+      form.querySelector('[name="medication_id"]').disabled=other;
+      form.querySelector('[name="name"]').required=other;
+      form.querySelector('#supply-name-label').textContent=other?'Name':'Name (optional)';
+    });
+    form.addEventListener('input',()=>{
+      const readout=form.querySelector('#strength-readout');
+      if(!readout)return;
+      const fields=Object.fromEntries(new FormData(form));
+      const amount=parseDecimal(fields.total_iu??fields.total_mg),fluid=parseDecimal(fields.total_ml);
+      const strength=amount/fluid;
+      readout.textContent=amount>0&&fluid>0&&Number.isFinite(strength)?`Strength: ${mg(strengthText(strength,unit),unit)}/mL`:'Enter totals to show strength.';
+    });
+  }
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();if(addingEffect())return;const button=form.querySelector('[type="submit"]');button.disabled=true;
+    try {
+      const fields=Object.fromEntries(new FormData(form));
+      if(quick&&!item&&!fields.time?.trim())throw new Error('Choose a time or use Now.');
+      const payload=kind==='checkin'&&checkInDraft.pending?checkInDraft.pending.body:logPayload(kind,fields,data,item,quick?openedAt:null);
+      const path=`${resources[kind]}${id?'/'+encodeURIComponent(id):''}`,method=id?'PUT':'POST';
+      if(kind==='checkin')await saveCheckIn(checkInDraft,api,path,method,payload);else await api(path,method,payload);
+      dialog.close();await load();message('Entry saved.');
+    }catch(error){form.querySelector(kind==='effect'?':scope > [role="alert"]':'[role="alert"]').textContent=keepAmountUnits(error.message)+(checkInDraft.pending?' Your draft is kept. Retry sends the same save.':'');button.disabled=false;if(checkInDraft.pending){for(const input of form.querySelectorAll('input, select'))input.disabled=true;button.textContent='Retry save';}}
+  });
+}
+export async function logClick(button,context) {
+  const d=button.dataset;
+  if(wellnessClick(button,context))return true;
+  if(d.effectRename||d.effectCancel||d.effectStatus){
+    if(button.disabled)return true;
+    const id=d.effectRename??d.effectCancel??d.effectStatus,effect=context.data.effect_types.find(t=>t.id===id&&!t.builtin),row=button.closest('[data-effect-type]');
+    if(!effect||!row)return true;
+    if(d.effectRename||d.effectCancel){
+      const parent=row.parentElement;row.outerHTML=renderOwnEffectRow(effect,{data:context.data,renaming:!!d.effectRename});
+      const next=[...parent.querySelectorAll('[data-effect-type]')].find(r=>r.dataset.effectType===id);
+      next?.querySelector(d.effectRename?'input':'[data-effect-rename]')?.focus();
+    }else{
+      const buttons=[...row.querySelectorAll('button')],error=row.querySelector('[role="alert"]');buttons.forEach(b=>b.disabled=true);error.textContent='';
+      try{const saved=await saveEffectType(context.api,{id,name:effect.name,active:effect.active?0:1});rememberEffectType(context.data,saved);context.onEffectSaved?.(saved);}
+      catch(e){error.textContent=e.message;}
+      finally{buttons.forEach(b=>b.disabled=false);}
+    }
+    return true;
+  }
+  if(d.checkin){
+    if(button.disabled||context.canSubmit?.()===false)return true;
+    const draft=context.quickCheckInDraft??(button.checkInDraft??={}),choice=d.checkin+':'+d.rating;
+    if(draft.busy)return true;
+    if(draft.pending&&draft.choice!==choice)throw new Error('Retry the previous check-in choice first.');
+    draft.choice=choice;
+    const current=activeCheckIn(context.data.check_ins??[],context.now?.()??Date.now(),context.data.settings.timezone);
+    const value=current?.[d.checkin]===d.rating?null:d.rating;
+    button.disabled=true;
+    try{
+      await saveCheckIn(draft,context.api,'check-ins','POST',{mode:'quick',[d.checkin]:value});
+      await context.load();context.message('Check-in saved.');
+    }catch(error){if(draft.pending)throw new Error(error.message+' Tap this choice again to retry the same save.');throw error;
+    }finally{button.disabled=false;}
+    return true;
+  }
+  if(d.linkJabs){openSupplyLink(d.linkJabs,context);return true;}
+  if(d.quickWeight){openLog('weight',null,context,true);return true;}
+  if(d.metricDelete){if(confirm('Delete this single daily value?')){await context.api(`daily-metrics/${encodeURIComponent(d.metricDelete)}`,'DELETE');await context.load();context.message('Daily value deleted.');}return true;}
+  if(d.logNew||d.logEdit){openLog(d.logNew??d.logEdit,d.id,context);return true;}
+    if(d.logDelete){if(confirm('Delete this entry?')){await context.api(`${resources[d.logDelete]}/${encodeURIComponent(d.id)}`,'DELETE');await context.load();context.message('Entry deleted.');}return true;}
+  if(d.vialStatus){const vial=context.data.vials.find(v=>v.id===d.vialStatus);await context.api(`vials/${vial.id}`,'PUT',{...vialBody(vial),active:vial.active?0:1});await context.load();return true;}
+  return false;
+}
+export function bindSupplyLinkDialog(dialog,{data,supply,api,onLinked,canSubmit=()=>true,now=Date.now()}) {
+  const form=dialog.querySelector('form'),button=form.querySelector('[type="submit"]'),error=form.querySelector('[role="alert"]');
+  const choices=[...form.querySelectorAll('[name="jab_ids"]')],eligible=new Set(linkableJabs(data,supply,{now}).map(j=>j.id));
+  const selected=()=>choices.filter(c=>c.checked).map(c=>c.value);
+  let busy=false;
+  const valid=ids=>ids.length>0&&ids.length<=50&&ids.every(id=>eligible.has(id));
+  const refresh=()=>{
+    const ids=selected();button.disabled=busy||!canSubmit()||!valid(ids);
+    for(const input of choices)input.disabled=busy||!canSubmit();
+    form.querySelector('[data-link-total]').innerHTML=supplyLinkTotal(supply,data,ids,{now});
+  };
+  for(const close of dialog.querySelectorAll('[data-action="close"]'))close.onclick=()=>{if(!busy)dialog.close();};
+  dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
+  form.addEventListener('change',refresh);refresh();
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();const ids=selected();
+    if(busy||!canSubmit()||!valid(ids)){refresh();return;}
+    busy=true;refresh();error.textContent='';
+    try{const result=await api('link-jabs','POST',{vial_id:supply.id,jab_ids:ids});await onLinked(result);}
+    catch(e){error.textContent=e.message;busy=false;refresh();}
+  });
+}
+export function openSupplyLink(id,{data,dialogRoot,api,load,message,canSubmit}) {
+  const supply=data.vials.find(v=>v.id===id),now=Date.now();
+  dialogRoot.innerHTML=renderSupplyLinkDialog(data,supply,{now});
+  const dialog=dialogRoot.querySelector('#supply-link-dialog');
+  dialog.addEventListener('close',()=>{if(dialogRoot.contains(dialog))dialogRoot.innerHTML='';});
+  bindSupplyLinkDialog(dialog,{data,supply,api,canSubmit,now,onLinked:async()=>{dialog.close();await load();message('Doses linked.');}});
+  dialog.showModal();
+}
+// The menu only manages disclosure/focus. Items bubble to the existing logClick
+// dispatcher, so Overview and Logs share validation, preselection and saves.
+export function bindOverviewLogMenu(root,{document=root.ownerDocument,canOpen=()=>true}={}) {
+  const host=root.querySelector?.('.overview-log');if(!host)return ()=>{};
+  const toggle=host.querySelector('#overview-log-toggle'),menu=host.querySelector('[role="menu"]'),items=[...menu.querySelectorAll('[role="menuitem"]')];
+  const close=(returnFocus=false)=>{menu.hidden=true;toggle.setAttribute('aria-expanded','false');if(returnFocus)toggle.focus();};
+  const open=(index=0)=>{if(!canOpen()||toggle.disabled)return;menu.hidden=false;toggle.setAttribute('aria-expanded','true');items[index].focus();};
+  const click=event=>{
+    if(event.target.closest('button')===toggle){if(menu.hidden)open();else close(true);}
+    else if(event.target.closest('[role="menuitem"]'))close(true);
+  };
+  const key=event=>{
+    if(event.key==='Escape'&&!menu.hidden){event.preventDefault();close(true);return;}
+    if(event.key==='Tab'&&!menu.hidden){close(true);return;} // Native Tab continues outside the closed menu.
+    if(!canOpen()){close();return;}
+    if(event.target===toggle&&['ArrowDown','ArrowUp'].includes(event.key)){event.preventDefault();open(event.key==='ArrowUp'?items.length-1:0);return;}
+    const index=items.indexOf(event.target);if(menu.hidden||index<0)return;
+    const next=event.key==='ArrowDown'?(index+1)%items.length:event.key==='ArrowUp'?(index+items.length-1)%items.length:event.key==='Home'?0:event.key==='End'?items.length-1:null;
+    if(next!==null){event.preventDefault();items[next].focus();}
+  };
+  const outside=event=>{if(!host.contains(event.target))close();};
+  host.addEventListener('click',click);host.addEventListener('keydown',key);
+  document.addEventListener('click',outside);document.addEventListener('focusin',outside);
+  return ()=>{host.removeEventListener('click',click);host.removeEventListener('keydown',key);document.removeEventListener('click',outside);document.removeEventListener('focusin',outside);};
+}
+// Exact typed confirmation is checked here and independently by the API.
+export function bindDeleteDialog(dialog,{kind,api,onDeleted,canSubmit=()=>true}) {
+  const form=dialog.querySelector('form'),input=form.querySelector('[name="confirmation"]'),button=form.querySelector('[type="submit"]'),error=form.querySelector('[role="alert"]');
+  let busy=false;
+  const refresh=()=>{button.disabled=busy||!canSubmit()||input.value!=='DELETE';};
+  for(const close of dialog.querySelectorAll('[data-action="close"]'))close.onclick=()=>{if(!busy)dialog.close();};
+  dialog.addEventListener('cancel',event=>{if(busy)event.preventDefault();});
+  input.addEventListener('input',refresh);refresh();
+  form.addEventListener('submit',async event=>{
+    event.preventDefault();if(busy||!canSubmit()||input.value!=='DELETE'){refresh();return;}
+    busy=true;refresh();error.textContent='';
+    try{await api(kind==='account'?'delete-account':'delete-entries','POST',{confirmation:input.value});onDeleted(kind);}
+    catch(e){error.textContent=e.message;busy=false;refresh();}
+  });
+}

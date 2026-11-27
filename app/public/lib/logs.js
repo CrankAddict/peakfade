@@ -1,0 +1,288 @@
+import { parseDecimal } from './decimal.js';
+import { DAY } from './engine.js';
+import { medicationUnit, medicationRoute } from './catalog.js';
+import { CHECK_IN_ROWS, checkInDay } from './check-ins.js';
+import { localDate, dateDistance, addDays, occurrences, nextPlannedOccurrence, UPCOMING_DAYS, wallInstant, validDate } from './planner.js';
+
+export const EFFECTS = ['Nausea','Vomiting','Diarrhoea','Constipation','Stomach pain','Indigestion','Less appetite','Burping','Heartburn','Tiredness','Headache','Injection site reaction'];
+export const defaultEffects = () => EFFECTS.map((name,i) => ({id:`effect-${i+1}`,name,active:1,builtin:1}));
+export const SEVERITIES = ['Mild','Moderate','Severe'];
+export const FEELINGS = ['Good','OK','Poor'];
+export const APPETITE_RATINGS = Object.freeze({none:'None',some:'Some',strong:'Strong'});
+export const QUICK_EFFECT_IDS = ['effect-4','effect-1','effect-3','effect-2','effect-5','effect-10'];
+export const kgToUnit = (kg, unit) => unit === 'lb' ? kg / 0.45359237 : kg;
+export const unitToKg = (value, unit) => unit === 'lb' ? value * 0.45359237 : value;
+export function validateProfile({height_cm,goal_weight_kg}) {
+  for(const [value,min,max,label] of [[height_cm,100,250,'height (100 to 250 cm)'],[goal_weight_kg,20,400,'goal weight (20 to 400 kg)']]) {
+    if(value!==null&&(typeof value!=='number'||!Number.isFinite(value)||value<min||value>max))throw new RangeError(`Invalid ${label}.`);
+  }
+  return {height_cm,goal_weight_kg};
+}
+export function cmToFeetInches(cm,precision=null) {
+  if(cm==null)return {feet:'',inches:''};
+  validateProfile({height_cm:cm,goal_weight_kg:null});
+  const total=precision==null?cm/2.54:Number((cm/2.54).toFixed(precision)),feet=Math.floor(total/12);return {feet,inches:total-feet*12};
+}
+export function feetInchesToCm(feet,inches) {
+  if(!Number.isInteger(feet)||feet<0||typeof inches!=='number'||!Number.isFinite(inches)||inches<0||inches>=12)throw new RangeError('Enter whole feet and inches from 0 to less than 12.');
+  return validateProfile({height_cm:(feet*12+inches)*2.54,goal_weight_kg:null}).height_cm;
+}
+export const bmi=(kg,heightCm)=>kg==null||heightCm==null?null:kg/(heightCm/100)**2;
+export const weightDate = (w, zone) => w.date_only && w.entry_date ? w.entry_date : localDate(Date.parse(w.occurred_at),zone);
+export const compareWeights = (a,b,zone) => weightDate(a,zone).localeCompare(weightDate(b,zone)) || a.occurred_at.localeCompare(b.occurred_at) || a.id.localeCompare(b.id);
+export function validateWeightStart(value){
+  if(value!==null&&value!=='first_weigh_in'&&!validDate(value))throw new RangeError('Choose a valid weight change start date.');
+  return value;
+}
+export function firstDoseDate(jabs,zone){
+  let earliest=Infinity;
+  for(const jab of jabs??[]){const at=Date.parse(jab.occurred_at);if(at<earliest)earliest=at;}
+  return Number.isFinite(earliest)?localDate(earliest,zone):null;
+}
+export function weightFacts(weights, now, zone, profile={}, firstDose=null) {
+  const today=localDate(now,zone), cutoff=addDays(today,-28);
+  const sorted=weights.filter(w=>weightDate(w,zone)<=today).sort((a,b)=>compareWeights(a,b,zone));
+  const last=sorted.at(-1),anchor=sorted.filter(w=>weightDate(w,zone)<=cutoff).at(-1);
+  const setting=profile.weight_change_start,custom=validDate(setting);
+  const start_rule=custom?'chosen_date':setting==='first_weigh_in'||!firstDose?'first_weigh_in':'first_dose';
+  const start_date=custom?setting:start_rule==='first_dose'?firstDose:sorted.length?weightDate(sorted[0],zone):null;
+  // Multiple manual weigh-ins can survive effective source selection. Use the day's latest value.
+  let first;
+  if(start_date&&start_date<=today&&last){
+    const baselineDay=sorted.findLast(w=>weightDate(w,zone)<=start_date)??sorted[0];
+    const day=weightDate(baselineDay,zone);
+    first=sorted.findLast(w=>weightDate(w,zone)===day);
+  }
+  const baseline_weigh_in_date=first?weightDate(first,zone):null;
+  const days=first?Math.max(0,dateDistance(start_date,weightDate(last,zone))):0;
+  const sinceFirst=first&&first!==last&&weightDate(last,zone)>=start_date?last.kg-first.kg:null;
+  const startBMI=bmi(first?.kg,profile.height_cm),currentBMI=bmi(last?.kg,profile.height_cm);
+  const {average,trend}=weightTrend(sorted,now,zone);
+  return {first,last,anchor,cutoff,sinceFirst,days,start_date,start_rule,baseline_weigh_in_date,
+    fourWeeks:anchor && last && weightDate(last,zone)>cutoff ? last.kg-anchor.kg : null,
+    percent:sinceFirst==null?null:sinceFirst/first.kg*100,perWeek:sinceFirst!=null&&days>=7?sinceFirst/(days/7):null,
+    startBMI,currentBMI,bmiChange:sinceFirst==null||startBMI==null?null:currentBMI-startBMI,
+    goal:profile.goal_weight_kg??null,toGoal:profile.goal_weight_kg!=null&&last?Math.max(0,last.kg-profile.goal_weight_kg):null,
+    // 155a: present only when the minimum is met; never an estimate from fewer days.
+    ...(average.kg==null?{}:{average7d:average.kg,average7dDays:average.count}),
+    ...(trend.kgPerWeek==null?{}:{trend28dPerWeek:trend.kgPerWeek,trend28dDays:trend.count})};
+}
+// 155a: Section 11's body weight trend (Body Weight Handling). Local calendar
+// days in the given zone, D = today. Each day with a weigh-in has one weight:
+// its latest entry by compareWeights, as for the latest weight. Callers pass
+// effectiveWeights, so a Manual value already counts over imported ones that
+// day. Days count, not entries.
+export const WEIGHT_TREND=Object.freeze({average:Object.freeze({length:7,minimum:4}),trend:Object.freeze({length:28,minimum:14})});
+// Python's round(value, 3), as Section 11 stores the slope: an exact binary
+// half (an odd multiple of 1/16) goes to the even last digit.
+export function roundSlope(value) {
+  const sixteenths=value*16;
+  if(Number.isInteger(sixteenths)&&sixteenths%2!==0){const low=Math.floor(value*1000);return (low%2===0?low:low+1)/1000;}
+  return Number(value.toFixed(3));
+}
+const mean=values=>values.reduce((sum,v)=>sum+v,0)/values.length;
+// The one weight of each local day with a weigh-in, from..to inclusive.
+export function dayWeights(weights, zone, from='', to='9999-12-31') {
+  const byDay=new Map();
+  for(const w of weights){
+    const day=weightDate(w,zone);if(day<from||day>to)continue;
+    const old=byDay.get(day);if(!old||compareWeights(old,w,zone)<0)byDay.set(day,w);
+  }
+  return byDay;
+}
+// The 7-day average for day D from those day weights: the mean of D-6..D
+// (oldest first), only with at least 4 such days. The "7-day average" fact
+// and (167a) the weight chart's line both use it.
+export function sevenDayAverage(byDay, today) {
+  const {length,minimum}=WEIGHT_TREND.average,rows=[];
+  for(let back=length-1;back>=0;back--){const w=byDay.get(addDays(today,-back));if(w)rows.push(w);}
+  return {length,minimum,from:addDays(today,1-length),to:today,count:rows.length,rows,kg:rows.length>=minimum?mean(rows.map(w=>w.kg)):null};
+}
+export function weightTrend(weights, now, zone) {
+  const today=localDate(now,zone),t=WEIGHT_TREND.trend,from=addDays(today,1-t.length),byDay=dayWeights(weights,zone,from,today);
+  // x is days since D-27 (the first day of the 28-day window).
+  const points=[...byDay].sort(([x],[y])=>x.localeCompare(y)).map(([day,weight])=>({day,x:dateDistance(from,day),kg:weight.kg,weight}));
+  let kgPerWeek=null;
+  if(points.length>=t.minimum){
+    const mx=mean(points.map(p=>p.x)),my=mean(points.map(p=>p.kg)),sxx=points.reduce((sum,p)=>sum+(p.x-mx)**2,0);
+    if(sxx>0)kgPerWeek=roundSlope(points.reduce((sum,p)=>sum+(p.x-mx)*(p.kg-my),0)/sxx*7);
+  }
+  return {today,average:sevenDayAverage(byDay,today),
+    trend:{...t,from,to:today,count:points.length,rows:points.map(p=>p.weight),kgPerWeek}};
+}
+// 167a: the chart's 7-day average, one entry per local day with a weigh-in
+// (oldest first); kg is null where that day's average is below its minimum.
+export function dailyAverages(weights, zone) {
+  const byDay=dayWeights(weights,zone);
+  return [...byDay.keys()].sort().map(day=>{const {kg,count}=sevenDayAverage(byDay,day);return {day,kg,count};});
+}
+export const substanceOf = j => j.substance_id ?? j.custom_id;
+export const medicationOf = j => j.medication_id ?? j.brand_id ?? j.custom_id;
+export const daySince = (jab, at, zone) => dateDistance(localDate(Date.parse(jab.occurred_at),zone),localDate(at,zone));
+const chronological = (a,b) => Date.parse(a.occurred_at)-Date.parse(b.occurred_at) || a.id.localeCompare(b.id);
+export function attributeEffect(entry, jabs, zone) {
+  const at=Date.parse(entry.occurred_at),history=new Map();
+  for(const jab of [...jabs].sort(chronological)) if(Date.parse(jab.occurred_at)<=at){const key=substanceOf(jab);if(!history.has(key))history.set(key,[]);history.get(key).push(jab);}
+  return [...history].flatMap(([substance,list])=>{
+    const jab=list.at(-1),previous=list.at(-2),last=Date.parse(jab.occurred_at);
+    const window=Math.max(14*DAY,previous?2*(last-Date.parse(previous.occurred_at)):0);
+    return at-last<=window?[{substance,jab_id:jab.id,day:daySince(jab,at,zone)}]:[];
+  });
+}
+export function feelingAt(feeling,zone,now) {
+  if(feeling.local_date>localDate(now,zone))return null;
+  if(feeling.local_date===localDate(now,zone))return now;
+  // A daily feeling has no reported time. Relate it to the latest jab by the
+  // end of that local day, rather than inventing a symptom time at noon.
+  for(let minute=1439;minute>=0;minute--){
+    const at=wallInstant(feeling.local_date,`${String(Math.floor(minute/60)).padStart(2,'0')}:${String(minute%60).padStart(2,'0')}`,zone,'later');
+    if(at!=null)return at+59999;
+  }
+  return null;
+}
+export function completedCycles(jabs, substance, now) {
+  const distinct=new Map();
+  for(const j of [...jabs].filter(j=>substanceOf(j)===substance && Date.parse(j.occurred_at)<=now).sort(chronological))distinct.set(Date.parse(j.occurred_at),j);
+  const sorted=[...distinct.values()];
+  return sorted.slice(0,-1).map((jab,i)=>({jab,start:Date.parse(jab.occurred_at),end:Date.parse(sorted[i+1].occurred_at)}));
+}
+export function cycleGrid(data, substance, {now=Date.now(),count=8}={}) {
+  if(!Number.isInteger(count)||count<1||count>32)throw new RangeError('Choose 1 to 32 cycles.');
+  const zone=data.settings.timezone,cycles=completedCycles(data.jabs,substance,now).slice(-count);
+  const rows=new Map([['feeling-poor',{id:'feeling-poor',name:'Felt poor',exact:new Map()}]]);
+  const entries=[...(data.side_effects??[]),...(data.check_ins??[]).filter(f=>f.feeling==='Poor').flatMap(f=>{const at=f.time_not_set?feelingAt(f,zone,now):Date.parse(f.occurred_at);return at==null?[]:[{occurred_at:new Date(at).toISOString(),effect_id:'feeling-poor',type:'Felt poor',severity:0}];})];
+  for(const entry of entries) {
+    const at=Date.parse(entry.occurred_at),index=cycles.findIndex(c=>at>=c.start&&at<c.end);if(index<0)continue;
+    if(!attributeEffect(entry,data.jabs,zone).some(a=>a.substance===substance))continue;
+    const day=daySince(cycles[index].jab,at,zone),id=entry.effect_id??entry.type;
+    if(!rows.has(id))rows.set(id,{id,name:(data.effect_types??[]).find(e=>e.id===id)?.name??entry.type,exact:new Map()});
+    const row=rows.get(id);
+    if(!row.exact.has(day))row.exact.set(day,{cycles:new Set(),severity:0});
+    const cell=row.exact.get(day);cell.cycles.add(index);cell.severity=Math.max(cell.severity,entry.severity);
+  }
+  return {cycles,rows:[...rows.values()].sort((a,b)=>a.name.localeCompare(b.name)),count:cycles.length};
+}
+export function yourLogs(data, substance, day, now, count=8) {
+  const grid=cycleGrid(data,substance,{now,count});if(grid.count<3)return [];
+  return grid.rows.filter(r=>(r.exact.get(day)?.cycles.size??0)>=Math.ceil(grid.count/2) && /^[\p{L} '\-]+$/u.test(r.name) && !/\b(dose|mg|iu|ml|take|skip|stop|start|inject|increase|decrease|should|must|urgent)\b/i.test(r.name)).map(r=>({
+    effect:r.name,count:r.exact.get(day).cycles.size,total:grid.count,day,
+    text:`Your logs: ${r.name.toLocaleLowerCase('en')} on day ${day} after ${r.exact.get(day).cycles.size===grid.count?'each':r.exact.get(day).cycles.size} of your last ${grid.count} doses.`,
+  }));
+}
+// Exact-day history retained for Overview's Watch and Your logs.
+export function sideEffectDays(data,{now=Date.now()}={}) {
+  return data.substances.filter(s=>data.jabs.some(j=>substanceOf(j)===s.id)).map(substance=>{
+    const grid=cycleGrid(data,substance.id,{now,count:8});
+    const hasEffects=grid.rows.some(row=>row.id!=='feeling-poor'&&row.exact.size);
+    const effects=hasEffects?grid.rows.filter(row=>row.exact.size).map(row=>({id:row.id,name:row.name})):[];
+    const exactDays=[...new Set(grid.rows.flatMap(row=>[...row.exact.keys()]))].sort((a,b)=>a-b).map(day=>({day,
+      effects:effects.map(effect=>{const cell=grid.rows.find(row=>row.id===effect.id).exact.get(day);return {id:effect.id,count:cell?.cycles.size??0,highestSeverity:cell?.severity??null};})}));
+    return {substance:substance.id,name:substance.name,count:grid.count,effects,exactDays};
+  });
+}
+
+export const LOG_BATCH_SIZE=40;
+export const LOG_FILTERS=[['all','All'],['jab','Doses'],['weight','Weight'],['effect','Side effects'],['checkin','Check-ins'],...CHECK_IN_ROWS.map(row=>[row.key,row.label])];
+export const matchesLogFilter=(row,filter)=>filter==='all'||row.kind===filter||(row.kind==='checkin'&&CHECK_IN_ROWS.some(r=>r.key===filter)&&row.item[filter]!=null);
+export const newestLogFirst=(a,b)=>b.day.localeCompare(a.day)||(b.at??-Infinity)-(a.at??-Infinity)||a.kind.localeCompare(b.kind)||String(a.id).localeCompare(String(b.id));
+export function allLogEntries(data,{now=Date.now()}={}) {
+  const zone=data.settings.timezone,entries=[];
+  for(const [kind,key] of [['jab','jabs'],['weight','weights'],['effect','side_effects']])for(const item of data[key]??[]) {
+    const at=Date.parse(item.occurred_at),dateOnly=kind==='weight'&&item.date_only;
+    entries.push({kind,id:item.id,day:dateOnly?item.entry_date:localDate(at,zone),at:dateOnly?null:at,item});
+  }
+  for(const item of data.check_ins??[])entries.push({kind:'checkin',id:item.id,day:checkInDay(item,zone),at:item.time_not_set?null:Date.parse(item.occurred_at),item});
+  for(const item of data.vials??[]) {
+    const first=supplyJabs(item,data,now)[0];
+    const day=item.first_used_override??(first?localDate(Date.parse(first.occurred_at),zone):null);
+    if(day)entries.push({kind:'vial',id:item.id,day,at:null,item});
+  }
+  return entries.sort(newestLogFirst);
+}
+export function logPage(data,{now=Date.now(),filter='all',date='',limit=LOG_BATCH_SIZE}={}) {
+  if(!LOG_FILTERS.some(([value])=>value===filter))throw new RangeError('Choose a log filter.');
+  if(date&&!validDate(date))throw new RangeError('Choose a valid date.');
+  if(!Number.isInteger(limit)||limit<1)throw new RangeError('Choose a positive batch size.');
+  const entries=allLogEntries(data,{now}).filter(row=>matchesLogFilter(row,filter));
+  const start=date?entries.findIndex(row=>row.day<=date):0;
+  const available=start<0?[]:entries.slice(start),rows=available.slice(0,limit),groups=[];
+  for(const row of rows){if(groups.at(-1)?.day!==row.day)groups.push({day:row.day,entries:[]});groups.at(-1).entries.push(row);}
+  return {groups,shown:rows.length,more:available.length>rows.length,target:rows[0]?.day??null,missing:!!date&&rows[0]?.day!==date};
+}
+export function monthLogEntries(data,month,{now=Date.now()}={}) {
+  if(!validDate(`${month}-01`))throw new RangeError('Choose a valid month.');
+  const today=localDate(now,data.settings.timezone),first=Date.parse(`${month}-01T00:00:00Z`),next=new Date(first);next.setUTCMonth(next.getUTCMonth()+1);
+  // Widen the retrieval interval, then classify actual instants in Settings.
+  // This also works when a local midnight does not exist at a clock change.
+  const planned=occurrences(data,first-2*DAY,next.getTime()+2*DAY).filter(o=>o.status!=='done').map(item=>({
+    kind:'occurrence',id:item.id,day:item.at==null?item.original_date:localDate(item.at,data.settings.timezone),at:item.at,item,
+  }));
+  // Date-only entries count from their local date; timed rows use the exact instant.
+  return [...allLogEntries(data,{now}),...planned].filter(row=>row.day.slice(0,7)===month&&(row.at==null?row.day<=today:row.at<=now)).sort(newestLogFirst);
+}
+// The medicine selector stores one vial_id. The separate Used links consume accessories.
+export const supplyTotal = supply => supply?.total_iu ?? supply?.total_mg;
+const mlFormats = [2, 3].map(maximumFractionDigits => new Intl.NumberFormat('en', {useGrouping:false, maximumFractionDigits}));
+export function vialUnits(data, dose, ids) {
+  if (ids.length !== 1 || !ids[0]) return '';
+  const vial = data.vials?.find(v => v.id === ids[0]);
+  if (vial?.type !== 'Vial' || !(supplyTotal(vial) > 0 && vial.total_ml > 0)) return '';
+  const ml = parseDecimal(dose) / (supplyTotal(vial) / vial.total_ml);
+  const units = Number((ml * 100).toPrecision(15));
+  if (!(units > 0) || !Number.isFinite(units)) return '';
+  const whole = Number.isInteger(units), count = whole ? units : Number(units.toPrecision(12));
+  const volume = mlFormats[ml < 0.1 ? 1 : 0].format(Number(ml.toPrecision(15)));
+  return `${whole ? '=' : '≈'} ${count} ${units===1?'unit':'units'} (${volume === '0' ? 'less than 0.001' : volume} mL)`;
+}
+export function loggedVialUnits(data,jab) {
+  const units = vialUnits(data,jab.dose,[jab.vial_id]);
+  return units ? ' ' + units : '';
+}
+
+export function compatibleSupplies(data,medication,original=null) {
+  const oral=medicationRoute(data,medication)==='By mouth'&&medicationUnit(data,medication)!=='IU';
+  return (data.vials??[]).filter(v=>medicationOf(v)===medication &&
+    (oral?v.type==='Pack':['Pen','Vial'].includes(v.type)) && (v.active||v.id===original?.vial_id));
+}
+export const usedSupplyIds=(data,jabId)=>(data.jab_supply_uses??[]).filter(use=>use.jab_id===jabId).map(use=>use.supply_id);
+export function otherSupplyChoices(data,original=null) {
+  const used=original?usedSupplyIds(data,original.id):[];
+  return (data.vials??[]).filter(v=>v.type==='Other'&&(v.active||used.includes(v.id)));
+}
+export function preferredOtherSupplies(data,medication,now=Date.now()) {
+  const last=data.jabs.filter(j=>medicationOf(j)===medication&&Date.parse(j.occurred_at)<=now).sort(chronological).at(-1);
+  const used=last?usedSupplyIds(data,last.id):[];
+  return otherSupplyChoices(data).filter(v=>used.includes(v.id)).map(v=>v.id);
+}
+function supplyJabs(supply,data,now) {
+  const ids=new Set((data.jab_supply_uses??[]).filter(use=>use.supply_id===supply.id).map(use=>use.jab_id));
+  return data.jabs.filter(j=>(supply.type==='Other'?ids.has(j.id):j.vial_id===supply.id)&&Date.parse(j.occurred_at)<=now).sort(chronological);
+}
+export function otherSupplyFacts(supply,data,now=Date.now()) {
+  const linked=supplyJabs(supply,data,now),firstUsed=supply.first_used_override??(linked[0]?localDate(Date.parse(linked[0].occurred_at),data.settings.timezone):null);
+  return {used:linked.length,piecesLeft:supply.pieces-linked.length,firstUsed,daysUsed:firstUsed?dateDistance(firstUsed,localDate(now,data.settings.timezone)):null};
+}
+function supplyStarted(vial,data,now) {
+  const first=[...data.jabs].filter(j=>j.vial_id===vial.id&&Date.parse(j.occurred_at)<=now).sort(chronological)[0];
+  return vial.first_used_override??(first?localDate(Date.parse(first.occurred_at),data.settings.timezone):'');
+}
+export function preferredVial(data, medication, now=Date.now()) {
+  const active=compatibleSupplies(data,medication);
+  const last=[...data.jabs].filter(j=>Date.parse(j.occurred_at)<=now).sort(chronological).reverse().find(j=>medicationOf(j)===medication && active.some(v=>v.id===j.vial_id));
+  if(last)return last.vial_id;
+  // Unknown start dates sort after known dates; IDs make equal dates stable.
+  return [...active].sort((a,b)=>supplyStarted(b,data,now).localeCompare(supplyStarted(a,data,now))||a.id.localeCompare(b.id))[0]?.id??null;
+}
+export function vialFacts(vial, data, now=Date.now()) {
+  const linked=data.jabs.filter(j=>j.vial_id===vial.id && Date.parse(j.occurred_at)<=now).sort(chronological);
+  const pack=vial.type==='Pack',used=linked.reduce((sum,j)=>sum+j.dose,0),mg=Math.max(0,supplyTotal(vial)-used),strength=pack?null:supplyTotal(vial)/vial.total_ml;
+  const last=data.jabs.filter(j=>medicationOf(j)===medicationOf(vial) && Date.parse(j.occurred_at)<=now).sort(chronological).at(-1);
+  const firstUsed=vial.first_used_override??(linked[0]?localDate(Date.parse(linked[0].occurred_at),data.settings.timezone):null);
+  const planned=occurrences(data,now,now+UPCOMING_DAYS*DAY).filter(o=>o.medication_id===medicationOf(vial) && o.status==='planned' && o.at!=null);
+  let remaining=mg,until=null,uncovered=null;
+  for(const o of planned) { if(o.dose>remaining+1e-10){uncovered=o;break;}remaining=Math.max(0,remaining-o.dose);until=o.at; }
+  const priceBasis = vial.price && !data.view_context ? linked.at(-1)?.dose ?? last?.dose ?? planned[0]?.dose
+    ?? nextPlannedOccurrence(data,medicationOf(vial),now+UPCOMING_DAYS*DAY)?.dose ?? null : null;
+  return {priceBasis,strength,used,mg,ml:pack?null:mg/strength,tablets:pack?mg/vial.mg_per_tablet:null,lastDose:last?.dose??null,dosesLeft:last?Math.floor(mg/last.dose+1e-10):null,
+    firstUsed,daysUsed:firstUsed?dateDistance(firstUsed,localDate(now,data.settings.timezone)):null,until,uncovered,plannedCount:planned.length};
+}

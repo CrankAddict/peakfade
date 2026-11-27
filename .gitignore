@@ -1,0 +1,8 @@
+preview/
+previews/
+TEST_LOG.txt
+.t3-tmp/
+node_modules/
+.wrangler/
+wrangler.deploy.jsonc
+.DS_Store

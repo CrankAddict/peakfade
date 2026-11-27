@@ -1,0 +1,8 @@
+{
+  "name": "peakfade",
+  "private": true,
+  "version": "0.1.0",
+  "type": "module",
+  "engines": { "node": ">=22.13" },
+  "scripts": { "test": "node scripts/test.mjs", "preview": "node scripts/preview.mjs" }
+}

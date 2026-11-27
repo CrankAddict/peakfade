@@ -1,0 +1,19 @@
+{
+  // Production template. Follow DEPLOY.md using a private deployment copy.
+  "name": "peakfade",
+  "main": "server/worker.js",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": false,
+  "preview_urls": false,
+  "observability": { "enabled": false },
+  "assets": { "directory": "./public", "binding": "ASSETS", "run_worker_first": true },
+  "d1_databases": [{ "binding": "DB", "database_name": "peakfade", "database_id": "REPLACE_DATABASE_ID", "migrations_dir": "migrations" }],
+  "vars": {
+    "AUTH_MODE": "access",
+    "TURNSTILE_SITE_KEY": "REPLACE_TURNSTILE_SITE_KEY",
+    "ACCESS_TEAM_DOMAIN": "REPLACE_TEAM_DOMAIN",
+    "ACCESS_AUD": "REPLACE_APPLICATION_AUD",
+    "ALLOWED_EMAILS": "REPLACE_ALLOWED_EMAILS"
+  },
+  "routes": [{ "pattern": "REPLACE_HOSTNAME", "custom_domain": true }]
+}

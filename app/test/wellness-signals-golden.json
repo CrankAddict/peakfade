@@ -1,0 +1,21 @@
+{
+ "about": "SHA-256 of the staged baseline (mcp-envelope-fix-1) outputs for the seeded requests in wellness-signals.test.mjs, sealed answer tokens normalized. Candidate outputs must match after removing only signals, signal_metadata and instructions. 140a re-sealed rest_snapshot, rest_period, rest_period_ny, rest_coach_period and tools_list: main_source replaces metric_preferences, selections have no preferred_source_id, and save_record has main_source instead of metric_preference (with one clause added to its description); nothing else in these outputs changed.",
+ "rest_snapshot": "4b73c166ba58fff5c37f1d1b2cb81930b2e1b57896c65d0d822cc60ab5d2871d",
+ "rest_period": "62991d09edb01544b461d2ac59c1bb0c55d53ed85e97a6509dded0f5b5900558",
+ "rest_period_ny": "58ad1b95d465203c59cefe1d7d704e9dc5be1320a73225d49b98a993cbe5c45d",
+ "rest_coach_period": "da687eeed769d998704f97580b254a144eb60941fa91f8ef8c60877071599a1d",
+ "rest_metrics_records": "6782b63c00c966eb4a60b6cacc4272e9b552a2ddbf9f50371c80c72e9c7aa905",
+ "mcp_daily_legacy": "153015ba288e257e51f28e4340f3520da08ad53f7d7edeca59fb84ed771b96c3",
+ "mcp_period_legacy": "b67a243ebc5b22d18a287d67ad5108da5786b1b55222d033a49c81c75535b68a",
+ "mcp_period_estimates_legacy": "68be8c1146345890dbb8a31c686387e7fa9f8c6d0ff49aac052cc73b80b7f403",
+ "mcp_export_legacy": "b2e7347697a917fb6a525cf237c6cca53b78832dfed9419754766e79858f898b",
+ "mcp_daily_modern": "153015ba288e257e51f28e4340f3520da08ad53f7d7edeca59fb84ed771b96c3",
+ "mcp_period_modern": "b67a243ebc5b22d18a287d67ad5108da5786b1b55222d033a49c81c75535b68a",
+ "mcp_period_estimates_modern": "68be8c1146345890dbb8a31c686387e7fa9f8c6d0ff49aac052cc73b80b7f403",
+ "mcp_export_modern": "b2e7347697a917fb6a525cf237c6cca53b78832dfed9419754766e79858f898b",
+ "initialize_2025-11-25": "2878477d9a807be774c7e2a6a4596eee0c4b237fe4b7f102d200307cc0c3a852",
+ "initialize_2025-06-18": "7e4833f7e761ed46c4f8146f3f227023258e987372185c06e2bce5067a4319fb",
+ "initialize_2025-03-26": "80f8c1a1f61a460dabd28553d696bdaddb081aed895a9e523549b9d52d7e38de",
+ "discover": "871ea05ce2b696c5ef24812113ea355c2eb2e234bf4d44bc975a8f147aad623b",
+ "tools_list": "a4c60b16db8c5dfbda947e4a0ccab7dbe1e6308b0537d02bf39af52d4c86e3d1"
+}

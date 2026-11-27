@@ -1,0 +1,99 @@
+import { renderDoseNotes } from './coach-notes.js';
+import { dueOccurrences, isDue, nextDueDelay, matchingJab } from './due.js';
+import { medicationRoute, medicationUnit } from './catalog.js';
+import { preferredVial, preferredOtherSupplies } from './logs.js';
+import { mg, keepMg, escapeHTML as e } from './chart.js';
+import { formatDay, formatClock, localInput } from './time.js';
+import { shortZone } from './entry-time.js';
+import { wallInstant } from './planner.js';
+
+const name=(data,o)=>data.choices.find(m=>m.id===o.medication_id)?.name??o.medication_id;
+export function renderDueCard(data,{now=Date.now(),expanded=false,busy=false,receipts=[],error=''}={}) {
+  const rows=dueOccurrences(data,now).filter(o=>!receipts.some(r=>r.o.id===o.id)),shown=expanded?rows:rows.slice(0,3);
+  if(!rows.length&&!receipts.length&&!error)return '';
+  const disabled=busy?' disabled':'';
+  return `<section class="panel due-card" aria-labelledby="due-title"><h2 id="due-title">Did you take it?</h2><div class="due-rows" id="due-rows">${shown.map(o=>{
+    const settings={...data.settings,timezone:o.timezone},match=matchingJab(data,o,now),at=match&&Date.parse(match.occurred_at);
+    return `<article class="due-row"><div><h3>${e(keepMg(name(data,o)))} <span class="muted">· ${mg(e(o.dose),medicationUnit(data,o))}</span></h3><p class="entry-date">${e(formatDay(o.at,settings,now,true))} · ${e(formatClock(o.at,settings))} · ${e(shortZone(o.at,o.timezone))}</p>${match?`<p class="due-match">You logged one ${e(formatDay(at,settings,now,true))} · ${e(formatClock(at,settings))}. Was that it?</p>`:''}${renderDoseNotes(data,o,{add:false})}</div><div class="row-actions"><button type="button" class="primary" data-due-id="${e(o.id)}" data-due-action="${match?'link':'taken'}"${match?` data-due-jab="${e(match.id)}"`:''}${disabled}>${match?'Yes, that was it':'Taken'}</button><button type="button" data-due-id="${e(o.id)}" data-due-action="skip"${disabled}>Not taken</button><button type="button" data-due-id="${e(o.id)}" data-due-action="other"${disabled}>Other time</button></div></article>`;
+  }).join('')}</div>${rows.length>3?`<button type="button" class="disclosure-toggle" data-due-more aria-controls="due-rows" aria-expanded="${expanded}"${disabled}>${expanded?'Show fewer':`Show all ${rows.length}`}</button>`:''}${receipts.map(r=>`<div class="due-confirmation"><p role="status">${e(keepMg(name(data,r.o)))} · ${r.kind==='skipped'?'Not taken':'Logged'} · ${e(formatClock(r.loggedAt??r.o.at,{...data.settings,timezone:r.o.timezone}))}</p><button type="button" data-due-undo="${e(r.o.id)}"${disabled}>Undo</button></div>`).join('')}${error?`<p class="form-error" role="alert">${e(error)}</p>`:''}</section>`;
+}
+
+// These are the same shared defaults used by the existing Mark as taken form.
+export function oralLogPayload(data,o,now=Date.now()) {
+  return {jab:{occurred_at:o.scheduled_at,timezone:o.timezone,medication_id:o.medication_id,...(medicationUnit(data,o)==='IU'?{dose_unit:'IU'}:{}),dose:o.dose,
+    site_id:null,notes:o.notes??'',vial_id:preferredVial(data,o.medication_id,now),
+    used_supply_ids:preferredOtherSupplies(data,o.medication_id,now)}};
+}
+export function restoreSkipped(o) {
+  if(!o.moved)return {action:'reset'};
+  const input=localInput(o.at,{timezone:o.timezone,time_format:'24'});
+  return {action:'move',...input,fold:wallInstant(input.date,input.time,o.timezone,'earlier')===o.at?'earlier':'later'};
+}
+export function createDueController({getData,api,refresh,openJab,changed,canSubmit=()=>true,now=()=>Date.now()}) {
+  const state={expanded:false,busy:false,receipts:[],error:''};
+  async function run(work) {
+    if(state.busy||!canSubmit())return;
+    state.busy=true;state.error='';changed();
+    try{await work();}
+    catch(error){state.error=error.message;}
+    finally{state.busy=false;changed();}
+  }
+  return {state,
+    expand(){state.expanded=!state.expanded;changed();},
+    reconcile(){
+      const data=getData();
+      state.receipts=state.receipts.filter(r=>r.kind==='linked'?(data.occurrence_overrides??[]).some(o=>`${o.plan_id}:${o.original_date}`===r.o.id&&o.status==='done'&&o.logged_jab_id===r.jabId):r.kind==='logged'?data.jabs.some(j=>j.id===r.jabId):
+        (data.occurrence_overrides??[]).some(o=>`${o.plan_id}:${o.original_date}`===r.o.id&&o.status==='skipped'&&(o.scheduled_at??null)===(r.o.moved?r.o.scheduled_at:null)));
+    },
+    answer(id,action,jabId){return run(async()=>{
+      if(!['taken','link','skip','other'].includes(action)||state.receipts.some(r=>r.o.id===id))return;
+      const expected=dueOccurrences(getData(),now()).find(o=>o.id===id);if(!expected)return;
+      const o=await api(`occurrences/${id}`);
+      if(!isDue(o,now())||['scheduled_at','dose','medication_id'].some(k=>o[k]!==expected[k])){
+        await refresh();state.error='Plan changed. Review it before answering.';return;
+      }
+      if(action==='other'||action==='taken'&&medicationRoute(getData(),o.medication_id)!=='By mouth'){openJab(null,o);return;}
+      if(action==='link'){
+        const result=await api(`occurrences/${id}`,'PUT',{action:'link',jab_id:jabId,scheduled_at:o.scheduled_at});
+        state.receipts.push({kind:'linked',o,jabId:result.logged_jab_id,loggedAt:Date.parse(result.occurred_at)});
+      }else if(action==='taken'){
+        const result=await api(`occurrences/${id}`,'POST',oralLogPayload(getData(),o,now()));
+        state.receipts.push({kind:'logged',o,jabId:result.logged_jab_id});
+      }else{
+        await api(`occurrences/${id}`,'PUT',{action:'skip'});state.receipts.push({kind:'skipped',o});
+      }
+      changed();await refresh();
+    });},
+    undo(id){return run(async()=>{
+      const r=state.receipts.find(r=>r.o.id===id);if(!r)return;
+      const current=await api(`occurrences/${id}`);
+      if(r.kind==='linked'&&current.status==='done'&&current.logged_jab_id===r.jabId&&current.scheduled_at===r.o.scheduled_at)await api(`occurrences/${id}`,'PUT',{action:'unlink',jab_id:r.jabId,scheduled_at:r.o.scheduled_at});
+      else if(r.kind==='logged'&&current.status==='done'&&current.logged_jab_id===r.jabId)await api(`jabs/${r.jabId}`,'DELETE');
+      else if(r.kind==='skipped'&&current.status==='skipped'&&current.scheduled_at===r.o.scheduled_at)await api(`occurrences/${id}`,'PUT',restoreSkipped(r.o));
+      else{await refresh();state.error='This entry changed. Review it before answering.';return;}
+      state.receipts=state.receipts.filter(item=>item!==r);await refresh();
+    });},
+  };
+}
+
+// Only the card is repainted by the clock. Focus/visibility and a data-free
+// cross-tab signal refresh server state. No write is ever retried or queued.
+export function watchDue({window,document,getData,active,paint,refresh,now=()=>Date.now(),setTimer=setTimeout,clearTimer=clearTimeout,channel=null}) {
+  let timer,loading=false,again=false,stopped=false;
+  function schedule(){
+    clearTimer(timer);
+    if(stopped||!active()||document.visibilityState==='hidden')return;
+    timer=setTimer(()=>{paint();schedule();},nextDueDelay(getData(),now()));
+  }
+  async function sync(){
+    if(stopped||!active()||document.visibilityState==='hidden')return;
+    if(loading){again=true;return;}
+    loading=true;
+    try{await refresh();}catch{/* The existing API client owns session/offline state. */}
+    finally{loading=false;paint();schedule();if(again){again=false;void sync();}}
+  }
+  const visible=()=>{if(document.visibilityState!=='hidden')void sync();else clearTimer(timer);};
+  window.addEventListener('focus',sync);document.addEventListener('visibilitychange',visible);
+  if(channel)channel.onmessage=event=>{if(event.data==='changed')void sync();};
+  return {schedule,sync,stop(){stopped=true;clearTimer(timer);window.removeEventListener('focus',sync);document.removeEventListener('visibilitychange',visible);channel?.close();}};
+}
