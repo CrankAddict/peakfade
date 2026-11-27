@@ -108,7 +108,8 @@ test('Other cards use piece only for exactly 1 in total and remaining counts; Us
   }
   assert.match(logsUI.usedSupplyField(data,medicationOf(data.jabs[0]),null,false,FIXTURE_NOW),/Pen needles \(about 99 left\)/);
 });
-const element=()=>({handlers:{},dataset:{},hidden:false,disabled:false,innerHTML:'',textContent:'',addEventListener(type,fn){(this.handlers[type]??=[]).push(fn);},async fire(type,event={}){for(const fn of this.handlers[type]??[])await fn(event);}});
+// due-match-1: insertAdjacentHTML records what Add dose's planned-dose refresh adds beside a node.
+const element=()=>({handlers:{},dataset:{},hidden:false,disabled:false,innerHTML:'',textContent:'',added:[],insertAdjacentHTML(position,html){this.added.push([position,html]);},addEventListener(type,fn){(this.handlers[type]??=[]).push(fn);},async fire(type,event={}){for(const fn of this.handlers[type]??[])await fn(event);}});
 class FormDataDouble {
   constructor(form){this.values=Object.entries(form.values).flatMap(([key,value])=>Array.isArray(value)?value.map(v=>[key,v]):[[key,value]]);}
   getAll(key){return this.values.filter(([k])=>k===key).map(([,v])=>v);}

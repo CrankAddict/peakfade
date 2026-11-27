@@ -762,10 +762,12 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
       if(form.querySelector('#used-supplies'))f.used_supply_ids=formData.getAll('used_supply_ids');
       const payload={occurred_at,timezone:f.timezone??timeSettings.timezone,medication_id:f.medication_id,...customDoseUnit(data,f.medication_id),dose:parseDecimal(f.dose,{min:.000001}),site_id:f.site_id||null,...(data.choices.find(m=>m.id===f.medication_id)?.route==='By mouth'?{}:{pain:f.pain||null}),notes:f.notes,vial_id:f.vial_id||null,...(f.used_supply_ids!==undefined?{used_supply_ids:f.used_supply_ids}:{})};
       let saved;
-      if(!id&&!occurrence){const next=jabController.addition(f,data,Date.now());
+      if(!id&&!occurrence){const next=jabController.addition(f,data,Date.now()),link=jabController.plannedDoseLink(form,f,next);
+        // due-match-1 (404a item 2): ticked, one write logs the dose and links it to that slot, as Taken on the card does.
+        if(link)saved=await api(`occurrences/${link.id}`,'POST',{jab:next.body.jab,scheduled_at:link.scheduled_at});
         // 391a item 3: moves and skips the replaced plan cannot keep are named first, as in the plan editor.
-        if(jabController.holdForRemoved(form,data,next.body,Date.now())){button.disabled=false;return;}
-        saved=await api('add-jab','POST',next.body);}
+        else if(jabController.holdForRemoved(form,data,next.body,Date.now())){button.disabled=false;return;}
+        else saved=await api('add-jab','POST',next.body);}
       else await (due?dueApi:api)(occurrence?`occurrences/${occurrence.id}`:`jabs/${id}`,id?'PUT':'POST',occurrence?{jab:payload}:payload);
       if(!current())return;dialog.close();await load();if(current())message(saved?.kind==='planned'?'Planned dose saved.':'Dose saved.');
     } catch(error){if(current()&&!error.stale){form.querySelector('#jab-error').textContent=error.message;button.disabled=false;}}

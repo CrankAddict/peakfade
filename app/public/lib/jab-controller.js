@@ -5,6 +5,8 @@ import { calendarLabel, formVialUnits } from './logs-ui.js';
 import { mg, escapeHTML as e } from './chart.js';
 import { medicationRoute, customDoseUnit, medicationUnit, SUPPLIES_NAME } from './catalog.js';
 import { parseDecimal } from './decimal.js';
+import { dueOccurrences, matchLimit } from './due.js';
+import { formatDay, formatClock } from './time.js';
 
 export function bindSiteManagement(dialog,{navigate,confirmLeave=message=>confirm(message)}={}) {
   bindManagement(dialog,'[data-manage-sites]','sites',navigate,confirmLeave);
@@ -87,6 +89,45 @@ export function refreshAddition(form,data,now) {
     form.querySelector('#repeat-plan').innerHTML='';
     delete form.querySelector('#repeat-plan').dataset.key;
   }
+  refreshPlannedDose(form,data,now);
+}
+// due-match-1 (404a item 2): Add dose shows one checkbox when the chosen medicine
+// has exactly one due, unlinked slot, the slot the "Did you take it?" card shows
+// for it. It starts ticked when the entered time is within the matching limit of
+// that slot (matchLimit), and unticked otherwise, also while the date or time is
+// incomplete. There is none when Repeat is filled or for a future planned dose.
+export function plannedDose(data,fields,now) {
+  if(fields.repeat_days!=null&&fields.repeat_days!=='')return null;
+  const due=dueOccurrences(data,now).filter(o=>o.medication_id===fields.medication_id);
+  if(due.length!==1)return null;
+  let at=null;
+  try{
+    // The same entered instant and planned test as addition(), without needing a dose.
+    const timing=jabTiming({occurred_at:entryInstant(undefined,fields,{...data.settings,timezone:fields.timezone??data.settings.timezone})},null,data.settings,now);
+    if(timing.planned)return null;
+    at=timing.at;
+  }catch{/* Incomplete date or time: shown unticked. */}
+  const o=due[0];
+  return {o,checked:at!=null&&Math.abs(at-o.at)<matchLimit(data,o),key:JSON.stringify([o.id,o.scheduled_at,at])};
+}
+export function plannedDoseHTML(data,dose,now) {
+  const {o}=dose,settings={...data.settings,timezone:o.timezone};
+  return `<label class="supply-jab-choice" id="planned-dose-field" data-planned-key="${e(dose.key)}"><input type="checkbox" name="planned_dose" value="${e(o.id)}" data-scheduled-at="${e(o.scheduled_at)}"${dose.checked?' checked':''}><span>This is my planned dose for ${e(formatDay(o.at,settings,now,true))} · ${e(formatClock(o.at,settings))}</span></label>`;
+}
+// Added before the planned-dose note and removed again as the state changes. A
+// new medicine, time or slot sets the default again; otherwise the choice stays.
+export function refreshPlannedDose(form,data,now) {
+  const dose=plannedDose(data,Object.fromEntries(new FormData(form)),now),field=form.querySelector('#planned-dose-field');
+  if(!dose){field?.remove();return;}
+  if(field?.dataset.plannedKey===dose.key)return;
+  const html=plannedDoseHTML(data,dose,now);
+  if(field)field.outerHTML=html;
+  else form.querySelector('#planned-jab-note').insertAdjacentHTML('beforebegin',html);
+}
+// The ticked checkbox of a logged dose without Repeat: the slot and planned time it showed.
+export function plannedDoseLink(form,fields,next) {
+  const box=fields.planned_dose&&!next.timing.planned&&!next.body.repeat_days?form.querySelector('[name="planned_dose"]'):null;
+  return box?.checked?{id:box.value,scheduled_at:box.dataset.scheduledAt}:null;
 }
 export function repeatPlanHTML(data,fields,timing,now) {
   const plans=currentPlans(data.plans??[],fields.medication_id),old=plans.find(p=>p.id===fields.replace_plan_id)??plans[0];

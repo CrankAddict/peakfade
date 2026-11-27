@@ -6,8 +6,10 @@ import { matchingJab } from '../public/lib/due.js';
 // One statement reads every input to matching. The same ordered snapshot is
 // asserted inside the write transaction, so matching cannot use mixed reads or
 // stale neighbours. No persistent snapshot, token, trigger or migration.
+// due-match-1 (404a item 1): active is read too, so a dose a replaced revision
+// keeps past its end (391a, movedPastEnd) is a slot here as it is in the app.
 const tables=[
-  ['plans','id,substance_id,brand_id,custom_id,rule,interval_days,local_time,timezone,start_date,end_date,dose,max_count,fold,replaces_id,valid_from_at,valid_until_at','id'],
+  ['plans','id,substance_id,brand_id,custom_id,rule,interval_days,local_time,timezone,start_date,end_date,dose,max_count,fold,replaces_id,valid_from_at,valid_until_at,active','id'],
   ['plan_weekdays','plan_id,weekday','plan_id,weekday'],
   ['plan_dates','plan_id,local_date','plan_id,local_date'],
   ['plan_steps','plan_id,from_date,dose','plan_id,from_date'],

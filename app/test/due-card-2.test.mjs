@@ -58,8 +58,16 @@ test('neighbours include skipped/done and moved-in slots outside the original da
 test('single dates, count limits and revision cutoffs do not invent neighbours',()=>{
   const data=sample();Object.assign(data.plans[0],{rule:'single',dates:['2026-11-13','2026-11-20']});
   data.jabs=[actual('j','2026-11-17T16:00:00Z')];assert.equal(matchingJab(data,target(data),NOW),null);
+  // due-match-1 (404a item 1): 4 days after the slot is beyond the 3-day single-date limit,
+  // so without the later date (count limit, cutoff) it no longer matches either.
+  data.plans[0].max_count=1;assert.equal(matchingJab(data,target(data),NOW),null);
+  delete data.plans[0].max_count;data.plans[0].valid_until_at='2026-11-20T16:00:00Z';assert.equal(matchingJab(data,target(data),NOW),null);
+  // Inside the limit: the later date moved to 17:00 the same day is a real neighbour, nearer than
+  // this slot; beyond the count or past the cutoff it is no slot and invents no neighbour.
+  data.jabs=[actual('j','2026-11-13T16:40:00Z')];data.occurrence_overrides=[{plan_id:'p',original_date:'2026-11-20',scheduled_at:'2026-11-13T17:00:00.000Z',status:'planned'}];
+  delete data.plans[0].valid_until_at;assert.equal(matchingJab(data,target(data),NOW),null);
   data.plans[0].max_count=1;assert.equal(matchingJab(data,target(data),NOW)?.id,'j');
-  delete data.plans[0].max_count;data.plans[0].valid_until_at='2026-11-20T16:00:00Z';assert.equal(matchingJab(data,target(data),NOW)?.id,'j');
+  delete data.plans[0].max_count;data.plans[0].valid_until_at='2026-11-13T16:30:00Z';assert.equal(matchingJab(data,target(data),NOW)?.id,'j');
 });
 test('recurring neighbour search agrees with a full bounded calendar for moved, weekday and DST cases',()=>{
   for(const rule of ['interval','weekdays']){

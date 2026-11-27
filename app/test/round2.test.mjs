@@ -216,7 +216,9 @@ test('real Add dose controller changes visible controls, replaces disclosure, sa
   const Form=class{constructor(form){this.values=Object.entries(form.values??{});}[Symbol.iterator](){return this.values[Symbol.iterator]();}};
   globalThis.FormData=Form;
   const data=withLogs(plannerFixture()),calls=[],intervals=new Map();let clock=NOW,sequence=0;
-  const el=()=>({contains(){return true;},innerHTML:'',textContent:'',hidden:false,dataset:{},listeners:{},addEventListener(name,fn){this.listeners[name]=fn;}});
+  // due-match-1: insertAdjacentHTML records the planned-dose checkbox Add dose adds beside the note
+  // (this fixture has one due Ozempic slot, so it is added, unticked, and the requests stay the same).
+  const el=()=>({contains(){return true;},innerHTML:'',textContent:'',hidden:false,dataset:{},listeners:{},added:[],insertAdjacentHTML(position,html){this.added.push([position,html]);},addEventListener(name,fn){this.listeners[name]=fn;}});
   const nodes={'#app':el(),'#dialog-root':el(),'#message':el()},button=el(),note=el(),replace=el(),error=el(),med=el(),from=el(),pain=el(),close=el();
   const labels=[from,pain].map(select=>({...el(),querySelector:()=>select}));
   const form={...el(),values:{date:'2030-03-14',time:'12:00',fold:'reject',medication_id:'ozempic',dose:'.8',site_id:'site-1',pain:'Mild',notes:'From form',vial_id:'synthetic-pen',repeat_days:''},

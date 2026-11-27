@@ -66,6 +66,8 @@ export function endKeptMoves(db,uid,state,plan,cutoff) {
 export const overrideRows=(overrides,planId)=>JSON.stringify(overrides.filter(o=>o.plan_id===planId).sort((a,b)=>a.original_date<b.original_date?-1:a.original_date>b.original_date?1:0)
   .map(o=>[o.original_date,o.scheduled_at??null,o.status,o.logged_jab_id??null]));
 export const overrideSnapshotSQL="(SELECT json_group_array(json_array(original_date,scheduled_at,status,logged_jab_id)) FROM (SELECT original_date,scheduled_at,status,logged_jab_id FROM occurrence_overrides WHERE user_id=? AND plan_id=? ORDER BY original_date))=?";
+// One slot's override row as read (or its absence), asserted again inside the save batch.
+const overrideAsRead=(db,uid,planId,date,existing)=>check(db,existing?'EXISTS(SELECT 1 FROM occurrence_overrides WHERE user_id=? AND plan_id=? AND original_date=? AND status IS ? AND scheduled_at IS ? AND logged_jab_id IS ?)':'NOT EXISTS(SELECT 1 FROM occurrence_overrides WHERE user_id=? AND plan_id=? AND original_date=?)',[uid,planId,date,...(existing?[existing.status,existing.scheduled_at,existing.logged_jab_id]:[])]);
 // Value-light report for API and MCP callers: the occurrence and what it held, never its moved time.
 export const removedOverride=o=>({occurrence_id:`${o.plan_id}:${o.original_date}`,original_date:o.original_date,kind:o.status==='skipped'?'skipped':'moved'});
 export async function plannerApi({ request, db, uid, resource, id, body, now, jabValues, changes }) {
@@ -131,6 +133,15 @@ export async function plannerApi({ request, db, uid, resource, id, body, now, ja
     const plan = match && (changes?.coach?withLinkedHistory(state.plans,state.occurrence_overrides):state.plans).find(p => p.id === match[1]);
     if (!plan || !validDate(match[2])) fail(404, 'Occurrence not found.');
     const o = occurrence(plan,match[2],state.occurrence_overrides);
+    // due-match-1 (404a item 2): Add dose sends the planned time it showed for the
+    // slot it marks. Unless that slot is still the same planned, unlinked slot,
+    // the save fails with the reload message and nothing is written.
+    const shown = method === 'POST' && Object.hasOwn(body ?? {}, 'scheduled_at');
+    if (shown) {
+      fields(body,['jab','scheduled_at']);
+      if (typeof body.scheduled_at !== 'string') fail(400, 'Unknown or invalid fields.');
+      if (!o || o.status !== 'planned' || o.logged_jab_id != null || o.clock_gap || o.scheduled_at !== body.scheduled_at) fail(409, 'Plan changed. Reload before saving.');
+    }
     if (!o) fail(404, 'Occurrence not found.');
     if (method === 'GET') return json({...o,site_id:plan.jab_site_id,notes:plan.jab_notes});
     if (o.status === 'done') fail(409, 'This occurrence is already linked. Edit its logged dose.');
@@ -154,7 +165,7 @@ export async function plannerApi({ request, db, uid, resource, id, body, now, ja
       try {
         const scheduled=body.action==='move'?new Date(at).toISOString():body.action==='skip'?existing?.scheduled_at??null:null,status=body.action==='skip'?'skipped':'planned';
         const guards=[rowCheck(db,'plans',uid,plan.id,plan,['active','valid_until_at']),
-          check(db,existing?'EXISTS(SELECT 1 FROM occurrence_overrides WHERE user_id=? AND plan_id=? AND original_date=? AND status IS ? AND scheduled_at IS ? AND logged_jab_id IS ?)':'NOT EXISTS(SELECT 1 FROM occurrence_overrides WHERE user_id=? AND plan_id=? AND original_date=?)',[uid,plan.id,o.original_date,...(existing?[existing.status,existing.scheduled_at,existing.logged_jab_id]:[])]),
+          overrideAsRead(db,uid,plan.id,o.original_date,existing),
           ...(changes?.coach?[check(db,`NOT EXISTS(WITH RECURSIVE chain(id,replaces_id) AS (SELECT id,replaces_id FROM plans WHERE user_id=? AND id=? UNION SELECT p.id,p.replaces_id FROM plans p JOIN chain c ON p.id=c.replaces_id WHERE p.user_id=?) SELECT 1 FROM occurrence_overrides o JOIN chain c ON c.id=o.plan_id WHERE o.user_id=? AND o.original_date=? AND (o.status='done' OR o.logged_jab_id IS NOT NULL))`,[uid,plan.id,uid,uid,o.original_date])]:[])];
         const [result]=await save([put(scheduled,status,null)],{kind:'occurrence',id:o.id,action:{move:'moved',skip:'skipped',reset:'reset'}[body.action],before:o,after:{...o,scheduled_at:scheduled??(o.original_at==null?null:new Date(o.original_at).toISOString()),status,moved:scheduled!=null},note:note&&(note.before||note.text)?note:null},guards);
         if(!result.meta.changes)fail(409,'Plan changed. Reload before editing.');
@@ -162,15 +173,17 @@ export async function plannerApi({ request, db, uid, resource, id, body, now, ja
       return json({ saved: true });
     }
     if (method === 'POST') {
-      fields(body,['jab']);
+      fields(body,['jab','scheduled_at']);
       if (o.status === 'skipped' || o.clock_gap) fail(409, 'Reset or move this occurrence before logging it.');
       const {values,guards} = await jabValues(db,uid,body.jab,now), key = crypto.randomUUID();
-      try { const results=await saveWithSupplyUses(db,[
+      // due-match-1 (404a item 2): the revision and the slot's override row as read lead the batch.
+      const held = shown ? [rowCheck(db,'plans',uid,plan.id,plan,['active','valid_until_at']),overrideAsRead(db,uid,plan.id,o.original_date,state.occurrence_overrides.find(v => v.plan_id === plan.id && v.original_date === o.original_date))] : [];
+      try { const results=await saveWithSupplyUses(db,[...held,
         stmt(db, 'INSERT INTO jabs(user_id,id,occurred_at,substance_id,brand_id,custom_id,dose,site_id,pain,notes,vial_id,timezone) SELECT ?,?,?,?,?,?,?,?,?,?,?,? FROM plans WHERE user_id=? AND id=? AND valid_until_at IS ?',uid,key,...values,uid,plan.id,plan.valid_until_at),
         put(o.moved ? o.scheduled_at : null,'done',key),
         ...guards,...await supplyUseStatements(db,uid,key,body.jab.used_supply_ids),
         ...feedStatements(db,uid,{kind:'doses',id:key,at:now(),action:'upsert',invalidate:['levels','period','supplies','occurrences','waiting_doses']}),
-      ]); if(!results[0].meta.changes)fail(409,'Plan changed. Reload before logging.'); } catch (error) { if (/already linked/.test(error.message)) fail(409,'This occurrence is already linked.'); throw error; }
+      ]); if(!results[held.length].meta.changes)fail(409,'Plan changed. Reload before logging.'); } catch (error) { if (shown && /malformed JSON|CHANGE_GUARD|already linked/.test(error.message)) fail(409,'Plan changed. Reload before saving.'); if (/already linked/.test(error.message)) fail(409,'This occurrence is already linked.'); throw error; }
       return json({ logged_jab_id: key, occurrence_id: o.id },201);
     }
   }
