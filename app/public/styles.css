@@ -150,6 +150,9 @@ dialog{border:1px solid var(--border);background:var(--paper);width:min(480px,ca
 .legend [data-level-average]:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .readout-average{white-space:nowrap}
 .readout-values .readout-note{flex-basis:100%}
+/* 459a: in the plan editor's preview the saved plan is a fainter dashed line under the draft, named in its own key row. */
+.chart .projection.plan-current,.legend .plan-current{opacity:.5}
+.legend.plan-compare{margin-top:0}
 .graph-panel>.range-buttons{margin:-6px 0 16px;max-width:420px}
 .log-entry{border-radius:0px}
 /* Settings: Facts and sources sits above Medication models as a slightly larger link. */

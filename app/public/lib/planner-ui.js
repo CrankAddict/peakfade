@@ -1,7 +1,7 @@
 import { listRemainder } from './list-disclosure.js';
 import { DAY } from './engine.js';
 import { parseDecimal } from './decimal.js';
-import { mg, keepMg, escapeHTML as e, renderChart, renderReadout, renderKey } from './chart.js';
+import { mg, keepMg, escapeHTML as e, renderChart, renderReadout, renderKey, chartBounds, COLORS } from './chart.js';
 import { formatTime, localInput, formatDay, formatClock, formatPhaseTime, formatCurveTime, countText } from './time.js';
 import { UPCOMING_DAYS, PROJECTION_DAYS, localDate, validDate, addDays, dateDistance, occurrence, occurrences, withLinkedHistory, occurrenceStatus, projectedJabs, validatePlan, wallInstant, carryOverrides } from './planner.js';
 import { phaseAt, phaseTexts, phaseDuration, nextPhaseChange, defaultPhaseTexts, overridePhaseTexts, PHASES, TIP_LABEL, WATCH_LIMIT, WATCH_LINES, TIP_LINES } from './phases.js';
@@ -416,14 +416,82 @@ export function draftPlot(data,p,{now=Date.now(),chartWidth=700,oldId,fromDate}=
   const medicine=data.substances.find(s=>s.id===data.choices.find(m=>m.id===p.medication_id)?.substance_id);
   if(medicine&&!hasLevel(medicine))return null;
   const preview=draftData(data,p,now,oldId,fromDate),end=now+30*DAY,g=graphData(preview,now,end);
-  return {...g,now,start:now-14*DAY,end,width:chartWidth,settings:data.settings};
+  const compare=planComparison(data,p,{now,end,oldId,fromDate});
+  // A change that leaves the medicine without doses in the window still shows it, at 0.
+  const substances=compare&&!g.substances.some(s=>s.id===compare.substance)?data.substances.filter(s=>s.id===compare.substance||g.substances.includes(s)):g.substances;
+  return {...g,substances,now,start:now-14*DAY,end,width:chartWidth,settings:data.settings,...(compare?{compare}:{})};
+}
+// 459a: Edit plan and Replace from date also draw the plan as it is saved now
+// ("Current plan") as a fainter line beside the draft ("With this change"), for the
+// edited plan's medicine only. Both lines are graphData projections, of the saved
+// data and of the draft (draftData), so no schedule is computed twice; the logged
+// doses are the same under both. The comparison starts at the save's cutoff
+// (planCarry: now, or the replace date), where the two lines still meet. An untouched
+// draft (samePlan, as the save), a new plan, a change to another medicine and a
+// medicine without a level estimate draw one line, as before. A new plan beside
+// another plan of the same medicine has no comparison yet (deferred).
+export const CURRENT_PLAN='Current plan',WITH_CHANGE='With this change';
+export function planComparison(data,p,{now=Date.now(),end=now+30*DAY,oldId,fromDate}={}) {
+  const saved=data.plans?.find(v=>v.id===oldId),substance=id=>data.choices.find(m=>m.id===id)?.substance_id,id=substance(saved?.medication_id);
+  if(!saved||!id||id!==substance(p.medication_id)||samePlan(saved,p))return null;
+  const current=graphData(data,now,end),from=Date.parse(planCarry(data,p,{now,oldId,fromDate}).from);
+  if(!current.substances.some(s=>s.id===id)||!(from<end))return null;
+  return {substance:id,from,jabs:current.jabs.filter(j=>j.substance===id),planned:current.planned.filter(j=>j.substance===id)};
+}
+// The saved plan is drawn by renderChart itself as a twin of the medicine, placed first
+// so that it lies under the draft and fits the same scale. Only the twin's projection
+// from the cutoff is kept, as a fainter dashed line; its history and 7-day average
+// would repeat the draft's, and it adds no dose markers (its doses are flagged planned).
+const TWIN='plan-current:';
+function compareParts(plot) {
+  const k=plot.substances.findIndex(s=>s.id===plot.compare.substance),s=plot.substances[k];
+  return {k,s,color:COLORS[k%COLORS.length],series:`series-${k%COLORS.length}`};
+}
+function pathFrom(d,x) {
+  const points=d.split(' ').map(step=>step.slice(1).split(',').map(Number)),i=points.findIndex(([px])=>px>=x);
+  if(i<0)return '';
+  const kept=points.slice(i);
+  if(i>0&&kept[0][0]>x){const [x0,y0]=points[i-1],[x1,y1]=kept[0];kept.unshift([x,y0+(y1-y0)*(x-x0)/(x1-x0)]);}
+  return kept.length<2?'':kept.map(([px,py],j)=>`${j?'L':'M'}${px.toFixed(2)},${py.toFixed(2)}`).join(' ');
+}
+export function draftChart(plot,crosshair=null) {
+  if(!plot.compare)return renderChart({...plot,crosshair});
+  const {compare,substances,start,end,now,width}=plot,{k,s,color}=compareParts(plot),twin={...s,id:TWIN+s.id},id=e(twin.id);
+  const svg=renderChart({...plot,crosshair,jabs:[...compare.jabs,...compare.planned].map(j=>({...j,substance:twin.id,planned:true})).concat(plot.jabs),
+    substances:[twin,...substances],colors:[k,...substances.keys()].map(i=>COLORS[i%COLORS.length])});
+  const b=chartBounds(width),cut=b.left+(compare.from-start)/(end-start)*(b.right-b.left);
+  const marked=crosshair!=null&&Math.min(end,Math.max(start,crosshair))>=compare.from;
+  return svg.split(/(?<=<\/svg>)/).map(part=>!part.includes(`data-substance="${id}"`)?part:part
+    .replace(/<path class="([^"]+)" data-substance="([^"]*)" d="([^"]*)"([^>]*)\/>/g,(path,kind,substance,d,rest)=>{
+      if(substance!==id)return path;
+      const shown=kind==='projection'?(compare.from>now?pathFrom(d,cut):d):'';
+      return shown?`<path class="projection plan-current" data-plan-current="${e(s.id)}" d="${shown}"${rest}/>`:'';
+    })
+    // The twin's crosshair point is the first (its series is first): hollow, and only from the cutoff.
+    .replace(/<circle cx="([^"]*)" cy="([^"]*)" r="4\.5" stroke="var\(--paper\)" stroke-width="2" fill="[^"]*"\/>/,(circle,cx,cy)=>marked?`<circle data-plan-current="${e(s.id)}" cx="${cx}" cy="${cy}" r="4.5" stroke="${color}" stroke-width="2" fill="var(--paper)"/>`:'')
+    .replace('Solid history and faded projection.','Solid history and faded projection. A fainter line shows the current plan.')).join('');
+}
+// Both values from the cutoff on, the current plan first; before it the one line has one value.
+export function draftReadout(plot,time) {
+  const {jabs,planned,substances,settings,compare}=plot;
+  if(!compare||time<compare.from)return renderReadout(time,jabs,substances,settings,planned);
+  const {k,s,series}=compareParts(plot),named=label=>({...s,name:`${s.name} · ${label}`});
+  const current=renderReadout(time,compare.jabs,[named(CURRENT_PLAN)],settings,compare.planned).match(/<strong class="series-0">[\s\S]*<\/strong>/)[0].replace('series-0',series);
+  let i=-1;
+  return renderReadout(time,jabs,substances.map(x=>x===s?named(WITH_CHANGE):x),settings,planned).replace(/<strong class="series-\d+">/g,entry=>++i===k?current+entry:entry);
+}
+export function draftKey(plot) {
+  const key=renderKey(plot.substances,plot.settings);
+  if(!plot.compare)return key;
+  const {color,series}=compareParts(plot),line=current=>`<svg class="key-symbol" viewBox="0 0 28 12" aria-hidden="true"><line x1="1" x2="27" y1="6" y2="6" stroke="${color}" stroke-width="2.5" class="projection${current?' plan-current':''}" stroke-dasharray="5 3"/></svg>`;
+  return key+`<div class="legend plan-compare"><span class="${series}">${line(true)}${CURRENT_PLAN}</span><span class="${series}">${line(false)}${WITH_CHANGE}</span></div>`;
 }
 export function draftPlotMarkup(plot, time = null) {
   if(!plot)return '<p>Usage only, no level estimate. Your schedule will be saved without a curve.</p>';
-  const {now,jabs,planned,substances,settings}=plot;
-  return (substances.length?renderKey(substances,settings):'')+
-    '<div class="chart" data-draft-graph tabindex="0" role="group" aria-label="Point, tap or use the arrow keys to inspect.">'+renderChart({...plot,crosshair:time})+'</div>'+
-    '<div class="readout" data-draft-readout aria-live="polite">'+renderReadout(time??now+14*DAY,jabs,substances,settings,planned)+'</div>'+
+  const {now,substances}=plot;
+  return (substances.length?draftKey(plot):'')+
+    '<div class="chart" data-draft-graph tabindex="0" role="group" aria-label="Point, tap or use the arrow keys to inspect.">'+draftChart(plot,time)+'</div>'+
+    '<div class="readout" data-draft-readout aria-live="polite">'+draftReadout(plot,time??now+14*DAY)+'</div>'+
     (substances.length?'<p class="fine">Estimate, not a measured blood level.</p>':'');
 }
 export function renderDraftCurve(data,p,options={}) {

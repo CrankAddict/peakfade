@@ -62,6 +62,8 @@ test('representative mg screens match the predecessor except for mL spelling and
     const next=html.match(/\n\.next-doses\{[^\n]*\n/g)??[];assert.equal(next.length,1,file);
     // 398a (plan-tidy-1): undo only the added phone row-action size for the Next doses button.
     const compact='  /* plan-tidy-1 (398a item 3): Next doses uses the Upcoming row-action size (10px - 4px). */\n  .next-dose-row>button{padding-inline:6px}\n';assert.equal(html.split(compact).length,2,file);
+    // 459a (plan-compare-1): undo only the plan editor's current-plan line and key row styles.
+    const compare="/* 459a: in the plan editor's preview the saved plan is a fainter dashed line under the draft, named in its own key row. */\n.chart .projection.plan-current,.legend .plan-current{opacity:.5}\n.legend.plan-compare{margin-top:0}\n";assert.equal(html.split(compare).length,2,file);
     // overview-day-1 (405c, 410a, 411a): undo only this round's stylesheet block, its Lines selector, the
     // removed week-strip and Recap day pop-up rules, and on Doses the added Facts and sources link.
     const day1=html.slice(html.indexOf('/* Overview day 1'),html.indexOf('/* Wellness: the quick check-in'));assert.ok(day1.length>500,file);
@@ -73,7 +75,7 @@ test('representative mg screens match the predecessor except for mL spelling and
       .replace(usageComment,usageComment+usageWeek).replace(recapWeight,recapWeight+recapDay).replace('<p class="fine"><span data-preview-link>Common side effects and tips</span></p>','');
     // log-dose-1 (440a): undo only the Overview button name (Add dose until then).
     const logDose='<div class="overview-actions"><button class="primary" data-action="log">Log dose</button>';assert.equal(html.split(logDose).length,file==='home-phone.html'?2:1,file);
-    const original=undone.replace(logDose,'<div class="overview-actions"><button class="primary" data-action="log">Add dose</button>').replace(compact,'').replace(next[0],'\n').replace(wrap,'.last-jab-line .jab-summary-unit,.next-plans .jab-summary-unit{display:inline-block;white-space:nowrap;overflow-wrap:normal}')
+    const original=undone.replace(logDose,'<div class="overview-actions"><button class="primary" data-action="log">Add dose</button>').replace(compact,'').replace(compare,'').replace(next[0],'\n').replace(wrap,'.last-jab-line .jab-summary-unit,.next-plans .jab-summary-unit{display:inline-block;white-space:nowrap;overflow-wrap:normal}')
       .replace(notice,'').replace(doses[0],'\n').replace(heading,'.dialog-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.dialog-heading h2{font-size:24px}.dialog-heading button{font-size:22px;width:44px;padding:0}')
       .replaceAll('mg/mL','mg/ml').replaceAll(' mL total',' ml total').replaceAll(' mL left',' ml left');
     assert.equal(createHash('sha256').update(original).digest('hex'),hash,file);

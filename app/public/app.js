@@ -818,8 +818,9 @@ function previewPlan(time=null) {
     if(graph)bindLevelInspection(graph,plot.start,plot.end,time??now+14*DAY,selected=>{
       if(!viewer.interactive||session.status!=='ready')return;
       graph.dataset.time=String(selected);
-      graph.innerHTML=renderChart({...plot,crosshair:selected});
-      host.querySelector('[data-draft-readout]').innerHTML=renderReadout(selected,plot.jabs,plot.substances,plot.settings,plot.planned);
+      // 459a: inspection repaints the current-plan line and both readout values with the draft.
+      graph.innerHTML=plannerUI.draftChart(plot,selected);
+      host.querySelector('[data-draft-readout]').innerHTML=plannerUI.draftReadout(plot,selected);
     });
     if(graph&&time!==null)graph.dataset.time=String(time);
   }
