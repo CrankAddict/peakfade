@@ -15,7 +15,7 @@ export async function lookupAccess(db,token,at){
   return lookupAccessDigest(db,{digest:await hash(token)},at);
 }
 export async function lookupAccessDigest(db,{digest},at){
-  const row=await stmt(db,`SELECT g.*,s.timezone,c.client_id,c.client_host,c.ceiling_read,c.ceiling_write,c.ceiling_delete
+  const row=await stmt(db,`SELECT g.*,s.timezone,c.client_id,c.client_host,c.unverified,c.ceiling_read,c.ceiling_write,c.ceiling_delete
     ${OAUTH_JOIN} WHERE ${OAUTH_LIVE}`,...oauthArgs(digest,at)).first();
   if(!row)return null;
   const grant={...row,kind:'oauth',can_read:row.can_read&row.ceiling_read,can_write:row.can_write&row.ceiling_write,can_delete:row.can_delete&row.ceiling_delete,

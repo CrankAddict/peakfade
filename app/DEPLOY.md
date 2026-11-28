@@ -1,5 +1,65 @@
 # Peakfade deployment
 
+## Any MCP app can sign in with OAuth candidate (474a, 476a, oauth-open-1)
+
+Migration, Worker and public files. One additive migration, `0037_oauth_open.sql` (the ledger goes from 36 to 37): one registry row (`unverified:`), one allowed private-use redirect, an `unverified` column (default 0) on `api_oauth_connections` and `api_oauth_requests`, one index and one counter table. No rebuild, no drop, no change to an existing row. No secret, binding, cron or dependency change. `mcp-ui/resource.json` is unchanged. The app shell is `oauth-open-1` (64 static URLs, unchanged list). One kind of new external request: the Worker now fetches a client ID metadata document from a host that is not a reviewed platform, only for a signed-in person, within the existing bounds (HTTPS, no redirect, 16 KB, 3 seconds). Go-live needs Daniel's separate go.
+
+Order: inspect the ledger and the restore point, apply 0037, read it back (below), then deploy the Worker and the public files together. The previous Worker works with 0037 applied; the new Worker does not work without it. Rolling back the Worker keeps 0037: unverified connections then stop refreshing (access tokens last at most 15 minutes), and verified ones continue. To go back to reviewed platforms only, without a deployment, use the switch below.
+
+What changes: `/oauth/register` and client ID metadata documents accept any client whose redirects pass the redirect rules. A callback pinned to a reviewed platform belongs to that platform alone, with the same checks as before. Any other client is an unverified app: the consent screen and Settings name it by its real redirect host, or as an app on this device, with an Unverified tag and a warning, and history and exports say `via <host>` or `via an app on this device`. Asserted names and logos are never shown. Trust is decided from the redirect in use, live, at every authorization, exchange and refresh. The sign-in error page and the Settings guide no longer name only Claude and ChatGPT (476a).
+
+Redirects for unverified apps: exact canonical HTTPS without a port, IP address or local name; `http` loopback (127.0.0.1, [::1], localhost) with any port at sign-in and an exact path; reverse-domain private-use schemes (`com.example.app:/cb`); and exact private-use redirects listed for `unverified:`. One unacceptable redirect refuses the whole registration.
+
+Limits for unverified registrations together: 20 an hour per source bucket, 120 an hour overall, 256 waiting for a first consent (24 hours each), 2,048 in total. At the waiting or total cap, the oldest registration nobody uses makes room once it is an hour old. A registration whose last connection ended 90 days ago is removed. The existing 60 a minute per source and 600 a minute overall still apply first, and reviewed platforms keep their own caps.
+
+Read back after 0037:
+
+```sql
+SELECT origin,label,enabled,allow_cimd,allow_dcr FROM api_oauth_origins ORDER BY origin;
+SELECT origin,redirect_uri FROM api_oauth_redirects ORDER BY origin,redirect_uri;
+SELECT unverified,count(*) AS connections FROM api_oauth_connections GROUP BY unverified;
+PRAGMA foreign_key_check;
+```
+
+### Switches and blocks
+
+Close open sign-in for unverified apps (registration, consent, exchange and refresh) and return to reviewed platforms only; `SET enabled=1` opens it again and existing unverified connections continue. `allow_dcr=0` or `allow_cimd=0` closes one route. Issued access tokens end within 15 minutes.
+
+<!-- open-close-sql -->
+```sql
+UPDATE api_oauth_origins SET enabled=0 WHERE origin='unverified:';
+```
+
+Block one web host and its subdomains for unverified apps, including their refresh. `:origin` is an HTTPS origin without a path, for example `https://bad.example.net`. A disabled platform row (Gemini today) blocks its own host the same way. Remove the row to unblock. Never use it for an origin that already has a row; change that row's `enabled` instead.
+
+<!-- open-block-sql -->
+```sql
+INSERT INTO api_oauth_origins(origin,label,enabled,allow_cimd,allow_dcr) VALUES(:origin,'Blocked',0,0,0);
+```
+
+Allow one more private-use redirect (a desktop app with a scheme that is not a reverse domain): read it in the refused log, confirm it in the app maker's own documentation, then use the pin statement below with `:platform_origin` set to `unverified:` and the exact redirect. It stays unverified. `cursor://anysphere.cursor-mcp/oauth/callback` is there from 0037. Never allow a deep link that does something else in the app, such as an install or clone link.
+
+### Reviewing unverified apps and pinning Mistral or Grok
+
+While open sign-in is on, a connection attempt from Mistral or Grok no longer appears in the refused log: it registers or signs in as an unverified app. Read the exact addresses here instead. They are asserted by whoever registered and prove nothing by themselves.
+
+<!-- open-review-sql -->
+```sql
+SELECT datetime(created_at/1000,'unixepoch') AS created_utc,redirects_json,expires_at IS NULL AS consented
+FROM api_oauth_registrations WHERE origin='unverified:' ORDER BY created_at DESC LIMIT 50;
+SELECT c.redirect_uri,CASE WHEN c.client_id LIKE 'pfd_%' THEN 'registered' ELSE c.client_id END AS client,count(*) AS connections
+FROM api_oauth_connections c JOIN api_grants g ON g.id=c.grant_id
+WHERE c.unverified=1 AND g.revoked_at IS NULL GROUP BY 1,2 ORDER BY 3 DESC LIMIT 50;
+```
+
+Then verify and pin as in "Operator review and pinning" below. Before pinning a platform:
+
+- Pin every callback its registrations send, together. Once one of them is pinned, a registration that also sends an unpinned redirect is refused and logged.
+- Pin only platforms whose clients use web callbacks alone. A desktop client that also sends loopback redirects would be refused.
+- If it connects with a client ID metadata document, map that document's origin (`api_oauth_cimd_origins`) and check `allow_cimd`; if it registers, check `allow_dcr`. After the pin, a new sign-in by any other route to that callback is refused.
+
+After a pin: a new registration and the next sign-in of an earlier client both get the platform's verified label. Connections approved before the pin keep working, with their host label and Unverified tag, until the person reconnects. Removing a pin ends what was approved as verified and returns that callback to unverified apps. Disabling a platform stops its pinned callbacks and its own host for everyone.
+
 ## Planned-dose amount uses the device's decimal mark candidate (462a)
 
 App code only: no migration (the database stays at 0036), no `server/` source change, no change to `mcp-ui/`, no secret, binding or cron change, and no new external request. It builds on the plan-compare-1 candidate, which is not live yet, so deploy it only with or after plan-compare-1. When the dose dialog is filled from a planned dose (Mark as taken, Log as done, Taken and Other time on the "Did you take it?" card), the amount now uses the device locale's decimal mark, as Edit dose does (for example "2,5" on a comma device). Saving is unchanged: both marks are accepted, and an untouched amount saves exactly the planned number. Changed: `public/lib/render.js` (one line) and the shell version in `public/lib/shell-cache-classic.js`. The app shell is `planned-decimal-1` (64 static URLs, unchanged list). The Worker bundles that version for the `X-Peakfade-Shell` header and Support's app-version check, so deploy the Worker and the public files together. A window still on an earlier shell keeps "2.5" in a planned dose's form until its shell is replaced; both save the same number. API and MCP are unchanged. Daniel decides when to deploy.
@@ -129,6 +189,8 @@ Registration accepts at most 16 KiB JSON and 32 unique, exact HTTPS redirects be
 Each platform holds at most 256 registrations, including at most 128 awaiting first consent. Pending registration expires after 24 hours, enforced on reads and consent transaction. Each registration request removes at most 32 expired registrations. Successful consent makes that shared client registration persistent; subsequent accounts may use the same client. Account deletion, inactivity, recovery and removal affect that account's grants and tokens, never another account's shared client. Exports show the existing sanitized connection label, redirect host, rights and dates, never client secrets/hashes. Persistent registrations are capped, so an operator must review capacity before increasing use; this round adds no public management API.
 
 ### Operator review and pinning (separate live authorization required)
+
+Since oauth-open-1, a missing pin no longer refuses a connection while open sign-in is on: read the attempt as described in the oauth-open-1 section at the top, then pin with the statement below. The refused log records what is still refused.
 
 After separately approved API opening and reachability checks, start one real connection in Mistral or Grok. A missing pin creates one row in `api_oauth_refused`: `occurred_at` (UTC milliseconds), `redirect_uris_json`, optional CIMD `client_host`, optional asserted `client_name` and `software_id`. This is untrusted diagnostic data, never proof of platform ownership. The table holds the latest 100 attempts; records are logically retained for 24 hours and physically removed lazily on the next registration request or explicit operator cleanup. No account, IP, token, full request body or client ID path is recorded. Userinfo and query/fragment values are stripped; invalid URIs and obvious credential/email text are redacted. CIMD refuses before fetch, preserving E1: asserted fields are null unless already safely cached. A missing pin does not justify fetching an arbitrary host.
 

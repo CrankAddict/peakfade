@@ -1,7 +1,7 @@
 import { stmt } from './api-access-db.js';
 export const OAUTH_TABLE_POLICIES=Object.freeze({api_oauth_requests:'actor',api_oauth_connections:'grant',api_oauth_people:'grant_or_link',api_oauth_codes:'grant',api_oauth_families:'grant',api_oauth_tokens:'family'});
 // Registry and fixed anonymous ingress buckets are not account data.
-export const OAUTH_GLOBAL_TABLES=Object.freeze(['api_oauth_origins','api_oauth_clients','api_oauth_redirects','api_oauth_ingress','api_oauth_cimd_origins','api_oauth_registrations','api_oauth_refused']);
+export const OAUTH_GLOBAL_TABLES=Object.freeze(['api_oauth_origins','api_oauth_clients','api_oauth_redirects','api_oauth_ingress','api_oauth_open_ingress','api_oauth_cimd_origins','api_oauth_registrations','api_oauth_refused']);
 export async function cleanupOAuth(db,at){
   // At most 32 rows per capability class and 8 empty expired families. Consumed
   // refresh hashes survive until the family maximum so replay stays detectable.

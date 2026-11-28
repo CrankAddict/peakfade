@@ -18,6 +18,7 @@ export function currentRetention(DB) {
   DB.sqlite.exec(readFileSync(new URL('../migrations/0034_weight_change_start.sql',import.meta.url),'utf8'));
   DB.sqlite.exec(readFileSync(new URL('../migrations/0035_supply_price.sql',import.meta.url),'utf8'));
   DB.sqlite.exec(readFileSync(new URL('../migrations/0036_dose_units.sql',import.meta.url),'utf8'));
+  DB.sqlite.exec(readFileSync(new URL('../migrations/0037_oauth_open.sql',import.meta.url),'utf8'));
   fixtureConsent(DB.sqlite);
   DB.sqlite.prepare('UPDATE users SET last_active_at=?,inactive_after=?,retention_check_at=?').run(NOW,inactiveAfter(NOW),inactiveAfter(NOW)-30*DAY_MS);
 }

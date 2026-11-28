@@ -85,6 +85,7 @@ import { buildEditDosePreviews } from './edit-dose-previews.mjs';
 import { buildDosePrefillPreviews } from './dose-prefill-previews.mjs';
 import { buildPlanComparePreviews } from './plan-compare-previews.mjs';
 import { buildPlannedDecimalPreviews } from './planned-decimal-previews.mjs';
+import { buildOAuthOpenPreviews } from './oauth-open-previews.mjs';
 // Historical effect fixtures now exercise their controls in Jabs.
 const renderEffects=renderJabs;
 const shell=(content,tab,...args)=>renderShell(content,tab==='effects'?(content.includes('<h1>Recap</h1>')?'recap':'jabs'):tab==='all-logs'?'all-entries':tab,...args);
@@ -223,6 +224,8 @@ export function buildPreviews({only=''}={}) {
   if(!only||only==='plan-compare')buildPlanComparePreviews(fullCss,captureCss);
   // planned-decimal-1 (462a): two numbered review pages in ../previews/ (test/planned-decimal.test.mjs).
   if(!only||only==='planned-decimal')buildPlannedDecimalPreviews(fullCss,captureCss);
+  // oauth-open-1 (474a, 476a): six numbered review pages in ../previews/ (test/oauth-open.test.mjs).
+  if(!only||only==='oauth-open')buildOAuthOpenPreviews(fullCss,captureCss);
   if(!only)buildRecapPreviews(directory,reminderCss(css),captureCss);
   if(!only)buildSignalPreviews(directory,reminderCss(css),captureCss,reminderCss(fullCss));
   if(!only)buildGarminPreviews(directory,reminderCss(fullCss),captureCss);

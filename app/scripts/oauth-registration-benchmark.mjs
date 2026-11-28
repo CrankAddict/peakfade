@@ -7,12 +7,17 @@ import { NOW } from '../test/oauth-fixtures.mjs';
 import { seedDailyHistory } from '../test/api-import-round2-fixtures.mjs';
 import { populateDense,sqliteCpuMeter } from './api-benchmark-support.mjs';
 const output=process.argv[2];if(!output)throw Error('Supply an authorized evidence output path.');
+const OPEN='https://assistant.example.net/oauth/callback';
 const cases=[
   {name:'registration accepted basic',setup:async f=>()=>f.register(),status:201},
   {name:'registration refused metadata, not logged',setup:async f=>()=>f.register({token_endpoint_auth_method:'unsupported'}),status:400},
-  {name:'registration refused redirect, logged',setup:async f=>()=>f.register({redirect_uris:['https://unreviewed.example.test/callback']}),status:400},
-  {name:'registration logged at full log cap',setup:async f=>{for(let i=0;i<100;i++)f.db.sqlite.prepare("INSERT INTO api_oauth_refused(occurred_at,redirect_uris_json) VALUES(?,'[]')").run(NOW);return ()=>f.register({redirect_uris:['https://unreviewed.example.test/callback']});},status:400},
+  {name:'registration refused redirect, logged',setup:async f=>()=>f.register({redirect_uris:['http://unreviewed.example.test/callback']}),status:400},
+  {name:'registration logged at full log cap',setup:async f=>{for(let i=0;i<100;i++)f.db.sqlite.prepare("INSERT INTO api_oauth_refused(occurred_at,redirect_uris_json) VALUES(?,'[]')").run(NOW);return ()=>f.register({redirect_uris:['http://unreviewed.example.test/callback']});},status:400},
   {name:'registration accepted with expired backlog',setup:async f=>{for(let i=0;i<128;i++)f.db.sqlite.prepare("INSERT INTO api_oauth_registrations VALUES(?,'https://mistral.ai','none',NULL,'[]',?,?)").run('pfd_'+i.toString(16).padStart(64,'0'),NOW-86400000,NOW);return ()=>f.register();},status:201},
+  // oauth-open-1: an unverified app, alone and at both caps with every registration old enough to make room.
+  {name:'unverified registration accepted',setup:async f=>()=>f.register({redirect_uris:[OPEN]}),status:201},
+  {name:'unverified registration at both caps',setup:async f=>{const insert=f.db.sqlite.prepare("INSERT INTO api_oauth_registrations VALUES(?,'unverified:','none',NULL,?,?,?)");for(let i=0;i<2048;i++)insert.run('pfd_'+i.toString(16).padStart(64,'0'),JSON.stringify([OPEN]),NOW-7200000,i<256?NOW+86400000-7200000:null);return ()=>f.register({redirect_uris:[OPEN]});},status:201},
+  {name:'unverified consent GET',setup:async f=>{const r=(await f.register({redirect_uris:[OPEN]})).body;return ()=>f.begin({client_id:r.client_id,redirect_uri:OPEN});},status:200},
 ];
 for(const method of ['none','client_secret_basic','client_secret_post']){
   cases.push({name:method+' consent GET',status:200,setup:async f=>{const r=(await f.register({token_endpoint_auth_method:method})).body;return ()=>f.begin({client_id:r.client_id,redirect_uri:r.redirect_uris[0]});}});

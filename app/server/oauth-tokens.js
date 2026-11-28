@@ -1,6 +1,6 @@
 import { randomToken,hash } from './own-login.js';
 import { stmt,accessGuard,accessBatch } from './api-access-db.js';
-import { registryClient } from './oauth-clients.js';
+import { heldClient } from './oauth-clients.js';
 import { registrationGuards } from './oauth-registration.js';
 import { RESOURCE,ACCESS_MS,IDLE_MS,FAMILY_MS,connectionScope,oauthFail,pkce } from './oauth-common.js';
 const liveGrant=`g.revoked_at IS NULL AND (g.expires_at IS NULL OR g.expires_at>?)`;
@@ -16,9 +16,9 @@ export async function exchangeCode(db,p,at){
     WHERE c.code_hash=? AND c.client_id=? AND c.redirect_uri=? AND c.resource=? AND c.challenge=?
     AND c.consumed_at IS NULL AND c.expires_at>? AND ${liveGrant}`,digest,p.get('client_id'),p.get('redirect_uri'),RESOURCE,challenge,at,at).first();
   if(!c)oauthFail('invalid_grant');
-  await registryClient(db,c.client_id,c.redirect_uri,at);
+  const client=await heldClient(db,c,at);
   const family=crypto.randomUUID(),m=await minted(),maximum=Math.min(at+FAMILY_MS,c.grant_expiry??Infinity),expires=Math.min(at+ACCESS_MS,maximum);
-  try{await accessBatch(db,[...registrationGuards(db,c.client_id,c.redirect_uri,at),
+  try{await accessBatch(db,[...registrationGuards(db,client,at),
     accessGuard(db,`EXISTS(SELECT 1 FROM api_oauth_codes c JOIN api_grants g ON g.id=c.grant_id
       WHERE c.code_hash=? AND c.client_id=? AND c.redirect_uri=? AND c.resource=? AND c.challenge=?
       AND c.consumed_at IS NULL AND c.expires_at>? AND g.version=? AND ${liveGrant})`,digest,p.get('client_id'),p.get('redirect_uri'),RESOURCE,challenge,at,c.version,at),
@@ -35,13 +35,13 @@ export async function refreshTokens(db,p,at){
     JOIN api_grants g ON g.id=f.grant_id JOIN api_oauth_connections o ON o.grant_id=g.id
     WHERE t.token_hash=? AND t.kind='refresh' AND t.resource=? AND o.client_id=? AND ${liveGrant}`,digest,RESOURCE,p.get('client_id'),at).first();
   if(!c)oauthFail('invalid_grant');
-  await registryClient(db,c.client_id,c.redirect_uri,at);
+  const client=await heldClient(db,c,at);
   const granted=new Set(connectionScope(c).split(' '));
   if(p.has('scope')&&[...new Set(p.get('scope').split(' ').filter(Boolean))].some(s=>!granted.has(s)))oauthFail('invalid_scope');
   const m=await minted(),claim=crypto.randomUUID(),maximum=Math.min(c.family_expiry,c.grant_expiry??Infinity),expires=Math.min(at+ACCESS_MS,maximum),idle=Math.min(at+IDLE_MS,maximum);
   // Replay revocation commits even though the request returns invalid_grant.
   // The claim is unique to this transaction; a concurrent loser cannot mint.
-  const results=await db.batch([...registrationGuards(db,c.client_id,c.redirect_uri,at),
+  const results=await db.batch([...registrationGuards(db,client,at),
     stmt(db,`UPDATE api_oauth_families SET revoked_at=COALESCE(revoked_at,?) WHERE id=? AND EXISTS
       (SELECT 1 FROM api_oauth_tokens WHERE token_hash=? AND consumed_at IS NOT NULL)`,at,c.family_id,digest),
     stmt(db,`UPDATE api_oauth_tokens SET consumed_at=?,claim=? WHERE token_hash=? AND consumed_at IS NULL AND expires_at>?

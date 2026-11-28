@@ -100,7 +100,7 @@ test('Lines 2type: the thick line sits on the footer, the submenu and the menu-a
   for(const rule of ['.reminders-panel .reminder-other{min-width:0;padding:8px 0;border-top:1px solid var(--border)}','.page-settings .panel details{border-top:1px solid var(--border);padding:4px 0}','.mode-coach{background:var(--accent);color:var(--on-accent)}'])assert.ok(css.includes(rule),rule);
   assert.match(css,/\.wellness-tile\{[^}]*;border:1px solid var\(--border\);/);
   assert.doesNotMatch(css,/\.log-day>\.log-entry\{|\.page-settings :is\(\.coach-row,\.key-row,\.reminder-plan\)\{|\.page-settings :is\(\.site-form,\.list-name,\.own-effect-row\)\{/,'rules that only set the hairline are gone');
-  assert.equal(SHELL_VERSION,'planned-decimal-1');
+  assert.equal(SHELL_VERSION,'oauth-open-1');
 });
 
 test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages cover tablet and 130% text at 360 px',()=>{
@@ -141,6 +141,9 @@ test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages
       // 375a/386a (Daniel 58834, 58912): a prefilled Edit plan has its own intro, and one Doses list replaces
       // the Dose field and the Dose steps section. Restore only the earlier wording, labels and their order.
       .replace("Change what's different. Logged doses stay unchanged.",(name.startsWith('coach-')?'Enter the schedule':'Enter your own schedule')+' and every dose. Changes leave logged doses unchanged.')
+      // 476a (oauth-open-1): restore only the earlier Settings guide and sign-in error wording. The Mistral and Grok fixtures rename both services.
+      .replace(/ as a custom connector in (Claude|Mistral|Grok), (ChatGPT|Mistral|Grok) or another app that supports MCP\. To reconnect for more permissions, start again in that app and/g,' in $1 or $2. To reconnect for more permissions, start again in that service and')
+      .replaceAll('Return to the app you came from and start connecting again.','Return to Claude or ChatGPT and start connecting again.')
       // 391a (plan-next-doses-1): remove only the Next doses section under the Doses list.
       .replace(/\n\s*<section class="next-doses" aria-labelledby="plan-next-doses-title">[\s\S]*?<\/section>/g,'')
       .replace(/<h2 id="plan-doses-title">Doses<\/h2><p class="fine">Each dose applies from its date until the next one, for example when your dose goes up every 4 weeks\.<\/p>\s*<ol id="plan-doses" class="dose-list" aria-labelledby="plan-doses-title"><li class="dose-row" data-dose-row="start"><p class="dose-date">[\s\S]*?<\/p>(<label class="dose-amount">[\s\S]*?<\/label>)<\/li>([\s\S]*?)<\/ol><button type="button" data-editor-add="step">New dose from a date<\/button>([\s\S]*?)(?=<p class="fine">Plans use)/g,

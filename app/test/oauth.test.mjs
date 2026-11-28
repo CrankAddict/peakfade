@@ -45,9 +45,16 @@ test('Deny creates no grant, returns access_denied, state and iss',async t=>{
 for(const [name,query,error] of [['missing PKCE',{code_challenge:''},'invalid_request'],['plain PKCE',{code_challenge_method:'plain'},'invalid_request'],['bad response',{response_type:'token'},'unsupported_response_type'],['resource substitution',{resource:ISSUER+'/v1'},'invalid_target']])test(name+' redirects only after validation, with iss',async t=>{
   const f=await oauthFixture(t),r=await f.begin(query);assert.equal(r.status,303);const u=new URL(r.headers.get('Location'));assert.equal(u.searchParams.get('error'),error);assert.equal(u.searchParams.get('iss'),ISSUER);assert.equal(f.rows('api_oauth_requests').length,0);
 });
-for(const [name,query] of [['unlisted client',{client_id:'https://evil.test/client.json'}],['lookalike client',{client_id:'https://chatgpt.com.evil.test/client.json'}],['userinfo client',{client_id:'https://chatgpt.com@evil.test/client.json'}],['suffix redirect',{redirect_uri:REDIRECT+'/evil'}],['lookalike redirect',{redirect_uri:'https://chatgpt.com.evil.test/connector_platform_oauth_redirect'}],['loopback',{redirect_uri:'http://127.0.0.1/callback'}]])test(name+' is never fetched or redirected',async t=>{
-  const f=await oauthFixture(t),r=await f.begin(query);assert.equal(r.status,400);assert.equal(r.headers.get('Location'),null);assert.equal(f.fetches(),0);
-});
+for(const [name,query] of [['unlisted client',{client_id:'https://evil.test/client.json'}],['lookalike client',{client_id:'https://chatgpt.com.evil.test/client.json'}],['userinfo client',{client_id:'https://chatgpt.com@evil.test/client.json'}],['suffix redirect',{redirect_uri:REDIRECT+'/evil'}],['lookalike redirect',{redirect_uri:'https://chatgpt.com.evil.test/connector_platform_oauth_redirect'}],['loopback',{redirect_uri:'http://127.0.0.1/callback'}]]){
+  test(name+' is never fetched or redirected while open sign-in is closed',async t=>{
+    const f=await oauthFixture(t);f.closeOpen();const r=await f.begin(query);assert.equal(r.status,400);assert.equal(r.headers.get('Location'),null);assert.equal(f.fetches(),0);
+  });
+  // oauth-open-1: a pinned callback still never serves another client, and a document must list the redirect.
+  test(name+' is never redirected, and a pinned callback never fetches another client',async t=>{
+    const f=await oauthFixture(t),r=await f.begin(query);assert.equal(r.status,400);assert.equal(r.headers.get('Location'),null);
+    assert.equal(f.fetches(),query.redirect_uri?1:0);assert.equal(f.rows('api_oauth_requests').length,0);
+  });
+}
 for(const [name,response] of [
   ['mismatched client',()=>new Response(JSON.stringify({client_id:CLIENT+'/wrong',client_name:'X',redirect_uris:[REDIRECT]}),{headers:{'Content-Type':'application/json'}})],
   ['non-JSON',()=>new Response('{}',{headers:{'Content-Type':'text/plain'}})],
@@ -185,9 +192,10 @@ test('CIMD respects no-store, no-cache, age and cache lifetime cap',async t=>{
     assert.equal((await f.begin()).status,200);f.set(NOW+advance);assert.equal((await f.begin()).status,200);assert.equal(calls,expected);
   }
 });
-test('document redirect cannot add an unpinned destination',async t=>{
+test('document redirect cannot add an unpinned verified destination; closed it adds none',async t=>{
   let calls=0;const other='https://chatgpt.com/unreviewed',f=await oauthFixture(t,{fetcher:async()=>{calls++;return new Response(JSON.stringify({client_id:CLIENT,client_name:'X',redirect_uris:[REDIRECT,other]}),{headers:{'Content-Type':'application/json'}});}});
-  assert.equal((await f.begin()).status,200);const r=await f.begin({redirect_uri:other});assert.equal(r.status,400);assert.equal(r.headers.get('Location'),null);assert.equal(calls,1);
+  assert.equal((await f.begin()).status,200);const page=await f.begin({redirect_uri:other});assert.equal(page.status,200);assert.doesNotMatch(page.text,/ChatGPT/);assert.match(page.text,/<h2>chatgpt\.com <span class="pill">Unverified<\/span><\/h2>/);
+  f.closeOpen();const r=await f.begin({redirect_uri:other});assert.equal(r.status,400);assert.equal(r.headers.get('Location'),null);assert.equal(calls,1);
 });
 test('Worker dispatch uses primary OAuth sessions and rejects every wrong host',async t=>{
   const f=await oauthFixture(t),sessions=[],c=await f.connect();f.db.withSession=value=>{sessions.push(value);return f.db;};

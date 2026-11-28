@@ -42,7 +42,7 @@ const FRIDAY = NOW + DAY, SATURDAY = Date.parse('2030-03-16T09:00:00Z'), NEXT_TH
 const MOVE = {action:'move', date:'2030-03-16', time:'09:00'};
 test('398a: the example dates fall on the weekdays named', () => {
   for (const [date, day] of [['2030-03-14', 4], ['2030-03-15', 5], ['2030-03-16', 6], ['2025-11-27', 4], ['2025-11-28', 5], ['2025-11-29', 6], ['2025-12-04', 4], ['2025-12-05', 5], ['2025-12-11', 4]]) assert.equal(new Date(date).getUTCDay(), day, date);
-  assert.equal(SHELL_VERSION, 'planned-decimal-1');
+  assert.equal(SHELL_VERSION, 'oauth-open-1');
 });
 
 async function keptFixture(t) {
@@ -209,7 +209,7 @@ test('398a item 2: the kept dose follows the current revision\'s switch in selec
   assert.match(source, /const on=o=>o\.at>=until\?snapshot\.current\?\.enabled\?\?schedule\.enabled:schedule\.enabled;/);
   assert.match(source, /x\.plan_id IN \(s\.plan_id,\?\)/);
   assert.match(api, /\.\.\.\(body\.enabled\?\[restore\]:\[\]\)/);
-  assert.equal(readdirSync(new URL('../migrations/', import.meta.url)).filter(n => n.endsWith('.sql')).sort().at(-1), '0036_dose_units.sql', 'No migration is added');
+  assert.equal(readdirSync(new URL('../migrations/', import.meta.url)).filter(n => n.endsWith('.sql')).sort().at(-1), '0037_oauth_open.sql', 'plan-tidy-1 adds no migration; 0037 is oauth-open-1');
 });
 
 // Item 3: compact Next doses rows.

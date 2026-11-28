@@ -99,6 +99,6 @@ export function createOAuth({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,fetch
       oauthFail('unsupported_grant_type');
     }catch(error){if(!(error instanceof OAuthError))logUnexpected(error,{request,where:'oauth'});
       const known=error instanceof OAuthError?error:new OAuthError('temporarily_unavailable',503);
-      return response({error:known.code},known.status,known.status===429?{'Retry-After':'60'}:known.status===401&&request.headers.has('Authorization')?{'WWW-Authenticate':'Basic realm="Peakfade"'}:{});}
+      return response({error:known.code,...(known.description?{error_description:known.description}:{})},known.status,known.status===429?{'Retry-After':String(known.retry)}:known.status===401&&request.headers.has('Authorization')?{'WWW-Authenticate':'Basic realm="Peakfade"'}:{});}
   };
 }

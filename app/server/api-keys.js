@@ -36,7 +36,7 @@ export const selectedPeopleSQL=`SELECT a.grant_id,a.context,l.shared_name FROM a
 export async function keySettings(db,uid,at,{garmin=false}={}) {
   const settings=await stmt(db,'SELECT timezone FROM settings WHERE user_id=?',uid).first();if(!settings)fail(401,'Signed out. Sign in again');
   const result=await accessBatch(db,[actorGuard(db,uid),accessGuard(db,'EXISTS(SELECT 1 FROM settings WHERE user_id=? AND timezone=?)',uid,settings.timezone),rolloverStatement(db,uid,settings.timezone,at),
-    stmt(db,`SELECT ${columns}${garmin?',g.share_garmin,g.share_garmin_at':''},k.display_suffix,c.client_host,c.ceiling_read,c.ceiling_write,c.ceiling_delete,COALESCE(d.admitted,0) AS used,COALESCE(d.limited,0) AS limited,COALESCE(d.attempted,0) AS attempted
+    stmt(db,`SELECT ${columns}${garmin?',g.share_garmin,g.share_garmin_at':''},k.display_suffix,c.client_host,c.unverified,c.ceiling_read,c.ceiling_write,c.ceiling_delete,COALESCE(d.admitted,0) AS used,COALESCE(d.limited,0) AS limited,COALESCE(d.attempted,0) AS attempted
       FROM api_grants g LEFT JOIN api_key_secrets k ON k.grant_id=g.id
       LEFT JOIN api_oauth_connections c ON c.grant_id=g.id
       LEFT JOIN api_rate_accounts r ON r.actor_id=g.actor_id LEFT JOIN api_usage_daily d ON d.grant_id=g.id AND d.day_start=r.day_start
@@ -48,7 +48,7 @@ export async function keySettings(db,uid,at,{garmin=false}={}) {
     stmt(db,`SELECT r.*,g.name AS last_limited_name FROM api_rate_accounts r LEFT JOIN api_grants g ON g.id=r.last_limited_grant WHERE r.actor_id=?`,uid),
     stmt(db,'SELECT id,label,action,before_json,after_json,occurred_at FROM api_access_events WHERE user_id=? ORDER BY occurred_at DESC,id DESC LIMIT 100',uid)]);
   const rows=result[3].results,people=result[4].results,rate=result[6].results[0];
-  return {grants:rows.filter(r=>r.revoked_at===null).map(row=>({...row,kind:row.client_host?'oauth':row.kind,...(row.client_host?{can_read:row.can_read&row.ceiling_read,can_write:row.can_write&row.ceiling_write,can_delete:row.can_delete&row.ceiling_delete}:{}),people:people.filter(p=>p.grant_id===row.id).map(p=>({context:p.context,label:p.context==='self'?'Your data':p.shared_name})),expired:row.expires_at!==null&&row.expires_at<=at})),
+  return {grants:rows.filter(r=>r.revoked_at===null).map(({unverified,...row})=>({...row,...(unverified?{unverified:true}:{}),kind:row.client_host?'oauth':row.kind,...(row.client_host?{can_read:row.can_read&row.ceiling_read,can_write:row.can_write&row.ceiling_write,can_delete:row.can_delete&row.ceiling_delete}:{}),people:people.filter(p=>p.grant_id===row.id).map(p=>({context:p.context,label:p.context==='self'?'Your data':p.shared_name})),expired:row.expires_at!==null&&row.expires_at<=at})),
     removed_usage:rows.filter(r=>r.revoked_at!==null).reduce((a,r)=>({used:a.used+r.used,limited:a.limited+r.limited}),{used:0,limited:0}),
     available_people:[{context:'self',label:'Your data'},...result[5].results],usage:usageBody(rate),
     counters:{minute:rate.minute_count,hour:rate.hour_count},zone_transition:!!rate.zone_transition,

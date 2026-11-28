@@ -21,7 +21,7 @@ const capabilities={tools:{},resources:{},extensions:{[uiExtension]:{mimeTypes:[
 const resource={name:'Peakfade level and weight charts',uri:CHART_URI,mimeType,
   _meta:{ui:{prefersBorder:true,csp:{connectDomains:[],resourceDomains:[]}}}};
 async function chartResource(credential){
-  if(credential?.grant?.client_host!=='claude.ai')return resource;
+  if(credential?.grant?.client_host!=='claude.ai'||credential.grant.unverified)return resource;
   const digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(RESOURCE)));
   const domain=Array.from(digest.slice(0,16),b=>b.toString(16).padStart(2,'0')).join('')+'.claudemcpcontent.com';
   return {...resource,_meta:{ui:{...resource._meta.ui,domain}}};

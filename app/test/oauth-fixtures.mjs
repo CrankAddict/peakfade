@@ -41,5 +41,7 @@ export async function oauthFixture(t,options={}){
   const mcp=(access,options={})=>send('/mcp',{method:'POST',body:'{"jsonrpc":"2.0","id":1,"method":"tools/list"}',...options,headers:{'Content-Type':'application/json',...(access?{Authorization:'Bearer '+access}:{}),...options.headers}});
   const refresh=(refresh_token,extra={})=>token({grant_type:'refresh_token',refresh_token,client_id:CLIENT,resource:RESOURCE,...extra});
   const rows=table=>f.db.sqlite.prepare(`SELECT * FROM ${table}`).all().map(r=>({...r}));
-  return {...f,env,send,params,begin,submit,consent,connect,exchange,token,mcp,refresh,rows,sessions,fetches:()=>fetches};
+  // The operator's switch (DEPLOY.md): back to reviewed platforms only, as before 0037.
+  const closeOpen=(column='enabled')=>f.db.sqlite.exec(`UPDATE api_oauth_origins SET ${column}=0 WHERE origin='unverified:'`);
+  return {...f,env,closeOpen,send,params,begin,submit,consent,connect,exchange,token,mcp,refresh,rows,sessions,fetches:()=>fetches};
 }

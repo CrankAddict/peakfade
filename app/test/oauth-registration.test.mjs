@@ -41,8 +41,8 @@ test('registration reports the effective E1 grant profile, including refresh for
   const f=await registrationFixture(t);f.pin('Mistral');const r=await f.register({grant_types:['authorization_code']});assert.equal(r.status,201);assert.deepEqual(r.body.grant_types,['authorization_code','refresh_token']);
   const c=await f.dcrConnect(r.body,{query:{scope:'peakfade:read'}});assert.ok(c.refresh_token);assert.equal((await f.dcrRefresh(r.body,c.refresh_token)).status,200);
 });
-for(const redirect of [callback('Mistral')+'/suffix','https://mistral.example.test.evil.test/oauth/callback','https://mistral-example.test/oauth/callback','http://mistral.example.test/oauth/callback','http://127.0.0.1/callback','https://localhost/callback',callback('Mistral')+'#fragment',callback('Mistral')+'*'])test('unreviewed redirect refuses and logs exactly once: '+redirect,async t=>{
-  const f=await registrationFixture(t);f.pin('Mistral');const r=await f.register({redirect_uris:[redirect]});assert.equal(r.status,400);assert.equal(r.body.error,'invalid_redirect_uri');assert.equal(f.rows('api_oauth_registrations').length,0);assert.equal(f.rows('api_oauth_refused').length,1);
+for(const redirect of [callback('Mistral')+'/suffix','https://mistral.example.test.evil.test/oauth/callback','https://mistral-example.test/oauth/callback','http://mistral.example.test/oauth/callback','http://127.0.0.1/callback','https://localhost/callback',callback('Mistral')+'#fragment',callback('Mistral')+'*'])test('with open registration closed, an unreviewed redirect refuses and logs exactly once: '+redirect,async t=>{
+  const f=await registrationFixture(t);f.closeOpen();f.pin('Mistral');const r=await f.register({redirect_uris:[redirect]});assert.equal(r.status,400);assert.equal(r.body.error,'invalid_redirect_uri');assert.equal(f.rows('api_oauth_registrations').length,0);assert.equal(f.rows('api_oauth_refused').length,1);
   assert.equal((await f.register()).status,201);assert.equal(f.rows('api_oauth_refused').length,1);
 });
 test('all redirects must belong to one enabled platform and its exact requested subset',async t=>{
@@ -82,7 +82,8 @@ test('Basic rejects conflicting identifiers, duplicate secrets, malformed creden
 });
 test('bounded JSON, strict media and invalid metadata never log a body or create a client',async t=>{
   const f=await registrationFixture(t);f.pin('Mistral');
-  for(const metadata of [{token_endpoint_auth_method:'private_key_jwt'},{token_endpoint_auth_method:null},{grant_types:['client_credentials']},{response_types:['token']},{client_name:{}},{software_id:'x'.repeat(201)}])assert.equal((await f.register(metadata)).body.error,'invalid_client_metadata');
+  // oauth-open-1: null, client_name and software_id values no longer refuse (test/oauth-open.test.mjs).
+  for(const metadata of [{token_endpoint_auth_method:'private_key_jwt'},{grant_types:['client_credentials']},{response_types:['token']}])assert.equal((await f.register(metadata)).body.error,'invalid_client_metadata');
   assert.equal((await f.register({}, {body:'{broken'})).body.error,'invalid_client_metadata');
   assert.equal((await f.register({}, {headers:{'Content-Type':'text/plain'}})).status,415);
   assert.equal((await f.register({}, {body:' '.repeat(REGISTRATION_LIMITS.bytes+1)})).status,413);
@@ -92,7 +93,7 @@ test('bounded JSON, strict media and invalid metadata never log a body or create
   assert.equal(f.rows('api_oauth_refused').length,0);assert.equal(f.rows('api_oauth_registrations').length,0);
 });
 test('operator SQL pins a redirect and enables Gemini only by explicit configuration',async t=>{
-  const f=await registrationFixture(t),doc=readFileSync(new URL('../DEPLOY.md',import.meta.url),'utf8');
+  const f=await registrationFixture(t),doc=readFileSync(new URL('../DEPLOY.md',import.meta.url),'utf8');f.closeOpen();
   assert.equal((await f.register()).body.error,'invalid_redirect_uri');
   const sql=/<!-- e3-pin-sql -->\s*```sql\n([\s\S]*?)```/.exec(doc)?.[1];assert.ok(sql);
   f.db.sqlite.prepare(sql).run({platform_origin:PLATFORMS.Mistral,verified_redirect_uri:callback('Mistral')});assert.equal((await f.register()).status,201);
@@ -109,7 +110,7 @@ test('pending and total platform caps are atomic, bounded and independent of ano
   assert.equal((await f.register()).status,503);f.db.sqlite.prepare('DELETE FROM api_oauth_registrations WHERE client_id=?').run('pfd_'+'0'.repeat(64));assert.equal((await f.register()).status,201);
 });
 test('ingress blocks the 61st registration without logging it or spending personal allowance',async t=>{
-  const f=await registrationFixture(t);for(let i=0;i<60;i++)assert.equal((await f.register()).status,400);
+  const f=await registrationFixture(t);f.closeOpen();for(let i=0;i<60;i++)assert.equal((await f.register()).status,400);
   const r=await f.register();assert.equal(r.status,429);assert.equal(r.headers.get('Retry-After'),'60');assert.equal(f.rows('api_oauth_refused').length,60);assert.equal(f.rows('api_usage_daily').length,0);
   f.set(NOW+60000);f.pin('Mistral');assert.equal((await f.register()).status,201);
 });
@@ -136,9 +137,9 @@ test('removing a pin before exchange commit cannot mint a family, and restoring 
   f.db.batch=async statements=>{if(!fired&&statements.some(s=>s.sql.includes('INSERT INTO api_oauth_families('))){fired=true;f.db.sqlite.prepare('DELETE FROM api_oauth_redirects WHERE origin=?').run(PLATFORMS.Mistral);}return batch(statements);};
   assert.equal((await f.dcrExchange(r,c.code)).body.error,'invalid_grant');assert.ok(fired);assert.equal(f.rows('api_oauth_families').length,0);f.pin('Mistral');assert.equal((await f.dcrExchange(r,c.code)).status,200);
 });
-test('cached CIMD refusal carries bounded asserted metadata without another fetch',async t=>{
+test('cached CIMD refusal carries bounded asserted metadata without another fetch while open sign-in is closed',async t=>{
   let calls=0;const f=await registrationFixture(t,{fetcher:async id=>{calls++;return new Response(JSON.stringify({client_id:id,client_name:'Asserted app',software_id:'software-123',redirect_uris:[REDIRECT,REDIRECT+'/unreviewed']}),{headers:{'Content-Type':'application/json','Cache-Control':'max-age=60'}});}});
-  assert.equal((await f.begin()).status,200);assert.equal((await f.begin({redirect_uri:REDIRECT+'/unreviewed'})).status,400);assert.equal(calls,1);
+  f.closeOpen();assert.equal((await f.begin()).status,200);assert.equal((await f.begin({redirect_uri:REDIRECT+'/unreviewed'})).status,400);assert.equal(calls,1);
   const rows=f.rows('api_oauth_refused');assert.equal(rows.length,1);assert.equal(rows[0].client_name,'Asserted app');assert.equal(rows[0].software_id,'software-123');
 });
 test('even erroneously pinned unsafe redirects cannot register, including empty fragments',async t=>{
@@ -155,8 +156,8 @@ test('refused log caps at 100, expires lazily, and strips credentials, query, fr
   const rows=f.rows('api_oauth_refused');assert.equal(rows.length,100);const text=JSON.stringify(rows);assert.doesNotMatch(text,/password|person|private|email|health data|access_token|192.0.2.1/);assert.match(text,/redacted/);
   f.set(f.now()+DAY);await cleanupRegistrations(f.db,f.now());assert.equal(f.rows('api_oauth_refused').length,0);
 });
-test('CIMD unknown redirect logs once without fetching; pinned Claude and ChatGPT remain public CIMD',async t=>{
-  const f=await registrationFixture(t);const r=await f.begin({redirect_uri:REDIRECT+'/unknown'});assert.equal(r.status,400);assert.equal(f.fetches(),0);assert.equal(f.rows('api_oauth_refused').length,1);assert.equal(f.rows('api_oauth_refused')[0].client_host,'chatgpt.com');
+test('with open sign-in closed, a CIMD unknown redirect logs once without fetching; pinned Claude and ChatGPT remain public CIMD',async t=>{
+  const f=await registrationFixture(t);f.closeOpen();const r=await f.begin({redirect_uri:REDIRECT+'/unknown'});assert.equal(r.status,400);assert.equal(f.fetches(),0);assert.equal(f.rows('api_oauth_refused').length,1);assert.equal(f.rows('api_oauth_refused')[0].client_host,'chatgpt.com');
   for(const [id,redirect,label] of [[CLIENT,REDIRECT,'ChatGPT'],['https://claude.ai/client.json','https://claude.ai/api/mcp/auth_callback','Claude']]){
     const c=await f.connect({query:{client_id:id,redirect_uri:redirect},exchange:{client_id:id,redirect_uri:redirect}});assert.match(c.page.text,new RegExp('<h2>'+label+'</h2>'));assert.equal((await f.mcp(c.access_token)).status,200);
   }
@@ -165,7 +166,7 @@ test('CIMD unknown redirect logs once without fetching; pinned Claude and ChatGP
 });
 test('Grok CIMD and additional origin configuration use the same fixed platform and pins',async t=>{
   const redirect=callback('Grok'),id='https://grok.com/oauth/client.json',f=await registrationFixture(t,{fetcher:async url=>new Response(JSON.stringify({client_id:url,client_name:'Fake',software_id:'grok-fixture',redirect_uris:[redirect]}),{headers:{'Content-Type':'application/json'}})});
-  assert.equal((await f.begin({client_id:id,redirect_uri:redirect})).status,400);f.pin('Grok');
+  f.closeOpen();assert.equal((await f.begin({client_id:id,redirect_uri:redirect})).status,400);f.pin('Grok');
   const c=await f.connect({query:{client_id:id,redirect_uri:redirect},exchange:{client_id:id,redirect_uri:redirect}});assert.match(c.page.text,/<h2>Grok<\/h2>/);
   f.db.sqlite.prepare('INSERT INTO api_oauth_cimd_origins VALUES(?,?)').run('https://reviewed.example.test',PLATFORMS.Grok);
   assert.equal((await f.begin({client_id:'https://reviewed.example.test/client.json',redirect_uri:redirect})).status,200);
