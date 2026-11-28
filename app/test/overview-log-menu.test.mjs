@@ -22,14 +22,15 @@ const opts={now:FIXTURE_NOW};
 const sample=()=>withLogs(plannerFixture());
 function usageOnly(){const data=oralFixture();data.jabs=data.jabs.filter(j=>j.custom_id);data.plans=data.plans.filter(p=>p.custom_id);return data;}
 
-test('L1/L3/L5/L6 Overview keeps Add dose first, an outline Log menu and the existing weight and feeling actions',()=>{
+test('L1/L3/L5/L6 Overview keeps Log dose (Add dose until 440a) first, an outline Log menu and the existing weight and feeling actions',()=>{
   for(const data of [sample(),oralFixture(),usageOnly()]){
     const html=render.renderHome(data,opts),header=html.split('</header>')[0];
-    assert.match(header,/<button class="primary" data-action="log">Add dose<\/button><div class="overview-log">/);
+    assert.match(header,/<button class="primary" data-action="log">Log dose<\/button><div class="overview-log">/);
     assert.match(header,/<button type="button" id="overview-log-toggle" aria-haspopup="menu" aria-expanded="false" aria-controls="overview-log-menu">Log ▾<\/button>/);
     assert.match(header,/<div id="overview-log-menu" role="menu" aria-labelledby="overview-log-toggle" hidden>/);
     assert.deepEqual([...header.matchAll(/role="menuitem" tabindex="-1" data-log-new="([^"]+)">([^<]+)</g)].map(m=>m.slice(1)),[['weight','Weight'],['effect','Side effect'],['vial','Supply']]);
-    assert.doesNotMatch(header,/Plan|Add pill|class="primary"[^>]*>Log/);
+    // 440a: the primary action is exactly "Log dose"; any other primary "Log ..." still fails.
+    assert.doesNotMatch(header,/Plan|Add pill|class="primary"[^>]*>Log(?! dose<)/);
     assert.equal((html.match(/data-quick-weight=/g)||[]).length,1);
     for(const label of ['How do you feel right now?','Good','OK','Poor'])assert.ok(html.includes(label));
   }
@@ -89,7 +90,7 @@ test('L2 source layout reserves one heading row at 320, 360 and 390 px without c
   assert.match(css,/button\{[^}]*min-height:44px/);assert.doesNotMatch(css.replace(wrap175a,''),/\.overview[^}]*\{[^}]*(?:min-height:0|font-size:0|flex-wrap:wrap)/);
   assert.match(css,/#overview-log-menu\{position:absolute;right:0;[^}]*width:176px/);assert.match(css,/#overview-log-menu\[hidden\]\{display:none\}/);
   // Conservative font-width assumptions, not measurements: title 132 px,
-  // Add dose 50 px, Log caret 38 px, plus padding/borders and gaps = 270 px.
+  // Log dose 50 px, Log caret 38 px, plus padding/borders and gaps = 270 px.
   const fits=(width,buttonPadding=8)=>132+50+38+4*buttonPadding+4+6+8<=width-40;
   for(const width of [320,360,390])assert.equal(fits(width),true);
   assert.equal(fits(320,15),false,'Nearby violation: old horizontal padding would exceed this budget');

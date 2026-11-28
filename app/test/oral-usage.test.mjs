@@ -12,6 +12,8 @@ import { renderLogForm, renderVials, renderAllLogs, logNavigation, fromOptions, 
 import { vialFacts, allLogEntries, preferredVial, compatibleSupplies } from '../public/lib/logs.js';
 import { logPayload, vialBody, zonePayload } from '../public/lib/logs-controller.js';
 import { addition, bindSupplyManagement } from '../public/lib/jab-controller.js';
+import { FUTURE_LOG_ERROR } from '../public/lib/jab-flow.js';
+import { planDose } from './plan-intent.mjs';
 import { referenceForm } from './reference-form-fixture.mjs';
 import { medicationSelect, medicationOptions, medicationPayload, renderMedicationDialog, openMedicationDialog } from '../public/lib/medication-ui.js';
 import { renderSources } from '../public/lib/sources.js';
@@ -109,10 +111,12 @@ test('D2 normal logging, editing and exports require injection sites and reject 
   assert.equal((await call('a',`jabs/${id}`,'PUT',{...ORAL,medication_id:'ozempic',site_id:'site-1'})).status,200);
   assert.equal((await call('a',`jabs/${id}`,'PUT',ORAL)).status,200);
 });
-test('D2 oral Add dose, repeats, plan revisions and Mark as taken preserve notes without a site',async t=>{
+test('D2 oral Log dose, repeats, plan revisions and Mark as taken preserve notes without a site',async t=>{
   const h=harness(t);const future={...ORAL,occurred_at:'2030-03-15T09:00:00.000Z'};
-  assert.equal((await h.call('a','add-jab','POST',{jab:{...future,site_id:'site-1'}})).status,400);
-  const saved=await h.call('a','add-jab','POST',{jab:future,repeat_days:1});assert.equal(saved.status,201);
+  // 438a: the app refuses a dose a day ahead; the planned series comes from the plan action (plan-intent.mjs).
+  assert.equal((await h.call('a','add-jab','POST',{jab:future,repeat_days:1})).data.error,FUTURE_LOG_ERROR);
+  assert.equal((await planDose(h.DB,'a@example.test',{jab:{...future,site_id:'site-1'}},FIXTURE_NOW)).status,400);
+  const saved=await planDose(h.DB,'a@example.test',{jab:future,repeat_days:1},FIXTURE_NOW);assert.equal(saved.status,201);
   const id=saved.data.plan_id,route=`occurrences/${id}:2030-03-15`,o=(await h.call('a',route)).data;assert.equal(o.site_id,null);assert.equal(o.notes,'Oral note');
   h.setTime(FIXTURE_NOW+DAY);
   assert.equal((await h.call('a',route,'POST',{jab:{...future,site_id:'site-1'}})).status,400);
@@ -214,7 +218,7 @@ test('D9/D10 pack forms have no mL, preserve mg doses, planned coverage and the 
   assert.equal(SUPPLIES_NAME,'Supplies');assert.match(logNavigation('vials'),/>Supplies</);
   const runtime=[...readdirSync(new URL(previewName('../public/lib/'),import.meta.url)).filter(f=>f.endsWith('.js')).map(f=>'../public/lib/'+f),'../public/app.js',...readdirSync(new URL(previewName('../server/'),import.meta.url)).filter(f=>f.endsWith('.js')).map(f=>'../server/'+f)];
   assert.equal(runtime.reduce((count,file)=>count+(read(file).match(/SUPPLIES_NAME = 'Supplies'/g)??[]).length,0),1);
-  assert.equal(SHELL_VERSION,'overview-day-3');assert.ok(SHELL_PATHS.includes('/lib/medication-ui.js'));
+  assert.equal(SHELL_VERSION,'log-dose-1');assert.ok(SHELL_PATHS.includes('/lib/medication-ui.js'));
   const fields={date:'2030-03-14',time:'10:00',timezone:'Europe/Copenhagen',medication_id:'rybelsus',dose:'6',site_id:'stale',notes:'Draft'};
   assert.equal(addition(fields,data,FIXTURE_NOW).body.jab.site_id,null);assert.equal(addition({...fields,medication_id:'ozempic'},data,FIXTURE_NOW).body.jab.site_id,'stale');
 });

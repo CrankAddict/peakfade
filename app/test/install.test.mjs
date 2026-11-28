@@ -30,7 +30,7 @@ function controller(data,t,confirm=()=>true,hash='#all-entries') {
   for(const id of ['#app','#dialog-root','#message'])nodes[id]=element();
   const dialogs={};
   for(const id of ['#day-view','#jab-dialog','#log-dialog']){
-    const controls=Object.fromEntries(['[type="submit"]','#planned-jab-note','#repeat-plan','#jab-error','[role="alert"]'].map(key=>[key,element()]));
+    const controls=Object.fromEntries(['[type="submit"]','.repeat-jab','#repeat-plan','#jab-error','[role="alert"]'].map(key=>[key,element()]));
     const form={...element(),values:{},querySelector:s=>controls[s]??null,querySelectorAll:()=>[]};
     dialogs[id]={...element(),form,showModal(){this.open=true;},close(){this.open=false;return this.fire('close');},querySelector:s=>s==='form'?form:s==='[data-action="close"]'?{}:element()};
   }

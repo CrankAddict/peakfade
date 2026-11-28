@@ -80,6 +80,7 @@ import { buildPlanNextDosesPreviews } from './plan-next-doses-previews.mjs';
 import { buildPlanTidyPreviews } from './plan-tidy-previews.mjs';
 import { buildDueMatchPreviews } from './due-match-previews.mjs';
 import { buildOverviewDayPreviews } from './overview-day-previews.mjs';
+import { buildLogDosePreviews } from './log-dose-previews.mjs';
 // Historical effect fixtures now exercise their controls in Jabs.
 const renderEffects=renderJabs;
 const shell=(content,tab,...args)=>renderShell(content,tab==='effects'?(content.includes('<h1>Recap</h1>')?'recap':'jabs'):tab==='all-logs'?'all-entries':tab,...args);
@@ -208,6 +209,8 @@ export function buildPreviews({only=''}={}) {
   if(!only||only==='due-match')buildDueMatchPreviews(fullCss,captureCss);
   // overview-day-1 (405c, 407a, 410a, 411a): nine numbered review pages in ../previews/.
   if(!only||only==='overview-day')buildOverviewDayPreviews(fullCss,captureCss);
+  // log-dose-1 (438a, 439, 440a): five numbered review pages in ../previews/ (test/log-dose.test.mjs).
+  if(!only||only==='log-dose')buildLogDosePreviews(fullCss,captureCss);
   if(!only)buildRecapPreviews(directory,reminderCss(css),captureCss);
   if(!only)buildSignalPreviews(directory,reminderCss(css),captureCss,reminderCss(fullCss));
   if(!only)buildGarminPreviews(directory,reminderCss(fullCss),captureCss);
@@ -250,7 +253,8 @@ export function buildPreviews({only=''}={}) {
       .replace(/<a\b([^>]*?)\s+href="[#/][^"]*"([^>]*)>([\s\S]*?)<\/a>/g,'<span$1$2 data-preview-link>$3</span>');
     const reviewContent=name==='home-phone'?content.replaceAll('<details class="all-phases">','<details class="all-phases" open>'):content;
     const addDialog=renderJabForm(data,{now:FIXTURE_NOW,staticOpen:true});
-    const planDialog=renderJabForm(data,{now:FIXTURE_NOW,at:FIXTURE_NOW+DAY,repeatDays:7,staticOpen:true})
+    // 438a: Log dose no longer plans, so the repeat state is a dose logged now that starts a plan 7 days later.
+    const planDialog=renderJabForm(data,{now:FIXTURE_NOW,at:FIXTURE_NOW,repeatDays:7,staticOpen:true})
       .replace(/\sid="([^"]+)"/g,' id="$1-plan"').replace(/\b(aria-labelledby|aria-describedby)="([^"]+)"/g,'$1="$2-plan"');
     const weightDialog=renderLogForm('weight',data,{now:FIXTURE_NOW,quick:true,staticOpen:true});
     const siteOptions=`<section class="panel preview-site-options"><h2>Injection site options (static preview)</h2><p class="fine">The native picker uses these headings and options in this order. Every group is shown; nothing folds.</p>${orderedJabSites(data,FIXTURE_NOW).groups.map(group=>`<h3>${escapeHTML(group.label)}</h3><ul>${group.sites.map(site=>`<li>${escapeHTML(site.name)}</li>`).join('')}</ul>`).join('')}</section>`;

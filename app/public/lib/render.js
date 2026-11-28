@@ -8,7 +8,7 @@ export { pageTitle } from './brand.js';
 import { doseUnit, levelText, medicationUnit, PAINS, DEFAULT_SITES, jabRoute, hasLevel } from './catalog.js';
 import { medicationSelect, pkFields, customMedicationFields } from './medication-ui.js';
 import { jabTiming } from './jab-flow.js';
-import { repeatPlanHTML } from './jab-controller.js';
+import { repeatPlanHTML, plannedFill, plannedTimeHTML } from './jab-controller.js';
 import { summary, DAY } from './engine.js';
 import { entryStamp, entrySettings, nativeInput, timeFields, zoneSelect } from './entry-time.js';
 import { mg, keepMg, escapeHTML as e, renderChart, renderReadout, renderKey, rangeFor } from './chart.js';
@@ -125,14 +125,14 @@ export function renderHome(data, opts = {}) {
   // balance better.
   const checkIn=renderFeelings(data,{now,overview:true});
   const phases=substances.length?renderPhases(data,now,{phasesOpen:opts.phasesOpen}):'',card=phases.includes('<article class="phase-row">');
-  return `<header class="page-heading overview-heading">${title}${data.view_context?'':`<div class="overview-actions"><button class="primary" data-action="log">Add dose</button>${renderOverviewLogMenu(opts.logMenuOpen)}</div>`}</header>
+  return `<header class="page-heading overview-heading">${title}${data.view_context?'':`<div class="overview-actions"><button class="primary" data-action="log">Log dose</button>${renderOverviewLogMenu(opts.logMenuOpen)}</div>`}</header>
   <div id="due-card-slot">${data.view_context?'':renderDueCard(data,{now,...opts.due})}</div>
   <div class="home-summary${!substances.length?' usage-only':''}"><div class="home-levels">
   <section class="levels" aria-labelledby="level-now"><div class="level-heading"><h2 id="level-now">Now</h2>${renderHomeWeight(data,{now})}</div>${bodyStatus.html}${substances.length ? `<div class="levels-grid">${substances.map(s => {
     const stat = summary(jabs, s.id, now, s);
     const days=Math.round(stat.daysBelow10);
     return `<article class="level-card"><h3>${e(keepMg(s.name))}</h3><p class="amount">${mg(levelText(stat.level,s),`<span>${doseUnit(s)}</span>`)}</p>${stat.peak?`<p><strong>${stat.percent.toFixed(0)}%</strong> of latest-dose peak</p>${thresholdVisible(data,s.id,now)?`<p class="threshold-note">${stat.daysBelow10===0?'The estimated level is at or below 10% of the latest-dose peak.':`Without another dose, the estimated level falls below 10% of the latest-dose peak ${days<1?'in less than a day':`in about ${days} ${days===1?'day':'days'}`}.`}</p>`:''}`:'<p>No doses logged for this substance.</p>'}${s.warning ? `<p class="fine">${e(s.warning)}</p>` : ''}${lastJabLine(data,newestDose(data,s.id,now),now)}</article>`;
-  }).join('')}</div>` : usage?'':`<div class="empty${!opts.choosePerson&&!data.view_context?' overview-first-use':''}"><h3>No doses logged</h3>${opts.choosePerson?'<p>Choose a person in the bar above</p>':data.view_context?'':'<p>Add a dose of any medicine or supplement to start your record.</p>'}</div>`}${renderNext({...data,plans:(data.plans??[]).filter(p=>hasLevel(data.substances.find(s=>s.id===(p.substance_id??p.custom_id))))},now)}${activePlans(data,now).length?'<p class="fine open-plan"><a href="#plan">Open plan</a></p>':''}${usage}${activePlans(data,now).length?'':(data.view_context?'<p class="fine"><a href="#plan">View Plan</a></p>':'<p class="fine"><a href="#plan/new">Plan your doses</a></p>')}</section>
+  }).join('')}</div>` : usage?'':`<div class="empty${!opts.choosePerson&&!data.view_context?' overview-first-use':''}"><h3>No doses logged</h3>${opts.choosePerson?'<p>Choose a person in the bar above</p>':data.view_context?'':'<p>Log a dose of any medicine or supplement to start your record.</p>'}</div>`}${renderNext({...data,plans:(data.plans??[]).filter(p=>hasLevel(data.substances.find(s=>s.id===(p.substance_id??p.custom_id))))},now)}${activePlans(data,now).length?'<p class="fine open-plan"><a href="#plan">Open plan</a></p>':''}${usage}${activePlans(data,now).length?'':(data.view_context?'<p class="fine"><a href="#plan">View Plan</a></p>':'<p class="fine"><a href="#plan/new">Plan your doses</a></p>')}</section>
   ${card?checkIn:''}</div><div class="home-side">${phases}${renderLastDays(data,now)}${card?'':checkIn}</div></div>
   ${!substances.length?'':`<section class="panel graph-panel"><div class="section-heading"><h2>Level graph</h2></div>
   <div id="readout" class="readout" aria-live="polite">${renderReadout(crosshair ?? now,jabs,substances,data.settings,planned)}</div>
@@ -190,22 +190,25 @@ export function settingsPage(data,options={},shellOptions={}) {
   return shell(view.html,'settings',{...shellOptions,subnav:settingsNavigation(view.tab,view.tabs)});
 }
 export function renderJabForm(data, { jab = null, occurrence = null, now = Date.now(), at = now, date = null, staticOpen = false, repeatDays = null } = {}) {
-  const r = rotation(data, now), settings=entrySettings(jab??occurrence,data.settings), input = nativeInput(jab ? Date.parse(jab.occurred_at) : occurrence?.at ?? at, settings.timezone);
+  const r = rotation(data, now), settings=entrySettings(jab??occurrence,data.settings);
+  // 438a item 2: from a planned dose the form shows now, or the planned time when catching up an earlier day.
+  const shown = jab ? Date.parse(jab.occurred_at) : occurrence ? plannedFill(occurrence,settings.timezone,now) : at, input = nativeInput(shown, settings.timezone);
   const medId = jab?.brand_id ?? jab?.custom_id ?? occurrence?.medication_id ?? r.last?.brand_id ?? r.last?.custom_id ?? '';
   const choice = data.choices.find(m => m.id === medId), substance = data.substances.find(s=>s.id===choice?.substance_id);
-  const siteId = jab?.site_id ?? occurrence?.site_id ?? '', planned = !jab && !occurrence && at > now;
-  const timing=repeatDays?jabTiming({occurred_at:new Date(at).toISOString()},repeatDays,data.settings,now):null;
+  const siteId = jab?.site_id ?? occurrence?.site_id ?? '';
+  // 438a: Log dose never plans. A time more than an hour ahead shows no replacement line.
+  let timing=null;try{timing=repeatDays?jabTiming({occurred_at:new Date(at).toISOString()},repeatDays,data.settings,now):null;}catch{timing=null;}
   return `<dialog id="jab-dialog"${staticOpen ? ' open class="static-dialog"' : ''} aria-labelledby="dialog-title"><form id="jab-form" data-id="${e(jab?.id ?? '')}">
-    <div class="dialog-heading"><h2 id="dialog-title">${jab?'Edit dose':occurrence?'Log dose':'Add dose'}</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div>
+    <div class="dialog-heading"><h2 id="dialog-title">${jab?'Edit dose':'Log dose'}</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div>
     ${detailSource(data,jab)}${occurrence?'<p class="fine">Mark as taken. Filled from your plan; edit any field before saving.</p>'+renderDoseNotes(data,occurrence,{controls:false}):''}
-    ${timeFields({zone:settings.timezone,date:date??input.date,time:jab||occurrence?input.time:'',now:jab?Date.parse(jab.occurred_at):occurrence?.at??at,timeFormat:settings.time_format,hintId:'jab-time-example'})}
+    ${timeFields({zone:settings.timezone,date:date??input.date,time:jab||occurrence?input.time:'',now:shown,timeFormat:settings.time_format,hintId:'jab-time-example'})}${occurrence?plannedTimeHTML(data,occurrence,{date:input.date,time:input.time,timezone:settings.timezone},now):''}
     ${medicationSelect(data.choices,medId)}<p id="med-warning" class="fine">${e(substance?.warning ?? '')}</p>
     <label>Dose (${medicationUnit(data,medId)})<input type="text" inputmode="decimal" name="dose" required autocomplete="off"${occurrence?` value="${e(occurrence.dose)}"`:''}></label>
-    <div id="pen-field">${penField(data,medId,jab,planned,now,occurrence?.dose)}</div>${usedSupplyField(data,medId,jab,planned,now)}
+    <div id="pen-field">${penField(data,medId,jab,false,now,occurrence?.dose)}</div>${usedSupplyField(data,medId,jab,false,now)}
     <div id="jab-site-field">${renderJabSite(data,medId,siteId,now)}</div>
-    <div id="jab-pain-field">${renderJabPain(data,medId,jab?.pain,planned)}</div><label>Notes <span class="muted">optional · up to 500 characters</span><textarea name="notes" maxlength="500" rows="3" placeholder="Notes">${e(jab?.notes??occurrence?.notes??'')}</textarea></label>
-    ${!jab&&!occurrence?`<p id="planned-jab-note" class="fine"${planned?'':' hidden'}>This will be saved as a planned dose.</p><div class="repeat-jab"><label>Repeat every N days <span class="muted">optional</span><input name="repeat_days" type="number" min="1" max="90" step="1" inputmode="numeric"${repeatDays?` value="${repeatDays}"`:'' }></label><div id="repeat-plan">${timing?repeatPlanHTML(data,{medication_id:medId},timing,now):''}</div></div>`:''}
-    <p class="form-error" id="jab-error" role="alert"></p><button class="primary full" type="submit">${jab?'Save changes':planned?'Plan dose':'Log dose'}</button></form></dialog>`;
+    <div id="jab-pain-field">${renderJabPain(data,medId,jab?.pain)}</div><label>Notes <span class="muted">optional · up to 500 characters</span><textarea name="notes" maxlength="500" rows="3" placeholder="Notes">${e(jab?.notes??occurrence?.notes??'')}</textarea></label>
+    ${!jab&&!occurrence?`<div class="repeat-jab"><label>Repeat every N days <span class="muted">optional</span><input name="repeat_days" type="number" min="1" max="90" step="1" inputmode="numeric"${repeatDays?` value="${repeatDays}"`:'' }></label><div id="repeat-plan">${timing?repeatPlanHTML(data,{medication_id:medId},timing,now):''}</div></div>`:''}
+    <p class="form-error" id="jab-error" role="alert"></p><button class="primary full" type="submit">${jab?'Save changes':'Log dose'}</button></form></dialog>`;
 }
 export function renderJabSite(data,medId,siteId='',now=Date.now()) {
   if(data.choices.find(m=>m.id===medId)?.route==='By mouth')return '<p class="fine">Taken by mouth, no injection site.</p>';

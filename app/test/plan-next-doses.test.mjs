@@ -19,6 +19,7 @@ import * as chart from '../public/lib/chart.js';
 import * as logsUI from '../public/lib/logs-ui.js';
 import * as logsController from '../public/lib/logs-controller.js';
 import * as jabController from '../public/lib/jab-controller.js';
+import { jabFlow, repeatCarry, repeatReplacementDate, FUTURE_LOG_ERROR } from '../public/lib/jab-flow.js';
 import * as sessionUI from '../public/lib/session.js';
 import * as entryTime from '../public/lib/entry-time.js';
 import * as setupUI from '../public/lib/setup.js';
@@ -396,7 +397,7 @@ function jabDialog(values) {
   const listeners = {}, notice = {html:null, focused:false};
   const stub = () => ({hidden:false, textContent:'', innerHTML:'', dataset:{}, disabled:false, addEventListener() {}, setAttribute() {}});
   const button = {disabled:false, hidden:false, textContent:'Log dose', focused:0, insertAdjacentHTML(where, html) { assert.equal(where, 'beforebegin'); notice.html = html; }, focus() { this.focused++; }};
-  const parts = {'#planned-jab-note':stub(), '#repeat-plan':stub(), '#jab-error':stub()};
+  const parts = {'.repeat-jab':stub(), '#repeat-plan':stub(), '#jab-error':stub()};
   const form = {values, dataset:{}, closest:() => form, addEventListener(k, fn) { (listeners[k] ??= []).push(fn); }, querySelectorAll:() => [],
     querySelector:s => s === '[type="submit"]' ? button : s === '[data-plan-save-notice]' ? (notice.html ? {remove() { notice.html = null; }, focus() { notice.focused = true; }} : null) : parts[s] ?? null,
     requestSubmit() { form.pending = Promise.all((listeners.submit ?? []).map(fn => fn({currentTarget:form, preventDefault() {}}))); }};
@@ -435,11 +436,15 @@ test('391a item 3: the Log dose dialog shows the save notice before saving; Canc
   assert.deepEqual(jabController.repeatRemoved(await f.bootstrap(), {jab:repeat.jab, repeat_days:null}, NOW), []);
 });
 
-test('391a item 3: a planned first dose with Repeat is the user\'s own entry; a move or skip on that date is not carried onto it but listed', () => {
+test('391a item 3: a planned first dose with Repeat (the API and MCP plan action since 438a) is the user\'s own entry; a move or skip on that date is not carried onto it but listed', () => {
   const data = nextDosesFixture(), plan = data.plans[0], now = NEXT_DOSES_NOW;
   // Plan dose on Thu 11 Dec 17:00 with Repeat every 7 days: the old 11 Dec skip would otherwise skip the new dose.
   const body = {jab:{occurred_at:'2025-12-11T16:00:00.000Z', timezone:'Europe/Copenhagen', medication_id:'ozempic', dose:1.2, site_id:null, notes:''}, repeat_days:7};
-  assert.deepEqual(jabController.repeatRemoved(data, body, now).map(o => [o.original_date, o.status]), [['2025-12-11', 'skipped']]);
+  // 438a: Log dose never plans, so the app refuses that first dose before any notice.
+  assert.throws(() => jabController.repeatRemoved(data, body, now), {message:FUTURE_LOG_ERROR});
+  // The planned branch server/add-jab.js keeps for the plan action: the same carry as repeatRemoved, with the planned flow.
+  const flow = jabFlow(body.jab, 7, data.settings, now, {plan:true}), {from} = plannerUI.planCarry(data, flow.plan, {now, oldId:plan.id, fromDate:repeatReplacementDate(flow, data.settings, plan)});
+  assert.deepEqual(repeatCarry(plan, flow, 'draft', data.occurrence_overrides, Date.parse(from)).removed.map(o => [o.original_date, o.status]), [['2025-12-11', 'skipped']]);
   // Logged now: every 10 days (series from 7 Dec) has no 11 Dec slot; every 7 days (from 4 Dec) carries both rows as ordinary later slots.
   assert.deepEqual(jabController.repeatRemoved(data, repeatBody(now), now).map(o => o.original_date), ['2025-12-11']);
   assert.deepEqual(jabController.repeatRemoved(data, {...repeatBody(now), repeat_days:7}, now), []);

@@ -17,13 +17,14 @@ function doseWording(html) {
   assert.ok(!match,match?text.slice(Math.max(0,match.index-60),match.index+80):'dose wording');
   for(const match of html.matchAll(/\b(?:aria-label|title|alt|placeholder)="([^"]*)"/g))assert.doesNotMatch(match[1],/\bjabs?\b/i);
 }
-test('dose wording guard covers every preview, accessible labels and first-use Add without changing identifiers',()=>{
+test('dose wording guard covers every preview, accessible labels and first-use Log dose without changing identifiers',()=>{
   const wordingErrors=[];
   for(const file of readdirSync(new URL('../../preview/',import.meta.url)))try{doseWording(read('../../preview/'+file));}catch(error){wordingErrors.push(file+': '+error.message);}
   assert.deepEqual(wordingErrors,[]);
   const data=overviewAllFixture('first-use'),home=renderHome(data,{now}),form=renderJabForm(data,{now});
-  assert.match(home,/>Add dose<\/button>/);assert.match(home,/>No doses logged<\/h3>/);
-  assert.match(home,/any medicine or supplement/);assert.match(form,/>Add dose<\/h2>/);
+  // 440a: one name, Log dose, for the Overview button and the new-dose dialog.
+  assert.match(home,/>Log dose<\/button>/);assert.match(home,/>No doses logged<\/h3>/);assert.doesNotMatch(home+form,/Add dose/);
+  assert.match(home,/any medicine or supplement/);assert.match(form,/>Log dose<\/h2>/);
   assert.doesNotMatch(home,/Level graph|aria-label="Phases"|measured blood level/);
   assert.match(form,/id="jab-form"/);assert.match(form,/Injection site/);
   assert.match(read('../public/app.js'),/confirm\('Delete this dose\?'\)/);
@@ -86,7 +87,7 @@ test('C1 mixed Overview keeps the modelled last dose in its card (420a) and the 
   assert.throws(()=>verify(html.replace(line,'').replace(usage,usage+line)),'a placement after the usage medicines must fail');
 });
 test('C2 first-use Plan link follows its introduction without an empty spacer or wrapper bottom padding',()=>{
-  const css=read('../public/styles.css'),intro='Add a dose of any medicine or supplement to start your record.';
+  const css=read('../public/styles.css'),intro='Log a dose of any medicine or supplement to start your record.';
   const verify=(html,style)=>{
     assert.match(html,/class="empty overview-first-use"/);
     assert.ok(html.includes(intro+'</p></div><p class="fine"><a href="#plan/new">Plan your doses</a></p>'));
@@ -156,7 +157,7 @@ test('Facts and sources contains the exact owner purpose statement and preserves
   assert.match(html,/A confirmed backup can also sign you in; Support cannot restore accounts/);
 });
 test('80 added previews cover all four widths and both themes; shell identifiers and 50 assets remain stable',()=>{
-  assert.equal(OVERVIEW_ALL_VARIANTS.length,80);assert.equal(SHELL_VERSION,'overview-day-3');assert.equal(SHELL_PATHS.length,64);
+  assert.equal(OVERVIEW_ALL_VARIANTS.length,80);assert.equal(SHELL_VERSION,'log-dose-1');assert.equal(SHELL_PATHS.length,64);
   for(const {name,width,theme,kind} of OVERVIEW_ALL_VARIANTS) {
     const html=read('../../preview/'+name+'.html');assert.ok(html.includes(`--preview-width:${width}px`));assert.ok(html.includes(`data-theme="${theme}"`));
     assert.doesNotMatch(html,/<script\b|<form\b|href="[#/]/);

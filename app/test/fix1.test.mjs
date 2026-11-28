@@ -36,7 +36,7 @@ test('F0 Workers init guard rejects browser-only options and redirect error, acc
   for(const init of [{redirect:'error'},{credentials:'omit'},{mode:'cors'},{referrer:'https://example.test'},{referrerPolicy:'no-referrer'}])assert.throws(()=>workerRequest('https://example.test',init));
   for(const redirect of ['manual','follow'])assert.equal(workerRequest('https://example.test',{redirect,cache:'no-store',signal:new AbortController().signal}).redirect,redirect);
   for(const file of readdirSync(new URL('../server/',import.meta.url)).filter(f=>f.endsWith('.js'))){const source=read('../server/'+file);assert.doesNotMatch(source,/\b(?:credentials|mode|referrer|referrerPolicy)\s*:|redirect\s*:\s*['"]error['"]/);}
-  assert.equal(SHELL_VERSION,'overview-day-3');for(const path of ['/lib/entry-time.js','/lib/setup.js','/lib/medication-ui.js'])assert.ok(SHELL_PATHS.includes(path));
+  assert.equal(SHELL_VERSION,'log-dose-1');for(const path of ['/lib/entry-time.js','/lib/setup.js','/lib/medication-ui.js'])assert.ok(SHELL_PATHS.includes(path));
   assert.match(read('../public/styles.css'),/#connection-state\[hidden\]\{display:none\}/);
 });
 test('F1 real grouped zone selects replace datalists and plan edits use Settings zone',()=>{
@@ -202,7 +202,8 @@ test('R2b UI excludes raw IANA identifiers everywhere',()=>{
   for(const kind of ['weight','effect','vial'])pages.push(logsUI.renderLogForm(kind,data,opts));
   for(const [kind,item] of [['jab',data.jabs[0]],['weight',data.weights[0]],['effect',data.side_effects[0]]])pages.push(logsUI.renderEntryZoneForm(kind,data,item,FIXTURE_NOW));
   for(const date of ['2030-03-31','2030-10-27'])pages.push(entryTime.clockQuestion(entryTime.clockState(date,'02:30',zone),'02:30',zone));
-  const fields={date:'2030-03-14',time:'17:00',medication_id:data.plans[0].medication_id,dose:'.8',repeat_days:'7'},away={...data,plans:data.plans.map(p=>({...p,timezone:'Asia/Tokyo'}))};
+  // 438a: Log dose only logs, so the repeat is from a dose taken now (12:00); 17:00 would be refused.
+  const fields={date:'2030-03-14',time:'12:00',medication_id:data.plans[0].medication_id,dose:'.8',repeat_days:'7'},away={...data,plans:data.plans.map(p=>({...p,timezone:'Asia/Tokyo'}))};
   const replacement=jabController.repeatPlanHTML(away,fields,jabController.addition(fields,away,FIXTURE_NOW).timing,FIXTURE_NOW);
   assert.match(replacement,/Tokyo \(Asia\)/);pages.push(replacement);
   for(const html of pages)noRawZoneLabels(html);
@@ -242,7 +243,7 @@ function controller(data,{hash='#doses',confirm=true}={}) {
   const requests=[],windows={},nodes={},dialogs={},location={hash};
   const element=()=>({innerHTML:'',textContent:'',dataset:{},hidden:false,listeners:{},contains(){return true;},addEventListener(type,fn){(this.listeners[type]??=[]).push(fn);},async fire(type,event){for(const fn of this.listeners[type]??[])await fn(event);}});
   for(const id of ['#app','#dialog-root','#message'])nodes[id]=element();
-  const dialog=id=>{const controls=Object.fromEntries(['[type="submit"]','#planned-jab-note','#repeat-plan','#jab-error'].map(key=>[key,element()])),form={...element(),values:{date:'2030-03-11',time:'',repeat_days:''},querySelector:s=>controls[s]??null,querySelectorAll:()=>[]},close={};const node={...element(),form,showModal(){this.open=true;},close(){this.open=false;return this.fire('close');},querySelector:s=>s==='form'?form:s==='[data-action="close"]'?close:{...element(),setAttribute(){}}};nodes[id]=node;dialogs[id]=node;return node;};
+  const dialog=id=>{const controls=Object.fromEntries(['[type="submit"]','.repeat-jab','#repeat-plan','#jab-error'].map(key=>[key,element()])),form={...element(),values:{date:'2030-03-11',time:'',repeat_days:''},querySelector:s=>controls[s]??null,querySelectorAll:()=>[]},close={};const node={...element(),form,showModal(){this.open=true;},close(){this.open=false;return this.fire('close');},querySelector:s=>s==='form'?form:s==='[data-action="close"]'?close:{...element(),setAttribute(){}}};nodes[id]=node;dialogs[id]=node;return node;};
   dialog('#day-view');dialog('#jab-dialog');
   // Containment is checked against the current serialized dialog, including
   // the delayed-close case when one dialog has already replaced another.

@@ -173,7 +173,7 @@ function overview(viewport,scale,source=css){
   const heading=style('.overview-heading'),actions=style('.overview-actions'),action=style('.overview-actions button'),button=style('button'),pad=sides(action.padding);
   const title=textWidth('Overview',px(style('h1')['font-size']))*1.1;
   const actionWidth=text=>textWidth(text,px(action['font-size']))*1.1+pad.left+pad.right+2*px(button.border);
-  const both=actionWidth('Add dose')+px(actions.gap)+actionWidth('Log ▾'),oneRow=title+px(heading.gap)+both;
+  const both=actionWidth('Log dose')+px(actions.gap)+actionWidth('Log ▾'),oneRow=title+px(heading.gap)+both;
   const wraps=heading['flex-wrap']==='wrap'&&oneRow>content,headingRows=wraps?[title,both]:[oneRow];
   const phase=px(style('.phase-list')['grid-template-columns'].match(/minmax\(([^,]+),/)?.[1]??0);
   // 172a navigation model: greedy rows when it may wrap.

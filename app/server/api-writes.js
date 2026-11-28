@@ -101,7 +101,7 @@ function operationFor(request,path,r,body,facts){
 function apiChanges(db,uid,at,coach,report={}){return {coach,save:(statements,event,guards=[])=>(event.removed_overrides&&(report.removed_overrides=event.removed_overrides),db.batch([...guards,...statements,stmt(db,'INSERT INTO coach_subject_versions(user_id,revision) VALUES(?,1) ON CONFLICT(user_id) DO UPDATE SET revision=revision+1',uid),...feedStatements(db,uid,{kind:{plan:'plans',occurrence:'occurrences',custom_medication:'medications',site:'sites',effect:'effects'}[event.kind],id:event.id,at,
   action:event.kind==='custom_medication'&&event.action==='deleted'?'deleted':'invalidate'})]))};}
 async function prepareOne({db,mutate,uid,r,method,body,facts,at,requestId,report}){
-  let resource=r.resource,id=r.id,payload=body,verb=method,phase=null;
+  let resource=r.resource,id=r.id,payload=body,verb=method,phase=null,intent=null;
   if(method==='DELETE'&&r.kind!=='phase-texts')fields(body,[]);
   if(id&&r.resource==='records'){
     const table={doses:'jabs',weights:'weights','side-effects':'side_effects','check-ins':'check_ins',supplies:'vials',sites:'sites',effects:'effect_types',plans:'plans',medications:'custom_medications'}[r.kind];
@@ -126,7 +126,8 @@ async function prepareOne({db,mutate,uid,r,method,body,facts,at,requestId,report
   if(resource==='dose-actions'){
     if(body.action==='link_supplies'){fields(body,['action','vial_id','jab_ids']);resource='link-jabs';payload={vial_id:body.vial_id,jab_ids:body.jab_ids};}
     else{
-      fields(body,['action','jab','repeat_days','replace_plan_id']);resource='add-jab';const {action,...values}=body;payload=values;
+      fields(body,['action','jab','repeat_days','replace_plan_id']);resource='add-jab';const {action,...values}=body;payload=values;intent=action;
+      // 438a: the explicit action decides; only plan reaches add-jab's planned branch.
       const future=Date.parse(body.jab?.occurred_at)>at;
       if(action==='plan'&&!future||action!=='plan'&&future||action==='log_and_plan'&&!body.repeat_days||action==='log'&&body.repeat_days)apiFail(422,'dose_action_mismatch');
     }
@@ -164,7 +165,7 @@ async function prepareOne({db,mutate,uid,r,method,body,facts,at,requestId,report
     if(verb==='DELETE'&&r.resource!=='archives'){fields(body,['phase']);phase=body.phase;payload=undefined;}
   }
   const url='https://app.peakfade.com/api/'+resource+(id?'/'+encodeURIComponent(id):'')+(phase?'?phase='+encodeURIComponent(phase):'');
-  return prepareMutation(db,args=>mutate({...args,changes:apiChanges(args.db,uid,at,r.context!=='self',report)}),{request:new Request(url,{method:verb}),uid,resource,id,body:payload,now:()=>at,requestId});
+  return prepareMutation(db,args=>mutate({...args,changes:apiChanges(args.db,uid,at,r.context!=='self',report)}),{request:new Request(url,{method:verb}),uid,resource,id,body:payload,now:()=>at,requestId,intent});
 }
 async function receipt(db,credential,scope,key,digest,authority,at,bit){
   const result=await readBatch(db,[writeGuard(db,credential,at,bit),scope.guard,stmt(db,'SELECT digest,authority,outcome_json FROM api_write_receipts WHERE grant_id=? AND user_id='+scope.subject+' AND request_key=? AND expires_at>?',credential.grant.id,...scope.args,key,at)]);

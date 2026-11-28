@@ -279,6 +279,6 @@ test('app states preview is static, has one h1 and the same state renderer and s
   assert.equal((html.match(/<h1\b/g) ?? []).length, 1);
   for (const text of [sessionUI.SIGNED_OUT, sessionUI.COLD_OFFLINE, '>Offline<', 'Now', '14 Mar 2030']) assert.ok(html.includes(text), text);
   assert.doesNotMatch(html, /<script|<form\b|href="[#/]|<link|<img[^>]+src="https?:/);
-  assert.match(html, /<button disabled[^>]*>Add dose/);
+  assert.match(html, /<button disabled[^>]*>Log dose/);
 });
 import { previewName } from '../scripts/recap-fixtures.mjs';

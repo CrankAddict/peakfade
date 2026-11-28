@@ -163,7 +163,10 @@ test('404a Add dose: one checkbox only for exactly one due slot of the chosen me
   assert.deepEqual(state(addDoseFields('2026-11-24','05:00')),[NEW,false],'exactly 3.5 days before');
   assert.deepEqual(state(addDoseFields('2026-11-24','05:01')),[NEW,true]);
   assert.deepEqual(state(addDoseFields('2026-11-27','')),[NEW,false],'no time entered yet');
-  assert.equal(state(addDoseFields('2026-11-27','17:30')),null,'a future planned dose');
+  // 438a: up to an hour ahead is a logged dose, so the checkbox keeps its rules; later Log dose refuses the time.
+  assert.deepEqual(state(addDoseFields('2026-11-27','17:30')),[NEW,true],'27.5 minutes ahead');
+  assert.deepEqual(state(addDoseFields('2026-11-27','18:02')),[NEW,true],'59.5 minutes ahead');
+  assert.equal(state(addDoseFields('2026-11-27','18:03')),null,'60.5 minutes ahead: a time Log dose refuses');
   assert.equal(state({...addDoseFields('2026-11-27','17:02'),repeat_days:'7'}),null,'Repeat filled');
   assert.equal(state({...addDoseFields('2026-11-27','17:02'),medication_id:'ozempic'}),null,'no due slot for that medicine');
   const dose=jabController.plannedDose(data,addDoseFields('2026-11-27','17:02'),now),html=jabController.plannedDoseHTML(data,dose,now);
@@ -175,7 +178,7 @@ test('404a Add dose: one checkbox only for exactly one due slot of the chosen me
   assert.equal(state(addDoseFields('2026-11-27','17:02')),null);
 });
 
-// Add dose as app.js opens and saves it (openJab), against the real routes above.
+// Log dose (Add dose until 440a) as app.js opens and saves it (openJab), against the real routes above.
 const element=()=>({handlers:{},dataset:{},hidden:false,disabled:false,innerHTML:'',textContent:'',addEventListener(type,fn){(this.handlers[type]??=[]).push(fn);},async fire(type,event={}){for(const fn of this.handlers[type]??[])await fn(event);}});
 class FormDataDouble {
   constructor(form){this.values=[...Object.entries(form.values),...form.planned()];}
@@ -193,8 +196,9 @@ async function addDose(h,values,t) {
     return {html,dataset:{plannedKey:attr('data-planned-key')},box:{value:attr('value'),checked:/ checked>/.test(html),dataset:{scheduledAt:attr('data-scheduled-at')}},
       remove(){state.field=null;},set outerHTML(next){state.field=build(next);}};
   };
-  const controls=Object.fromEntries(['[type="submit"]','#jab-error','#planned-jab-note','#repeat-plan','[name="medication_id"]','#med-warning','#jab-site-field','#jab-pain-field','#pen-field'].map(k=>[k,element()]));
-  controls['#planned-jab-note'].insertAdjacentHTML=(position,html)=>{assert.equal(position,'beforebegin');state.added++;state.field=build(html);};
+  // 438a: the checkbox goes before Repeat, where the removed planned-dose note was.
+  const controls=Object.fromEntries(['[type="submit"]','#jab-error','.repeat-jab','#repeat-plan','[name="medication_id"]','#med-warning','#jab-site-field','#jab-pain-field','#pen-field'].map(k=>[k,element()]));
+  controls['.repeat-jab'].insertAdjacentHTML=(position,html)=>{assert.equal(position,'beforebegin');state.added++;state.field=build(html);};
   const form={...element(),values:{...values},planned:()=>state.field?.box.checked?[['planned_dose',state.field.box.value]]:[],querySelectorAll:()=>[],
     querySelector:s=>s==='#planned-dose-field'?state.field:s==='[name="planned_dose"]'?state.field?.box??null:controls[s]??null};
   const dialog={...element(),showModal(){},close(){this.closed=true;},querySelector:s=>s==='form'?form:controls[s]??element()};
@@ -222,7 +226,8 @@ test('404a Add dose: the checkbox follows the medicine, time and Repeat, and kee
   await d.change({time:'17:01'});assert.equal(d.state.field.box.checked,true,'a new time sets the default again');
   await d.change({repeat_days:'7'});assert.equal(d.state.field,null,'hidden with Repeat');
   await d.change({repeat_days:''});assert.equal(d.state.field.box.checked,true);
-  await d.change({time:'17:30'});assert.equal(d.state.field,null,'hidden for a future planned dose');
+  await d.change({time:'17:30'});assert.equal(d.state.field.box.checked,true,'27.5 minutes ahead is a logged dose (438a)');
+  await d.change({time:'18:03'});assert.equal(d.state.field,null,'hidden for a time Log dose refuses (438a)');
   await d.change({time:'17:02',medication_id:'ozempic'},'change');assert.equal(d.state.field,null,'no due slot for Ozempic');
   await d.change({medication_id:'mounjaro'},'change');assert.equal(d.state.field.box.checked,true);
   await d.change({date:'2026-11-23',time:'09:00'});assert.equal(d.state.field.box.checked,false,'outside the limit');
@@ -298,14 +303,19 @@ test('404a the occurrence POST checks the planned time it is given; without one 
   assert.equal((await h.call('occurrences/'+h.second.id+':2026-12-04','POST',{jab,scheduled_at:'2026-12-04T16:00:00.000Z'})).status,201,'any planned slot, as Taken');
   assert.equal((await h.call('occurrences/'+h.second.id+':2026-12-04','POST',{jab})).data.error,'This occurrence is already linked. Edit its logged dose.');
 });
-test('404a an ordinary Add dose with no due slot keeps the plan-tidy-1 markup and request byte for byte',async t=>{
+test('404a an ordinary Log dose with no due slot keeps the plan-tidy-1 markup, apart from 438a and 440a, and the request byte for byte',async t=>{
   const hash=text=>createHash('sha256').update(text).digest('hex');
-  // sha256 of renderJabForm from the plan-tidy-1 baseline for the same two fixtures.
+  // sha256 of renderJabForm from the plan-tidy-1 baseline for the same two fixtures. 440a renames the
+  // dialog and 438a removes the hidden planned-dose note; undoing exactly those two gives the baseline bytes.
+  const baseline=html=>{
+    for(const part of ['<h2 id="dialog-title">Log dose</h2>','<div class="repeat-jab">'])assert.equal(html.split(part).length,2,part);
+    return html.replace('<h2 id="dialog-title">Log dose</h2>','<h2 id="dialog-title">Add dose</h2>').replace('<div class="repeat-jab">','<p id="planned-jab-note" class="fine" hidden>This will be saved as a planned dose.</p><div class="repeat-jab">');
+  };
   const none=withLogs(plannerFixture());none.plans=[];
-  assert.equal(hash(renderJabForm(none,{now:FIXTURE_NOW})),'96da11f67ecf1f7c127ae6b74e0fef750280f53a66968fb8207942994ef9d09b');
+  assert.equal(hash(baseline(renderJabForm(none,{now:FIXTURE_NOW}))),'96da11f67ecf1f7c127ae6b74e0fef750280f53a66968fb8207942994ef9d09b');
   const linked=dueMatchFixture();linked.jabs.unshift(probe(linked,Date.parse('2026-11-27T16:02:00Z'),'sample-nov-27'));
   linked.occurrence_overrides.push({plan_id:'sample-weekly-plan-2',original_date:'2026-11-27',scheduled_at:null,status:'done',logged_jab_id:'sample-nov-27'});
-  assert.equal(hash(renderJabForm(linked,{now:DUE_MATCH_NOW})),'e4d9e76f172ad6a500d5f78c5c76164bcc41b57ed748098defa53f153c1cadc4');
+  assert.equal(hash(baseline(renderJabForm(linked,{now:DUE_MATCH_NOW}))),'e4d9e76f172ad6a500d5f78c5c76164bcc41b57ed748098defa53f153c1cadc4');
   assert.equal(jabController.plannedDose(linked,addDoseFields('2026-11-27','17:02'),DUE_MATCH_NOW),null);
   // Live: the slot was already answered, so nothing is added and the request is today's.
   const h=await realCase(t);assert.equal((await h.call('occurrences/'+h.slot,'POST',{jab:dose('2026-11-27T15:58:00.000Z',5)})).status,201);
@@ -329,15 +339,15 @@ test('due-match-1 previews: three standalone pages show the card with Taken and 
   const card=pages[0].match(/<section class="panel due-card"[\s\S]*?<\/section>/)[0];
   assert.match(card,/<h3>Mounjaro <span class="muted">· 5.mg<\/span><\/h3><p class="entry-date">Fri 27 Nov · 17:00 · CET<\/p>/);
   assert.doesNotMatch(card,/You logged one|Yes, that was it/);assert.match(card,/class="primary" data-due-id="sample-weekly-plan-2:2026-11-27" data-due-action="taken">Taken</);
-  // 02 and 03: Add dose with the checkbox before the planned-dose note, ticked at 17:02 and unticked on Mon 23 Nov 09:00.
+  // 02 and 03: Log dose (440a) with the checkbox before Repeat (438a removed the planned-dose note), ticked at 17:02 and unticked on Mon 23 Nov 09:00.
   for(const [i,date,time,checked] of [[1,'2026-11-27','17:02',true],[2,'2026-11-23','09:00',false]]){
-    assert.match(pages[i],/<h2 id="dialog-title">Add dose<\/h2>/);
+    assert.match(pages[i],/<h2 id="dialog-title">Log dose<\/h2>/);assert.doesNotMatch(pages[i],/planned-jab-note|saved as a planned dose/);
     assert.ok(pages[i].includes(`name="date" type="date" required value="${date}"`)&&pages[i].includes(`name="time" type="time" required value="${time}"`),date);
-    assert.match(pages[i],new RegExp(`<input type="checkbox" name="planned_dose" value="sample-weekly-plan-2:2026-11-27" data-scheduled-at="2026-11-27T16:00:00\\.000Z"${checked?' checked':''}><span>This is my planned dose for Fri 27 Nov · 17:00</span></label><p id="planned-jab-note" class="fine" hidden>`));
+    assert.match(pages[i],new RegExp(`<input type="checkbox" name="planned_dose" value="sample-weekly-plan-2:2026-11-27" data-scheduled-at="2026-11-27T16:00:00\\.000Z"${checked?' checked':''}><span>This is my planned dose for Fri 27 Nov · 17:00</span></label><div class="repeat-jab">`));
     assert.match(pages[i],/<button class="primary full" type="submit">Log dose<\/button>/);
     assert.equal((pages[i].match(/name="planned_dose"/g)??[]).length,1);
   }
 });
 test('due-match-1 shell: the version is bumped and the changed modules stay in the shell',()=>{
-  assert.equal(SHELL_VERSION,'overview-day-3');for(const path of ['/lib/due.js','/lib/due-ui.js','/lib/jab-controller.js','/app.js'])assert.ok(SHELL_PATHS.includes(path),path);
+  assert.equal(SHELL_VERSION,'log-dose-1');for(const path of ['/lib/due.js','/lib/due-ui.js','/lib/jab-controller.js','/app.js'])assert.ok(SHELL_PATHS.includes(path),path);
 });

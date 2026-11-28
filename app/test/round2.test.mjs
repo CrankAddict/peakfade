@@ -9,9 +9,10 @@ import { DatabaseSync } from 'node:sqlite';
 import { createContext, runInContext } from 'node:vm';
 import { database } from './d1.mjs';
 import { createApp } from '../server/worker.js';
+import { planDose } from './plan-intent.mjs';
 import { DAY } from '../public/lib/engine.js';
 import { editedInstant } from '../public/lib/time.js';
-import { jabFlow } from '../public/lib/jab-flow.js';
+import { jabFlow, LOG_AHEAD_MS, FUTURE_LOG_ERROR } from '../public/lib/jab-flow.js';
 import { attributeEffect, cycleGrid, yourLogs, feelingAt } from '../public/lib/logs.js';
 import { defaultPhaseTexts } from '../public/lib/phases.js';
 import * as jabController from '../public/lib/jab-controller.js';
@@ -34,42 +35,59 @@ function harness(t) {
   const apps=Object.fromEntries(['a','b'].map(u=>[u,createApp({authenticate:async()=>({email:`${u}@example.test`,verified:true}),now:()=>time})]));
   async function raw(user,path,method='GET',body){return apps[user].fetch(new Request('https://journal.test/api/'+path,{method,headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)}),{DB});}
   async function call(...args){const r=await raw(...args);return {status:r.status,data:await r.json()};}
-  return {DB,raw,call,setTime:value=>time=value};
+  // 438a: the planned branch of add-jab, as the API and MCP plan action reaches it (plan-intent.mjs).
+  async function plan(user,body){await call(user,'bootstrap');return planDose(DB,`${user}@example.test`,body,time);}
+  return {DB,raw,call,plan,setTime:value=>time=value};
 }
 const expectStatus=(r,status)=>{assert.equal(r.status,status,JSON.stringify(r.data));return r.data;};
-test('Add dose switches exactly at now and both repeat branches keep dose and local clock across DST',()=>{
-  for(const delta of [-1,0,1]) {
+test('438a Log dose logs up to an hour after now and refuses later; the plan action plans after now; both repeat branches keep dose and local clock across DST',()=>{
+  for(const delta of [-1,0,1,LOG_AHEAD_MS]) {
     const flow=jabFlow({...jab,occurred_at:new Date(NOW+delta).toISOString()},null,settings,NOW);
-    assert.equal(flow.planned,delta>0);assert.equal(flow.button,delta>0?'Plan dose':'Log dose');
+    assert.equal(flow.planned,false);assert.equal(flow.plan,null);assert.equal(Object.hasOwn(flow,'button'),false);
   }
+  assert.equal(LOG_AHEAD_MS,3600000);
+  assert.throws(()=>jabFlow({...jab,occurred_at:new Date(NOW+LOG_AHEAD_MS+1).toISOString()},null,settings,NOW),{name:'RangeError',message:FUTURE_LOG_ERROR});
+  assert.throws(()=>jabFlow({...jab,occurred_at:new Date(NOW+LOG_AHEAD_MS+1).toISOString()},7,settings,NOW),{message:FUTURE_LOG_ERROR},'Repeat: the same rule for the first dose');
+  for(const delta of [-1,0])assert.throws(()=>jabFlow({...jab,occurred_at:new Date(NOW+delta).toISOString()},null,settings,NOW,{plan:true}),/time after now/);
+  for(const delta of [1,DAY])assert.equal(jabFlow({...jab,occurred_at:new Date(NOW+delta).toISOString()},null,settings,NOW,{plan:true}).planned,true);
   for(const planned of [false,true]){
-    const at=Date.parse('2030-03-24T11:00:00Z'),flow=jabFlow({...jab,occurred_at:new Date(at).toISOString()},7,settings,at+(planned?-1:0));
+    const at=Date.parse('2030-03-24T11:00:00Z'),flow=jabFlow({...jab,occurred_at:new Date(at).toISOString()},7,settings,at+(planned?-1:0),{plan:planned});
     assert.equal(flow.plan.start_date,planned?'2030-03-24':'2030-03-31');assert.equal(flow.plan.local_time,'12:00');assert.equal(flow.plan.dose,.8);
     const next=planner.occurrence({...flow.plan,id:'p'},'2030-03-31');assert.equal(next.at,Date.parse('2030-03-31T10:00:00Z'));
   }
   for(const repeat of [0,91,1.5,'7'])assert.throws(()=>jabFlow(jab,repeat,settings,NOW),/1 to 90/);
   for(const repeat of [1,90])assert.equal(jabFlow(jab,repeat,settings,NOW).repeat,repeat);
 });
-test('API log/plan boundary stores actual and planned separately, including subminute future instants',async t=>{
-  const {call}=harness(t);
-  for(const delta of [-1,0,1]) {
+test('438a add-jab boundary: the app logs up to an hour ahead and saves nothing later; only the plan intent plans, including subminute future instants',async t=>{
+  const {call,plan,DB}=harness(t);
+  for(const delta of [-1,0,1,LOG_AHEAD_MS]) {
     const r=expectStatus(await call('a','add-jab','POST',{jab:{...jab,occurred_at:new Date(NOW+delta).toISOString()}}),201);
-    assert.equal(r.kind,delta>0?'planned':'logged');assert.equal(r.logged_jab_id===null,delta>0);
-    if(delta>0){const o=expectStatus(await call('a',`occurrences/${r.plan_id}:2030-03-14`),200);assert.equal(o.at,NOW+delta);assert.equal(o.notes,jab.notes);assert.equal(o.site_id,jab.site_id);}
+    assert.equal(r.kind,'logged');assert.equal(typeof r.logged_jab_id,'string');assert.equal(r.plan_id,null);
   }
-  const d=(await call('a','bootstrap')).data;assert.equal(d.jabs.length,2);assert.equal(d.plans.length,1);assert.equal(d.plans[0].rule,'single');
+  for(const body of [{jab:{...jab,occurred_at:new Date(NOW+LOG_AHEAD_MS+1).toISOString()}},{jab:{...jab,occurred_at:new Date(NOW+DAY).toISOString()},repeat_days:7}]){
+    const refused=await call('a','add-jab','POST',body);assert.equal(refused.status,400);assert.equal(refused.data.error,FUTURE_LOG_ERROR);
+  }
+  const r=expectStatus(await plan('a',{jab:{...jab,occurred_at:new Date(NOW+1).toISOString()}}),201);
+  assert.equal(r.kind,'planned');assert.equal(r.logged_jab_id,null);
+  const o=expectStatus(await call('a',`occurrences/${r.plan_id}:2030-03-14`),200);assert.equal(o.at,NOW+1);assert.equal(o.notes,jab.notes);assert.equal(o.site_id,jab.site_id);
+  assert.equal((await plan('a',{jab})).data.error,'A planned dose needs a time after now.');
+  const d=(await call('a','bootstrap')).data;assert.equal(d.jabs.length,4);assert.equal(d.plans.length,1);assert.equal(d.plans[0].rule,'single');
+  assert.deepEqual(DB.sqlite.prepare('SELECT occurred_at FROM jabs ORDER BY occurred_at').all().map(row=>row.occurred_at),[-1,0,1,LOG_AHEAD_MS].map(delta=>new Date(NOW+delta).toISOString()));
 });
 test('repeat after a logged dose starts N days later; a planned series includes its first chosen date',async t=>{
-  const {call}=harness(t);await call('a','settings','PUT',settings);await call('b','settings','PUT',settings);
+  const {call,plan}=harness(t);await call('a','settings','PUT',settings);await call('b','settings','PUT',settings);
   for(const [user,offset,start] of [['a',0,'2030-03-21'],['b',DAY,'2030-03-15']]){
-    const r=expectStatus(await call(user,'add-jab','POST',{jab:{...jab,occurred_at:new Date(NOW+offset).toISOString()},repeat_days:7}),201);
+    const body={jab:{...jab,occurred_at:new Date(NOW+offset).toISOString()},repeat_days:7};
+    // 438a: a planned series comes from the plan action only; the app refuses that first dose.
+    if(offset)assert.equal((await call(user,'add-jab','POST',body)).data.error,FUTURE_LOG_ERROR);
+    const r=expectStatus(await (offset?plan(user,body):call(user,'add-jab','POST',body)),201);
     const d=(await call(user,'bootstrap')).data,p=d.plans.find(p=>p.id===r.plan_id);
     assert.equal(d.jabs.length,user==='a'?1:0);assert.equal(p.start_date,start);assert.equal(p.local_time,'12:00');assert.equal(p.dose,.8);assert.equal(p.interval_days,7);
     assert.equal(planner.occurrence(p,start).dose,.8);
   }
 });
 test('repeat replaces only the chosen medication from its start date and preserves earlier occurrences',async t=>{
-  const {call}=harness(t);await call('a','settings','PUT',settings);
+  const {call,plan:planDose}=harness(t);await call('a','settings','PUT',settings);
   const plan={medication_id:'ozempic',rule:'interval',interval_days:7,start_date:'2030-03-01',local_time:'12:00',timezone:zone,dose:.7};
   const old=expectStatus(await call('a','plans','POST',plan),201),other=expectStatus(await call('a','plans','POST',{...plan,medication_id:'wegovy'}),201);
   const r=expectStatus(await call('a','add-jab','POST',{jab,repeat_days:7}),201),state=(await call('a','bootstrap')).data;
@@ -77,8 +95,8 @@ test('repeat replaces only the chosen medication from its start date and preserv
   assert.equal(prior.valid_until_at,'2030-03-20T23:00:00.000Z');assert.equal(next.replaces_id,old.id);assert.equal(next.valid_from_at,prior.valid_until_at);
   assert.ok(planner.occurrence(prior,'2030-03-15'));assert.equal(planner.occurrence(prior,'2030-03-22'),null);assert.ok(planner.occurrence(next,'2030-03-21'));
   assert.equal(state.plans.find(p=>p.id===other.id).valid_until_at,null);
-  // A single planned dose does not silently end an existing recurrence.
-  expectStatus(await call('a','add-jab','POST',{jab:{...jab,occurred_at:new Date(NOW+DAY).toISOString()}}),201);
+  // A single planned dose (the plan action, 438a) does not silently end an existing recurrence.
+  expectStatus(await planDose('a',{jab:{...jab,occurred_at:new Date(NOW+DAY).toISOString()}}),201);
   assert.equal((await call('a',`plans/${r.plan_id}`)).data.valid_until_at,null);
 });
 test('multiple current plans require selection, stale/foreign replacements cannot create a partial jab',async t=>{
@@ -91,18 +109,22 @@ test('multiple current plans require selection, stale/foreign replacements canno
   assert.equal((await call('a','jabs')).data.length,1);assert.equal((await call('b','jabs')).data.length,0);
 });
 test('replacement after a timezone change keeps the chosen first future instant',async t=>{
-  const {call}=harness(t);await call('a','settings','PUT',{timezone:'Asia/Tokyo',time_format:'24'});
+  const {call,plan}=harness(t);await call('a','settings','PUT',{timezone:'Asia/Tokyo',time_format:'24'});
   const p=expectStatus(await call('a','plans','POST',{medication_id:'ozempic',rule:'interval',interval_days:7,start_date:'2030-03-01',local_time:'12:00',timezone:'America/Los_Angeles',dose:.8}),201);
   const first='2030-03-14T15:10:00.000Z'; // 15 Mar in Tokyo, 14 Mar in the old plan zone.
-  const saved=expectStatus(await call('a','add-jab','POST',{jab:{...jab,occurred_at:first},repeat_days:7}),201);
+  // 438a: four hours ahead is a planned series (the plan action); the app refuses it.
+  assert.equal((await call('a','add-jab','POST',{jab:{...jab,occurred_at:first},repeat_days:7})).data.error,FUTURE_LOG_ERROR);
+  const saved=expectStatus(await plan('a',{jab:{...jab,occurred_at:first},repeat_days:7}),201);
   const o=expectStatus(await call('a',`occurrences/${saved.plan_id}:2030-03-15`),200);assert.equal(o.at,Date.parse(first));
   assert.equal((await call('a',`plans/${p.id}`)).data.valid_until_at,new Date(NOW).toISOString());
 });
 test('invalid repeat/real-only fields and cross-account site/vial references fail without writes',async t=>{
-  const {call}=harness(t),future={...jab,occurred_at:new Date(NOW+DAY).toISOString()};
+  const {call,plan}=harness(t),future={...jab,occurred_at:new Date(NOW+DAY).toISOString()};
   const site=expectStatus(await call('a','sites','POST',{name:'Private site',position:20,active:1}),201);
   const vial=expectStatus(await call('a','vials','POST',{type:'Pen',name:'A',medication_id:'ozempic',total_mg:6.4,total_ml:1.2,active:1}),201);
   for(const body of [{jab,repeat_days:0},{jab,repeat_days:91},{jab:{...future,pain:'None'}},{jab:{...future,vial_id:vial.id}},{jab:{...jab,pain:'No pain'}},{jab:{...jab,pain:'Unbearable'}},{jab:{...jab,dose:0}}])assert.equal((await call('a','add-jab','POST',body)).status,400,JSON.stringify(body));
+  // The planned branch (the plan action since 438a) still refuses fields of actual doses.
+  for(const body of [{jab:{...future,pain:'None'}},{jab:{...future,vial_id:vial.id}}])assert.match((await plan('a',body)).data.error,/apply only to logged doses/,JSON.stringify(body));
   for(const change of [{site_id:site.id},{vial_id:vial.id}])assert.equal((await call('b','add-jab','POST',{jab:{...jab,...change},repeat_days:7})).status,400);
   const state=(await call('a','bootstrap')).data;assert.equal(state.jabs.length,0);assert.equal(state.plans.length,0);
 });
@@ -118,8 +140,8 @@ test('existing replace-from-date rejection and a raced plan deletion roll back t
   assert.equal((await call('a','jabs')).data.length,0);assert.equal((await call('a','plans')).data.length,1);
 });
 test('planned site and notes survive editing and Mark as taken with new pain choices',async t=>{
-  const {call,setTime}=harness(t),future={...jab,occurred_at:new Date(NOW+DAY).toISOString()};
-  const saved=expectStatus(await call('a','add-jab','POST',{jab:future}),201);
+  const {call,plan,setTime}=harness(t),future={...jab,occurred_at:new Date(NOW+DAY).toISOString()};
+  const saved=expectStatus(await plan('a',{jab:future}),201);
   const p=(await call('a',`plans/${saved.plan_id}`)).data;
   const revised=expectStatus(await call('a',`plans/${p.id}`,'PUT',{plan:{medication_id:'ozempic',rule:'single',dates:['2030-03-15'],start_date:'2030-03-15',local_time:'11:00',timezone:'UTC',dose:.9}}),200);
   const route=`occurrences/${revised.id}:2030-03-15`,o=expectStatus(await call('a',route),200);
@@ -209,21 +231,27 @@ test('migration 0008 maps all legacy pains and preserves jab bytes, links, const
   assert.throws(()=>db.exec("UPDATE jabs SET vial_id='foreign' WHERE id='1'"),/ownership/);
   db.exec("DELETE FROM jabs WHERE id='0'");assert.equal(db.prepare('SELECT status FROM occurrence_overrides').get().status,'planned');assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
 });
-test('real Add dose controller changes visible controls, replaces disclosure, saves both modes and records timed check-ins',async t=>{
+test('real Log dose controller keeps one mode, logs up to an hour ahead, refuses later on the time field, replaces disclosure and records timed check-ins',async t=>{
   // Bounded DOM/event doubles exercise the shipped handlers. They do not
   // claim native dialog layout, focus or browser interaction validation.
   const previous=globalThis.FormData;t.after(()=>{globalThis.FormData=previous;});
   const Form=class{constructor(form){this.values=Object.entries(form.values??{});}[Symbol.iterator](){return this.values[Symbol.iterator]();}};
   globalThis.FormData=Form;
   const data=withLogs(plannerFixture()),calls=[],intervals=new Map();let clock=NOW,sequence=0;
-  // due-match-1: insertAdjacentHTML records the planned-dose checkbox Add dose adds beside the note
+  // due-match-1: insertAdjacentHTML records the planned-dose checkbox Log dose adds before Repeat
   // (this fixture has one due Ozempic slot, so it is added, unticked, and the requests stay the same).
   const el=()=>({contains(){return true;},innerHTML:'',textContent:'',hidden:false,dataset:{},listeners:{},added:[],insertAdjacentHTML(position,html){this.added.push([position,html]);},addEventListener(name,fn){this.listeners[name]=fn;}});
-  const nodes={'#app':el(),'#dialog-root':el(),'#message':el()},button=el(),note=el(),replace=el(),error=el(),med=el(),from=el(),pain=el(),close=el();
+  const nodes={'#app':el(),'#dialog-root':el(),'#message':el()},button=el(),repeatJab=el(),replace=el(),error=el(),med=el(),from=el(),pain=el(),close=el(),clockQuestion=el();
+  // 438a: the time error is added after the clock question and removed again; the visible time input carries aria-invalid.
+  let timeError=null;clockQuestion.insertAdjacentHTML=(position,html)=>{clockQuestion.added.push([position,html]);timeError={html,remove(){timeError=null;}};};
+  const attributes=new Map([['aria-describedby','jab-time-example']]),timeInput={getAttribute:name=>attributes.get(name)??null,setAttribute:(name,value)=>attributes.set(name,value),removeAttribute:name=>attributes.delete(name)};
   const labels=[from,pain].map(select=>({...el(),querySelector:()=>select}));
-  const form={...el(),values:{date:'2030-03-14',time:'12:00',fold:'reject',medication_id:'ozempic',dose:'.8',site_id:'site-1',pain:'Mild',notes:'From form',vial_id:'synthetic-pen',repeat_days:''},
-    querySelector:s=>({'[type="submit"]':button,'#planned-jab-note':note,'#repeat-plan':replace,'#jab-error':error}[s]),querySelectorAll:()=>labels};
-  const dialog={...el(),showModal(){this.open=true;button.disabled=false;},close(){this.open=false;this.listeners.close();},querySelector:s=>({'form':form,'[data-action="close"]':close,'[name="medication_id"]':med,'[name="vial_id"]':from,'#med-warning':el()}[s])};
+  // The form runs every listener of an event in order, as the DOM does (the time error clears beside the refresh).
+  const form={...el(),handlers:{},addEventListener(name,fn){const list=this.handlers[name]??=[];list.push(fn);this.listeners[name]=event=>{let result;for(const handler of list)result=handler(event);return result;};},
+    values:{date:'2030-03-14',time:'12:00',fold:'reject',medication_id:'ozempic',dose:'.8',site_id:'site-1',pain:'Mild',notes:'From form',vial_id:'synthetic-pen',repeat_days:''},
+    querySelector:s=>({'[type="submit"]':button,'.repeat-jab':repeatJab,'#repeat-plan':replace,'#jab-error':error,'[data-clock-question]':clockQuestion,'#jab-time-error':timeError,'.time-input input':timeInput}[s]),querySelectorAll:()=>labels};
+  // Each opening renders a new form, so the previous opening's form listeners are gone.
+  const dialog={...el(),showModal(){this.open=true;button.disabled=false;form.handlers={};},close(){this.open=false;this.listeners.close();},querySelector:s=>({'form':form,'[data-action="close"]':close,'[name="medication_id"]':med,'[name="vial_id"]':from,'#med-warning':el()}[s])};
   nodes['#jab-dialog']=dialog;
   const location={hash:'#doses'},windowHandlers={};
   const context=createContext({renderWellness,loadWellness,hasAppMeasurements,parseDecimal,...render,...dueUI,...chart,planner,plannerUI,logsUI,logsController,jabController,sessionUI,entryTime,setupUI,editedInstant,DAY,BRAND:{name:'Peakfade'},FormData:Form,
@@ -234,12 +262,25 @@ test('real Add dose controller changes visible controls, replaces disclosure, sa
   installCoachHarness(context);
   runInContext(readFileSync(new URL('../public/app.js',import.meta.url),'utf8').replace(/^import .*;\n/gm,''),context);await new Promise(resolve=>setImmediate(resolve));
   const click=dataset=>nodes['#app'].listeners.click({target:{closest:()=>({dataset,hasAttribute:()=>false})}});
-  await click({action:'log'});assert.equal(button.textContent,'Log dose');assert.ok(labels.every(l=>!l.hidden));
-  form.values.time='12:01';form.values.repeat_days='7';form.listeners.input();assert.equal(button.textContent,'Plan dose');assert.equal(note.hidden,false);assert.ok(labels.every(l=>l.hidden));assert.ok(from.disabled&&pain.disabled);
-  assert.match(replace.innerHTML,/Replaces your current plan for this medication from 14 Mar/);assert.doesNotMatch(replace.innerHTML,/2030/);
-  clock=NOW+60000;for(const fn of intervals.values())fn();assert.equal(button.textContent,'Log dose');assert.equal(note.hidden,true);assert.ok(labels.every(l=>!l.hidden));assert.match(replace.innerHTML,/from 21 Mar/);
+  const unchanged=()=>{assert.equal(button.textContent,'');assert.ok(labels.every(l=>!l.hidden&&!l.querySelector().disabled));};
+  await click({action:'log'});unchanged();assert.equal(repeatJab.added.length,1,'the planned-dose checkbox goes before Repeat');assert.equal(repeatJab.added[0][0],'beforebegin');
+  // 12:01 with Repeat: one minute ahead is a logged dose; its series starts 7 days later. Pain and supplies stay.
+  form.values.time='12:01';form.values.repeat_days='7';form.listeners.input();unchanged();
+  assert.match(replace.innerHTML,/Replaces your current plan for this medication from 21 Mar/);assert.doesNotMatch(replace.innerHTML,/2030/);
+  // 13:01 is more than an hour ahead: no replacement line, and saving is refused on the time field without a request.
+  form.values.time='13:01';form.listeners.input();assert.equal(replace.innerHTML,'');unchanged();
+  await form.listeners.submit({preventDefault(){},currentTarget:form});
+  assert.equal(calls.filter(c=>c.url==='/api/add-jab').length,0);assert.equal(dialog.open,true);assert.equal(button.disabled,false);assert.equal(error.textContent,'');
+  assert.deepEqual(clockQuestion.added,[['afterend',jabController.futureErrorHTML()]]);
+  assert.equal(timeError.html,'<p class="form-error" id="jab-time-error" role="alert">That&#39;s in the future. Log a dose once you&#39;ve taken it. To plan one, use <a href="#plan" data-plan-link>Plan</a>.</p>');
+  assert.equal(attributes.get('aria-invalid'),'true');assert.equal(attributes.get('aria-describedby'),'jab-time-example jab-time-error');
+  // At 12:01 the timed refresh finds 13:01 exactly an hour ahead, which may be logged. Editing the time clears the error.
+  clock=NOW+60000;for(const fn of intervals.values())fn();assert.match(replace.innerHTML,/from 21 Mar/);assert.ok(timeError,'the error stays until the time is edited');
+  clock=NOW;form.values.time='12:01';form.listeners.input({target:form});assert.equal(timeError,null);assert.equal(attributes.has('aria-invalid'),false);assert.equal(attributes.get('aria-describedby'),'jab-time-example');
+  assert.match(replace.innerHTML,/from 21 Mar/);
   clock=NOW;form.listeners.change();await form.listeners.submit({preventDefault(){},currentTarget:form});
-  let saved=calls.find(c=>c.url==='/api/add-jab');assert.equal(saved.body.jab.pain,null);assert.equal(saved.body.jab.vial_id,null);assert.equal(saved.body.repeat_days,7);assert.equal(saved.body.jab.dose,.8);assert.equal(dialog.open,false);
+  let saved=calls.find(c=>c.url==='/api/add-jab');assert.equal(saved.body.jab.pain,'Mild');assert.equal(saved.body.jab.vial_id,'synthetic-pen');assert.equal(saved.body.repeat_days,7);assert.equal(saved.body.jab.dose,.8);
+  assert.equal(saved.body.jab.occurred_at,'2030-03-14T11:01:00.000Z');assert.equal(dialog.open,false);
   await click({action:'log'});form.values.time='12:00';form.values.repeat_days='';form.listeners.input();await form.listeners.submit({preventDefault(){},currentTarget:form});
   saved=calls.filter(c=>c.url==='/api/add-jab').at(-1);assert.equal(saved.body.jab.pain,'Mild');assert.equal(saved.body.jab.vial_id,'synthetic-pen');assert.equal(saved.body.repeat_days,null);
   location.hash='#wellness';windowHandlers.hashchange();

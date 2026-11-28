@@ -723,6 +723,14 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
   entryTime.bindTimeFields(dialog.querySelector('form'),{settings:timeSettings,original:original?.occurred_at??occurrence?.scheduled_at});
   jabController.bindSiteManagement(dialog,{confirmLeave:message=>current()&&confirm(message),navigate:()=>{if(!current())return;if(location.hash==='#settings/sites')draw();else location.hash='#settings/sites';}});
   jabController.bindSupplyManagement(dialog,{confirmLeave:message=>current()&&confirm(message),navigate:()=>{if(!current())return;if(location.hash==='#supplies')draw();else location.hash='#supplies';}});
+  // 438a: "Plan" in the time error opens the Plan page; Log dose cannot save that time.
+  dialog.addEventListener('click',event=>{
+    if(!current()||!event.target.closest('[data-plan-link]'))return;
+    event.preventDefault();dialog.close();if(location.hash==='#plan')draw();else location.hash='#plan';
+  });
+  // A changed date, time or zone (also Now and Use planned time) clears the time error; saving checks again.
+  const timeForm=dialog.querySelector('form'),timeChanged=event=>{const target=event?.target;if(target===timeForm||target?.closest?.('.date-time-grid,[data-zone-picker]'))jabController.clearTimeError(timeForm);};
+  timeForm.addEventListener('input',timeChanged);timeForm.addEventListener('change',timeChanged);
   if(showZone){dialog.querySelector('[data-zone-picker]').hidden=false;dialog.querySelector('[data-zone-toggle]').setAttribute('aria-expanded','true');dialog.querySelector('[name="timezone"]').focus();}
   dialog.addEventListener('click',event=>{
     if(!current())return;
@@ -755,24 +763,38 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
   }else{
     const form=dialog.querySelector('form'),refresh=()=>jabController.refreshVialUnits(form,data,original);
     form.addEventListener('input',refresh);form.addEventListener('change',refresh);refresh();
+    // 438a item 2: the planned-time line follows the entered date and time, and the clock for Use planned time.
+    if(occurrence){
+      const line=()=>{if(current())jabController.refreshPlannedTime(form,data,occurrence,Date.now());};
+      form.addEventListener('input',line);form.addEventListener('change',line);line();modeTimer=setInterval(line,1000);
+      form.addEventListener('click',event=>{if(current()&&event.target.closest('[data-use-planned]')){event.preventDefault();jabController.usePlannedTime(form,data,occurrence);}});
+    }
   }
   dialog.querySelector('form').addEventListener('submit',async event=>{
     if(!current())return;
     event.preventDefault();const form=event.currentTarget,button=form.querySelector('[type="submit"]');if(button.disabled||session.status!=='ready')return;button.disabled=true;
     try {
+      jabController.clearTimeError(form);
       const formData=new FormData(form),f=Object.fromEntries(formData),occurred_at=entryTime.entryInstant(original?.occurred_at??occurrence?.scheduled_at,f,timeSettings);
       if(form.querySelector('#used-supplies'))f.used_supply_ids=formData.getAll('used_supply_ids');
       const payload={occurred_at,timezone:f.timezone??timeSettings.timezone,medication_id:f.medication_id,...customDoseUnit(data,f.medication_id),dose:parseDecimal(f.dose,{min:.000001}),site_id:f.site_id||null,...(data.choices.find(m=>m.id===f.medication_id)?.route==='By mouth'?{}:{pain:f.pain||null}),notes:f.notes,vial_id:f.vial_id||null,...(f.used_supply_ids!==undefined?{used_supply_ids:f.used_supply_ids}:{})};
-      let saved;
       if(!id&&!occurrence){const next=jabController.addition(f,data,Date.now()),link=jabController.plannedDoseLink(form,f,next);
         // due-match-1 (404a item 2): ticked, one write logs the dose and links it to that slot, as Taken on the card does.
-        if(link)saved=await api(`occurrences/${link.id}`,'POST',{jab:next.body.jab,scheduled_at:link.scheduled_at});
+        if(link)await api(`occurrences/${link.id}`,'POST',{jab:next.body.jab,scheduled_at:link.scheduled_at});
         // 391a item 3: moves and skips the replaced plan cannot keep are named first, as in the plan editor.
         else if(jabController.holdForRemoved(form,data,next.body,Date.now())){button.disabled=false;return;}
-        else saved=await api('add-jab','POST',next.body);}
-      else await (due?dueApi:api)(occurrence?`occurrences/${occurrence.id}`:`jabs/${id}`,id?'PUT':'POST',occurrence?{jab:payload}:payload);
-      if(!current())return;dialog.close();await load();if(current())message(saved?.kind==='planned'?'Planned dose saved.':'Dose saved.');
-    } catch(error){if(current()&&!error.stale){form.querySelector('#jab-error').textContent=error.message;button.disabled=false;}}
+        else await api('add-jab','POST',next.body);}
+      else{
+        // 438a: logging a planned dose follows Log dose's rule; Edit dose keeps its own.
+        if(occurrence&&jabController.tooFarAhead(Date.parse(occurred_at),Date.now()))throw new RangeError(jabController.FUTURE_LOG_ERROR);
+        await (due?dueApi:api)(occurrence?`occurrences/${occurrence.id}`:`jabs/${id}`,id?'PUT':'POST',occurrence?{jab:payload}:payload);
+      }
+      if(!current())return;dialog.close();await load();if(current())message('Dose saved.');
+    } catch(error){if(current()&&!error.stale){
+      // 438a: a time more than an hour ahead (here or from the server) is shown on the time field.
+      const future=error.message===jabController.FUTURE_LOG_ERROR;
+      form.querySelector('#jab-error').textContent=future?'':error.message;if(future)jabController.showTimeError(form);
+      button.disabled=false;}}
   });
 }
 function previewPlan(time=null) {

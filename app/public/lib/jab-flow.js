@@ -1,19 +1,29 @@
 import { localInput } from './time.js';
 import { addDays, validDate, wallInstant, validatePlan, localDate, carryOverrides } from './planner.js';
 
-export function jabTiming(jab,repeatDays,settings,now) {
+// 438a: Log dose never plans. A dose may be logged up to one hour after now
+// (about to take it, small clock differences); a later time is refused with
+// FUTURE_LOG_ERROR. The app and the server's log paths share this one rule.
+// Only the API and MCP plan action passes plan: true, for a time after now.
+export const LOG_AHEAD_MS=60*60*1000;
+export const FUTURE_LOG_ERROR="That's in the future. Log a dose once you've taken it. To plan one, use Plan.";
+export const logLimit=now=>now+LOG_AHEAD_MS;
+export const tooFarAhead=(at,now)=>at>logLimit(now);
+export function jabTiming(jab,repeatDays,settings,now,{plan=false}={}) {
   const raw=jab.occurred_at,at=Date.parse(raw);
   if(typeof raw!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(raw)||!Number.isFinite(at)||!validDate(raw.slice(0,10))||new Date(at).toISOString().slice(0,19)!==raw.slice(0,19))throw new RangeError('Enter a valid date and time.');
   const repeat=repeatDays==null||repeatDays===''?null:repeatDays;
   if(repeat!==null&&(!Number.isInteger(repeat)||repeat<1||repeat>90))throw new RangeError('Repeat must be 1 to 90 days.');
-  const planned=at>now,input=localInput(at,{...settings,time_format:'24'});
+  if(plan&&at<=now)throw new RangeError('A planned dose needs a time after now.');
+  if(!plan&&tooFarAhead(at,now))throw new RangeError(FUTURE_LOG_ERROR);
+  const planned=plan===true,input=localInput(at,{...settings,time_format:'24'});
   const startDate=planned?input.date:repeat?addDays(input.date,repeat):null;
   if(startDate&&!validDate(startDate))throw new RangeError('The repeat start date is outside 1900 to 2199.');
   const fold=wallInstant(input.date,input.time,settings.timezone,'earlier')===Math.floor(at/60000)*60000?'earlier':'later';
-  return {planned,at,repeat,startDate,localTime:input.time,fold,button:planned?'Plan dose':'Log dose'};
+  return {planned,at,repeat,startDate,localTime:input.time,fold};
 }
-export function jabFlow(jab,repeatDays,settings,now) {
-  const timing=jabTiming(jab,repeatDays,settings,now),{planned,repeat,startDate,localTime,fold}=timing;
+export function jabFlow(jab,repeatDays,settings,now,options={}) {
+  const timing=jabTiming(jab,repeatDays,settings,now,options),{planned,repeat,startDate,localTime,fold}=timing;
   const plan=planned||repeat?validatePlan({medication_id:jab.medication_id,rule:repeat?'interval':'single',interval_days:repeat,
     start_date:startDate,dates:repeat?[]:[startDate],dose:jab.dose,local_time:localTime,timezone:settings.timezone,fold}):null;
   return {...timing,plan};

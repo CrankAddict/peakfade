@@ -53,7 +53,7 @@ test('new and edited jab dialogs require a typed dose with no suggestions or cat
   const preview=readFileSync(new URL(previewName('../../preview/log-jab.html'),import.meta.url),'utf8');
   // Round 2 shows the unified new-jab entry point. Mark as taken still permits
   // the user's occurrence as the sole prefill, covered in planner-ui tests.
-  assert.match(preview,/>Add dose<\/h2>/);verify(preview);
+  assert.match(preview,/>Log dose<\/h2>/);verify(preview);
   assert.doesNotMatch(readFileSync(new URL(previewName('../public/app.js'),import.meta.url),'utf8'),/strengths/);
 });
 test('curves begin at the first jab and jab markers are above every path and guide',()=>{

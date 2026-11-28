@@ -8,6 +8,7 @@ import { occurrenceLink } from './occurrence-link.js';
 import { planModel } from './read-models.js';
 import { check, rowCheck } from './change-history.js';
 import { prepareNote } from './coach-notes.js';
+import { FUTURE_LOG_ERROR, logLimit, tooFarAhead } from '../public/lib/jab-flow.js';
 const stmt = (db, sql, ...args) => db.prepare(sql).bind(...args);
 const rows = async (db, sql, ...args) => (await stmt(db, sql, ...args).all()).results;
 const first = (db, sql, ...args) => stmt(db, sql, ...args).first();
@@ -133,7 +134,7 @@ export async function plannerApi({ request, db, uid, resource, id, body, now, ja
     const plan = match && (changes?.coach?withLinkedHistory(state.plans,state.occurrence_overrides):state.plans).find(p => p.id === match[1]);
     if (!plan || !validDate(match[2])) fail(404, 'Occurrence not found.');
     const o = occurrence(plan,match[2],state.occurrence_overrides);
-    // due-match-1 (404a item 2): Add dose sends the planned time it showed for the
+    // due-match-1 (404a item 2): Log dose sends the planned time it showed for the
     // slot it marks. Unless that slot is still the same planned, unlinked slot,
     // the save fails with the reload message and nothing is written.
     const shown = method === 'POST' && Object.hasOwn(body ?? {}, 'scheduled_at');
@@ -175,7 +176,9 @@ export async function plannerApi({ request, db, uid, resource, id, body, now, ja
     if (method === 'POST') {
       fields(body,['jab','scheduled_at']);
       if (o.status === 'skipped' || o.clock_gap) fail(409, 'Reset or move this occurrence before logging it.');
-      const {values,guards} = await jabValues(db,uid,body.jab,now), key = crypto.randomUUID();
+      // 438a: logging a planned dose follows Log dose's rule (jab-flow.js): up to one hour after now.
+      if (tooFarAhead(Date.parse(body.jab?.occurred_at), now())) fail(400, FUTURE_LOG_ERROR);
+      const {values,guards} = await jabValues(db,uid,body.jab,()=>logLimit(now())), key = crypto.randomUUID();
       // due-match-1 (404a item 2): the revision and the slot's override row as read lead the batch.
       const held = shown ? [rowCheck(db,'plans',uid,plan.id,plan,['active','valid_until_at']),overrideAsRead(db,uid,plan.id,o.original_date,state.occurrence_overrides.find(v => v.plan_id === plan.id && v.original_date === o.original_date))] : [];
       try { const results=await saveWithSupplyUses(db,[...held,

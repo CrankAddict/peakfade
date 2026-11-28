@@ -160,7 +160,8 @@ test('the supply editor clears stock amounts across units, removes Pack for IU a
   assert.match(fields.innerHTML,/Total medication \(mg\)/);assert.doesNotMatch(fields.innerHTML,/value="5000"/);
 });
 function jabHarness(data,t,id=null) {
-  const controls=Object.fromEntries(['[type="submit"]','#jab-error','#planned-jab-note','#repeat-plan','#used-supplies','[name="medication_id"]','#med-warning','#jab-site-field','#jab-pain-field','#pen-field'].map(k=>[k,element()]));
+  // 438a: '.repeat-jab' takes the planned-dose checkbox; the time error goes after '[data-clock-question]'.
+  const controls=Object.fromEntries(['[type="submit"]','#jab-error','.repeat-jab','#repeat-plan','#used-supplies','[name="medication_id"]','#med-warning','#jab-site-field','#jab-pain-field','#pen-field','[data-clock-question]'].map(k=>[k,element()]));
   const used=controls['#used-supplies'];used.id='used-supplies';used.querySelector=()=>null;
   const form={...element(),values:{date:'2030-03-14',time:'10:00',timezone:'Europe/Copenhagen',medication_id:medicationOf(data.jabs[0]),dose:'0.8',site_id:'site-1',notes:'Keep',repeat_days:'',used_supply_ids:['needles','swabs']},querySelector:s=>controls[s]??null,querySelectorAll:s=>s==='[data-actual-only]'?[used]:[]};
   const dialog={...element(),showModal(){},close(){this.closed=true;},querySelector:s=>s==='form'?form:controls[s]??element()};
@@ -172,16 +173,19 @@ function jabHarness(data,t,id=null) {
   runInContext(source.slice(start,end),context);context.target=id;runInContext('openJab(target)',context);
   return {controls,form,dialog,requests,med:controls['[name="medication_id"]']};
 }
-test('real jab controller copies per-medicine ticks, preserves edits, submits multiple/empty sets and excludes future plans',async t=>{
+test('real jab controller copies per-medicine ticks, preserves edits, submits multiple/empty sets and saves nothing for a future day',async t=>{
   const data=otherSuppliesFixture(),h=jabHarness(data,t);
   await h.med.fire('change',{target:{value:'wegovy'}});assert.doesNotMatch(h.controls['#used-supplies'].outerHTML,/ checked/);
   await h.med.fire('change',{target:{value:medicationOf(data.jabs[0])}});assert.equal((h.controls['#used-supplies'].outerHTML.match(/ checked/g)??[]).length,2);
   await h.form.fire('submit',{preventDefault(){},currentTarget:h.form});assert.deepEqual(Array.from(h.requests[0][2].jab.used_supply_ids),['needles','swabs']);
   await h.form.fire('submit',{preventDefault(){},currentTarget:h.form});assert.equal(h.requests.length,1,'A saved/closed dialog cannot submit twice');
   const empty=jabHarness(data,t);empty.form.values.used_supply_ids=[];await empty.form.fire('submit',{preventDefault(){},currentTarget:empty.form});assert.deepEqual(Array.from(empty.requests[0][2].jab.used_supply_ids),[]);
-  const planned=jabHarness(data,t);planned.form.values.date='2030-03-15';planned.form.values.used_supply_ids=['needles'];await planned.form.fire('input');assert.equal(planned.controls['#used-supplies'].hidden,true);assert.equal(planned.controls['#used-supplies'].disabled,true);
-  await planned.form.fire('submit',{preventDefault(){},currentTarget:planned.form});assert.equal(Object.hasOwn(planned.requests[0][2].jab,'used_supply_ids'),false);
+  // 438a: Log dose never plans. Tomorrow keeps Used visible and saving is refused on the time field with no request.
+  const planned=jabHarness(data,t);planned.form.values.date='2030-03-15';planned.form.values.used_supply_ids=['needles'];await planned.form.fire('input');assert.equal(planned.controls['#used-supplies'].hidden,false);assert.equal(planned.controls['#used-supplies'].disabled,false);
+  await planned.form.fire('submit',{preventDefault(){},currentTarget:planned.form});assert.deepEqual(planned.requests,[]);
+  assert.deepEqual(planned.controls['[data-clock-question]'].added,[['afterend',jabController.futureErrorHTML()]]);assert.equal(planned.controls['#jab-error'].textContent,'');
   const returned=jabHarness(data,t);returned.form.values.date='2030-03-15';await returned.form.fire('input');returned.form.values.date='2030-03-14';await returned.form.fire('input');assert.equal(returned.controls['#used-supplies'].hidden,false);assert.equal(returned.controls['#used-supplies'].disabled,false);
+  await returned.form.fire('submit',{preventDefault(){},currentTarget:returned.form});assert.deepEqual(Array.from(returned.requests[0][2].jab.used_supply_ids),['needles','swabs']);
   const edit=jabHarness(data,t,data.jabs.at(-1).id);edit.form.values.used_supply_ids=['old-needles'];
   await edit.med.fire('change',{target:{value:'wegovy'}});assert.equal(edit.controls['#used-supplies'].outerHTML,undefined,'Editing medicine never replaces historical ticks');
   await edit.form.fire('submit',{preventDefault(){},currentTarget:edit.form});assert.equal(edit.requests[0][1],'PUT');assert.deepEqual(Array.from(edit.requests[0][2].used_supply_ids),['old-needles']);

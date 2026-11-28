@@ -98,8 +98,9 @@ test('eleven previews preserve static rules, remove the home form, and stack log
   assert.doesNotMatch(home,/<dialog|id="jab-form"/);assert.match(home,/How do you feel right now\?/);assert.match(home,/After your recent doses you logged/);
   const dialogs=[...log.matchAll(/<dialog\b[\s\S]*?<\/dialog>/g)].map(m=>m[0]);assert.equal(dialogs.length,3);
   assert.match(dialogs[0],/>Log dose<\/button>/);assert.match(dialogs[0],/<div data-actual-only><label>Supplies/);
-  assert.match(dialogs[1],/>Plan dose<\/button>/);assert.match(dialogs[1],/This will be saved as a planned dose\./);assert.match(dialogs[1],/name="date"[^>]*value="2030-03-15"/);assert.match(dialogs[1],/name="repeat_days"[^>]*value="7"/);assert.match(dialogs[1],/Replaces your current plan for this medication from 15 Mar/);
-  assert.match(dialogs[1],/<div data-actual-only hidden><label>Supplies/);assert.match(dialogs[1],/<label data-actual-only hidden>Pain/);
+  // 438a: Log dose never plans; its repeat state logs a dose now and starts the plan 7 days later, with Pain and Supplies shown.
+  assert.match(dialogs[1],/>Log dose<\/button>/);assert.doesNotMatch(dialogs[1],/Plan dose|saved as a planned dose/);assert.match(dialogs[1],/name="date"[^>]*value="2030-03-14"/);assert.match(dialogs[1],/name="repeat_days"[^>]*value="7"/);assert.match(dialogs[1],/Replaces your current plan for this medication from 21 Mar/);
+  assert.match(dialogs[1],/<div data-actual-only><label>Supplies/);assert.match(dialogs[1],/<label data-actual-only>Pain/);
   for(const name of readdirSync(new URL(previewName('../../preview/'),import.meta.url))){const html=read('../../preview/'+name);assert.doesNotMatch(html,/<script|<form\b|href="[#/]/);const ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length,name+' duplicate ids');}
   assert.match(settings,/id="source-top"/);assert.match(settings,/Medicine values/);assert.match(settings,/Checked 11 Nov 2026/);
 });

@@ -1,5 +1,7 @@
-import { entryInstant, readableZone } from './entry-time.js';
-import { jabTiming, jabFlow, currentPlans, repeatReplacementDate, repeatCarry } from './jab-flow.js';
+import { entryInstant, readableZone, nativeInput } from './entry-time.js';
+import { jabTiming, jabFlow, currentPlans, repeatReplacementDate, repeatCarry, FUTURE_LOG_ERROR, tooFarAhead } from './jab-flow.js';
+import { localDate } from './planner.js';
+export { FUTURE_LOG_ERROR, tooFarAhead } from './jab-flow.js';
 import { planCarry, carryKey, showSaveNotice, clearSaveNotice, renderSaveNotice } from './planner-ui.js';
 import { calendarLabel, formVialUnits } from './logs-ui.js';
 import { mg, escapeHTML as e } from './chart.js';
@@ -33,10 +35,11 @@ function bindManagement(dialog,selector,name,navigate,confirmLeave,entry='dose')
 export function addition(fields,data,now) {
   const settings={...data.settings,timezone:fields.timezone??data.settings.timezone},occurred_at=entryInstant(undefined,fields,settings);
   const repeat_days=fields.repeat_days===''||fields.repeat_days==null?null:Number(fields.repeat_days);
+  // 438a: Log dose only logs; a time more than an hour ahead throws FUTURE_LOG_ERROR.
   const timing=jabTiming({occurred_at},repeat_days,data.settings,now);
   const jab={occurred_at,timezone:settings.timezone,medication_id:fields.medication_id,...customDoseUnit(data,fields.medication_id),dose:parseDecimal(fields.dose,{min:.000001}),site_id:medicationRoute(data,fields.medication_id)==='By mouth'?null:fields.site_id,
-    notes:fields.notes??'',...(medicationRoute(data,fields.medication_id)==='By mouth'?{}:{pain:timing.planned?null:fields.pain||null}),vial_id:timing.planned?null:fields.vial_id||null,
-    ...(!timing.planned&&fields.used_supply_ids!==undefined?{used_supply_ids:fields.used_supply_ids}:{})};
+    notes:fields.notes??'',...(medicationRoute(data,fields.medication_id)==='By mouth'?{}:{pain:fields.pain||null}),vial_id:fields.vial_id||null,
+    ...(fields.used_supply_ids!==undefined?{used_supply_ids:fields.used_supply_ids}:{})};
   return {timing,body:{jab,repeat_days,...(repeat_days&&fields.replace_plan_id?{replace_plan_id:fields.replace_plan_id}:{})}};
 }
 // 391a item 3: the moves and skips a Log dose with Repeat would remove from the
@@ -70,12 +73,6 @@ export function refreshAddition(form,data,now) {
   const fields=Object.fromEntries(new FormData(form));
   try {
     const {timing}=addition(fields,data,now);
-    form.querySelector('[type="submit"]').textContent=timing.button;
-    form.querySelector('#planned-jab-note').hidden=!timing.planned;
-    for(const label of form.querySelectorAll('[data-actual-only]')) {
-      label.hidden=timing.planned;const select=label.querySelector('select');if(select)select.disabled=timing.planned;
-      if(label.id==='used-supplies')label.disabled=timing.planned;
-    }
     const host=form.querySelector('#repeat-plan'),plans=currentPlans(data.plans??[],fields.medication_id);
     const old=plans.find(p=>p.id===fields.replace_plan_id)??plans[0];
     const from=timing.repeat&&old?repeatReplacementDate(timing,data.settings,old):null;
@@ -85,28 +82,30 @@ export function refreshAddition(form,data,now) {
       host.innerHTML=repeatPlanHTML(data,fields,timing,now);
     }
   } catch {
-    // Incomplete date/time input is validated on submit. Never infer a dose.
+    // Incomplete date/time input, and a time Log dose refuses, are validated on submit. Never infer a dose.
     form.querySelector('#repeat-plan').innerHTML='';
     delete form.querySelector('#repeat-plan').dataset.key;
   }
   refreshPlannedDose(form,data,now);
 }
-// due-match-1 (404a item 2): Add dose shows one checkbox when the chosen medicine
+// due-match-1 (404a item 2): Log dose shows one checkbox when the chosen medicine
 // has exactly one due, unlinked slot, the slot the "Did you take it?" card shows
 // for it. It starts ticked when the entered time is within the matching limit of
 // that slot (matchLimit), and unticked otherwise, also while the date or time is
-// incomplete. There is none when Repeat is filled or for a future planned dose.
+// incomplete. There is none when Repeat is filled or for a time Log dose refuses
+// (more than an hour ahead, 438a), as there was none for a planned dose before.
 export function plannedDose(data,fields,now) {
   if(fields.repeat_days!=null&&fields.repeat_days!=='')return null;
   const due=dueOccurrences(data,now).filter(o=>o.medication_id===fields.medication_id);
   if(due.length!==1)return null;
   let at=null;
   try{
-    // The same entered instant and planned test as addition(), without needing a dose.
-    const timing=jabTiming({occurred_at:entryInstant(undefined,fields,{...data.settings,timezone:fields.timezone??data.settings.timezone})},null,data.settings,now);
-    if(timing.planned)return null;
-    at=timing.at;
-  }catch{/* Incomplete date or time: shown unticked. */}
+    // The same entered instant and time rule as addition(), without needing a dose.
+    at=jabTiming({occurred_at:entryInstant(undefined,fields,{...data.settings,timezone:fields.timezone??data.settings.timezone})},null,data.settings,now).at;
+  }catch(error){
+    if(error.message===FUTURE_LOG_ERROR)return null;
+    /* Incomplete date or time: shown unticked. */
+  }
   const o=due[0];
   return {o,checked:at!=null&&Math.abs(at-o.at)<matchLimit(data,o),key:JSON.stringify([o.id,o.scheduled_at,at])};
 }
@@ -114,20 +113,83 @@ export function plannedDoseHTML(data,dose,now) {
   const {o}=dose,settings={...data.settings,timezone:o.timezone};
   return `<label class="supply-jab-choice" id="planned-dose-field" data-planned-key="${e(dose.key)}"><input type="checkbox" name="planned_dose" value="${e(o.id)}" data-scheduled-at="${e(o.scheduled_at)}"${dose.checked?' checked':''}><span>This is my planned dose for ${e(formatDay(o.at,settings,now,true))} · ${e(formatClock(o.at,settings))}</span></label>`;
 }
-// Added before the planned-dose note and removed again as the state changes. A
-// new medicine, time or slot sets the default again; otherwise the choice stays.
+// Added before Repeat (where the planned-dose note was until 438a) and removed again
+// as the state changes. A new medicine, time or slot sets the default again;
+// otherwise the choice stays.
 export function refreshPlannedDose(form,data,now) {
   const dose=plannedDose(data,Object.fromEntries(new FormData(form)),now),field=form.querySelector('#planned-dose-field');
   if(!dose){field?.remove();return;}
   if(field?.dataset.plannedKey===dose.key)return;
   const html=plannedDoseHTML(data,dose,now);
   if(field)field.outerHTML=html;
-  else form.querySelector('#planned-jab-note').insertAdjacentHTML('beforebegin',html);
+  else form.querySelector('.repeat-jab').insertAdjacentHTML('beforebegin',html);
 }
 // The ticked checkbox of a logged dose without Repeat: the slot and planned time it showed.
 export function plannedDoseLink(form,fields,next) {
-  const box=fields.planned_dose&&!next.timing.planned&&!next.body.repeat_days?form.querySelector('[name="planned_dose"]'):null;
+  const box=fields.planned_dose&&!next.body.repeat_days?form.querySelector('[name="planned_dose"]'):null;
   return box?.checked?{id:box.value,scheduled_at:box.dataset.scheduledAt}:null;
+}
+// 438a: the inline error on the time field when a dose is more than an hour
+// ahead. "Plan" opens the Plan page (app.js closes the dialog first).
+export const TIME_ERROR_ID='jab-time-error';
+export const futureErrorHTML=()=>`<p class="form-error" id="${TIME_ERROR_ID}" role="alert">${e(FUTURE_LOG_ERROR).replace(/Plan\.$/,'<a href="#plan" data-plan-link>Plan</a>.')}</p>`;
+const visibleTime=form=>form.querySelector('.time-input input');
+// Nothing to do unless the error is shown (an element with remove()).
+export function clearTimeError(form) {
+  const shown=form.querySelector('#'+TIME_ERROR_ID);if(!shown?.remove)return;
+  shown.remove();
+  const input=visibleTime(form);if(!input)return;
+  input.removeAttribute('aria-invalid');
+  const ids=(input.getAttribute('aria-describedby')??'').split(' ').filter(id=>id&&id!==TIME_ERROR_ID);
+  if(ids.length)input.setAttribute('aria-describedby',ids.join(' '));else input.removeAttribute('aria-describedby');
+}
+// Shown under the date and time, before the planned-time line, and announced.
+export function showTimeError(form) {
+  clearTimeError(form);
+  form.querySelector('[data-clock-question]').insertAdjacentHTML('afterend',futureErrorHTML());
+  const input=visibleTime(form);if(!input)return;
+  input.setAttribute('aria-invalid','true');
+  input.setAttribute('aria-describedby',[...(input.getAttribute('aria-describedby')??'').split(' ').filter(Boolean),TIME_ERROR_ID].join(' '));
+}
+// 438a item 2: Log dose opened from a planned dose (Log as done, Mark as taken,
+// Taken or Other time on the card). Planned for today in the form's zone, or for
+// a later day: now. Planned for an earlier day (catching up): the planned time.
+export const plannedFill=(o,zone,now)=>o.at!=null&&localDate(o.at,zone)<localDate(now,zone)?o.at:now;
+// Whenever the entered date and time differ from the planned time, one line names
+// it ("Planned for 17:00" on the entered day, "Planned for Fri 27 Nov at 17:00"
+// otherwise), with "Use planned time" while that time is not more than an hour ahead.
+export function plannedTime(data,o,fields,now) {
+  if(o.at==null)return null; // A clock-gap slot has no planned instant (and offers no Log as done).
+  const original=o.timezone??data.settings.timezone,zone=fields.timezone??original,settings={...data.settings,timezone:zone};
+  let at=null;
+  try{at=Date.parse(entryInstant(o.scheduled_at,fields,settings,original));}catch{/* Incomplete: it differs. */}
+  if(at===o.at)return null;
+  const day=localDate(o.at,zone)===fields.date?'':`${formatDay(o.at,settings,now,true)} at `;
+  return {text:`Planned for ${day}${formatClock(o.at,settings)}`,use:!tooFarAhead(o.at,now)};
+}
+export function plannedTimeLine(data,o,fields,now) {
+  const line=plannedTime(data,o,fields,now);
+  return line?`${e(line.text)}${line.use?' · <button type="button" class="text-action" data-use-planned>Use planned time</button>':''}`:'';
+}
+export const plannedTimeHTML=(data,o,fields,now)=>{
+  const line=plannedTimeLine(data,o,fields,now);
+  return `<p class="fine" id="planned-time"${line?'':' hidden'}>${line}</p>`;
+};
+// The timed refresh rewrites the line only when it changes, so a focused or
+// pressed Use planned time button is never replaced under the pointer.
+export function refreshPlannedTime(form,data,o,now) {
+  const host=form.querySelector('#planned-time');if(!host)return;
+  const line=plannedTimeLine(data,o,Object.fromEntries(new FormData(form)),now);
+  if(host.dataset.line===line)return;
+  host.dataset.line=line;host.innerHTML=line;host.hidden=!line;
+}
+// Fills the planned date and time in the form's zone, as Now fills the current
+// one; bindTimeFields then sets the fold of the saved planned instant.
+export function usePlannedTime(form,data,o) {
+  const zone=form.querySelector('[name="timezone"]')?.value||o.timezone||data.settings.timezone,input=nativeInput(o.at,zone);
+  form.querySelector('[name="date"]').value=input.date;form.querySelector('[name="time"]').value=input.time;
+  form.dispatchEvent(new Event('input',{bubbles:true}));
+  form.querySelector('[data-time-now]')?.focus?.();
 }
 export function repeatPlanHTML(data,fields,timing,now) {
   const plans=currentPlans(data.plans??[],fields.medication_id),old=plans.find(p=>p.id===fields.replace_plan_id)??plans[0];

@@ -47,7 +47,8 @@ test('P1 typed, picked, partially typed, cleared and Now states update without i
 test('P1 editing and Mark as taken retain stored times and repeated-hour seconds',()=>{
   const data=calendarLogsFixture(),item={...data.jabs[0],occurred_at:'2030-10-27T01:30:42.123Z',timezone:zone};
   const occurrence={...data.plans[0],at:Date.parse(item.occurred_at),scheduled_at:item.occurred_at};
-  for(const html of [render.renderJabForm(data,{jab:item}),render.renderJabForm(data,{occurrence}),ui.renderLogForm('weight',data,{item:{...item,kg:81,date_only:0}}),ui.renderLogForm('effect',data,{item}),plan.renderPlanEditor(data,{plan:{...data.plans[0],local_time:'02:30'}}),plan.renderMoveForm(data,occurrence),ui.renderEntryZoneForm('jab',data,item)]){
+  // 438a item 2: Mark as taken keeps the planned time when catching up an earlier day (here the next day).
+  for(const html of [render.renderJabForm(data,{jab:item}),render.renderJabForm(data,{occurrence,now:Date.parse('2030-10-28T12:00:00Z')}),ui.renderLogForm('weight',data,{item:{...item,kg:81,date_only:0}}),ui.renderLogForm('effect',data,{item}),plan.renderPlanEditor(data,{plan:{...data.plans[0],local_time:'02:30'}}),plan.renderMoveForm(data,occurrence),ui.renderEntryZoneForm('jab',data,item)]){
     assert.match(timeInput(html),/value="02:30"/);assert.match(html,/data-time-empty="false"/);
   }
   assert.equal(entry.entryInstant(item.occurred_at,{date:'2030-10-27',time:'02:30',timezone:zone,fold:'later'},data.settings),item.occurred_at);

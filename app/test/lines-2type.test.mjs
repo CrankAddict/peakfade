@@ -100,7 +100,7 @@ test('Lines 2type: the thick line sits on the footer, the submenu and the menu-a
   for(const rule of ['.reminders-panel .reminder-other{min-width:0;padding:8px 0;border-top:1px solid var(--border)}','.page-settings .panel details{border-top:1px solid var(--border);padding:4px 0}','.mode-coach{background:var(--accent);color:var(--on-accent)}'])assert.ok(css.includes(rule),rule);
   assert.match(css,/\.wellness-tile\{[^}]*;border:1px solid var\(--border\);/);
   assert.doesNotMatch(css,/\.log-day>\.log-entry\{|\.page-settings :is\(\.coach-row,\.key-row,\.reminder-plan\)\{|\.page-settings :is\(\.site-form,\.list-name,\.own-effect-row\)\{/,'rules that only set the hairline are gone');
-  assert.equal(SHELL_VERSION,'overview-day-3');
+  assert.equal(SHELL_VERSION,'log-dose-1');
 });
 
 test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages cover tablet and 130% text at 360 px',()=>{
@@ -169,9 +169,13 @@ test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages
   // apart from the 431a reason line under the Tip (on 202 pages), 306 keep the same words in a new order (430a
   // reading order Now, check-in, phase cards, Last 7 days; 432a All phases before Watch); overview-phases.html
   // also says All phases is folded.
+  // log-dose-1 changes the text on 247 of these 2350 pages, compared page by page with the overview-day-3 build:
+  // "Add" becomes "Log" in the Overview button, the new-dose dialog title and the first-use line (440a, 266 times);
+  // the hidden "This will be saved as a planned dose." note is gone (438a, 6 pages); and log-jab.html's second
+  // dialog shows a dose logged now with Repeat (Log dose, from 21 Mar) instead of the removed Plan dose state.
   assert.equal(earlier.length,2350);assert.equal(centered,53);
-  assert.equal(previous.digest('hex'),'5c6269d28f43581d0c02741b5ae729e6fe849f6755b2154998f7411dd3ea5049');
-  assert.equal(hash.digest('hex'),'16253f1533d69cae19c1128898ab6ed849c74b595c86811f902a2880de7e902a');
+  assert.equal(previous.digest('hex'),'7f80146446e79b80537de105bbea68fc1234aea07c2043aaaf226e96e3410d7b');
+  assert.equal(hash.digest('hex'),'4e1861a235c07e97c303acf219994dcc98e48643f982caeaf13136c8ae1f00bc');
   assert.equal(LINES_VARIANTS.length,56);
   for(const v of LINES_VARIANTS){
     const html=readFileSync(new URL(v.name+'.html',root),'utf8');assert.ok(names.includes(v.name+'.html'),v.name);

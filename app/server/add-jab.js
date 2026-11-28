@@ -8,16 +8,19 @@ import { SUPPLIES_NAME } from '../public/lib/catalog.js';
 import { supplyUseStatements, saveWithSupplyUses } from './supply-uses.js';
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const fail=(status,message)=>{throw new HttpError(status,message);};
-export async function addJab({request,db,uid,body,now,jabValues,changes}) {
+// 438a: the app's Log dose (POST /api/add-jab) only logs, up to one hour after
+// now (jab-flow.js). Only the API and MCP plan dose action passes intent 'plan'
+// (api-writes.js), which plans a time after now as before.
+export async function addJab({request,db,uid,body,now,jabValues,changes,intent=null}) {
   if(request.method!=='POST')fail(405,'Method not allowed.');
   if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!['jab','repeat_days','replace_plan_id'].includes(k)))fail(400,'Unknown or invalid fields.');
   const settings=await stmt(db,'SELECT timezone,time_format FROM settings WHERE user_id=?',uid).first(),time=now();
-  let flow;try{flow=jabFlow(body.jab??{},body.repeat_days,settings,time);}catch(error){fail(400,error.message);}
-  // Reuse every normal jab field/ownership check. The future branch changes
-  // only the time bound and forbids fields that belong to actual injections.
+  let flow;try{flow=jabFlow(body.jab??{},body.repeat_days,settings,time,{plan:intent==='plan'});}catch(error){fail(400,error.message);}
+  // Reuse every normal jab field/ownership check. jabFlow has applied the time
+  // rule; the planned branch forbids fields that belong to actual injections.
   if(flow.planned&&(body.jab.pain!=null||body.jab.vial_id!=null))fail(400,`Pain and ${SUPPLIES_NAME} apply only to logged doses.`);
   if(flow.planned&&body.jab.used_supply_ids!==undefined)fail(400,'Other supplies apply only to logged doses.');
-  const {values,guards}=await jabValues(db,uid,body.jab,()=>flow.planned?flow.at:time),jabId=flow.planned?null:crypto.randomUUID();
+  const {values,guards}=await jabValues(db,uid,body.jab,()=>flow.at),jabId=flow.planned?null:crypto.randomUUID();
   const state=flow.repeat?await plannerState(db,uid):null;
   const candidates=flow.repeat?currentPlans(state.plans,body.jab.medication_id):[];
   if(body.replace_plan_id!=null&&(typeof body.replace_plan_id!=='string'||!flow.repeat))fail(400,'A replacement requires a repeating plan.');

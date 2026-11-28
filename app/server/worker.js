@@ -256,11 +256,12 @@ export async function api(request, env, email, now, authenticatedUid = null, sup
 }
 // Shared app mutations. The API prepares these same validated statements and
 // executes them once with its authority, receipt and audit transaction guards.
-export async function mutateRecord({request,db,uid,resource,id,body,now,changes=changeWriter({db,uid,now}),finish=value=>value}) {
+// The app's own requests never pass intent; the API passes its dose action (438a).
+export async function mutateRecord({request,db,uid,resource,id,body,now,changes=changeWriter({db,uid,now}),finish=value=>value,intent=null}) {
   const method=request.method;
   if(resource==='link-jabs')return json(await linkJabs({db,uid,body,now:now()}));
   if(['reminders','plan-reminders'].includes(resource))return json(await remindersApi({request,db,uid,resource,id,body,env:{},now}));
-  if(resource==='add-jab'&&!id)return addJab({request,db,uid,body,now,jabValues,changes});
+  if(resource==='add-jab'&&!id)return addJab({request,db,uid,body,now,jabValues,changes,intent});
   if(resource==='check-ins'){
     let decoded;try{decoded=id?decodeURIComponent(id):id;}catch{fail(400,'Invalid check-in ID.');}
     return checkInsApi({request,db,uid,id:decoded,body,now});

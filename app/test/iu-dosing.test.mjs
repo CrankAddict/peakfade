@@ -71,7 +71,9 @@ test('representative mg screens match the predecessor except for mL spelling and
     for(const part of [usageComment,recapWeight,'.home-levels>:is(.levels,.feeling-panel,.last-days)'])assert.equal(html.split(part).length,2,file+': '+part);
     const undone=html.replace(day1,'').replace('.home-levels>:is(.levels,.feeling-panel,.last-days)','.home-levels>:is(.levels,.feeling-panel)')
       .replace(usageComment,usageComment+usageWeek).replace(recapWeight,recapWeight+recapDay).replace('<p class="fine"><span data-preview-link>Common side effects and tips</span></p>','');
-    const original=undone.replace(compact,'').replace(next[0],'\n').replace(wrap,'.last-jab-line .jab-summary-unit,.next-plans .jab-summary-unit{display:inline-block;white-space:nowrap;overflow-wrap:normal}')
+    // log-dose-1 (440a): undo only the Overview button name (Add dose until then).
+    const logDose='<div class="overview-actions"><button class="primary" data-action="log">Log dose</button>';assert.equal(html.split(logDose).length,file==='home-phone.html'?2:1,file);
+    const original=undone.replace(logDose,'<div class="overview-actions"><button class="primary" data-action="log">Add dose</button>').replace(compact,'').replace(next[0],'\n').replace(wrap,'.last-jab-line .jab-summary-unit,.next-plans .jab-summary-unit{display:inline-block;white-space:nowrap;overflow-wrap:normal}')
       .replace(notice,'').replace(doses[0],'\n').replace(heading,'.dialog-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.dialog-heading h2{font-size:24px}.dialog-heading button{font-size:22px;width:44px;padding:0}')
       .replaceAll('mg/mL','mg/ml').replaceAll(' mL total',' ml total').replaceAll(' mL left',' ml left');
     assert.equal(createHash('sha256').update(original).digest('hex'),hash,file);
