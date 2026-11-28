@@ -38,7 +38,9 @@ test('vial forms contain no numeric presets and From does not fill a dose',()=>{
   const data=withLogs(plannerFixture());
   const form=renderLogForm('vial',data,{now:FIXTURE_NOW});for(const name of ['total_mg','total_ml'])assert.match(form,new RegExp('name="'+name+'"[^>]*value=""'));
   assert.doesNotMatch(form,/syringe|units|priming field|preset/i);
-  const jab=renderJabForm(data,{now:FIXTURE_NOW});assert.match(jab,/<option value="synthetic-pen" selected>/);assert.doesNotMatch(jab,/<input[^>]*name="dose"[^>]*value=/);
+  // dose-prefill-1 (456b): the amount is the person's last Ozempic dose, never anything from the supply.
+  const jab=renderJabForm(data,{now:FIXTURE_NOW}),own=String(data.jabs.filter(j=>j.brand_id==='ozempic'&&Date.parse(j.occurred_at)<=FIXTURE_NOW).sort((a,b)=>a.occurred_at.localeCompare(b.occurred_at)).at(-1).dose);
+  assert.match(jab,/<option value="synthetic-pen" selected>/);assert.deepEqual([...jab.matchAll(/<input[^>]*name="dose"[^>]*value="([^"]*)"/g)].map(m=>m[1]),[own]);
   assert.match(fromOptions(data,'mounjaro'),/value="synthetic-vial" selected>Second medication · Vial/);assert.doesNotMatch(fromOptions(data,'wegovy'),/synthetic-pen/);
   data.vials[0].active=0;assert.doesNotMatch(fromOptions(data,'ozempic'),/synthetic-pen/);assert.match(fromOptions(data,'ozempic',data.jabs[0]),/selected>Current pen · Pen · Empty/);
   const html=renderVials(data,{now:FIXTURE_NOW});assert.match(html,/left \(estimate\)/);assert.match(html,/Pens hold a little extra for priming/);assert.match(html,/<details class="empty-vials"><summary class="disclosure-toggle">Empty/);assert.match(html,/>Reopen<\/button>/);

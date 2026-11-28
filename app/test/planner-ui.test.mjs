@@ -44,7 +44,11 @@ test('new plans require typed doses without any interval or dose preset; edited 
   const o=planner.occurrence(data.plans[0],'2030-03-08'),html=render.renderJabForm(data,{occurrence:o,now:FIXTURE_NOW});
   assert.match(html,/Mark as taken/);assert.match(html,/name="dose"[^>]*value="0.8"/);assert.match(html,/name="time"[^>]*value="17:00"/);
   assert.match(html,/value="ozempic" selected/);
-  for(const params of [{},{jab:data.jabs[0]}])assert.doesNotMatch(render.renderJabForm(data,{...params,now:FIXTURE_NOW}).match(/<input[^>]*name="dose"[^>]*>/)[0],/value=/);
+  // dose-prefill-1 (454a, 456b): outside a plan the jab dialog shows only the person's own amounts:
+  // Edit dose the dose's saved amount, and a new Log dose the last amount for that medicine.
+  const last=data.jabs.filter(j=>j.brand_id==='ozempic'&&Date.parse(j.occurred_at)<=FIXTURE_NOW).sort((a,b)=>a.occurred_at.localeCompare(b.occurred_at)).at(-1);
+  for(const [params,amount] of [[{},String(last.dose)],[{jab:{...data.jabs[0],dose:1.234}},'1.234']])
+    assert.ok(render.renderJabForm(data,{...params,now:FIXTURE_NOW}).match(/<input[^>]*name="dose"[^>]*>/)[0].endsWith(` autocomplete="off" value="${amount}">`),amount);
 });
 test('plan page has grouped upcoming, month, moved, skipped and Not logged with actions',()=>{
   const view={...data,occurrence_overrides:[{plan_id:'synthetic-plan',original_date:'2030-03-15',scheduled_at:'2030-03-16T16:00:00Z',status:'planned'},{plan_id:'synthetic-plan',original_date:'2030-03-22',status:'skipped'}]};

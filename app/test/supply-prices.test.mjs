@@ -43,7 +43,9 @@ test('Log and Edit update the readout as the entered amount and medicine selecto
   select.value=pen.id;check('');select.value=vial.id;select.disabled=true;check('');
   select.disabled=false;dose.value='';check('');
   const jab=data.jabs.find(j=>j.vial_id===vial.id);
-  assert.match(renderJabForm(data,{now,jab}),/Logged: 2\.5\s*mg = 25 units/);
+  // dose-prefill-1 (454a): Edit dose opens with the saved amount, so the line is that amount's;
+  // with the field cleared it still names the logged amount.
+  assert.match(renderJabForm(data,{now,jab}),/data-vial-units title="U-100 syringe scale" aria-live="polite">= 25 units \(0\.25 mL\)<\/p>/);
   refreshVialUnits(form,data,jab);assert.match(output.textContent,/Logged: 2\.5\s*mg = 25 units/);
   for(const opts of [{jab},{occurrence:{...jab,at:Date.parse(jab.occurred_at),medication_id:vial.brand_id}}])
     assert.match(renderJabForm(data,{now,...opts}),/data-vial-units/);

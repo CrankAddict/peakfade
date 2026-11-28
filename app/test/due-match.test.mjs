@@ -307,15 +307,20 @@ test('404a an ordinary Log dose with no due slot keeps the plan-tidy-1 markup, a
   const hash=text=>createHash('sha256').update(text).digest('hex');
   // sha256 of renderJabForm from the plan-tidy-1 baseline for the same two fixtures. 440a renames the
   // dialog and 438a removes the hidden planned-dose note; undoing exactly those two gives the baseline bytes.
-  const baseline=html=>{
-    for(const part of ['<h2 id="dialog-title">Log dose</h2>','<div class="repeat-jab">'])assert.equal(html.split(part).length,2,part);
-    return html.replace('<h2 id="dialog-title">Log dose</h2>','<h2 id="dialog-title">Add dose</h2>').replace('<div class="repeat-jab">','<p id="planned-jab-note" class="fine" hidden>This will be saved as a planned dose.</p><div class="repeat-jab">');
+  // dose-prefill-1 (456b) also fills the person's last amount for the medicine, with that amount's vial line;
+  // undoing that as well still gives the plan-tidy-1 bytes.
+  const baseline=(html,amount,vialLine=null)=>{
+    for(const part of ['<h2 id="dialog-title">Log dose</h2>','<div class="repeat-jab">',`name="dose" required autocomplete="off" value="${amount}">`,...(vialLine?[`aria-live="polite">${vialLine}</p>`]:[])])assert.equal(html.split(part).length,2,part);
+    if(!vialLine)assert.doesNotMatch(html,/data-vial-units[^>]*>[^<]/);
+    const before=html.replace('<h2 id="dialog-title">Log dose</h2>','<h2 id="dialog-title">Add dose</h2>').replace('<div class="repeat-jab">','<p id="planned-jab-note" class="fine" hidden>This will be saved as a planned dose.</p><div class="repeat-jab">')
+      .replace(`name="dose" required autocomplete="off" value="${amount}">`,'name="dose" required autocomplete="off">');
+    return vialLine?before.replace(`aria-live="polite">${vialLine}</p>`,'aria-live="polite" hidden></p>'):before;
   };
   const none=withLogs(plannerFixture());none.plans=[];
-  assert.equal(hash(baseline(renderJabForm(none,{now:FIXTURE_NOW}))),'96da11f67ecf1f7c127ae6b74e0fef750280f53a66968fb8207942994ef9d09b');
+  assert.equal(hash(baseline(renderJabForm(none,{now:FIXTURE_NOW}),'0.8')),'96da11f67ecf1f7c127ae6b74e0fef750280f53a66968fb8207942994ef9d09b');
   const linked=dueMatchFixture();linked.jabs.unshift(probe(linked,Date.parse('2026-11-27T16:02:00Z'),'sample-nov-27'));
   linked.occurrence_overrides.push({plan_id:'sample-weekly-plan-2',original_date:'2026-11-27',scheduled_at:null,status:'done',logged_jab_id:'sample-nov-27'});
-  assert.equal(hash(baseline(renderJabForm(linked,{now:DUE_MATCH_NOW}))),'e4d9e76f172ad6a500d5f78c5c76164bcc41b57ed748098defa53f153c1cadc4');
+  assert.equal(hash(baseline(renderJabForm(linked,{now:DUE_MATCH_NOW}),'5','≈ 83.3333333333 units (0.83 mL)')),'e4d9e76f172ad6a500d5f78c5c76164bcc41b57ed748098defa53f153c1cadc4');
   assert.equal(jabController.plannedDose(linked,addDoseFields('2026-11-27','17:02'),DUE_MATCH_NOW),null);
   // Live: the slot was already answered, so nothing is added and the request is today's.
   const h=await realCase(t);assert.equal((await h.call('occurrences/'+h.slot,'POST',{jab:dose('2026-11-27T15:58:00.000Z',5)})).status,201);
@@ -349,5 +354,5 @@ test('due-match-1 previews: three standalone pages show the card with Taken and 
   }
 });
 test('due-match-1 shell: the version is bumped and the changed modules stay in the shell',()=>{
-  assert.equal(SHELL_VERSION,'edit-dose-1');for(const path of ['/lib/due.js','/lib/due-ui.js','/lib/jab-controller.js','/app.js'])assert.ok(SHELL_PATHS.includes(path),path);
+  assert.equal(SHELL_VERSION,'dose-prefill-1');for(const path of ['/lib/due.js','/lib/due-ui.js','/lib/jab-controller.js','/app.js'])assert.ok(SHELL_PATHS.includes(path),path);
 });

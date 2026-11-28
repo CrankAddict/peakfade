@@ -402,7 +402,7 @@ function jabDialog(values) {
     querySelector:s => s === '[type="submit"]' ? button : s === '[data-plan-save-notice]' ? (notice.html ? {remove() { notice.html = null; }, focus() { notice.focused = true; }} : null) : parts[s] ?? null,
     requestSubmit() { form.pending = Promise.all((listeners.submit ?? []).map(fn => fn({currentTarget:form, preventDefault() {}}))); }};
   const dialog = {open:false, showModal() { dialog.open = true; }, close() { dialog.open = false; }, addEventListener() {},
-    querySelector:s => s === 'form' ? form : ['[name="medication_id"]', '[data-action="close"]'].includes(s) ? stub() : null};
+    querySelector:s => s === 'form' ? form : ['[name="medication_id"]', '[name="dose"]', '[data-action="close"]'].includes(s) ? stub() : null};
   return {dialog, form, button, notice, parts, listeners, submit:async () => { form.requestSubmit(); await form.pending; }, input:() => (listeners.input ?? []).forEach(fn => fn({}))};
 }
 test('391a item 3: the Log dose dialog shows the save notice before saving; Cancel changes nothing; Save anyway saves once', async t => {

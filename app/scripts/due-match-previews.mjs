@@ -1,6 +1,7 @@
 import { plannerFixture, withLogs } from './fixtures.mjs';
 import { shell, renderHome, renderJabForm } from '../public/lib/render.js';
-import { plannedDose, plannedDoseHTML } from '../public/lib/jab-controller.js';
+import { plannedDose, plannedDoseHTML, refreshVialUnits } from '../public/lib/jab-controller.js';
+import { escapeHTML } from '../public/lib/chart.js';
 import { writeReviewPages } from './weight-source-previews.mjs';
 
 // 404a (due-match-1). The real case with made-up ids: a weekly Mounjaro plan on
@@ -32,9 +33,16 @@ export function addDoseDialog(data,fields,now) {
   const dose=plannedDose(data,fields,now),repeat='<div class="repeat-jab">';
   let form=renderJabForm(data,{now,staticOpen:true});
   for(const [from,to] of [['data-time-empty="true"','data-time-empty="false"'],['name="time" type="time" required value=""',`name="time" type="time" required value="${fields.time}"`],
-    [/name="date" type="date" required value="[^"]*"/,`name="date" type="date" required value="${fields.date}"`],['name="dose" required',`name="dose" value="${fields.dose}" required`],[repeat,(dose?plannedDoseHTML(data,dose,now):'')+repeat]]){
+    [/name="date" type="date" required value="[^"]*"/,`name="date" type="date" required value="${fields.date}"`],[/name="dose" required autocomplete="off"(?: value="[^"]*")?/,`name="dose" value="${fields.dose}" required autocomplete="off"`],[repeat,(dose?plannedDoseHTML(data,dose,now):'')+repeat]]){
     if(!(typeof from==='string'?form.includes(from):from.test(form)))throw Error('Due match preview: the Log dose form changed.');
     form=form.replace(from,()=>to);
+  }
+  // dose-prefill-1: the form opens with the last amount; the vial line then follows the amount entered, as refreshVialUnits shows it.
+  const line=/(<p class="fine" data-vial-units title="U-100 syringe scale" aria-live="polite")(?: hidden)?>[^<]*<\/p>/,output={textContent:'',hidden:true};
+  if(line.test(form)){
+    const vial=form.match(/<select name="vial_id">[\s\S]*?<option value="([^"]*)" selected>/)?.[1]??'';
+    refreshVialUnits({querySelector:s=>({'[data-vial-units]':output,'[name="vial_id"]':{value:vial,disabled:false},'[name="dose"]':{value:fields.dose}}[s])},data);
+    form=form.replace(line,(_,open)=>`${open}${output.hidden?' hidden':''}>${escapeHTML(output.textContent)}</p>`);
   }
   return {dose,form};
 }

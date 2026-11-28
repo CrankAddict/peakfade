@@ -213,7 +213,7 @@ test('edit-dose-1 review pages: names, widths, themes, one h1, no form or vh uni
   const [ahead,late,today,earlier]=Object.values(pages);
   for(const page of [ahead,late]){
     assert.match(page,/<h2 id="dialog-title">Edit dose<\/h2>[\s\S]*type="submit">Save changes<\/button>/);
-    assert.ok(page.includes('name="date" type="date" required value="2026-11-28"'));assert.ok(page.includes('name="dose" value="5" required'));
+    assert.ok(page.includes('name="date" type="date" required value="2026-11-28"'));assert.ok(page.includes('name="dose" required autocomplete="off" value="5"'),'the saved amount (dose-prefill-1, 454a)');
     assert.doesNotMatch(page,/in the future|data-plan-link|Mark as taken|id="planned-time"/);
   }
   assert.ok(ahead.includes('name="time" type="time" required value="11:00" aria-describedby="jab-time-example">'));assert.doesNotMatch(ahead,/jab-time-error|aria-invalid/);

@@ -26,7 +26,9 @@ export function futureErrorDialog(data,fields,now) {
   let form=renderJabForm(data,{now,staticOpen:true});
   for(const [from,to] of [['data-time-empty="true"','data-time-empty="false"'],
     ['name="time" type="time" required value="" aria-describedby="jab-time-example"',`name="time" type="time" required value="${fields.time}" aria-describedby="jab-time-example ${TIME_ERROR_ID}" aria-invalid="true"`],
-    [/name="date" type="date" required value="[^"]*"/,`name="date" type="date" required value="${fields.date}"`],['name="dose" required',`name="dose" value="${fields.dose}" required`],
+    [/name="date" type="date" required value="[^"]*"/,`name="date" type="date" required value="${fields.date}"`],
+    // dose-prefill-1 (456b): the amount the form starts from (the last one, if any) is replaced by the one entered.
+    [/name="dose" required autocomplete="off"(?: value="[^"]*")?/,`name="dose" value="${fields.dose}" required autocomplete="off"`],
     ['<div data-clock-question aria-live="polite"></div>','<div data-clock-question aria-live="polite"></div>'+futureErrorHTML()]]){
     if(!(typeof from==='string'?form.includes(from):from.test(form)))throw Error('Log dose preview: the Log dose form changed.');
     form=form.replace(from,()=>to);

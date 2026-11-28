@@ -8,14 +8,14 @@ export { pageTitle } from './brand.js';
 import { doseUnit, levelText, medicationUnit, PAINS, DEFAULT_SITES, jabRoute, hasLevel } from './catalog.js';
 import { medicationSelect, pkFields, customMedicationFields } from './medication-ui.js';
 import { jabTiming } from './jab-flow.js';
-import { repeatPlanHTML, plannedFill, plannedFillLine, plannedTimeHTML } from './jab-controller.js';
+import { repeatPlanHTML, plannedFill, plannedFillLine, plannedTimeHTML, lastAmount } from './jab-controller.js';
 import { summary, DAY } from './engine.js';
 import { entryStamp, entrySettings, nativeInput, timeFields, zoneSelect } from './entry-time.js';
 import { mg, keepMg, escapeHTML as e, renderChart, renderReadout, renderKey, rangeFor } from './chart.js';
 import { formatTime, localInput, formatDay, formatClock, countText } from './time.js';
 import { shortZone } from './entry-time.js';
 import { occurrences, PROJECTION_DAYS, UPCOMING_DAYS } from './planner.js';
-import { graphData, renderNext, renderPhases, activePlans, renderPlanLine, planHref, renderLastDays } from './planner-ui.js';
+import { graphData, renderNext, renderPhases, activePlans, renderPlanLine, planHref, renderLastDays, decimalMark, decimalText } from './planner-ui.js';
 import { loggedDoseAmount, logNavigation, weightSettings, profileSettings, renderHomeWeight, homeWeightSources, exportSettings, penField, usedSupplyField, renderFeelings, renderOverviewLogMenu, renderEffects, renderOwnEffects } from './logs-ui.js';
 
 import { renderDueCard } from './due-ui.js';
@@ -189,13 +189,18 @@ export function settingsPage(data,options={},shellOptions={}) {
   const view=settingsView(data,options);
   return shell(view.html,'settings',{...shellOptions,subnav:settingsNavigation(view.tab,view.tabs)});
 }
-export function renderJabForm(data, { jab = null, occurrence = null, now = Date.now(), at = now, date = null, staticOpen = false, repeatDays = null } = {}) {
+export function renderJabForm(data, { jab = null, occurrence = null, now = Date.now(), at = now, date = null, staticOpen = false, repeatDays = null, locale } = {}) {
   const r = rotation(data, now), settings=entrySettings(jab??occurrence,data.settings);
   // 438a item 2: from a planned dose the form shows now, or the planned time when catching up an earlier day.
   const shown = jab ? Date.parse(jab.occurred_at) : occurrence ? plannedFill(occurrence,settings.timezone,now) : at, input = nativeInput(shown, settings.timezone);
   const medId = jab?.brand_id ?? jab?.custom_id ?? occurrence?.medication_id ?? r.last?.brand_id ?? r.last?.custom_id ?? '';
   const choice = data.choices.find(m => m.id === medId), substance = data.substances.find(s=>s.id===choice?.substance_id);
   const siteId = jab?.site_id ?? occurrence?.site_id ?? '';
+  // dose-prefill-1 (454a, 456b): the amount is always the person's own. A planned dose fills
+  // the plan's amount (as before); Edit dose its saved amount, every digit kept with the
+  // device's decimal mark, as Edit plan (375a); a new Log dose their last amount for this
+  // medicine, or empty before its first dose.
+  const amount = occurrence ? occurrence.dose : jab ? decimalText(jab.dose,decimalMark(locale)) : lastAmount(data,medId,now,locale);
   // 438a: Log dose never plans. A time more than an hour ahead shows no replacement line.
   let timing=null;try{timing=repeatDays?jabTiming({occurred_at:new Date(at).toISOString()},repeatDays,data.settings,now):null;}catch{timing=null;}
   return `<dialog id="jab-dialog"${staticOpen ? ' open class="static-dialog"' : ''} aria-labelledby="dialog-title"><form id="jab-form" data-id="${e(jab?.id ?? '')}">
@@ -203,8 +208,8 @@ export function renderJabForm(data, { jab = null, occurrence = null, now = Date.
     ${detailSource(data,jab)}${occurrence?`<p class="fine">${plannedFillLine(shown,now)}</p>`+renderDoseNotes(data,occurrence,{controls:false}):''}
     ${timeFields({zone:settings.timezone,date:date??input.date,time:jab||occurrence?input.time:'',now:shown,timeFormat:settings.time_format,hintId:'jab-time-example'})}${occurrence?plannedTimeHTML(data,occurrence,{date:input.date,time:input.time,timezone:settings.timezone},now):''}
     ${medicationSelect(data.choices,medId)}<p id="med-warning" class="fine">${e(substance?.warning ?? '')}</p>
-    <label>Dose (${medicationUnit(data,medId)})<input type="text" inputmode="decimal" name="dose" required autocomplete="off"${occurrence?` value="${e(occurrence.dose)}"`:''}></label>
-    <div id="pen-field">${penField(data,medId,jab,false,now,occurrence?.dose)}</div>${usedSupplyField(data,medId,jab,false,now)}
+    <label>Dose (${medicationUnit(data,medId)})<input type="text" inputmode="decimal" name="dose" required autocomplete="off"${occurrence||amount!==''?` value="${e(amount)}"`:''}></label>
+    <div id="pen-field">${penField(data,medId,jab,false,now,amount)}</div>${usedSupplyField(data,medId,jab,false,now)}
     <div id="jab-site-field">${renderJabSite(data,medId,siteId,now)}</div>
     <div id="jab-pain-field">${renderJabPain(data,medId,jab?.pain)}</div><label>Notes <span class="muted">optional · up to 500 characters</span><textarea name="notes" maxlength="500" rows="3" placeholder="Notes">${e(jab?.notes??occurrence?.notes??'')}</textarea></label>
     ${!jab&&!occurrence?`<div class="repeat-jab"><label>Repeat every N days <span class="muted">optional</span><input name="repeat_days" type="number" min="1" max="90" step="1" inputmode="numeric"${repeatDays?` value="${repeatDays}"`:'' }></label><div id="repeat-plan">${timing?repeatPlanHTML(data,{medication_id:medId},timing,now):''}</div></div>`:''}

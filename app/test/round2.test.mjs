@@ -251,7 +251,7 @@ test('real Log dose controller keeps one mode, logs up to an hour ahead, refuses
     values:{date:'2030-03-14',time:'12:00',fold:'reject',medication_id:'ozempic',dose:'.8',site_id:'site-1',pain:'Mild',notes:'From form',vial_id:'synthetic-pen',repeat_days:''},
     querySelector:s=>({'[type="submit"]':button,'.repeat-jab':repeatJab,'#repeat-plan':replace,'#jab-error':error,'[data-clock-question]':clockQuestion,'#jab-time-error':timeError,'.time-input input':timeInput}[s]),querySelectorAll:()=>labels};
   // Each opening renders a new form, so the previous opening's form listeners are gone.
-  const dialog={...el(),showModal(){this.open=true;button.disabled=false;form.handlers={};},close(){this.open=false;this.listeners.close();},querySelector:s=>({'form':form,'[data-action="close"]':close,'[name="medication_id"]':med,'[name="vial_id"]':from,'#med-warning':el()}[s])};
+  const dialog={...el(),showModal(){this.open=true;button.disabled=false;form.handlers={};},close(){this.open=false;this.listeners.close();},querySelector:s=>({'form':form,'[data-action="close"]':close,'[name="medication_id"]':med,'[name="dose"]':el(),'[name="vial_id"]':from,'#med-warning':el()}[s])};
   nodes['#jab-dialog']=dialog;
   const location={hash:'#doses'},windowHandlers={};
   const context=createContext({renderWellness,loadWellness,hasAppMeasurements,parseDecimal,...render,...dueUI,...chart,planner,plannerUI,logsUI,logsController,jabController,sessionUI,entryTime,setupUI,editedInstant,DAY,BRAND:{name:'Peakfade'},FormData:Form,

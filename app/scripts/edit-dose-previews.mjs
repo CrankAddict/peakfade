@@ -17,12 +17,12 @@ export function loggedAheadFixture() {
   data.occurrence_overrides.push({plan_id:'sample-weekly',original_date:'2026-11-28',scheduled_at:null,status:'done',logged_jab_id:AHEAD_ID});
   return data;
 }
-// Edit dose as it opens, with the amount typed again (Edit dose asks for it) and, for 02,
-// the time moved and Save changes pressed: the time error as showTimeError adds it.
-export function editDialog(data,{dose,time=null},now) {
+// Edit dose as it opens, with its saved amount (dose-prefill-1, 454a) and, for 02, the
+// time moved and Save changes pressed: the time error as showTimeError adds it.
+export function editDialog(data,{time=null},now) {
   const jab=data.jabs.find(j=>j.id===AHEAD_ID);
   let form=renderJabForm(data,{jab,now,staticOpen:true});
-  const swaps=[['name="dose" required',`name="dose" value="${dose}" required`]];
+  const swaps=[];
   if(time)swaps.push(['name="time" type="time" required value="11:00" aria-describedby="jab-time-example"',`name="time" type="time" required value="${time}" aria-describedby="jab-time-example ${TIME_ERROR_ID}" aria-invalid="true"`],
     ['<div data-clock-question aria-live="polite"></div>','<div data-clock-question aria-live="polite"></div>'+editTimeErrorHTML()]);
   for(const [from,to] of swaps){
@@ -40,8 +40,8 @@ export function editDosePages() {
   if(today.at!==Date.parse('2026-11-28T09:00:00+01:00')||earlier.at!==Date.parse('2026-11-27T17:00:00+01:00'))throw Error('Edit dose preview: the planned doses moved.');
   const dialog=(data,o)=>renderJabForm(data,{occurrence:o,now,staticOpen:true});
   return [
-    [EDIT_DOSE_PAGES[0],390,'light',caption('light',390,'Edit dose for the dose logged for 11:00, time unchanged and the amount typed again')+scene(shell(heading('Doses'),'jabs'),editDialog(ahead,{dose:'5'},now))],
-    [EDIT_DOSE_PAGES[1],390,'dark',caption('dark',390,'Edit dose for the dose logged for 11:00, with the time moved to 11:30, after Save changes was pressed')+scene(shell(heading('Doses'),'jabs'),editDialog(ahead,{dose:'5',time:'11:30'},now))],
+    [EDIT_DOSE_PAGES[0],390,'light',caption('light',390,'Edit dose for the dose logged for 11:00, time and saved amount unchanged')+scene(shell(heading('Doses'),'jabs'),editDialog(ahead,{},now))],
+    [EDIT_DOSE_PAGES[1],390,'dark',caption('dark',390,'Edit dose for the dose logged for 11:00, with the time moved to 11:30, after Save changes was pressed')+scene(shell(heading('Doses'),'jabs'),editDialog(ahead,{time:'11:30'},now))],
     [EDIT_DOSE_PAGES[2],390,'light',caption('light',390,'Log as done in the day view for today’s dose planned at 09:00')+scene(shell(heading('Plan'),'plan'),dialog(saturday,today))],
     [EDIT_DOSE_PAGES[3],360,'light',caption('light',360,'Taken on the “Did you take it?” card for the dose planned Fri 27 Nov at 17:00, caught up today')+scene(shell(heading('Overview'),'home'),dialog(friday,earlier))],
   ];

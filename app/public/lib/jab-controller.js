@@ -2,8 +2,9 @@ import { entryInstant, readableZone, nativeInput } from './entry-time.js';
 import { jabTiming, jabFlow, currentPlans, repeatReplacementDate, repeatCarry, FUTURE_LOG_ERROR, tooFarAhead, EDIT_TIME_ERROR } from './jab-flow.js';
 import { localDate } from './planner.js';
 export { FUTURE_LOG_ERROR, tooFarAhead, EDIT_TIME_ERROR, tooLateForEdit } from './jab-flow.js';
-import { planCarry, carryKey, showSaveNotice, clearSaveNotice, renderSaveNotice } from './planner-ui.js';
+import { planCarry, carryKey, showSaveNotice, clearSaveNotice, renderSaveNotice, decimalMark, decimalText } from './planner-ui.js';
 import { calendarLabel, formVialUnits } from './logs-ui.js';
+import { medicationOf } from './logs.js';
 import { mg, escapeHTML as e } from './chart.js';
 import { medicationRoute, customDoseUnit, medicationUnit, SUPPLIES_NAME } from './catalog.js';
 import { parseDecimal } from './decimal.js';
@@ -61,6 +62,21 @@ export function holdForRemoved(form,data,body,now) {
   showSaveNotice(form,renderSaveNotice(data,lost,now),key);return true;
 }
 export const closeRemovedNotice=form=>clearSaveNotice(form);
+// dose-prefill-1 (456b): a new Log dose starts from the person's own last amount for the
+// chosen medicine, shown as Edit plan shows saved amounts (375a); empty before their first
+// dose of it. Their own value, never a suggestion. The dose is chosen as Used supplies'
+// (preferredOtherSupplies in logs.js): the latest dose of this exact brand or custom
+// medicine at or before now, ties by id.
+export const lastJab=(data,medication,now)=>data.jabs.filter(j=>medicationOf(j)===medication&&Date.parse(j.occurred_at)<=now)
+  .sort((a,b)=>Date.parse(a.occurred_at)-Date.parse(b.occurred_at)||a.id.localeCompare(b.id)).at(-1)??null;
+export const lastAmount=(data,medication,now,locale)=>decimalText(lastJab(data,medication,now)?.dose,decimalMark(locale));
+// Until the person types an amount, a changed medicine brings its own last amount (or
+// empty). Once they have typed one, it is never overwritten. root: the dialog or its form.
+export function followLastAmount(root,data,{now=()=>Date.now(),locale,current=()=>true}={}) {
+  const dose=root.querySelector('[name="dose"]'),medicine=root.querySelector('[name="medication_id"]');let typed=false;
+  dose.addEventListener('input',()=>{typed=true;});
+  medicine.addEventListener('change',event=>{if(!typed&&current())dose.value=lastAmount(data,event.target.value,now(),locale);});
+}
 export function refreshVialUnits(form,data,original=null) {
   const output=form.querySelector('[data-vial-units]');
   if (!output) return;

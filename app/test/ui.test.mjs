@@ -21,8 +21,11 @@ import * as entryTime from '../public/lib/entry-time.js';
 import * as setupUI from '../public/lib/setup.js';
 const previews=['home-phone','plan-phone','plan-editor-phone','graph-desktop','log-jab','switch-drugs'];
 const settings={timezone:'Europe/Copenhagen',time_format:'24'};
-test('new and edited jab dialogs require a typed dose with no suggestions or catalog strength lists',()=>{
-  const verify=html=>{
+// dose-prefill-1 (454a, 456b): Peakfade never suggests a dose. The only amount a jab dialog
+// may show is the person's own: Edit dose the dose's saved amount, a new Log dose their
+// last amount for that medicine (empty before its first dose).
+test('new and edited jab dialogs show only the person\'s own amount, with no suggestions or catalog strength lists',()=>{
+  const verify=(html,amount='')=>{
     assert.doesNotMatch(html,/<datalist\b/i,'Dose datalists are forbidden');
     const field=/<label>Dose \(mg\)([\s\S]*?)<\/label>/.exec(html)?.[1];
     assert.ok(field,'Dose field is present');
@@ -31,29 +34,36 @@ test('new and edited jab dialogs require a typed dose with no suggestions or cat
     const input=inputs[0][0];
     assert.match(input,/\bname="dose"/);assert.match(input,/\binputmode="decimal"/);
     assert.match(input,/\brequired\b/);assert.match(input,/\bautocomplete="off"/);
-    assert.doesNotMatch(input,/\s(?:list|placeholder|value)\s*=/i,'Dose must be empty and have no hints');
+    assert.doesNotMatch(input,/\s(?:list|placeholder)\s*=/i,'Dose must have no hints');
+    assert.deepEqual([...input.matchAll(/\svalue="([^"]*)"/g)].map(m=>m[1]),amount===''?[]:[amount],'Dose must be empty or the person\'s own amount');
     assert.doesNotMatch(html,/Choose a strength|Strengths are suggestions|Trial dose suggestions/i);
   };
   const empty='<label>Dose (mg)<input name="dose" inputmode="decimal" required autocomplete="off"></label>';
   verify(empty);
   assert.throws(()=>verify(empty+'<datalist id="strengths"></datalist>'),/datalists/);
   assert.throws(()=>verify(empty.replace('</label>','<option value="1">1 mg</option></label>')),/options/);
-  for(const attribute of ['value="0.8"','placeholder="0.8"','list="strengths"']){
-    assert.throws(()=>verify(empty.replace('name="dose"','name="dose" '+attribute)),/must be empty/);
+  for(const attribute of ['placeholder="0.8"','list="strengths"']){
+    assert.throws(()=>verify(empty.replace('name="dose"','name="dose" '+attribute)),/no hints/);
   }
-  const data=fixture(true);
+  assert.throws(()=>verify(empty.replace('name="dose"','name="dose" value="0.8"')),/own amount/);verify(empty.replace('name="dose"','name="dose" value="0.8"'),'0.8');
+  assert.throws(()=>verify(empty.replace('name="dose"','name="dose" value="1"'),'0.8'),/own amount/);
+  const data=fixture(true),last=data.jabs.filter(j=>Date.parse(j.occurred_at)<=FIXTURE_NOW).sort((a,b)=>Date.parse(b.occurred_at)-Date.parse(a.occurred_at))[0];
+  assert.deepEqual([last.brand_id,last.dose],['mounjaro',2.5],'the fixture\'s last dose, which a new Log dose starts from');
   for(const medication of MEDICATIONS){
     assert.deepEqual(Object.keys(medication).sort(),['id','name','route','substance_id'],'Catalog exports identity, route and substance mapping only');
     const selected={...data,choices:[medication,...data.choices.filter(m=>m.id!==medication.id)]};
-    verify(renderJabForm(selected,{now:FIXTURE_NOW}));
-    verify(renderJabForm(selected,{now:FIXTURE_NOW,jab:{...data.jabs[0],brand_id:medication.id,dose:9.876}}));
+    verify(renderJabForm(selected,{now:FIXTURE_NOW}),'2.5');
+    verify(renderJabForm(selected,{now:FIXTURE_NOW,jab:{...data.jabs[0],brand_id:medication.id,dose:9.876}}),'9.876');
+    // A dose after now is not an earlier dose: with nothing at or before now the amount stays empty.
+    verify(renderJabForm({...selected,jabs:[{...last,brand_id:medication.id,occurred_at:new Date(FIXTURE_NOW+60000).toISOString()}]},{now:FIXTURE_NOW}));
   }
   assert.doesNotMatch(renderJabForm(data,{now:FIXTURE_NOW}),/Suggested:/);
   assert.match(renderJabForm(data,{now:FIXTURE_NOW}),/<option value="" selected>Choose site/);
   const preview=readFileSync(new URL(previewName('../../preview/log-jab.html'),import.meta.url),'utf8');
-  // Round 2 shows the unified new-jab entry point. Mark as taken still permits
-  // the user's occurrence as the sole prefill, covered in planner-ui tests.
-  assert.match(preview,/>Log dose<\/h2>/);verify(preview);
+  // Round 2 shows the unified new-jab entry point. Mark as taken fills the user's
+  // occurrence, covered in planner-ui tests; the preview's new Log dose starts from the
+  // fixture's last Ozempic amount, 0.8 mg (456b).
+  assert.match(preview,/>Log dose<\/h2>/);verify(preview,'0.8');
   assert.doesNotMatch(readFileSync(new URL(previewName('../public/app.js'),import.meta.url),'utf8'),/strengths/);
 });
 test('curves begin at the first jab and jab markers are above every path and guide',()=>{

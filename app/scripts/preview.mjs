@@ -82,6 +82,7 @@ import { buildDueMatchPreviews } from './due-match-previews.mjs';
 import { buildOverviewDayPreviews } from './overview-day-previews.mjs';
 import { buildLogDosePreviews } from './log-dose-previews.mjs';
 import { buildEditDosePreviews } from './edit-dose-previews.mjs';
+import { buildDosePrefillPreviews } from './dose-prefill-previews.mjs';
 // Historical effect fixtures now exercise their controls in Jabs.
 const renderEffects=renderJabs;
 const shell=(content,tab,...args)=>renderShell(content,tab==='effects'?(content.includes('<h1>Recap</h1>')?'recap':'jabs'):tab==='all-logs'?'all-entries':tab,...args);
@@ -214,6 +215,8 @@ export function buildPreviews({only=''}={}) {
   if(!only||only==='log-dose')buildLogDosePreviews(fullCss,captureCss);
   // edit-dose-1 (451a): four numbered review pages in ../previews/ (test/edit-dose.test.mjs).
   if(!only||only==='edit-dose')buildEditDosePreviews(fullCss,captureCss);
+  // dose-prefill-1 (454a, 456b): four numbered review pages in ../previews/ (test/dose-prefill.test.mjs).
+  if(!only||only==='dose-prefill')buildDosePrefillPreviews(fullCss,captureCss);
   if(!only)buildRecapPreviews(directory,reminderCss(css),captureCss);
   if(!only)buildSignalPreviews(directory,reminderCss(css),captureCss,reminderCss(fullCss));
   if(!only)buildGarminPreviews(directory,reminderCss(fullCss),captureCss);
@@ -268,7 +271,7 @@ export function buildPreviews({only=''}={}) {
     const phaseDays=phaseDaysFixture();
     const phasePreview=name==='home-phase-days-phone'?shell('<header class="page-heading"><h1>Overview through the week</h1></header><p class="fine">One synthetic history on two days.</p>'+phaseDays.times.map(at=>`<section class="panel"><h2>${escapeHTML(formatDay(at,phaseDays.data.settings,FIXTURE_NOW,true))}</h2>${renderPhases(phaseDays.data,at)}</section>`).join('')):null;
     const scrollPreview=name==='logs-scroll-phone'?shell('<header class="page-heading"><h1>Logbook menu</h1></header><p class="fine">Synthetic fitting and larger-text states. Arrows overlay the row edges only while it scrolls.</p>'+['light','dark'].flatMap(theme=>[360,390].map(size=>`<section class="preview-scroll-theme" data-theme="${theme}" style="--sample-width:${size}px"><h2>${theme==='light'?'Light':'Dark'} · ${size} px</h2><h3>Fits</h3>${logNavigation('all-entries')}<h3>Larger text · scroll right</h3><div class="preview-large-text">${logNavigation('all-entries').replaceAll('data-hidden-end="false"','data-hidden-end="true"')}</div></section>`)).join(''),'home'):null;
-    const oralPreview=name==='add-jab-oral-phone'?shell('<header class="page-heading"><h1>Doses</h1></header>'+addDialog,'jabs'):name==='add-medication-dialog-phone'?shell('<header class="page-heading"><h1>Add medication from a dose</h1></header><div class="preview-jab-states">'+renderMedicationDialog({staticOpen:true})+'<p class="fine">Underlying draft retained below (static review).</p>'+addDialog.replace('name="dose" required', 'name="dose" value="6" required')+'</div>','jabs'):name.startsWith('supplies-pack-')?shell(renderVials(data,{now:FIXTURE_NOW})+renderLogForm('vial',data,{item:data.vials[0],now:FIXTURE_NOW,staticOpen:true}),'vials'):null;
+    const oralPreview=name==='add-jab-oral-phone'?shell('<header class="page-heading"><h1>Doses</h1></header>'+addDialog,'jabs'):name==='add-medication-dialog-phone'?shell('<header class="page-heading"><h1>Add medication from a dose</h1></header><div class="preview-jab-states">'+renderMedicationDialog({staticOpen:true})+'<p class="fine">Underlying draft retained below (static review).</p>'+addDialog.replace(/name="dose" required autocomplete="off"(?: value="[^"]*")?/, 'name="dose" value="6" required autocomplete="off"')+'</div>','jabs'):name.startsWith('supplies-pack-')?shell(renderVials(data,{now:FIXTURE_NOW})+renderLogForm('vial',data,{item:data.vials[0],now:FIXTURE_NOW,staticOpen:true}),'vials'):null;
     const deletionPreview=name==='delete-account-dialog-phone'?shell('<header class="page-heading"><h1>Settings</h1></header>'+renderDeleteDialog('account',{staticOpen:true}),'settings'):name.startsWith('settings-your-data-')?settingsPage(data,{now:FIXTURE_NOW,extra:renderTextSettings(data),tab:'account'}):null;
     const polishPreview=name==='supplies-link-jabs-phone'?shell(renderVials(data,{now:FIXTURE_NOW})+renderSupplyLinkDialog(data,data.vials[0],{now:FIXTURE_NOW,selectedIds:[data.jabs[0].id],staticOpen:true}),'vials'):name==='decimal-comma-phone'?shell('<header class="page-heading"><h1>Weight</h1></header>'+renderLogForm('weight',data,{now:FIXTURE_NOW,staticOpen:true}).replace(/(<input name="weight"[^>]*value=")[^"]*/,(_,prefix)=>prefix+'84,9'),'weight'):null;
     const loginPreview=name.startsWith('login-')?renderLogin({step:name==='login-code-phone'?'code':'email',email:name==='login-code-phone'?'alex@example.test':'',preview:true}):null;

@@ -759,6 +759,8 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
     };
     // 391a item 3: any change also closes the save notice; the timed refresh does not.
     const changed=()=>{jabController.closeRemovedNotice(form);refresh();};
+    // 456b: until an amount is typed, it follows the chosen medicine's own last amount (or empty).
+    jabController.followLastAmount(dialog,data,{current});
     form.addEventListener('input',changed);form.addEventListener('change',changed);refresh();modeTimer=setInterval(refresh,1000);
   }else{
     const form=dialog.querySelector('form'),refresh=()=>jabController.refreshVialUnits(form,data,original);

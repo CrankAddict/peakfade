@@ -72,7 +72,7 @@ export function buildPlanNextDosesPreviews(css,captureCss) {
   // 06: Log dose with Repeat every 10 days; the dialog names the move and the skip that no longer fit.
   const repeat=repeatFixture(),lost=repeatRemoved(repeat,repeatBody(now),now);
   if(lost.length!==2)throw Error('Next doses preview: the repeat should remove two rows.');
-  const submit='<button class="primary full" type="submit">Log dose</button>',dialog=renderJabForm(repeat,{now,at:now,repeatDays:REPEAT_DAYS,staticOpen:true}).replace('name="dose" required','name="dose" value="1.2" required');
+  const submit='<button class="primary full" type="submit">Log dose</button>',dialog=renderJabForm(repeat,{now,at:now,repeatDays:REPEAT_DAYS,staticOpen:true}).replace(/name="dose" required autocomplete="off"(?: value="[^"]*")?/,'name="dose" value="1.2" required autocomplete="off"');
   if(!dialog.includes(submit))throw Error('Log dose button missing.');
   const page6=dialog.replace(submit,()=>renderSaveNotice(repeat,lost,now)+submit.replace('type="submit"','type="submit" hidden'));
   // 07: plan change history whose before side has no later doses; details open.

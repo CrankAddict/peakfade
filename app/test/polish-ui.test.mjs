@@ -70,7 +70,7 @@ test('polish 7: shared decimal grammar accepts both marks, preserves exponent in
   for(const raw of ['',null,'1,2,3','1.234,5','1,234.5','0x10','Infinity','NaN','1 500','1e999','bad'])assert.ok(Number.isNaN(parseDecimal(raw)),String(raw));
   assert.ok(Number.isNaN(parseDecimal('0,0000009',{min:.000001})));assert.equal(parseDecimal('0,000001',{min:.000001}),.000001);
 });
-test('polish 7: every decimal field uses text and decimal inputmode, required fields and empty doses remain',()=>{
+test('polish 7: every decimal field uses text and decimal inputmode, required fields remain and a new plan\'s dose stays empty',()=>{
   const d=data(),html=[renderJabForm(d,{now}),renderPlanEditor(d,{now}),stepRow(),renderLogForm('weight',d,{now}),renderLogForm('vial',d,{now,item:{type:'Pack'}}),renderLogForm('vial',d,{now}),renderSettings(d,{now}),renderSetup({timezone:'UTC',time_format:'24',weight_unit:'lb'},{now}),renderMedicationDialog()].join('');
   const names=new Set();
   for(const m of html.matchAll(/<input\b[^>]+>/g)){
@@ -79,7 +79,9 @@ test('polish 7: every decimal field uses text and decimal inputmode, required fi
       names.add(name);assert.match(m[0],/type="text" inputmode="decimal"/);assert.doesNotMatch(m[0],/type="number"/);
     }
   }
-  assert.equal(names.size,14);assert.match(renderJabForm(d,{now}),/name="dose" required autocomplete="off">/);
+  // dose-prefill-1 (456b): a new Log dose starts from the person's last Ozempic amount; a new plan is a dose decision and stays empty.
+  assert.equal(names.size,14);assert.match(renderJabForm(d,{now}),/name="dose" required autocomplete="off" value="0.8">/);
+  assert.match(renderPlanEditor(d,{now}),/name="dose" type="text" inputmode="decimal" required autocomplete="off" aria-label="[^"]*">/);
   assert.match(renderLogForm('weight',d,{now}),/name="weight" type="text" inputmode="decimal" required value=""/);
 });
 test('polish 7: add/edit/plan/setup/profile/supply/level payloads convert to numbers with existing domain checks',()=>{
@@ -161,7 +163,7 @@ test('timed check-ins keep compact choice order and move earlier date editing in
   assert.match(css,/\.checkin-panel \.daily-rating\{grid-template-columns:74px minmax\(0,1fr\)\}/);
 });
 test('polish previews and shell include the new dialog, comma input and dependency',()=>{
-  assert.equal(SHELL_VERSION,'edit-dose-1');assert.ok(SHELL_PATHS.includes('/lib/decimal.js'));
+  assert.equal(SHELL_VERSION,'dose-prefill-1');assert.ok(SHELL_PATHS.includes('/lib/decimal.js'));
   const link=read('../../preview/supplies-link-jabs-phone.html'),comma=read('../../preview/decimal-comma-phone.html');
   assert.match(link,/Link earlier doses/);assert.equal((link.match(/ checked/g)||[]).length,1);assert.match(link,/supply holds 6.4\u00a0mg/);
   assert.match(comma,/name="weight" type="text" inputmode="decimal" required value="84,9"/);
