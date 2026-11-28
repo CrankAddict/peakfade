@@ -4,6 +4,16 @@ Peakfade is a free web app for people on GLP-1 medicines such as semaglutide and
 
 It runs at [peakfade.com](https://peakfade.com). This repository holds the source code of the app at app.peakfade.com.
 
+## Connect an AI assistant
+
+Peakfade has a hosted MCP server. In Claude, ChatGPT or another compatible assistant, add a custom connector with this address:
+
+```
+https://api.peakfade.com/mcp
+```
+
+Sign in at app.peakfade.com when prompted (OAuth), then choose the permissions: Read lets the assistant answer questions about your records, Write lets it log entries or change plans, and Delete lets it remove individual items. Peakfade never calls the AI on its own. You can review or disconnect the connection in Settings at any time. Full guide: [peakfade.com/connect](https://peakfade.com/connect/).
+
 ## What's here
 
 - `app/server/`: the Cloudflare Worker (accounts and sign-in, logs, plans, reminders, coach sharing, the REST API and the MCP server for Claude, ChatGPT and other AI assistants, Garmin and Intervals.icu connections).
