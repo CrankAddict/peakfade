@@ -29,6 +29,7 @@ import { PLAN_TIDY_PAGES } from '../scripts/plan-tidy-previews.mjs';
 import { DUE_MATCH_PAGES } from '../scripts/due-match-previews.mjs';
 import { OVERVIEW_DAY_PAGES } from '../scripts/overview-day-previews.mjs';
 import { LOG_DOSE_PAGES } from '../scripts/log-dose-previews.mjs';
+import { EDIT_DOSE_PAGES } from '../scripts/edit-dose-previews.mjs';
 
 const { renderPlanEditor, readPlanFields, samePlan, replacementDoses, decimalMark, decimalText, stepRow, syncDoseRows } = plannerUI;
 const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
@@ -333,8 +334,8 @@ test('386a: no user-facing "dose step" remains; other step labels say Later dose
 
 test('plan-prefill-2 previews: three standalone pages show the prefilled Doses list and the clear dialog title', () => {
   const root = new URL('../../previews/', import.meta.url);
-  // plan-moves-1 adds its three pages to the folder, plan-next-doses-1 its seven, plan-tidy-1 its four, due-match-1 its three and log-dose-1 its five; test/plan-moves.test.mjs, test/plan-next-doses.test.mjs, test/plan-tidy.test.mjs, test/due-match.test.mjs and test/log-dose.test.mjs check their content.
-  assert.deepEqual(readdirSync(root).filter(n => n.endsWith('.html')).sort(), [...PLAN_PREFILL_PAGES.map(n => n + '.html'), ...PLAN_MOVES_PAGES.map(n => n + '.html'), ...NEXT_DOSES_PAGES.map(n => n + '.html'), ...PLAN_TIDY_PAGES.map(n => n + '.html'), ...DUE_MATCH_PAGES.map(n => n + '.html'), ...OVERVIEW_DAY_PAGES.map(n => n + '.html'), ...LOG_DOSE_PAGES.map(n => n + '.html'), '01-search-typing-phone.html', '02-filled-enanthate-phone.html', '03-built-in-ozempic-phone.html', '04-not-listed-dark-phone.html', '05-filled-dulaglutide-desktop.html', '06-search-estradiol-phone.html', '07-filled-enclomiphene-phone.html'].sort());
+  // plan-moves-1 adds its three pages to the folder, plan-next-doses-1 its seven, plan-tidy-1 its four, due-match-1 its three, log-dose-1 its five and edit-dose-1 its four; test/plan-moves.test.mjs, test/plan-next-doses.test.mjs, test/plan-tidy.test.mjs, test/due-match.test.mjs, test/log-dose.test.mjs and test/edit-dose.test.mjs check their content.
+  assert.deepEqual(readdirSync(root).filter(n => n.endsWith('.html')).sort(), [...PLAN_PREFILL_PAGES.map(n => n + '.html'), ...PLAN_MOVES_PAGES.map(n => n + '.html'), ...NEXT_DOSES_PAGES.map(n => n + '.html'), ...PLAN_TIDY_PAGES.map(n => n + '.html'), ...DUE_MATCH_PAGES.map(n => n + '.html'), ...OVERVIEW_DAY_PAGES.map(n => n + '.html'), ...LOG_DOSE_PAGES.map(n => n + '.html'), ...EDIT_DOSE_PAGES.map(n => n + '.html'), '01-search-typing-phone.html', '02-filled-enanthate-phone.html', '03-built-in-ozempic-phone.html', '04-not-listed-dark-phone.html', '05-filled-dulaglutide-desktop.html', '06-search-estradiol-phone.html', '07-filled-enclomiphene-phone.html'].sort());
   const pages = PLAN_PREFILL_PAGES.map((name, i) => {
     const html = readFileSync(new URL(name + '.html', root), 'utf8');
     assert.equal((html.match(/<h1\b/g) ?? []).length, 1, name);

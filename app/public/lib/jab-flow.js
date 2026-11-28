@@ -9,6 +9,14 @@ export const LOG_AHEAD_MS=60*60*1000;
 export const FUTURE_LOG_ERROR="That's in the future. Log a dose once you've taken it. To plan one, use Plan.";
 export const logLimit=now=>now+LOG_AHEAD_MS;
 export const tooFarAhead=(at,now)=>at>logLimit(now);
+// edit-dose-1 (451a): Edit dose changes a dose that is already in the log; it is not
+// logging, so the hour above does not apply. The latest time is the later of now and
+// the dose's own saved time: a dose logged ahead always saves unchanged, and an older
+// dose stays limited to now. No clock allowance, as Edit dose had none. The app and
+// the server's dose update (PUT /api/jabs/:id, also used by the API and MCP) share it.
+export const EDIT_TIME_ERROR="Use a time no later than now.";
+export const editLimit=(saved,now)=>Number.isFinite(saved)?Math.max(saved,now):now;
+export const tooLateForEdit=(at,saved,now)=>at>editLimit(saved,now);
 export function jabTiming(jab,repeatDays,settings,now,{plan=false}={}) {
   const raw=jab.occurred_at,at=Date.parse(raw);
   if(typeof raw!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(raw)||!Number.isFinite(at)||!validDate(raw.slice(0,10))||new Date(at).toISOString().slice(0,19)!==raw.slice(0,19))throw new RangeError('Enter a valid date and time.');

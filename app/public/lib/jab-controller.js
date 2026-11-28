@@ -1,7 +1,7 @@
 import { entryInstant, readableZone, nativeInput } from './entry-time.js';
-import { jabTiming, jabFlow, currentPlans, repeatReplacementDate, repeatCarry, FUTURE_LOG_ERROR, tooFarAhead } from './jab-flow.js';
+import { jabTiming, jabFlow, currentPlans, repeatReplacementDate, repeatCarry, FUTURE_LOG_ERROR, tooFarAhead, EDIT_TIME_ERROR } from './jab-flow.js';
 import { localDate } from './planner.js';
-export { FUTURE_LOG_ERROR, tooFarAhead } from './jab-flow.js';
+export { FUTURE_LOG_ERROR, tooFarAhead, EDIT_TIME_ERROR, tooLateForEdit } from './jab-flow.js';
 import { planCarry, carryKey, showSaveNotice, clearSaveNotice, renderSaveNotice } from './planner-ui.js';
 import { calendarLabel, formVialUnits } from './logs-ui.js';
 import { mg, escapeHTML as e } from './chart.js';
@@ -133,6 +133,9 @@ export function plannedDoseLink(form,fields,next) {
 // ahead. "Plan" opens the Plan page (app.js closes the dialog first).
 export const TIME_ERROR_ID='jab-time-error';
 export const futureErrorHTML=()=>`<p class="form-error" id="${TIME_ERROR_ID}" role="alert">${e(FUTURE_LOG_ERROR).replace(/Plan\.$/,'<a href="#plan" data-plan-link>Plan</a>.')}</p>`;
+// 451a: Edit dose's own time error, in the same place, without the Plan link.
+export const editTimeErrorHTML=()=>`<p class="form-error" id="${TIME_ERROR_ID}" role="alert">${e(EDIT_TIME_ERROR)}</p>`;
+export const isTimeError=message=>message===FUTURE_LOG_ERROR||message===EDIT_TIME_ERROR;
 const visibleTime=form=>form.querySelector('.time-input input');
 // Nothing to do unless the error is shown (an element with remove()).
 export function clearTimeError(form) {
@@ -144,9 +147,9 @@ export function clearTimeError(form) {
   if(ids.length)input.setAttribute('aria-describedby',ids.join(' '));else input.removeAttribute('aria-describedby');
 }
 // Shown under the date and time, before the planned-time line, and announced.
-export function showTimeError(form) {
+export function showTimeError(form,message=FUTURE_LOG_ERROR) {
   clearTimeError(form);
-  form.querySelector('[data-clock-question]').insertAdjacentHTML('afterend',futureErrorHTML());
+  form.querySelector('[data-clock-question]').insertAdjacentHTML('afterend',message===EDIT_TIME_ERROR?editTimeErrorHTML():futureErrorHTML());
   const input=visibleTime(form);if(!input)return;
   input.setAttribute('aria-invalid','true');
   input.setAttribute('aria-describedby',[...(input.getAttribute('aria-describedby')??'').split(' ').filter(Boolean),TIME_ERROR_ID].join(' '));
@@ -155,6 +158,8 @@ export function showTimeError(form) {
 // Taken or Other time on the card). Planned for today in the form's zone, or for
 // a later day: now. Planned for an earlier day (catching up): the planned time.
 export const plannedFill=(o,zone,now)=>o.at!=null&&localDate(o.at,zone)<localDate(now,zone)?o.at:now;
+// edit-dose-1 (451a item 2): the dialog's first line says which time plannedFill filled in.
+export const plannedFillLine=(filled,now)=>`Mark as taken. Filled from your plan, with the ${filled===now?'current':'planned'} time; edit any field before saving.`;
 // Whenever the entered date and time differ from the planned time, one line names
 // it ("Planned for 17:00" on the entered day, "Planned for Fri 27 Nov at 17:00"
 // otherwise), with "Use planned time" while that time is not more than an hour ahead.

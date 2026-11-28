@@ -1,4 +1,5 @@
 import { productionIdentity, verifiedEmail, HttpError } from './auth.js';
+import { EDIT_TIME_ERROR, editLimit, tooLateForEdit } from '../public/lib/jab-flow.js';
 import { consentRecord,consentApi,consentRequired } from './consent.js';
 import { consentCurrent } from '../public/lib/consent.js';
 import { API_REQUEST_CORE_ENABLED } from './api-core.js';
@@ -309,11 +310,15 @@ export async function mutateRecord({request,db,uid,resource,id,body,now,changes=
       return json(await first(db, `SELECT *${unitColumn('jabs')} FROM jabs WHERE user_id = ? AND id = ?`, uid, key), 201);
     }
     if (id && ['PUT', 'DELETE'].includes(method)) {
-      if (!await first(db, 'SELECT id FROM jabs WHERE user_id = ? AND id = ?', uid, id)) fail(404, 'Dose not found.');
+      const saved = await first(db, 'SELECT id,occurred_at FROM jabs WHERE user_id = ? AND id = ?', uid, id);
+      if (!saved) fail(404, 'Dose not found.');
       if (method === 'DELETE') {
         await feedBatch(db,uid,[statement(db, 'DELETE FROM jabs WHERE user_id = ? AND id = ?', uid, id)],{kind:'doses',id,action:'deleted',at:now(),invalidate:['levels','period','supplies','waiting_doses']}); return json({ deleted: true });
       }
-      const {values,guards} = await jabValues(db, uid, body, now, id);
+      // 451a: Edit dose's own rule (jab-flow.js): at most the later of now and the stored time.
+      const savedAt = Date.parse(saved.occurred_at);
+      if (tooLateForEdit(Date.parse(body?.occurred_at), savedAt, now())) fail(400, EDIT_TIME_ERROR);
+      const {values,guards} = await jabValues(db, uid, body, () => editLimit(savedAt, now()), id);
       await saveWithSupplyUses(db,[...guards,statement(db, 'UPDATE jabs SET occurred_at=?,substance_id=?,brand_id=?,custom_id=?,dose=?,site_id=?,pain=?,notes=?,vial_id=?,timezone=? WHERE user_id=? AND id=?', ...values, uid, id),...await supplyUseStatements(db,uid,id,body.used_supply_ids,true),...feedStatements(db,uid,{kind:'doses',id,action:'upsert',at:now(),invalidate:['levels','period','supplies','waiting_doses']})]);
       return json(await first(db, `SELECT *${unitColumn('jabs')} FROM jabs WHERE user_id = ? AND id = ?`, uid, id));
     }

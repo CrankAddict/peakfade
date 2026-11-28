@@ -81,6 +81,7 @@ import { buildPlanTidyPreviews } from './plan-tidy-previews.mjs';
 import { buildDueMatchPreviews } from './due-match-previews.mjs';
 import { buildOverviewDayPreviews } from './overview-day-previews.mjs';
 import { buildLogDosePreviews } from './log-dose-previews.mjs';
+import { buildEditDosePreviews } from './edit-dose-previews.mjs';
 // Historical effect fixtures now exercise their controls in Jabs.
 const renderEffects=renderJabs;
 const shell=(content,tab,...args)=>renderShell(content,tab==='effects'?(content.includes('<h1>Recap</h1>')?'recap':'jabs'):tab==='all-logs'?'all-entries':tab,...args);
@@ -211,6 +212,8 @@ export function buildPreviews({only=''}={}) {
   if(!only||only==='overview-day')buildOverviewDayPreviews(fullCss,captureCss);
   // log-dose-1 (438a, 439, 440a): five numbered review pages in ../previews/ (test/log-dose.test.mjs).
   if(!only||only==='log-dose')buildLogDosePreviews(fullCss,captureCss);
+  // edit-dose-1 (451a): four numbered review pages in ../previews/ (test/edit-dose.test.mjs).
+  if(!only||only==='edit-dose')buildEditDosePreviews(fullCss,captureCss);
   if(!only)buildRecapPreviews(directory,reminderCss(css),captureCss);
   if(!only)buildSignalPreviews(directory,reminderCss(css),captureCss,reminderCss(fullCss));
   if(!only)buildGarminPreviews(directory,reminderCss(fullCss),captureCss);

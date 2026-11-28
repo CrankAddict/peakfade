@@ -787,13 +787,16 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
       else{
         // 438a: logging a planned dose follows Log dose's rule; Edit dose keeps its own.
         if(occurrence&&jabController.tooFarAhead(Date.parse(occurred_at),Date.now()))throw new RangeError(jabController.FUTURE_LOG_ERROR);
+        // 451a: Edit dose saves a logged dose up to the later of now and its saved time.
+        if(original&&!occurrence&&jabController.tooLateForEdit(Date.parse(occurred_at),Date.parse(original.occurred_at),Date.now()))throw new RangeError(jabController.EDIT_TIME_ERROR);
         await (due?dueApi:api)(occurrence?`occurrences/${occurrence.id}`:`jabs/${id}`,id?'PUT':'POST',occurrence?{jab:payload}:payload);
       }
       if(!current())return;dialog.close();await load();if(current())message('Dose saved.');
     } catch(error){if(current()&&!error.stale){
-      // 438a: a time more than an hour ahead (here or from the server) is shown on the time field.
-      const future=error.message===jabController.FUTURE_LOG_ERROR;
-      form.querySelector('#jab-error').textContent=future?'':error.message;if(future)jabController.showTimeError(form);
+      // 438a: a time more than an hour ahead (here or from the server) is shown on the time field;
+      // 451a: so is a time Edit dose refuses, in its own words.
+      const timeError=jabController.isTimeError(error.message);
+      form.querySelector('#jab-error').textContent=timeError?'':error.message;if(timeError)jabController.showTimeError(form,error.message);
       button.disabled=false;}}
   });
 }
