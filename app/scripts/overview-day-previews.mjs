@@ -18,7 +18,8 @@ const ZONE='Europe/Copenhagen';
 const at=(day,time)=>new Date(Date.parse(`${day}T${time}:00${day<'2026-10-25'?'+02:00':'+01:00'}`)).toISOString();
 export const OVERVIEW_DAY_NOW=Date.parse('2026-11-27T18:30:00+01:00');
 // overview-day-2 (430a, 431a, 432a) adds 10 and 11 and regenerates 01 to 04.
-export const OVERVIEW_DAY_PAGES=['01-overview-weekly-phone','02-overview-personal-narrow-dark','03-overview-desktop','04-overview-usage-only-desktop-dark','05-day-view-today-phone','06-day-view-past-desktop-dark','07-day-view-future-phone-dark','08-day-view-coach-watch-phone','09-doses-side-effects-link-phone','10-overview-desktop-watch-tip','11-overview-desktop-tip-only-dark'];
+// overview-day-3 (434a, phone order) adds 12 and regenerates 01 and 02.
+export const OVERVIEW_DAY_PAGES=['01-overview-weekly-phone','02-overview-personal-narrow-dark','03-overview-desktop','04-overview-usage-only-desktop-dark','05-day-view-today-phone','06-day-view-past-desktop-dark','07-day-view-future-phone-dark','08-day-view-coach-watch-phone','09-doses-side-effects-link-phone','10-overview-desktop-watch-tip','11-overview-desktop-tip-only-dark','12-overview-no-phase-card-phone'];
 const SATURDAYS=['2026-10-03','2026-10-10','2026-10-17','2026-10-24','2026-10-31','2026-11-07','2026-11-14','2026-11-21'];
 const FRIDAYS=SATURDAYS.map(day=>addDays(day,-1)).concat('2026-11-27');
 const checkIn=(id,day,time,values)=>({id,occurred_at:at(day,time),local_date:day,timezone:ZONE,feeling:null,hunger:null,cravings:null,readiness:null,quick:0,time_not_set:0,first_saved_at:at(day,time),created_at:at(day,time),updated_at:at(day,time),...values});
@@ -70,6 +71,13 @@ export function usageFixture() {
     {plan_id:'sample-daily-pill',original_date:'2026-11-24',scheduled_at:null,status:'skipped',logged_jab_id:null});
   return data;
 }
+// 12 (434a): only the daily Metformin of 04, no level medicine, so no phase card.
+export function noPhaseCardFixture() {
+  const data=usageFixture();
+  data.jabs=data.jabs.filter(j=>j.custom_id);data.plans=data.plans.filter(p=>p.custom_id);
+  data.occurrence_overrides=data.occurrence_overrides.filter(o=>o.plan_id==='sample-daily-pill');
+  return data;
+}
 // Garmin connected: sleep, HRV and resting heart rate every day up to today (the
 // same synthetic shapes as the Garmin review pages), with the Garmin attribution.
 function withGarmin(data) {
@@ -100,8 +108,8 @@ export function overviewDayPages() {
   const watch=coachView.readOnlyMarkup(renderDayView(coach,PAST_DAY,{now,staticOpen:true}),false).replace('<div class="dialog-heading">',coachView.banner(coach.view_context)+'<div class="dialog-heading">');
   const future=renderDayView(leanPhone,'2026-12-05',{now,staticOpen:true}),empty=secondDialog(renderDayView(leanPhone,'2026-12-01',{now,staticOpen:true}));
   return [
-    [OVERVIEW_DAY_PAGES[0],390,'light',caption('light',390,'Fri 27 Nov 2026, 18:30 · Weekly Mounjaro, day 6, Low · No own pattern and no side effect in the last 2 days: no Watch or Tip')+shell(renderHome(leanPhone,{now,chartWidth:chart(390)}),'home')],
-    [OVERVIEW_DAY_PAGES[1],360,'dark',caption('dark',360,'Fri 27 Nov 2026, 18:30 · Nausea on day 6 after 3 of 7 doses; constipation logged Thu 26 Nov at 21:00')+shell(renderHome(personal,{now,chartWidth:chart(360)}),'home')],
+    [OVERVIEW_DAY_PAGES[0],390,'light',caption('light',390,'Fri 27 Nov 2026, 18:30 · Weekly Mounjaro, day 6, Low · No own pattern and no side effect in the last 2 days: no Watch or Tip · Phone order: Now, phase card, check-in, Last 7 days')+shell(renderHome(leanPhone,{now,chartWidth:chart(390)}),'home')],
+    [OVERVIEW_DAY_PAGES[1],360,'dark',caption('dark',360,'Fri 27 Nov 2026, 18:30 · Nausea on day 6 after 3 of 7 doses; constipation logged Thu 26 Nov at 21:00 · Phone order: Now, phase card, check-in, Last 7 days')+shell(renderHome(personal,{now,chartWidth:chart(360)}),'home')],
     [OVERVIEW_DAY_PAGES[2],1440,'light',caption('light',1440,'Fri 27 Nov 2026, 18:30 · Laptop columns: Now and check-in left; phase card and Last 7 days right · No Watch or Tip: All phases open')+shell(renderHome(leanPhone,{now,chartWidth:chart(1440)}),'home')],
     [OVERVIEW_DAY_PAGES[3],1440,'dark',caption('dark',1440,'Fri 27 Nov 2026, 18:30 · Daily Metformin at 20:00 (usage only) beside weekly Mounjaro; Tue 24 Nov skipped, Thu 26 Nov not logged')+shell(renderHome(usage,{now,chartWidth:chart(1440)}),'home')],
     [OVERVIEW_DAY_PAGES[4],390,'light',caption('light',390,'Fri 27 Nov 2026, 17:05 · Today, opened from Last 7 days; the 17:00 dose is not logged yet')+scene(shell(heading('Overview'),'home'),renderDayView(today,'2026-11-27',{now:TODAY_NOW,staticOpen:true}))],
@@ -111,6 +119,7 @@ export function overviewDayPages() {
     [OVERVIEW_DAY_PAGES[8],390,'light',caption('light',390,'Fri 27 Nov 2026, 18:30 · Doses page, Side effects panel')+shell(renderJabs(personal,{now}),'jabs')],
     [OVERVIEW_DAY_PAGES[9],1440,'light',caption('light',1440,'Fri 27 Nov 2026, 18:30 · Watch (nausea on day 6 after 3 of 7 doses) and Tip (constipation yesterday): All phases folded')+shell(renderHome(personal,{now,chartWidth:chart(1440)}),'home')],
     [OVERVIEW_DAY_PAGES[10],1440,'dark',caption('dark',1440,'Fri 27 Nov 2026, 18:30 · Tip only, with its reason (constipation logged Thu 26 Nov at 21:00): All phases folded')+shell(renderHome(tipOnlyFixture(),{now,chartWidth:chart(1440)}),'home')],
+    [OVERVIEW_DAY_PAGES[11],390,'light',caption('light',390,'Fri 27 Nov 2026, 18:30 · Only a daily Metformin at 20:00 (usage only, no level estimate), so no phase card · Phone order: Now, check-in, Last 7 days')+shell(renderHome(noPhaseCardFixture(),{now,chartWidth:chart(390)}),'home')],
   ];
 }
 export function buildOverviewDayPreviews(css,captureCss) {

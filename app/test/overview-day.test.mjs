@@ -248,7 +248,7 @@ test('430a: reading order Now, check-in (left column), then the phase card(s) an
   // Two level medicines: both cards in the right column (that column is longer, accepted).
   const two=renderHome(withSema(personalFixture()),{now:NOW});
   assert.deepEqual(blocks(columns(two).right),['phase-list','last-days']);assert.equal((columns(two).right.match(/<article class="phase-row">/g)??[]).length,2);
-  // No level medicine: Now on the left; Last 7 days and then the check-in on the right (also the phone order).
+  // No level medicine: Now on the left; Last 7 days and then the check-in on the right.
   const pill=renderHome(pillOnly(),{now:NOW});
   assert.match(pill,/<div class="home-summary usage-only">/);assert.deepEqual(blocks(columns(pill).left),['levels']);assert.deepEqual(blocks(columns(pill).right),['last-days','checkin-panel']);
   // A level medicine that is only planned has no phase card yet: the check-in moves right too (nearby case).
@@ -262,20 +262,53 @@ test('430a: reading order Now, check-in (left column), then the phase card(s) an
   const coach=readOnlyMarkup(renderHome({...overviewDayFixture(),view_context:{role:'watch',shared_name:'Alex',picker_code:'K4P8'}},{now:NOW}));
   assert.deepEqual(blocks(columns(coach).left),['levels','checkin-panel']);assert.deepEqual(blocks(columns(coach).right),['phase-list','last-days']);
 });
-test('430a: CSS: two column containers from 1000 px, each stacking from the top; below it the phone order Now, Last 7 days, check-in, phases',()=>{
+test('430a and 434a: CSS: two column containers from 1000 px, each stacking from the top; below it the phone order Now, phases, check-in, Last 7 days',()=>{
   const verify=source=>{
     const block=source.slice(source.indexOf('/* Overview day 1'),source.indexOf('/* Wellness: the quick check-in'));
     const phone=block.match(/@media\(max-width:999px\)\{([^@]*?)\n\}/)?.[1]??'',laptop=block.match(/@media\(min-width:1000px\)\{([^@]*?)\n\}/)?.[1]??'';
-    for(const rule of ['.home-summary{display:flex;flex-direction:column}','.home-side{display:contents}','.home-summary .levels{order:1}','.home-summary .last-days{order:2}','.home-summary .checkin-panel{order:3}','.home-summary .phase-list{order:4}'])assert.ok(phone.includes(rule),rule);
+    for(const rule of ['.home-summary{display:flex;flex-direction:column}','.home-side{display:contents}','.home-summary .levels{order:1}','.home-summary .phase-list{order:2}','.home-summary .checkin-panel{order:3}','.home-summary .last-days{order:4}'])assert.ok(phone.includes(rule),rule);
     assert.ok(laptop.includes('.home-summary .home-levels,.home-summary .home-side{display:block;min-width:0}'),'two block columns');
     assert.doesNotMatch(block,/grid-row|grid-column/,'no row spans: each column stacks on its own');
   };
   verify(css);
-  // Negative controls: the wrong phone order, or the day-1 dissolved left column, fail.
-  assert.throws(()=>verify(css.replace('.home-summary .last-days{order:2}','.home-summary .last-days{order:4}')));
+  // Negative controls: the overview-day-2 phone order, or the day-1 dissolved left column, fail.
+  assert.throws(()=>verify(css.replace('.home-summary .last-days{order:4}','.home-summary .last-days{order:2}')));
   assert.throws(()=>verify(css.replace('.home-summary .home-levels,.home-summary .home-side{display:block;min-width:0}','.home-summary .home-levels{display:contents}')));
   assert.match(css,/@media\(min-width:1000px\)\{\n  \.home-summary\{display:grid;grid-template-columns:minmax\(0,1fr\) minmax\(0,1fr\);gap:32px;align-items:start\}/,'the two-column grid itself is unchanged');
   assert.ok(css.includes('.home-levels>:is(.levels,.feeling-panel),.home-side>:is(.feeling-panel,.last-days)'),'each column block gets the block line');
+});
+// 434a: below 1000 px the shown order is Now, phase card(s), check-in, Last 7 days in every case (CSS `order`
+// on the unchanged markup); the reading and focus order stays the markup order.
+const phoneOrder=source=>{
+  const block=source.slice(source.indexOf('/* Overview day 1'),source.indexOf('/* Wellness: the quick check-in'));
+  const phone=block.match(/@media\(max-width:999px\)\{([^@]*?)\n\}/)?.[1]??'';
+  return Object.fromEntries([...phone.matchAll(/\.home-summary \.(levels|phase-list|checkin-panel|last-days)\{order:(\d+)\}/g)].map(m=>[m[1],Number(m[2])]));
+};
+const summaryBlocks=html=>blocks(html.split('<div class="home-summary')[1].split('<section class="panel graph-panel">')[0]);
+const shown=(html,source=css)=>{const order=phoneOrder(source);return summaryBlocks(html).map((b,i)=>[b,i]).sort((a,b)=>order[a[0]]-order[b[0]]||a[1]-b[1]).map(([b])=>b);};
+test('434a: phone order Now, phase card(s), check-in, Last 7 days in every case; the markup and reading order are unchanged',()=>{
+  const plannedOnly=overviewDayFixture();plannedOnly.jabs=[];plannedOnly.occurrence_overrides=[];
+  const empty=overviewDayFixture();for(const key of ['jabs','plans','weights','side_effects','check_ins'])empty[key]=[];
+  const coach=readOnlyMarkup(renderHome({...personalFixture(),view_context:{role:'watch',shared_name:'Alex',picker_code:'K4P8'}},{now:NOW}));
+  const cases=[
+    ['one medicine, no Watch or Tip',renderHome(overviewDayFixture(),{now:NOW}),['levels','phase-list','checkin-panel','last-days'],['levels','checkin-panel','phase-list','last-days']],
+    ['one medicine, Watch and Tip',renderHome(personalFixture(),{now:NOW}),['levels','phase-list','checkin-panel','last-days'],['levels','checkin-panel','phase-list','last-days']],
+    ['two level medicines',renderHome(withSema(personalFixture()),{now:NOW}),['levels','phase-list','checkin-panel','last-days'],['levels','checkin-panel','phase-list','last-days']],
+    ['usage-only medicine, no phase card',renderHome(pillOnly(),{now:NOW}),['levels','checkin-panel','last-days'],['levels','last-days','checkin-panel']],
+    ['level medicine only planned (empty phase list)',renderHome(plannedOnly,{now:NOW}),['levels','phase-list','checkin-panel','last-days'],['levels','phase-list','last-days','checkin-panel']],
+    ['first use',renderHome(empty,{now:NOW}),['levels','checkin-panel'],['levels','checkin-panel']],
+    ['coach view',coach,['levels','phase-list','checkin-panel','last-days'],['levels','checkin-panel','phase-list','last-days']],
+  ];
+  for(const [label,html,visual,reading] of cases){
+    assert.deepEqual(shown(html),visual,label);assert.deepEqual(summaryBlocks(html),reading,label);
+    // The level graph stays after the whole summary (outside the reordered flex column).
+    if(html.includes('graph-panel'))assert.ok(html.indexOf('<section class="panel graph-panel">')>html.lastIndexOf('<section class="last-days"'),label);
+  }
+  // Two cards stay together in the one phase list.
+  assert.equal((cases[2][1].split('<section class="phase-list"')[1].split('</section>')[0].match(/<article class="phase-row">/g)??[]).length,2);
+  // Direct violation: the overview-day-2 order values give Now, Last 7 days, check-in, phases.
+  const day2=css.replace('.home-summary .phase-list{order:2}','.home-summary .phase-list{order:4}').replace('.home-summary .last-days{order:4}','.home-summary .last-days{order:2}');
+  assert.deepEqual(shown(cases[0][1],day2),['levels','last-days','checkin-panel','phase-list']);assert.throws(()=>assert.deepEqual(shown(cases[0][1],day2),cases[0][2]));
 });
 
 // 410a: one day view. 418a: each body value once.
@@ -397,15 +430,15 @@ test('410a app: from Overview, Plan a dose and Edit plan open the plan editor on
 });
 
 // Shell and review pages.
-test('shell: overview-day-2 is the cache version; the day view module stays in the cached shell and the preload list',()=>{
-  assert.equal(SHELL_VERSION,'overview-day-2');assert.ok(SHELL_PATHS.includes('/lib/day-view.js'));assert.equal(SHELL_PATHS.length,64);
+test('shell: overview-day-3 is the cache version; the day view module stays in the cached shell and the preload list',()=>{
+  assert.equal(SHELL_VERSION,'overview-day-3');assert.ok(SHELL_PATHS.includes('/lib/day-view.js'));assert.equal(SHELL_PATHS.length,64);
   assert.ok(read('../public/index.html').includes('<link rel="modulepreload" href="/lib/day-view.js">'));
   assert.match(read('../public/app.js'),/^import \* as dayView from '\.\/lib\/day-view\.js';$/m);
 });
-test('the eleven review pages: names, widths, themes, one h1, no form or vh units, and 2026 dates on the weekdays named',()=>{
+test('the twelve review pages: names, widths, themes, one h1, no form or vh units, and 2026 dates on the weekdays named',()=>{
   const frames={'01-overview-weekly-phone':[390,'light'],'02-overview-personal-narrow-dark':[360,'dark'],'03-overview-desktop':[1440,'light'],'04-overview-usage-only-desktop-dark':[1440,'dark'],
     '05-day-view-today-phone':[390,'light'],'06-day-view-past-desktop-dark':[1440,'dark'],'07-day-view-future-phone-dark':[390,'dark'],'08-day-view-coach-watch-phone':[390,'light'],'09-doses-side-effects-link-phone':[390,'light'],
-    '10-overview-desktop-watch-tip':[1440,'light'],'11-overview-desktop-tip-only-dark':[1440,'dark']};
+    '10-overview-desktop-watch-tip':[1440,'light'],'11-overview-desktop-tip-only-dark':[1440,'dark'],'12-overview-no-phase-card-phone':[390,'light']};
   assert.deepEqual(OVERVIEW_DAY_PAGES,Object.keys(frames));
   const pages={};
   for(const [name,[width,theme]] of Object.entries(frames)){
@@ -428,6 +461,13 @@ test('the eleven review pages: names, widths, themes, one h1, no form or vh unit
   assert.ok(pages['03-overview-desktop'].includes(OPEN));assert.doesNotMatch(pages['03-overview-desktop'],/<dt>Watch<\/dt>|<dt>Tip<\/dt>/);
   assert.match(pages['10-overview-desktop-watch-tip'],/<dt>Watch<\/dt>[^]*<dt>Tip<\/dt>/);assert.ok(pages['10-overview-desktop-watch-tip'].includes(FOLDED));assert.ok(pages['10-overview-desktop-watch-tip'].includes(REASON));
   assert.doesNotMatch(pages['11-overview-desktop-tip-only-dark'],/<dt>Watch<\/dt>/);assert.ok(pages['11-overview-desktop-tip-only-dark'].includes(FOLDED));assert.ok(pages['11-overview-desktop-tip-only-dark'].includes(REASON));
+  // 434a on the phone pages: the inlined frame rules give Now, phase card, check-in, Last 7 days; 12 has no phase card.
+  for(const name of ['01-overview-weekly-phone','02-overview-personal-narrow-dark','12-overview-no-phase-card-phone']){
+    for(const rule of ['.home-summary .levels{order:1}','.home-summary .checkin-panel{order:3}','.home-summary .last-days{order:4}'])assert.ok(pages[name].includes(rule),`${name}: ${rule}`);
+  }
+  for(const name of ['01-overview-weekly-phone','02-overview-personal-narrow-dark']){assert.ok(pages[name].includes('.home-summary .phase-list{order:2}'),name);assert.deepEqual(shown(pages[name]),['levels','phase-list','checkin-panel','last-days'],name);}
+  assert.match(pages['12-overview-no-phase-card-phone'],/<div class="home-summary usage-only">/);assert.doesNotMatch(pages['12-overview-no-phase-card-phone'].slice(pages['12-overview-no-phase-card-phone'].indexOf('<body>')),/class="phase-list"|class="phase-row"|graph-panel/);
+  assert.match(pages['12-overview-no-phase-card-phone'],/<h3>Metformin<\/h3>/);assert.deepEqual(shown(pages['12-overview-no-phase-card-phone']),['levels','checkin-panel','last-days']);
   assert.match(pages['04-overview-usage-only-desktop-dark'],/Last dose: 5 mg Mounjaro/);
   for(const name of ['05-day-view-today-phone','06-day-view-past-desktop-dark','08-day-view-coach-watch-phone']){
     assert.doesNotMatch(pages[name],/<h3>Measurements<\/h3>|Body status combines/,name);assert.match(pages[name],/How Body status works/,name);

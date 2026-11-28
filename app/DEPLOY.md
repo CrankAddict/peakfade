@@ -1,5 +1,9 @@
 # Peakfade deployment
 
+## Overview day 3 candidate (434a)
+
+Public files only: no migration (the database stays at 0036), no change to `server/` or `mcp-ui/`, no secret, binding or cron change, and no new external request. Below 1000 px Overview shows Now, the phase card(s), the check-in, then Last 7 days (CSS `order` only); laptops are unchanged. The app shell is `overview-day-3` (64 static URLs, unchanged list); open windows keep the previous shell until it is replaced. Daniel decides when to deploy.
+
 ## Overview day 1 and 2 candidate (405c, 407a, 410a, 411a, 418a, 419a, 420a; 430a, 431a, 432a)
 
 Public files and the embedded MCP chart resource only: no migration (the database stays at 0036), no change to `server/`, no secret, binding or cron change, and no new external request. The app shell is `overview-day-2` and keeps `/lib/day-view.js` from day 1 (64 static URLs); open windows keep the previous shell until it is replaced. `mcp-ui/resource.json` is rebuilt because it inlines changed modules and ships with the Worker; the chart it draws is unchanged. Daniel decides when to deploy.

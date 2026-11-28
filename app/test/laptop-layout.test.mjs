@@ -106,9 +106,9 @@ test('L0 phone header, Logs row, Overview spacing/weight and dropdown stay accep
     assert.equal(style(r,'.weight-now')['font-size'],'22px');
     assert.equal(style(r,'.weight-now','.home-summary .weight-now').margin,'0');
     for(const selector of ['.home-levels','.home-side','.all-logs-layout','.logs-list'])assert.equal(style(r,selector).display,'contents');
-    // 430a: the phone summary is one flex column whose `order` gives Now, Last 7 days, check-in, phases.
+    // 430a: the phone summary is one flex column. 434a: its `order` gives Now, phases, check-in, Last 7 days.
     assert.deepEqual([style(r,'.home-summary').display,style(r,'.home-summary')['flex-direction']],['flex','column']);
-    assert.deepEqual(['.levels','.last-days','.checkin-panel','.phase-list'].map(s=>style(r,`.home-summary ${s}`).order),['1','2','3','4']);
+    assert.deepEqual(['.levels','.phase-list','.checkin-panel','.last-days'].map(s=>style(r,`.home-summary ${s}`).order),['1','2','3','4']);
     assert.equal(style(r,'.log-filter').margin,'0 0 16px');
     assert.equal(style(r,'.log-filter select').width,'auto');
   }

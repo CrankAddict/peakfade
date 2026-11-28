@@ -762,14 +762,15 @@ small{font-size:14px}
 /* 322a: Plan links on Overview and Doses. */
 .page-heading+.plan-line{font-size:14px;line-height:1.5;margin:-8px 0 20px}
 .open-plan{margin-top:4px}
-/* Overview day 1 (405c, 410a, 411a) and day 2 (430a, 432a). Last 7 days: one row of Plan
-   calendar days on Overview; its block line is in the Lines block. Laptop (430a): two column
-   containers, each stacking from the top: .home-levels (Now, then the check-in) on the left and
-   .home-side (the phase card(s), then Last 7 days) on the right; the markup follows that order.
-   Without a phase card the check-in follows Last 7 days on the right.
-   Below 1000 px the containers dissolve and `order` keeps the phone order Now, Last 7 days,
-   check-in, phases. Phase card (432a): All phases directly under Now, without the details
-   divider. Day view: one dialog for every day cell. */
+/* Overview day 1 (405c, 410a, 411a), day 2 (430a, 432a) and day 3 (434a). Last 7 days: one row
+   of Plan calendar days on Overview; its block line is in the Lines block. Laptop (430a): two
+   column containers, each stacking from the top: .home-levels (Now, then the check-in) on the
+   left and .home-side (the phase card(s), then Last 7 days) on the right; the markup follows that
+   order. Without a phase card the check-in follows Last 7 days on the right.
+   Below 1000 px the containers dissolve and `order` gives the phone order (434a) Now, phase
+   card(s), check-in, Last 7 days in every case, whatever the markup order. Phase card (432a):
+   All phases directly under Now, without the details divider. Day view: one dialog for every
+   day cell. */
 .last-days{border-top:1px solid var(--border);padding:14px 0 20px;min-width:0}
 .last-days .month-grid{margin:10px 0 12px}
 .last-days .month-day{min-height:64px}
@@ -782,9 +783,9 @@ small{font-size:14px}
   .home-summary{display:flex;flex-direction:column}
   .home-side{display:contents}
   .home-summary .levels{order:1}
-  .home-summary .last-days{order:2}
+  .home-summary .phase-list{order:2}
   .home-summary .checkin-panel{order:3}
-  .home-summary .phase-list{order:4}
+  .home-summary .last-days{order:4}
 }
 @media(min-width:1000px){
   .home-summary .home-levels,.home-summary .home-side{display:block;min-width:0}

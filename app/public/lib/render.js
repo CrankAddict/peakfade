@@ -119,10 +119,10 @@ export function renderHome(data, opts = {}) {
   const title=lines||demo?`<div class="heading-title"><h1>Overview</h1>${lines}${demo}</div>`:'<h1>Overview</h1>';
   // 430a: two columns, each stacking from the top. Left (.home-levels): Now, then the
   // check-in; right (.home-side): the phase card(s), then Last 7 days. The markup follows
-  // that reading order; below 1000 px styles.css keeps the phone order with `order`.
-  // Without a phase card (no level medicine, or one only planned) the check-in follows
-  // Last 7 days on the right: the columns balance better and the markup is then the
-  // phone order too.
+  // that reading order; below 1000 px styles.css shows the phone order (434a) Now, phase
+  // card(s), check-in, Last 7 days with `order`. Without a phase card (no level medicine,
+  // or one only planned) the check-in follows Last 7 days on the right: the columns
+  // balance better.
   const checkIn=renderFeelings(data,{now,overview:true});
   const phases=substances.length?renderPhases(data,now,{phasesOpen:opts.phasesOpen}):'',card=phases.includes('<article class="phase-row">');
   return `<header class="page-heading overview-heading">${title}${data.view_context?'':`<div class="overview-actions"><button class="primary" data-action="log">Add dose</button>${renderOverviewLogMenu(opts.logMenuOpen)}</div>`}</header>
