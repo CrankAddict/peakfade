@@ -193,13 +193,15 @@ test('456b changing the medicine before typing follows it; once an amount is typ
   let live=true;const stale=fieldsDouble('ozempic','1.7');followLastAmount(stale.root,data,{now:()=>NOW,locale:'en-GB',current:()=>live});
   live=false;stale.choose('semaglutide');assert.equal(stale.amount.value,'1.7');live=true;stale.choose('semaglutide');assert.equal(stale.amount.value,'0.5');
 });
-test('456b logging a planned dose keeps the plan\'s amount, whatever the last dose and the decimal mark',()=>{
+test('456b logging a planned dose keeps the plan\'s amount, whatever the last dose (462a: in the device decimal mark)',()=>{
   const data=saturdayFixture(),o=plannedOccurrence(data,'2026-11-28');
   // The person's last Mounjaro dose differs from the plan's 5 mg.
   data.jabs.find(j=>j.id==='sample-dose-2026-11-21').dose=4.5;assert.equal(lastAmount(data,'mounjaro',NOW,'en-GB'),'4.5');assert.equal(o.dose,5);
   for(const occurrence of [o,{...o,dose:2.5}]){
-    const html=renderJabForm(data,{occurrence,now:NOW});assert.equal(doseValue(html),String(occurrence.dose));
-    assert.equal(renderJabForm(data,{occurrence,now:NOW,locale:'da-DK'}),html,'unchanged by the decimal mark, as before');
+    const html=renderJabForm(data,{occurrence,now:NOW,locale:'en-GB'});assert.equal(doseValue(html),String(occurrence.dose));
+    // planned-decimal-1 (462a): only the amount's decimal mark follows the device, as in Edit dose.
+    const comma=renderJabForm(data,{occurrence,now:NOW,locale:'da-DK'});assert.equal(doseValue(comma),String(occurrence.dose).replace('.',','));
+    assert.equal(comma.replace(doseInput(comma),()=>doseInput(html)),html,'nothing else differs');
     assert.match(html,/Mark as taken\. Filled from your plan/);
   }
   // The due card's Taken writes the plan's amount itself (due-ui.js), not the last one.

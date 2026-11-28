@@ -197,10 +197,11 @@ export function renderJabForm(data, { jab = null, occurrence = null, now = Date.
   const choice = data.choices.find(m => m.id === medId), substance = data.substances.find(s=>s.id===choice?.substance_id);
   const siteId = jab?.site_id ?? occurrence?.site_id ?? '';
   // dose-prefill-1 (454a, 456b): the amount is always the person's own. A planned dose fills
-  // the plan's amount (as before); Edit dose its saved amount, every digit kept with the
-  // device's decimal mark, as Edit plan (375a); a new Log dose their last amount for this
-  // medicine, or empty before its first dose.
-  const amount = occurrence ? occurrence.dose : jab ? decimalText(jab.dose,decimalMark(locale)) : lastAmount(data,medId,now,locale);
+  // the plan's amount; Edit dose its saved amount, every digit kept with the device's
+  // decimal mark, as Edit plan (375a); a new Log dose their last amount for this medicine,
+  // or empty before its first dose. planned-decimal-1 (462a): the plan's amount uses the
+  // device's decimal mark too.
+  const amount = occurrence ? decimalText(occurrence.dose,decimalMark(locale)) : jab ? decimalText(jab.dose,decimalMark(locale)) : lastAmount(data,medId,now,locale);
   // 438a: Log dose never plans. A time more than an hour ahead shows no replacement line.
   let timing=null;try{timing=repeatDays?jabTiming({occurred_at:new Date(at).toISOString()},repeatDays,data.settings,now):null;}catch{timing=null;}
   return `<dialog id="jab-dialog"${staticOpen ? ' open class="static-dialog"' : ''} aria-labelledby="dialog-title"><form id="jab-form" data-id="${e(jab?.id ?? '')}">

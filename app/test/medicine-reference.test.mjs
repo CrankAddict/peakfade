@@ -20,6 +20,7 @@ import { LOG_DOSE_PAGES } from '../scripts/log-dose-previews.mjs';
 import { EDIT_DOSE_PAGES } from '../scripts/edit-dose-previews.mjs';
 import { DOSE_PREFILL_PAGES } from '../scripts/dose-prefill-previews.mjs';
 import { PLAN_COMPARE_PAGES } from '../scripts/plan-compare-previews.mjs';
+import { PLANNED_DECIMAL_PAGES } from '../scripts/planned-decimal-previews.mjs';
 
 const find = id => REFERENCE.find(row => row.id === id);
 const pk = ({halfLife, tmax, F}) => ({halfLife, tmax, F});
@@ -200,8 +201,8 @@ test('the four standalone previews show the requested live forms, reference stat
 
 test('seven script-free Settings previews show the real search and filled source states', () => {
   const root = new URL('../../previews/',import.meta.url);
-  // plan-prefill-2 and plan-moves-1 each add three numbered review pages beside these, plan-next-doses-1 seven, plan-tidy-1 four, due-match-1 three, overview-day-1 nine, log-dose-1 five, edit-dose-1 four, dose-prefill-1 four and plan-compare-1 four; test/plan-prefill.test.mjs checks the whole folder.
-  const names = readdirSync(root).filter(n => /^0[1-7]-.+\.html$/.test(n) && ![...PLAN_PREFILL_PAGES, ...PLAN_MOVES_PAGES, ...NEXT_DOSES_PAGES, ...PLAN_TIDY_PAGES, ...DUE_MATCH_PAGES, ...OVERVIEW_DAY_PAGES, ...LOG_DOSE_PAGES, ...EDIT_DOSE_PAGES, ...DOSE_PREFILL_PAGES, ...PLAN_COMPARE_PAGES].includes(n.slice(0, -5))).sort();
+  // plan-prefill-2 and plan-moves-1 each add three numbered review pages beside these, plan-next-doses-1 seven, plan-tidy-1 four, due-match-1 three, overview-day-1 nine, log-dose-1 five, edit-dose-1 four, dose-prefill-1 four, plan-compare-1 four and planned-decimal-1 two; test/plan-prefill.test.mjs checks the whole folder.
+  const names = readdirSync(root).filter(n => /^0[1-7]-.+\.html$/.test(n) && ![...PLAN_PREFILL_PAGES, ...PLAN_MOVES_PAGES, ...NEXT_DOSES_PAGES, ...PLAN_TIDY_PAGES, ...DUE_MATCH_PAGES, ...OVERVIEW_DAY_PAGES, ...LOG_DOSE_PAGES, ...EDIT_DOSE_PAGES, ...DOSE_PREFILL_PAGES, ...PLAN_COMPARE_PAGES, ...PLANNED_DECIMAL_PAGES].includes(n.slice(0, -5))).sort();
   assert.deepEqual(names, ['01-search-typing-phone.html','02-filled-enanthate-phone.html','03-built-in-ozempic-phone.html','04-not-listed-dark-phone.html','05-filled-dulaglutide-desktop.html','06-search-estradiol-phone.html','07-filled-enclomiphene-phone.html']);
   const pages = names.map((name,i) => {
     const html = readFileSync(new URL(name,root),'utf8');
