@@ -51,7 +51,7 @@ const withWeights=(data,n)=>{const first=data.weights[0];data.weights=Array.from
 const coach=(data,role='watch')=>followedShell(render.shell(renderWellness({...data,view_context:wellnessFixture(role).view_context},opts),'wellness'),wellnessFixture(role).view_context,[]);
 
 test('Merge: the Wellness layout and the Settings/Replace key lines coexist in one tree',()=>{
-  assert.equal(SHELL_VERSION,'intervals-brands-1');
+  assert.equal(SHELL_VERSION,'intervals-brands-2');
   const wellness=css.indexOf('/* Wellness: the quick check-in'),settings=css.indexOf('.page-settings>.panel,.page-settings>.settings-shared,.page-settings>.settings-tab>.panel,.page-settings>.settings-tab>.settings-shared{'),replace=css.indexOf('.page-settings .api-keys .key-row-actions{');
   assert.ok(wellness>0&&settings>wellness&&replace>settings,'Wellness block, then Settings layout, then Replace key rules');
   const page=renderWellness(wellnessFixture(),opts);assert.match(page,/id="wellness-summary"/);assert.match(page,/id="wellness-history"/);

@@ -63,8 +63,8 @@ const lastValues=(g,settings)=>g.last_day?`${e(dateText(g.last_day))}${g.last_re
 // One explicit consent at connect (GDPR Art. 9(2)(a)), as for Garmin.
 const CONSENT='I consent to Peakfade reading and storing my health data from Intervals.icu: weight, resting heart rate, HRV and sleep time from my wellness records, as described in the';
 const consentBox=checked=>`<label class="consent-choice"><input type="checkbox" name="intervals_consent"${checked?' checked':''}><span>${e(CONSENT)} <a href="${PRIVACY}" target="_blank" rel="noreferrer">privacy policy</a>. I can disconnect at any time.</span></label>`;
-// 514a/517a/520a: which devices reach Intervals.icu (official direct list; companion app for the rest).
-const WORKS=['Works with','Anything that reaches your Intervals.icu wellness records. Garmin, Polar, Suunto, COROS, Huawei, Amazfit, Oura and WHOOP sync there directly; Apple Health, Fitbit and Samsung through a companion app such as Health Sync, which is not made by Peakfade. Which values arrive depends on the device.'];
+// 514a/517a/520a/521a: which devices reach Intervals.icu (official direct list; companion app for the rest).
+const WORKS=['Works with','Anything that reaches your Intervals.icu wellness records. Garmin, Polar, Suunto, COROS, Huawei, Amazfit, Oura and WHOOP sync there directly. Companion apps cover the rest: IntervalsWellnessSync or HealthFit for Apple Health, Health Sync for Samsung Health or Fitbit, and SmartScaleSync for smart scales such as Withings, Renpho, Eufy and Xiaomi. These apps are not made by Peakfade. Which values arrive depends on the device.'];
 const READS=['What Peakfade reads','Weight, resting heart rate, HRV and sleep time from your Intervals.icu wellness records. HRV keeps its type: rMSSD and SDNN are never mixed. No activities, sleep score or sleep stages.'];
 // 193a: Intervals.icu tells Peakfade about changes (webhooks); the daily check is a backup.
 const FROM=['From','The last 90 days when you connect. After that, new values arrive within minutes, and Peakfade checks once a day as a backup.'];
