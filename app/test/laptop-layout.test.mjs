@@ -61,7 +61,9 @@ function laptopContract(source,width,theme) {
   // 430a: below 1000 px the summary is a flex column only so `order` keeps the phone order.
   assert.equal(style(r,'.home-summary').display,width>=1000?'grid':'flex');
   for(const column of ['.home-levels','.home-side'])assert.equal(style(r,column,`.home-summary ${column}`).display,width>=1000?'block':'contents',column);
-  assert.equal(style(r,'.all-logs-layout').display,width>=1000?'grid':'contents');
+  // 501a: below 1000 px All entries is a grid too, so search and Show in the list share the first row.
+  assert.equal(style(r,'.all-logs-layout').display,'grid');
+  if(width<1000){assert.equal(style(r,'.all-logs-layout')['grid-template-areas'],'"search filter" "calendar calendar" "list list"');assert.equal(style(r,'.all-logs-layout>.logs-list').display,'block');}
   if(width>=1000){
     assert.equal(style(r,'.home-summary')['grid-template-columns'],'minmax(0,1fr) minmax(0,1fr)');
     assert.equal(style(r,'.home-summary .levels-grid')['grid-template-columns'],'minmax(0,1fr)');
@@ -106,7 +108,11 @@ test('L0 phone header, Logs row, Overview spacing/weight and dropdown stay accep
     assert.equal(style(r,'.levels-grid','.levels .levels-grid')['margin-top'],'4px');
     assert.equal(style(r,'.weight-now')['font-size'],'22px');
     assert.equal(style(r,'.weight-now','.home-summary .weight-now').margin,'0');
-    for(const selector of ['.home-levels','.home-side','.all-logs-layout','.logs-list'])assert.equal(style(r,selector).display,'contents');
+    for(const selector of ['.home-levels','.home-side','.logs-list'])assert.equal(style(r,selector).display,'contents');
+    // 501a: on phones All entries is a two-column grid: search and Show in the list, then the calendar, then the list.
+    assert.equal(style(r,'.all-logs-layout').display,'grid');
+    assert.equal(style(r,'.all-logs-layout')['grid-template-areas'],'"search filter" "calendar calendar" "list list"');
+    assert.equal(style(r,'.all-logs-layout>.logs-list').display,'block');
     // 430a: the phone summary is one flex column. 434a: its `order` gives Now, phases, check-in, Last 7 days.
     assert.deepEqual([style(r,'.home-summary').display,style(r,'.home-summary')['flex-direction']],['flex','column']);
     assert.deepEqual(['.levels','.phase-list','.checkin-panel','.last-days'].map(s=>style(r,`.home-summary ${s}`).order),['1','2','3','4']);

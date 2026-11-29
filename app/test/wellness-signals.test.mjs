@@ -242,7 +242,7 @@ test('coach mode sees the same signals read-only; a person without wellness data
   assert.doesNotMatch(renderRecap(weightOnly,recapOptions),/signal-key|signal-(green|amber|red|unavailable)/,'grids without a wellness value have no key');
 });
 test('the shell carries the new module under a new version; previews cover every requested state',()=>{
-  assert.equal(SHELL_VERSION,'entries-toolbar-1');assert.ok(SHELL_PATHS.includes('/lib/wellness-signals.js'));
+  assert.equal(SHELL_VERSION,'entries-toolbar-2');assert.ok(SHELL_PATHS.includes('/lib/wellness-signals.js'));
   assert.equal(SIGNAL_VARIANTS.length,32);
   for(const {name,kind,width,theme} of SIGNAL_VARIANTS){
     const html=readFileSync(new URL(`../../preview/${name}.html`,import.meta.url),'utf8');

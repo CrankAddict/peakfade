@@ -435,12 +435,19 @@ small{font-size:14px}
 /* On a phone the calendar sits above the list, so a search folds it away and its results follow the field. */
 @media(max-width:999px){.all-logs-layout[data-searching]>.logs-calendar{display:none}}
 /* End dose options */
-/* Entries toolbar 1 (Daniel 59830): on wide screens the search field and Show in the list share one row. */
+/* Entries toolbar 1 (Daniel 59830; 501a phones too): the search field and Show in the list share one row, labels above, at every width. */
+.all-logs-layout .log-search-field{max-width:none}
+.all-logs-layout .log-search-field input,.all-logs-layout>.log-filter select{box-sizing:border-box;min-height:48px}
+.all-logs-layout>.log-filter{flex-direction:column;flex-wrap:nowrap;align-items:flex-start;gap:4px;margin:0 0 12px}
+@media(max-width:999px){
+  .all-logs-layout{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"search filter" "calendar calendar" "list list";column-gap:12px;align-items:start}
+  .all-logs-layout>.log-search{grid-area:search}
+  .all-logs-layout>.log-filter{grid-area:filter}
+  .all-logs-layout>.logs-calendar{grid-area:calendar}
+  .all-logs-layout>.logs-list{display:block;grid-area:list;min-width:0}
+}
 @media(min-width:1000px){
   .all-logs-layout{grid-template-columns:minmax(0,1fr) auto 360px;grid-template-rows:auto 1fr;grid-template-areas:"search filter calendar" "list list calendar"}
-  .all-logs-layout .log-search-field{max-width:none}
-  .all-logs-layout .log-search-field input,.all-logs-layout>.log-filter select{box-sizing:border-box;min-height:48px}
-  .all-logs-layout>.log-filter{flex-direction:column;flex-wrap:nowrap;align-items:flex-start;gap:4px;margin:0 0 12px}
 }
 /* End entries toolbar 1 */
 .coach-row{border-top:1px solid var(--border);padding:18px 0;min-width:0;overflow-wrap:anywhere}.coach-section form{max-width:640px}.coach-section [data-coach-form="invite"]{margin-bottom:24px}.coach-section .weekday-choices{margin-top:12px}.coach-section [data-coach-form="invite"] .weekday-choices+.fine{margin-top:2px}.coach-section [data-coach-form="invite"]>button[type="submit"]{margin-top:12px}.coach-section .notice{margin:16px 0}
