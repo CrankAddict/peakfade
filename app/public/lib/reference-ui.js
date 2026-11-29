@@ -1,5 +1,6 @@
 import { escapeHTML as e } from './chart.js';
 import { canSearch, matchingName, searchReference } from './reference.js';
+import { decimalMark, decimalText } from './decimal.js';
 
 const searchHint = 'Type at least two letters of a medicine or brand name. Peakfade is not affiliated with the brands listed.';
 const fallback = 'Not listed? Enter the values from your label or prescriber.';
@@ -31,7 +32,7 @@ export function renderReferenceSearch({query = '', picked = null} = {}) {
 }
 
 // The search is outside the form. Enter there can never implicitly save a draft.
-export function bindReferenceAdd(section, current) {
+export function bindReferenceAdd(section, current, locale) {
   const search = section.querySelector('[data-reference-search]');
   const input = search.querySelector('input');
   const results = search.querySelector('ul');
@@ -55,9 +56,8 @@ export function bindReferenceAdd(section, current) {
       status.textContent = builtInMessage(entry);
       return;
     }
-    for (const key of ['name', 'route', 'halfLife', 'tmax', 'F']) {
-      form.elements.namedItem(key).value = String(entry[key]);
-    }
+    for (const key of ['name', 'route']) form.elements.namedItem(key).value = String(entry[key]);
+    for (const key of ['halfLife', 'tmax', 'F']) form.elements.namedItem(key).value = decimalText(entry[key], decimalMark(locale));
     form.elements.namedItem('dose_unit').value = entry.dose_unit ?? 'mg';
     form.querySelector('[data-reference-source]').innerHTML = referenceSource(entry);
     list([], 'Reference values filled. You can edit them before adding the medication.');

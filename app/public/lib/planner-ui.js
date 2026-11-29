@@ -1,6 +1,6 @@
 import { listRemainder } from './list-disclosure.js';
 import { DAY } from './engine.js';
-import { parseDecimal } from './decimal.js';
+import { parseDecimal, decimalMark, decimalText } from './decimal.js';
 import { mg, keepMg, escapeHTML as e, renderChart, renderReadout, renderKey, chartBounds, COLORS } from './chart.js';
 import { formatTime, localInput, formatDay, formatClock, formatPhaseTime, formatCurveTime, countText } from './time.js';
 import { UPCOMING_DAYS, PROJECTION_DAYS, localDate, validDate, addDays, dateDistance, occurrence, occurrences, withLinkedHistory, occurrenceStatus, projectedJabs, validatePlan, wallInstant, carryOverrides } from './planner.js';
@@ -210,13 +210,9 @@ function monthEntriesView(data,month,{now=Date.now()}={}) {
 }
 export const renderMonthEntries=(data,month,options)=>monthEntriesView(data,month,options).html;
 // 375a: Edit plan and Replace from date open with the user's own saved amounts,
-// every digit kept. Only the decimal mark follows the device locale; both marks
-// are still accepted on save. New plans stay empty: no dose is ever suggested.
-export function decimalMark(locale) {
-  try { return new Intl.NumberFormat(locale).formatToParts(1.5).find(part=>part.type==='decimal')?.value===','?',':'.'; }
-  catch { return '.'; }
-}
-export const decimalText=(value,mark='.')=>typeof value==='number'&&Number.isFinite(value)?String(value).replace('.',mark):'';
+// with these helpers (decimal.js since decimal-fields-1, so the other forms can use
+// them too). New plans stay empty: no dose is ever suggested.
+export { decimalMark, decimalText };
 // 386a: one Doses list. The first row is the start date with the saved main dose;
 // later rows are the saved steps. Accessible names follow each row's date.
 export function doseNames(date,unit='mg',{settings={timezone:'UTC'},now=Date.now(),start=false}={}) {

@@ -398,8 +398,8 @@ test('Log dose and Plan save a picked medicine into the still-open caller throug
     assert.equal(picker.dialog.open, true);
     assert.deepEqual(picker.type('h'), []);
     assert.ok(picker.type(query).includes(id)); picker.pick(id);
-    const {name, route, halfLife, tmax, F, dose_unit = 'mg'} = entry;
-    assert.deepEqual(picker.values(), {name, route, dose_unit, halfLife:String(halfLife), tmax:String(tmax), F:String(F)});
+    const {name, route, halfLife, tmax, F, dose_unit = 'mg'} = entry, shown = value => plannerUI.decimalText(value, plannerUI.decimalMark());
+    assert.deepEqual(picker.values(), {name, route, dose_unit, halfLife:shown(halfLife), tmax:shown(tmax), F:shown(F)});
     assert.equal(picker.source.innerHTML, referenceSource(entry));
     assert.match(picker.status.textContent, /Reference values filled/);
     await picker.form.fire('submit', {preventDefault(){}, stopPropagation(){}});
@@ -456,9 +456,9 @@ test('planning coach add binds the local reference picker while edit and watch k
   assert.deepEqual(picker.type('h'), []);
   assert.ok(picker.type('hcg').includes('hcg'));
   picker.pick('hcg');
-  const entry = searchReference('hcg')[0];
+  const entry = searchReference('hcg')[0], shown = value => plannerUI.decimalText(value, plannerUI.decimalMark());
   assert.deepEqual(picker.values(), {name:entry.name, route:entry.route, dose_unit:'IU',
-    halfLife:String(entry.halfLife), tmax:String(entry.tmax), F:String(entry.F)});
+    halfLife:shown(entry.halfLife), tmax:shown(entry.tmax), F:shown(entry.F)});
   assert.equal(picker.source.innerHTML, referenceSource(entry));
   assert.match(picker.status.textContent, /Reference values filled/);
   assert.equal(h.calls.length, before);

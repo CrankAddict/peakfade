@@ -1,5 +1,6 @@
 import { listRemainder } from './list-disclosure.js';
 import { consentLine } from './consent.js';
+import { parseDecimal, decimalMark, decimalText } from './decimal.js';
 import { amountWithUnit, mg, keepMg, endpointDatesFit, escapeHTML as e } from './chart.js';
 import { attribution, historyPanel } from './coach-history.js';
 import { formatTime, formatDay, formatClock, localInput, countText } from './time.js';
@@ -197,9 +198,9 @@ export function weightSettings(data) {
   const unit=data.settings.weight_unit??'kg';
   return `<label>Weight unit<select name="weight_unit"><option value="kg"${selected(unit,'kg')}>kg</option><option value="lb"${selected(unit,'lb')}>lb</option></select></label>`;
 }
-export function profileSettings(data,now=Date.now()) {
-  const s=data.settings,unit=s.weight_unit??'kg',height=cmToFeetInches(s.height_cm,2);
-  return `<section class="panel profile-panel"><h2>Profile</h2><form data-form="profile"><p class="fine">Optional. Height is used only for BMI.</p>${unit==='kg'?`<label>Height (cm)<input name="height_cm" type="text" inputmode="decimal" value="${s.height_cm??''}"></label>`:`<div class="form-grid"><label>Height (ft)<input name="height_feet" type="number" min="0" max="8" step="1" value="${height.feet}"></label><label>Height (in)<input name="height_inches" type="text" inputmode="decimal" value="${height.inches===''?'':Number(height.inches.toFixed(2))}"></label></div>`}<label>Goal weight (${unit})<input name="goal_weight" type="text" inputmode="decimal" value="${s.goal_weight_kg==null?'':Number(kgToUnit(s.goal_weight_kg,unit).toFixed(1))}"></label><p class="fine">Leave the goal blank to turn it off.</p>${weightStartFields(s.weight_change_start)}<button>Save profile</button></form>${settingsWeight(data,now)}</section>`;
+export function profileSettings(data,now=Date.now(),locale) {
+  const s=data.settings,unit=s.weight_unit??'kg',height=cmToFeetInches(s.height_cm,2),mark=decimalMark(locale);
+  return `<section class="panel profile-panel"><h2>Profile</h2><form data-form="profile"><p class="fine">Optional. Height is used only for BMI.</p>${unit==='kg'?`<label>Height (cm)<input name="height_cm" type="text" inputmode="decimal" value="${decimalText(s.height_cm,mark)}"></label>`:`<div class="form-grid"><label>Height (ft)<input name="height_feet" type="number" min="0" max="8" step="1" value="${height.feet}"></label><label>Height (in)<input name="height_inches" type="text" inputmode="decimal" value="${height.inches===''?'':decimalText(Number(height.inches.toFixed(2)),mark)}"></label></div>`}<label>Goal weight (${unit})<input name="goal_weight" type="text" inputmode="decimal" value="${s.goal_weight_kg==null?'':decimalText(Number(kgToUnit(s.goal_weight_kg,unit).toFixed(1)),mark)}"></label><p class="fine">Leave the goal blank to turn it off.</p>${weightStartFields(s.weight_change_start)}<button>Save profile</button></form>${settingsWeight(data,now)}</section>`;
 }
 export function renderHomeWeight(data,{now=Date.now()}={}) {
   data=withEffectiveWeights(data);
@@ -491,11 +492,11 @@ function dateFields(data,item,now,optional=false) {
 export function renderEntryZoneForm(kind,data,item,now=Date.now()) {
   return `<dialog id="entry-zone-dialog" aria-labelledby="entry-zone-title"><form><div class="dialog-heading"><h2 id="entry-zone-title">Entry time zone</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div><p class="fine">Changing the zone keeps this local date and time.</p>${dateFields(data,item,now,kind==='weight')}<p role="alert"></p><button class="primary" type="submit">Save</button></form></dialog>`;
 }
-export function renderLogForm(kind,data,{item=null,now=Date.now(),quick=false,staticOpen=false,supplyType=null,effectAddOpen=false,effectId=null}={}) {
+export function renderLogForm(kind,data,{item=null,now=Date.now(),quick=false,staticOpen=false,supplyType=null,effectAddOpen=false,effectId=null,locale}={}) {
   if(kind==='checkin')return renderCheckInForm(data,{item,now,staticOpen});
-  const unit=data.settings.weight_unit??'kg';let fields='',title='',lines=detailSource(data,item);
+  const unit=data.settings.weight_unit??'kg',mark=decimalMark(locale);let fields='',title='',lines=detailSource(data,item);
   if(kind==='weight') {
-    title=item?.daily_metric?'Manual correction':item?'Edit weight':'Log weight';fields=(item?.daily_metric?`<p>${MANUAL_CORRECTION_TEXT}</p>`:'')+dateFields(data,item,now,true)+`<label>Weight (${unit})<input name="weight" type="text" inputmode="decimal" required value="${item?kgToUnit(item.kg,unit):''}"></label>`+notes(item?.notes);
+    title=item?.daily_metric?'Manual correction':item?'Edit weight':'Log weight';fields=(item?.daily_metric?`<p>${MANUAL_CORRECTION_TEXT}</p>`:'')+dateFields(data,item,now,true)+`<label>Weight (${unit})<input name="weight" type="text" inputmode="decimal" required value="${item?decimalText(kgToUnit(item.kg,unit),mark):''}"></label>`+notes(item?.notes);
     // The example weight can be a Garmin (Intervals.icu) value: the dialog then carries the one line (116c, 179).
     if(quick&&!item){const last=weightFacts(data.weights??[],now,data.settings.timezone).last;lines=titleLines(data,valueSources(data,[last]));fields=`<label>Weight (${unit})<input name="weight" type="text" inputmode="decimal" required value="" placeholder="e.g. ${last?kgToUnit(last.kg,unit).toFixed(1):unit==='kg'?'84.9':'187.2'}"></label>${dateFields(data,null,now)}`;}
   }
@@ -504,22 +505,26 @@ export function renderLogForm(kind,data,{item=null,now=Date.now(),quick=false,st
   }
   if(kind==='vial') {
     const type=item?.type??supplyType,other=type==='Other',unit=medicationUnit(data,item??latestMedication(data,now));
-    title=item?'Edit supply':'Add supply';fields=`<label>Type<select name="type" required><option value="">Choose type</option>${['Vial','Pen','Pack','Other'].filter(t=>t!=='Pack'||unit!=='IU').map(t=>`<option${selected(t,type)}>${t}</option>`).join('')}</select></label><label><span id="supply-name-label">${other?'Name':'Name (optional)'}</span><input name="name" maxlength="80"${other?' required':''} value="${e(item?.name??'')}"></label><div id="supply-medicine"${other?' hidden':''}>${medicationSelect(data.choices,item?medicationOf(item):latestMedication(data,now)).replace('<select ',`<select ${other?'disabled ':''}`)}</div><div id="supply-amounts">${supplyFields(type,item,unit)}${supplyPriceFields(data,type,item)}</div><label>First used override (optional)<input name="first_used_override" type="date" value="${e(item?.first_used_override??'')}"></label><p class="fine">Leave blank to use the date of the first linked dose.</p>`;
+    title=item?'Edit supply':'Add supply';fields=`<label>Type<select name="type" required><option value="">Choose type</option>${['Vial','Pen','Pack','Other'].filter(t=>t!=='Pack'||unit!=='IU').map(t=>`<option${selected(t,type)}>${t}</option>`).join('')}</select></label><label><span id="supply-name-label">${other?'Name':'Name (optional)'}</span><input name="name" maxlength="80"${other?' required':''} value="${e(item?.name??'')}"></label><div id="supply-medicine"${other?' hidden':''}>${medicationSelect(data.choices,item?medicationOf(item):latestMedication(data,now)).replace('<select ',`<select ${other?'disabled ':''}`)}</div><div id="supply-amounts">${supplyFields(type,item,unit,mark)}${supplyPriceFields(data,type,item,mark)}</div><label>First used override (optional)<input name="first_used_override" type="date" value="${e(item?.first_used_override??'')}"></label><p class="fine">Leave blank to use the date of the first linked dose.</p>`;
   }
   if(kind==='vial'&&!item)fields+='<label>How many<input name="how_many" type="number" inputmode="numeric" min="1" max="50" step="1" required value="1"></label><p class="fine">Identical supplies, each started and marked empty separately.</p>';
   return `<dialog id="log-dialog"${staticOpen?' open class="static-dialog"':''} aria-labelledby="log-title"><form><div class="dialog-heading"><h2 id="log-title">${title}</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div>${lines}${fields}<p role="alert" class="form-error"></p><button class="primary full" type="submit">Save</button></form></dialog>`;
 }
-export function supplyPriceFields(data,type,item) {
+// decimal-fields-1 (467a): a saved supply fills with the device's decimal mark. Without a
+// mark (the form's own draft, after a change of type or medicine) the fields keep the text
+// as typed. The price is stored as exact two-place text, so its digits are kept as text.
+const amountText=(value,mark)=>typeof value==='string'?value:decimalText(value,mark);
+export function supplyPriceFields(data,type,item,mark='.') {
   if (data.view_context || !['Vial','Pen','Pack'].includes(type)) return '';
   const recent = (data.vials ?? []).filter(v=>v.price && v.currency).sort((a,b)=>b.price_order-a.price_order)[0];
   const currency = item?.currency ?? recent?.currency ?? '';
-  return `<div class="form-grid supply-price"><label>Price <span class="muted">optional</span><input name="price" type="text" inputmode="decimal" value="${e(item?.price??'')}"></label><label>Currency<input name="currency" type="text" value="${e(currency)}"></label></div>`;
+  return `<div class="form-grid supply-price"><label>Price <span class="muted">optional</span><input name="price" type="text" inputmode="decimal" value="${e(String(item?.price??'').replace('.',mark))}"></label><label>Currency<input name="currency" type="text" value="${e(currency)}"></label></div>`;
 }
-export function supplyFields(type,item=null,unit='mg') {
+export function supplyFields(type,item=null,unit='mg',mark='.') {
   if(type==='Other')return `<label>Pieces<input name="pieces" type="number" inputmode="numeric" min="0" max="100000" step="1" required value="${e(item?.pieces??'')}"></label>`;
-  if(type==='Pack')return `<p class="fine">Blister pack or bottle</p><label>Tablets per pack<input name="tablets_per_pack" type="text" inputmode="decimal" required value="${e(item?.tablets_per_pack??'')}"></label><label>mg per tablet<input name="mg_per_tablet" type="text" inputmode="decimal" required value="${e(item?.mg_per_tablet??'')}"></label><p class="fine">Each linked dose uses dose mg divided by mg per tablet. Fractions are accounting estimates, not tablet-splitting advice.</p>`;
-  const strength=Number(supplyTotal(item))/Number(item?.total_ml),valid=Number(supplyTotal(item))>0&&Number(item?.total_ml)>0&&Number.isFinite(strength);
-  return `<label>${unit==='IU'?'Total medicine (IU)':'Total medication (mg)'}<input name="${unit==='IU'?'total_iu':'total_mg'}" type="text" inputmode="decimal" required value="${e(supplyTotal(item)??'')}"></label><label>Total fluid (mL)<input name="total_ml" type="text" inputmode="decimal" required value="${e(item?.total_ml??'')}"></label><p id="strength-readout" aria-live="polite">${valid?`Strength: ${mg(strengthText(strength,unit),unit)}/mL`:'Enter totals to show strength.'}</p>`;
+  if(type==='Pack')return `<p class="fine">Blister pack or bottle</p><label>Tablets per pack<input name="tablets_per_pack" type="text" inputmode="decimal" required value="${e(item?.tablets_per_pack??'')}"></label><label>mg per tablet<input name="mg_per_tablet" type="text" inputmode="decimal" required value="${e(amountText(item?.mg_per_tablet,mark))}"></label><p class="fine">Each linked dose uses dose mg divided by mg per tablet. Fractions are accounting estimates, not tablet-splitting advice.</p>`;
+  const total=parseDecimal(supplyTotal(item)),fluid=parseDecimal(item?.total_ml),strength=total/fluid,valid=total>0&&fluid>0&&Number.isFinite(strength);
+  return `<label>${unit==='IU'?'Total medicine (IU)':'Total medication (mg)'}<input name="${unit==='IU'?'total_iu':'total_mg'}" type="text" inputmode="decimal" required value="${e(amountText(supplyTotal(item),mark))}"></label><label>Total fluid (mL)<input name="total_ml" type="text" inputmode="decimal" required value="${e(amountText(item?.total_ml,mark))}"></label><p id="strength-readout" aria-live="polite">${valid?`Strength: ${mg(strengthText(strength,unit),unit)}/mL`:'Enter totals to show strength.'}</p>`;
 }
 export function renderOverviewLogMenu(open=false) {
   return `<div class="overview-log"><button type="button" id="overview-log-toggle" aria-haspopup="menu" aria-expanded="${open}" aria-controls="overview-log-menu">Log ▾</button><div id="overview-log-menu" role="menu" aria-labelledby="overview-log-toggle"${open?'':' hidden'}>${[['weight','Weight'],['effect','Side effect'],['vial','Supply']].map(([kind,label])=>`<button type="button" role="menuitem" tabindex="-1" data-log-new="${kind}">${label}</button>`).join('')}</div></div>`;

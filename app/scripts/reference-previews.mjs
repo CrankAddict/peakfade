@@ -18,7 +18,9 @@ const frames = [
 export function buildReferencePreviews(css, captureCss) {
   const dir = new URL('../../previews/', import.meta.url);
   mkdirSync(dir, { recursive: true });
-  const settings = settingsPage(settingsLayoutFixture('empty'), { now: SETTINGS_LAYOUT_NOW, tab: 'medicines' });
+  // A device with a decimal point, whatever the machine that builds the pages.
+  const locale = 'en-GB';
+  const settings = settingsPage(settingsLayoutFixture('empty'), { now: SETTINGS_LAYOUT_NOW, tab: 'medicines', locale });
   const empty = renderReferenceAdd();
   if (!settings.includes(empty)) throw Error('Owner Settings add form is missing.');
   // Inert form divs retain the live form selectors, including the maximum width.
@@ -26,7 +28,7 @@ export function buildReferencePreviews(css, captureCss) {
   for (const [name, width, theme, query, id] of frames) {
     const picked = id ? REFERENCE.find(entry => entry.id === id) : null;
     if (id && !picked) throw Error('Missing preview reference: ' + id);
-    const scene = settings.replace(empty, () => renderReferenceAdd({ query, picked }))
+    const scene = settings.replace(empty, () => renderReferenceAdd({ query, picked, locale }))
       .replace(/<form\b/g, '<div data-preview-form').replace(/<\/form>/g, '</div>')
       .replace(/<a\b([^>]*?)\s+href="[#/][^"]*"([^>]*)>([\s\S]*?)<\/a>/g, '<span$1$2 data-preview-link>$3</span>');
     const html = `<!doctype html><html lang="en" data-theme="${theme}"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Medicines · Settings · Peakfade</title><style>:where([data-preview-link]){color:var(--accent);text-decoration:underline}${styles}${captureCss}</style></head><body><div class="preview-frame" style="--preview-width:${width}px">${scene}</div></body></html>`;

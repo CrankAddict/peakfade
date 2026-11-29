@@ -13,7 +13,7 @@ export function supplyPriceFixture() {
   return data;
 }
 export function buildSupplyPricePreviews(css,captureCss) {
-  const data=supplyPriceFixture(),[vial]=data.vials,opts={now:FIXTURE_NOW,staticOpen:true};
+  const data=supplyPriceFixture(),[vial]=data.vials,opts={now:FIXTURE_NOW,staticOpen:true,locale:'en-GB'};
   const stock=shell(renderVials(data,opts),'vials'),list=shell(renderJabs(data,opts),'jabs');
   // Show the existing Log dose dialog for a planned dose being recorded as taken.
   const at=FIXTURE_NOW-3600000, occurrence={id:'sample-plan:2030-03-14',plan_id:'sample-plan',original_date:nativeInput(at,data.settings.timezone).date,

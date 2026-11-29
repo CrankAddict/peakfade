@@ -12,6 +12,13 @@ export function supplyPrice(price, currency) {
   return {price:(whole.replace(/^0+/, '') || '0') + '.' + fraction.padEnd(2, '0'), currency:unit};
 }
 
+// 375a: an input opens with the person's own saved number, every digit kept. Only the
+// decimal mark follows the device locale; parseDecimal accepts both marks on save.
+export function decimalMark(locale) {
+  try { return new Intl.NumberFormat(locale).formatToParts(1.5).find(part=>part.type==='decimal')?.value===','?',':'.'; }
+  catch { return '.'; }
+}
+export const decimalText=(value,mark='.')=>typeof value==='number'&&Number.isFinite(value)?String(value).replace('.',mark):'';
 // Accept either decimal mark, without guessing grouping separators or coercing
 // an empty field to zero. Existing domain validators own ranges and messages.
 export function parseDecimal(value,{min=-Infinity,max=Infinity}={}) {

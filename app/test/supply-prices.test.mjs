@@ -14,7 +14,8 @@ import { localDate } from '../public/lib/planner.js';
 import { FIXTURE_NOW as now } from '../scripts/fixtures.mjs';
 import { supplyPriceFixture } from '../scripts/supply-price-previews.mjs';
 import { database } from './d1.mjs';
-import { writeFixture } from './api-write-fixtures.mjs';
+import { writeFixture, SECRET } from './api-write-fixtures.mjs';
+import { cursorCodec } from '../server/api-cursors.js';
 import { createApp } from '../server/worker.js';
 import { historySource } from '../server/audit-retention.js';
 
@@ -91,7 +92,7 @@ test('optional price pair validates decimal text and currency; zero-cost and gue
   for(const opts of [{item:other},{supplyType:'Other'},{}])assert.doesNotMatch(renderLogForm('vial',data,{now,...opts}),/name="(?:price|currency)"/);
   assert.throws(()=>logPayload('vial',{...vial,price:'250',currency:' '},data,vial),/currency/);
   const coach={...data,view_context:{role:'planning'}};
-  assert.doesNotMatch(renderLogForm('vial',coach,{item:vial,now}),/name="(?:price|currency)"|250\.00/);
+  assert.doesNotMatch(renderLogForm('vial',coach,{item:vial,now}),/name="(?:price|currency)"|250[.,]00/);
   assert.doesNotMatch(renderVials(coach,{now}),/DKK|EUR|per [\d.]+\s*mg dose/);
 });
 
@@ -131,8 +132,22 @@ test('0035 upgrades a populated 0034 database without changing the supply or for
   assert.throws(()=>sql.exec("UPDATE vials SET price='2.20',currency='EUR'"),/CHECK constraint/);
 });
 
+// API replies carry sealed tokens (changes_cursor, expected_version, answer_version, next_cursor):
+// random base64url text that can spell a searched word by chance. Read what a token seals instead
+// of its ciphertext, so a search sees every plain value, the tokens' own contents included.
+const SEALED=/^1\.[\w-]{16}\.[\w-]+\.[\w-]{43}$/;
+async function readable(body){
+  const codec=await cursorCodec(SECRET);
+  const open=async value=>typeof value==='string'?SEALED.test(value)?{sealed:await codec.open(value)}:value
+    :Array.isArray(value)?Promise.all(value.map(open))
+    :value&&typeof value==='object'?Object.fromEntries(await Promise.all(Object.entries(value).map(async([key,item])=>[key,await open(item)]))):value;
+  return JSON.stringify(await open(body));
+}
 test('owner supply writes, reads, exports and private audit values on the migrated database',async t=>{
   const f=writeFixture(t),sql=f.db.sqlite,k=await f.key('owner',{can_write:true,can_delete:true});
+  // The unlucky case on every run: each token's random IV spells EUR.
+  const random=crypto.getRandomValues.bind(crypto),unlucky=Buffer.from('EUREUREUREUREURE','base64url');
+  t.mock.method(crypto,'getRandomValues',array=>{if(array.length!==12)return random(array);array.set(unlucky);return array;});
   const link=f.link(),ctx='coach:'+link,coach=await f.key('coach',{people:[ctx]});
   const path='records/supplies',body={type:'Vial',name:'Demo',medication_id:'ozempic',total_mg:10,total_ml:1};
   const priced={...body,price:'250,10',currency:'DKK'};
@@ -160,8 +175,12 @@ test('owner supply writes, reads, exports and private audit values on the migrat
   for(const tail of ['records/supplies/'+id,'snapshot','exports/json','exports/supplies.csv']){
     const own=await f.call('/v1/subjects/self/'+tail,k.key),shared=await f.call('/v1/subjects/'+ctx+'/'+tail,coach.key);
     assert.equal(own.status,200);assert.equal(shared.status,200);
-    assert.match(JSON.stringify(own.body),/251\.19/);assert.match(JSON.stringify(own.body),/EUR/);
-    assert.doesNotMatch(JSON.stringify(shared.body),/251\.19|EUR|currency|price_order/);
+    const [ownText,sharedText]=[await readable(own.body),await readable(shared.body)];
+    assert.match(ownText,/251\.19/);assert.match(ownText,/EUR/);
+    assert.doesNotMatch(sharedText,/251\.19|EUR|currency|price_order/);
+    // The ciphertext does spell EUR here, and a plain leak beside it is still found.
+    assert.match(JSON.stringify(shared.body),/"1\.EUREUREUREUREURE\./);assert.match(sharedText,/"sealed":\{"type":/);
+    for(const leak of [{currency:'EUR'},{price:'251.19'},{price_order:1},{note:'EUR'}])assert.match(await readable({...shared.body,leak}),/251\.19|EUR|currency|price_order/);
   }
   const coachApp=createApp({authenticate:async()=>({email:'coach@example.test',verified:true}),now:f.now});
   for(const path of ['bootstrap','vials/'+id,'coach-changes']){

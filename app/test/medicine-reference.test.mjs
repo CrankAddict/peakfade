@@ -22,6 +22,8 @@ import { DOSE_PREFILL_PAGES } from '../scripts/dose-prefill-previews.mjs';
 import { PLAN_COMPARE_PAGES } from '../scripts/plan-compare-previews.mjs';
 import { PLANNED_DECIMAL_PAGES } from '../scripts/planned-decimal-previews.mjs';
 import { OAUTH_OPEN_PAGES } from '../scripts/oauth-open-previews.mjs';
+import { DECIMAL_FIELDS_PAGES } from '../scripts/decimal-fields-previews.mjs';
+import { decimalMark, decimalText } from '../public/lib/decimal.js';
 
 const find = id => REFERENCE.find(row => row.id === id);
 const pk = ({halfLife, tmax, F}) => ({halfLife, tmax, F});
@@ -154,7 +156,7 @@ test('the live picker fills editable fields in hours and fractions, preserves dr
   assert.equal(h.key('Enter',h.focus()),false); // Let a focused native button activate its click.
   assert.ok(h.key('ArrowUp',h.focus())); assert.equal(h.focus(),h.input);
   assert.ok(h.key('Enter'));
-  assert.deepEqual(h.values(), {name:'Dulaglutide',route:'Injection',dose_unit:'mg',halfLife:'120',tmax:'48',F:'0.47'});
+  assert.deepEqual(h.values(), {name:'Dulaglutide',route:'Injection',dose_unit:'mg',halfLife:'120',tmax:'48',F:decimalText(0.47,decimalMark())});
   assert.equal(h.focus(),h.fields.name); assert.match(h.source.innerHTML,/Reference for Dulaglutide/);
   assert.ok(h.list.hidden); h.fields.F.value='0.5';
   const draft=h.values(), source=h.source.innerHTML;
@@ -169,7 +171,7 @@ test('the live picker fills editable fields in hours and fractions, preserves dr
   assert.deepEqual(h.events,['input','input']);
   const iu=harness();iu.type('Pregnyl');iu.pick();
   const hcg=find('hcg');
-  assert.deepEqual(iu.values(), {name:hcg.name,route:hcg.route,dose_unit:'IU',halfLife:String(hcg.halfLife),tmax:String(hcg.tmax),F:String(hcg.F)});
+  assert.deepEqual(iu.values(), {name:hcg.name,route:hcg.route,dose_unit:'IU',halfLife:String(hcg.halfLife),tmax:String(hcg.tmax),F:decimalText(hcg.F,decimalMark())});
   assert.equal(iu.source.innerHTML,referenceSource(hcg));
   iu.type('trul');iu.pick();assert.equal(iu.fields.dose_unit.value,'mg');
 });
@@ -202,8 +204,8 @@ test('the four standalone previews show the requested live forms, reference stat
 
 test('seven script-free Settings previews show the real search and filled source states', () => {
   const root = new URL('../../previews/',import.meta.url);
-  // plan-prefill-2 and plan-moves-1 each add three numbered review pages beside these, plan-next-doses-1 seven, plan-tidy-1 four, due-match-1 three, overview-day-1 nine, log-dose-1 five, edit-dose-1 four, dose-prefill-1 four, plan-compare-1 four, planned-decimal-1 two and oauth-open-1 six; test/plan-prefill.test.mjs checks the whole folder.
-  const names = readdirSync(root).filter(n => /^0[1-7]-.+\.html$/.test(n) && ![...PLAN_PREFILL_PAGES, ...PLAN_MOVES_PAGES, ...NEXT_DOSES_PAGES, ...PLAN_TIDY_PAGES, ...DUE_MATCH_PAGES, ...OVERVIEW_DAY_PAGES, ...LOG_DOSE_PAGES, ...EDIT_DOSE_PAGES, ...DOSE_PREFILL_PAGES, ...PLAN_COMPARE_PAGES, ...PLANNED_DECIMAL_PAGES, ...OAUTH_OPEN_PAGES].includes(n.slice(0, -5))).sort();
+  // plan-prefill-2 and plan-moves-1 each add three numbered review pages beside these, plan-next-doses-1 seven, plan-tidy-1 four, due-match-1 three, overview-day-1 nine, log-dose-1 five, edit-dose-1 four, dose-prefill-1 four, plan-compare-1 four, planned-decimal-1 two, oauth-open-1 six and decimal-fields-1 two; test/plan-prefill.test.mjs checks the whole folder.
+  const names = readdirSync(root).filter(n => /^0[1-7]-.+\.html$/.test(n) && ![...PLAN_PREFILL_PAGES, ...PLAN_MOVES_PAGES, ...NEXT_DOSES_PAGES, ...PLAN_TIDY_PAGES, ...DUE_MATCH_PAGES, ...OVERVIEW_DAY_PAGES, ...LOG_DOSE_PAGES, ...EDIT_DOSE_PAGES, ...DOSE_PREFILL_PAGES, ...PLAN_COMPARE_PAGES, ...PLANNED_DECIMAL_PAGES, ...OAUTH_OPEN_PAGES, ...DECIMAL_FIELDS_PAGES].includes(n.slice(0, -5))).sort();
   assert.deepEqual(names, ['01-search-typing-phone.html','02-filled-enanthate-phone.html','03-built-in-ozempic-phone.html','04-not-listed-dark-phone.html','05-filled-dulaglutide-desktop.html','06-search-estradiol-phone.html','07-filled-enclomiphene-phone.html']);
   const pages = names.map((name,i) => {
     const html = readFileSync(new URL(name,root),'utf8');

@@ -2,7 +2,7 @@ import { keepMg, escapeHTML as e } from './chart.js';
 import { doseUnit, ROUTES, orderedMedications } from './catalog.js';
 import { validatePK } from './engine.js';
 import { bindReferenceAdd, referenceSource, renderReferenceSearch } from './reference-ui.js';
-import { parseDecimal } from './decimal.js';
+import { parseDecimal, decimalMark, decimalText } from './decimal.js';
 
 export function updateDoseLabels(form,unit) {
   for(const input of form.querySelectorAll('[name="dose"],[name="step_dose"]')){
@@ -22,19 +22,19 @@ export function medicationSelect(choices,id='') {
 export function routeField(route='Injection') {
   return `<label>How it's taken<select name="route" required>${ROUTES.map(r=>`<option${r===route?' selected':''}>${r}</option>`).join('')}</select></label>`;
 }
-export function pkFields(s={},optional=false) {
-  const required=optional?'':' required';
-  return `${optional?'<p class="fine">Leave all three level fields empty to log usage without a level estimate.</p>':''}<div class="form-grid"><label>Half-life (hours)<input name="halfLife" type="text" inputmode="decimal"${required} value="${e(s.halfLife??'')}"></label><label>Time to peak (hours)<input name="tmax" type="text" inputmode="decimal"${required} value="${e(s.tmax??'')}"></label></div><label>Bioavailability (0–1)<input name="F" type="text" inputmode="decimal" value="${e(s.F??'')}"></label>`;
+export function pkFields(s={},optional=false,locale) {
+  const required=optional?'':' required',mark=decimalMark(locale);
+  return `${optional?'<p class="fine">Leave all three level fields empty to log usage without a level estimate.</p>':''}<div class="form-grid"><label>Half-life (hours)<input name="halfLife" type="text" inputmode="decimal"${required} value="${decimalText(s.halfLife,mark)}"></label><label>Time to peak (hours)<input name="tmax" type="text" inputmode="decimal"${required} value="${decimalText(s.tmax,mark)}"></label></div><label>Bioavailability (0–1)<input name="F" type="text" inputmode="decimal" value="${decimalText(s.F,mark)}"></label>`;
 }
 function unitField(s) {
   if (s.unit_locked) return `<p>Dose unit: <strong>${doseUnit(s)}</strong></p><p class="fine">The dose unit is locked because this medicine has doses, plans or supplies.</p>`;
   return `<label>Dose unit<select name="dose_unit">${['mg','IU'].map(unit=>`<option${unit===doseUnit(s)?' selected':''}>${unit}</option>`).join('')}</select></label>`;
 }
-export function customMedicationFields(s={}) {
-  return `<label>Name<input name="name" maxlength="80" required value="${e(s.name??'')}"></label>${routeField(s.route)}${unitField(s)}${pkFields(s,true)}`;
+export function customMedicationFields(s={},locale) {
+  return `<label>Name<input name="name" maxlength="80" required value="${e(s.name??'')}"></label>${routeField(s.route)}${unitField(s)}${pkFields(s,true,locale)}`;
 }
-export function referenceMedicationFields(picked) {
-  return customMedicationFields(picked && !picked.builtIn ? picked : {}) + `<div data-reference-source>${referenceSource(picked)}</div>`;
+export function referenceMedicationFields(picked,locale) {
+  return customMedicationFields(picked && !picked.builtIn ? picked : {},locale) + `<div data-reference-source>${referenceSource(picked)}</div>`;
 }
 export function medicationPayload(fields) {
   const custom=fields.name!==undefined,values=['halfLife','tmax','F'].map(k=>fields[k]==null||String(fields[k]).trim()===''?null:parseDecimal(fields[k],{min:k==='halfLife'?.01:.000001}));
@@ -44,8 +44,8 @@ export function medicationPayload(fields) {
   if(custom&&!ROUTES.includes(fields.route??'Injection'))throw new Error('Choose Injection or By mouth.');
   return {...(custom?{name:fields.name,route:fields.route??'Injection',...(fields.dose_unit===undefined?{}:{dose_unit:fields.dose_unit})}:{}),...pk};
 }
-export function renderMedicationDialog({staticOpen=false,query='',picked=null}={}) {
-  return `<dialog id="medication-dialog"${staticOpen?' open class="static-dialog"':''} aria-labelledby="medication-title"><div class="dialog-heading"><h2 id="medication-title">Add your own medication</h2><button type="button" data-action="close" data-medication-close aria-label="Close medication dialog">×</button></div>${renderReferenceSearch({query,picked})}<form>${referenceMedicationFields(picked)}<p class="fine">Time to peak must be less than about 1.44 times the half-life. Edit or delete your medicines in Settings.</p><p role="alert"></p><button class="primary" type="submit">Add medication</button></form></dialog>`;
+export function renderMedicationDialog({staticOpen=false,query='',picked=null,locale}={}) {
+  return `<dialog id="medication-dialog"${staticOpen?' open class="static-dialog"':''} aria-labelledby="medication-title"><div class="dialog-heading"><h2 id="medication-title">Add your own medication</h2><button type="button" data-action="close" data-medication-close aria-label="Close medication dialog">×</button></div>${renderReferenceSearch({query,picked})}<form>${referenceMedicationFields(picked,locale)}<p class="fine">Time to peak must be less than about 1.44 times the half-life. Edit or delete your medicines in Settings.</p><p role="alert"></p><button class="primary" type="submit">Add medication</button></form></dialog>`;
 }
 // Append a sibling dialog: never redraw or replace the caller's form.
 export function openMedicationDialog({data,select,dialogRoot,api,current=()=>true,onSelected=()=>{}}) {
