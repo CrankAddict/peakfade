@@ -9,7 +9,7 @@ import { registerClient,authenticateClient,cleanupRegistrations,CLIENT_AUTH_METH
 import { authorizeApiOperation,API_OPERATIONS,resolveRights } from './api-policy.js';
 import { credentialGuard } from './api-keys.js';
 import { usageBody,usageHeaders } from './api-usage.js';
-import { handleMcp } from './mcp.js';
+import { handleMcp,anonymousToolList } from './mcp.js';
 import { ISSUER,APP_ORIGIN,RESOURCE,METADATA,SCOPES,OAuthError,oauthFail,oauthJSON,primary,exactHost,ingress,formBody } from './oauth-common.js';
 import { logUnexpected } from './error-log.js';
 export const RESOURCE_METADATA=Object.freeze({resource:RESOURCE,authorization_servers:[ISSUER],scopes_supported:SCOPES,bearer_methods_supported:['header']});
@@ -73,8 +73,12 @@ export function createOAuth({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,fetch
       }
       if(isMcp){
         if(request.headers.has('Origin')&&request.headers.get('Origin')!==ISSUER)oauthFail('invalid_origin',403);
-        const raw=mcpCredentialType(request),supplied=request.headers.has('Authorization');
-        if(conflicts(request)||!raw){await ingress(db,request,at);return response({error:'invalid_token'},401,{'WWW-Authenticate':challenge(supplied?'invalid_token':null)});}
+        const raw=mcpCredentialType(request),supplied=request.headers.has('Authorization'),conflicting=conflicts(request);
+        if(conflicting||!raw){
+          await ingress(db,request,at);
+          const listed=!supplied&&!conflicting&&request.method==='POST'?await anonymousToolList({request,at,garminEnabled}):null;
+          return listed??response({error:'invalid_token'},401,{'WWW-Authenticate':challenge(supplied?'invalid_token':null)});
+        }
         admission=await admitMcpRequest({db,request,now:()=>at});
         if([429,503].includes(admission.status)&&request.method==='POST')return handleMcp({request,env,db,admission,at,mutate,resolveAuthority:resolveMcpAuthority,garminEnabled});
         if(admission.status!==200){if(admission.status===401)await ingress(db,request,at);

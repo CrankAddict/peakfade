@@ -29,7 +29,7 @@ for(const modern of [false,true])test('key MCP one admission, last use and usage
 });
 test('key selection is strict, invalid credentials do not try both families or disclose secrets',async t=>{
   const f=await mcpFixture(t),k=await f.key(),c=await f.connect();
-  const no=await f.mcp();assert.equal(no.status,401);assert.equal(no.headers.get('WWW-Authenticate'),`Bearer resource_metadata="${METADATA}"`);
+  const no=await f.rpc(null,'initialize');assert.equal(no.status,401);assert.equal(no.headers.get('WWW-Authenticate'),`Bearer resource_metadata="${METADATA}"`);
   for(const token of ['pfk_bad','pfa_bad','pfr_'+'a'.repeat(64),'unknown',k.key+'x','pfa_'+k.key.slice(4),k.key.replace(/^pfk_/,'pfx_'),k.key.replace(/.$/,'B')]){
     const queries=[],prepare=f.db.prepare;f.db.prepare=sql=>{queries.push(sql);return prepare(sql);};
     const r=await f.mcp(token);f.db.prepare=prepare;assert.equal(r.status,401,r.text);assert.equal(r.body.error,'invalid_token');assert.match(r.headers.get('WWW-Authenticate'),/error="invalid_token"/);

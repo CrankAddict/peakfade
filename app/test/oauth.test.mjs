@@ -20,7 +20,7 @@ test('discovery preserves CIMD, advertises bounded DCR and stays outside account
   for(const path of ['/.well-known/oauth-protected-resource','/.well-known/oauth-protected-resource/mcp']){const r=await f.send(path);assert.deepEqual(r.body,RESOURCE_METADATA);assert.equal(r.headers.get('Cache-Control'),'public, max-age=300');}
   const as=await f.send('/.well-known/oauth-authorization-server');assert.deepEqual(as.body,SERVER_METADATA);assert.equal(as.body.registration_endpoint,ISSUER+'/oauth/register');assert.equal(as.body.authorization_response_iss_parameter_supported,true);
   assert.deepEqual(as.body.token_endpoint_auth_methods_supported,['none','client_secret_basic','client_secret_post']);assert.equal(as.body.client_id_metadata_document_supported,true);assert.equal(f.rows('api_rate_accounts').length,0);
-  const missing=await f.mcp();assert.equal(missing.status,401);assert.match(missing.headers.get('WWW-Authenticate'),/resource_metadata=/);assert.doesNotMatch(missing.headers.get('WWW-Authenticate'),/scope=|invalid_token/);
+  const missing=await f.mcp(null,{body:'{"jsonrpc":"2.0","id":1,"method":"initialize"}'});assert.equal(missing.status,401);assert.match(missing.headers.get('WWW-Authenticate'),/resource_metadata=/);assert.doesNotMatch(missing.headers.get('WWW-Authenticate'),/scope=|invalid_token/);
 });
 test('own session, single-use CSRF consent, fixed label and default rights',async t=>{
   const f=await oauthFixture(t),p=await f.begin();assert.equal(p.status,200,p.text);assert.match(p.text,/<h2>ChatGPT<\/h2>/);assert.doesNotMatch(p.text,/Untrusted displayed name/);assert.match(p.text,/Service: chatgpt.com/);

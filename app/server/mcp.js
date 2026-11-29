@@ -2,7 +2,7 @@ import { createApiReader } from './api-reads.js';
 import { apiFail } from './api-errors.js';
 import { lookupMcpCredential } from './mcp-credential.js';
 import { boundedText,contentType,OAuthError,oauthJSON,RESOURCE } from './oauth-common.js';
-import { usageBody } from './api-usage.js';
+import { usageBody,usageHeaders } from './api-usage.js';
 import { CHART_URI,MCP_TOOLS,MCP_TOOLS_GARMIN,MCP_VALIDATION_TOOLS,schemaAccepts,toolRequest } from './mcp-tools.js';
 import { chartReader } from './mcp-chart.js';
 import chartHtml from '../mcp-ui/resource.json' with {type:'json'};
@@ -93,15 +93,44 @@ function toolResult(data,{modern,summary,isError=false,at,timeFormat,name}){
       data.oversized_items?.length?'An indivisible item exceeds the page budget; it is returned intact and identified in oversized_items.':null,
       name==='get_changes'?(data.error?.code==='rate_limited'?'Check again after the limit pause; the usual check interval is five minutes.':'Check again in five minutes.'):null,mcpUsageLine(usage,timeFormat)].filter(Boolean).join('\n')}]};
 }
+async function readMessage(request){
+  contentType(request,'application/json');
+  const text=await boundedText(request,MCP_BODY_BYTES);
+  try{return JSON.parse(text);}catch{protocol(-32700,'Invalid JSON');}
+}
+const rpcResult=(id,modern,value)=>({jsonrpc:'2.0',id,result:{...(modern?{resultType:'complete',_meta:{[prefix+'serverInfo']:serverInfo}}:{}),...value}});
+const toolsFor=garminEnabled=>garminEnabled?MCP_TOOLS_GARMIN:MCP_TOOLS;
+function isTextOnly(params,modern){
+  const hostUi=params._meta?.[prefix+'clientCapabilities']?.extensions?.[uiExtension];
+  return modern&&!(Array.isArray(hostUi?.mimeTypes)&&hostUi.mimeTypes.includes(mimeType));
+}
+// The whole tools/list result, for signed-in and anonymous callers alike.
+function toolList(params,{modern,garminEnabled,usage}){
+  if(!allowed(params,['_meta','cursor'])||params.cursor!==undefined)protocol(-32602,'The complete tool list has no continuation cursor');
+  const tools=toolsFor(garminEnabled);
+  const listed=isTextOnly(params,modern)?tools.map(tool=>{if(tool.name!=='show_level_chart')return tool;const {_meta,...plain}=tool;return plain;}):tools;
+  return {tools:listed,...(modern?{ttlMs:0,cacheScope:'private'}:{}),usage};
+}
+// 502a: one valid legacy tools/list request is the only MCP message answered
+// without sign-in. Anything else gives null and the caller sends its 401: a
+// modern client may start with tools/list, so that 401 must start its sign-in.
+// No database, credential, context or usage account is available here.
+export async function anonymousToolList({request,at,garminEnabled=false}){
+  try{
+    const body=await readMessage(request),{params,modern,notification}=envelope(body,request);
+    if(modern||notification||body.method!=='tools/list')return null;
+    return oauthJSON(rpcResult(body.id,modern,toolList(params,{modern,garminEnabled,usage:usageBody(null)})),200,usageHeaders(null,at));
+  }catch{return null;}
+}
 export async function handleMcp({request,env,db,admission,at,mutate,resolveAuthority,garminEnabled=false}){
-  const instructions=MCP_INSTRUCTIONS+MCP_READINESS_INSTRUCTIONS+MCP_DATA_INSTRUCTIONS+(garminEnabled?GARMIN_INSTRUCTIONS:''),tools=garminEnabled?MCP_TOOLS_GARMIN:MCP_TOOLS;
+  const instructions=MCP_INSTRUCTIONS+MCP_READINESS_INSTRUCTIONS+MCP_DATA_INSTRUCTIONS+(garminEnabled?GARMIN_INSTRUCTIONS:''),tools=toolsFor(garminEnabled);
   let body=null,modern=false;
   const usage=admission.body.usage??usageBody(null),timeFormat=admission.rate?.time_format??'24';
   // A JSON-RPC reply has only jsonrpc, id and result or error: official MCP clients reject any other top-level member.
   // Usage therefore travels inside the result (initialize, tools/list, discovery, structuredContent) or in error.data.
   const send=(payload,status=200,headers={})=>oauthJSON(payload,status,{...admission.headers,...headers});
   const error=(code,message,status=400,data)=>send({jsonrpc:'2.0',id:validId(body?.id)?body.id:null,error:{code,message,data:{...(object(data)?data:data===undefined?{}:{value:data}),usage}}},status);
-  const result=(value,status=200)=>send({jsonrpc:'2.0',id:body.id,result:{...(modern?{resultType:'complete',_meta:{[prefix+'serverInfo']:serverInfo}}:{}),...value}},status);
+  const result=(value,status=200)=>send(rpcResult(body.id,modern,value),status);
   try{
     if(admission.status===429||admission.status===503){
       // The admission has already refused work. Parse only bounded protocol
@@ -113,9 +142,7 @@ export async function handleMcp({request,env,db,admission,at,mutate,resolveAutho
       if(object(body)&&body.jsonrpc==='2.0'&&body.method==='tools/call'&&validId(body.id))return result(toolResult(data,{modern,summary:message,isError:true,at,timeFormat,name:body.params?.name}),admission.status);
       return error(limited?-31001:-32603,message+'\n'+mcpUsageLine(usage,timeFormat),admission.status,data);
     }
-    contentType(request,'application/json');
-    const text=await boundedText(request,MCP_BODY_BYTES);
-    try{body=JSON.parse(text);}catch{protocol(-32700,'Invalid JSON');}
+    body=await readMessage(request);
     const parsed=envelope(body,request);modern=parsed.modern;const {params,notification}=parsed;
     if(notification)return new Response(null,{status:202,headers:{...admission.headers,'Cache-Control':'no-store'}});
     if(body.method==='initialize'&&!modern){
@@ -134,13 +161,8 @@ export async function handleMcp({request,env,db,admission,at,mutate,resolveAutho
       const {_meta}=await chartResource(admission.credential);
       return result({contents:[{uri:CHART_URI,mimeType,_meta,text:chartHtml}],usage});
     }
-    const hostUi=params._meta?.[prefix+'clientCapabilities']?.extensions?.[uiExtension];
-    const textOnly=modern&&!(Array.isArray(hostUi?.mimeTypes)&&hostUi.mimeTypes.includes(mimeType));
-    if(body.method==='tools/list'){
-      if(!allowed(params,['_meta','cursor'])||params.cursor!==undefined)protocol(-32602,'The complete tool list has no continuation cursor');
-      const listed=textOnly?tools.map(tool=>{if(tool.name!=='show_level_chart')return tool;const {_meta,...plain}=tool;return plain;}):tools;
-      return result({tools:listed,...(modern?{ttlMs:0,cacheScope:'private'}:{}),usage});
-    }
+    const textOnly=isTextOnly(params,modern);
+    if(body.method==='tools/list')return result(toolList(params,{modern,garminEnabled,usage}));
     if(body.method!=='tools/call')protocol(-32601,'Method not found',modern?404:400);
     if(!allowed(params,['_meta','name','arguments'])||typeof params.name!=='string')protocol(-32602,'Invalid tool call');
     const tool=tools.find(value=>value.name===params.name),args=params.arguments??{};
