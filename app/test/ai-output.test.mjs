@@ -1,4 +1,4 @@
-import { beforeChartTools } from './mcp-chart-fixtures.mjs';
+import { before498a,beforeChartTools } from './mcp-chart-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
@@ -7,7 +7,7 @@ import { allPages } from './mcp-page-fixtures.mjs';
 import { populateDense } from '../scripts/api-benchmark-support.mjs';
 import { seedDailyHistory } from './api-import-round2-fixtures.mjs';
 import { MCP_INSTRUCTIONS,MCP_READINESS_INSTRUCTIONS,MCP_DATA_INSTRUCTIONS,GARMIN_INSTRUCTIONS,MCP_PAGE_BYTES } from '../server/mcp.js';
-import { MCP_TOOLS,MCP_TOOLS_GARMIN,MCP_VALIDATION_TOOLS,SIGNAL_NOTE,BODY_STATUS_NOTE,BODY_STATUS_NOTE_SHORT,PERIOD_SIGNAL_NOTE_SHORT } from '../server/mcp-tools.js';
+import { MCP_TOOLS,MCP_TOOLS_GARMIN,MCP_VALIDATION_TOOLS,SIGNAL_NOTE,BODY_STATUS_NOTE } from '../server/mcp-tools.js';
 import { compactInsight,insightPage,compactCounts,ESTIMATE_MEANING,ESTIMATE_TERMS,CHART_GUIDE,SIGNAL_METADATA_COMPACT,ESTIMATE_PRECISION } from '../server/mcp-compact.js';
 import { dayBoundary,nextDate } from '../server/api-days.js';
 import { seedMonth,MONTH,MONTH_NOW,MONTH_DOSES,MONTH_WEIGHTS,MONTH_CHECK_INS } from './ai-output-fixtures.mjs';
@@ -24,8 +24,10 @@ const UNCHANGED={MCP_INSTRUCTIONS:'bd3b7689f8af7336b0a48170277e8f4b2bac5c59a24a0
   MCP_TOOLS_reverted:'b81873d879b533f96ffbdc47d54c9755f1c2f76285f431c0968cd8e0221a33e0',MCP_TOOLS_GARMIN_reverted:'e47d9763f3943f426ceb92c1d8bfe046d8006d170bc6b804f244226afd5aaa64'};
 // Body status 1 changes only the two insight notes; restore them exactly before hashing.
 const OLD_SHORT="Signals: Section 11 wellness rules; amber is caution, not a plan override; own feel counts; dose_context changes nothing; SDNN rule is a Peakfade extension, not comparable with rMSSD; unavailable is not normal.";
+const BODY_STATUS_NOTE_SHORT=" body_status = Section 11 readiness_decision (good/watch/strain); modification is training-only, never doses/timing/treatment.";
+const PERIOD_SIGNAL_NOTE_SHORT="Signals: Section 11 wellness rules; notes and body_status as get_daily_insight.";
 const withoutBodyStatus=text=>text.replace(BODY_STATUS_NOTE_SHORT,'').replace(PERIOD_SIGNAL_NOTE_SHORT,OLD_SHORT).replace(' '+BODY_STATUS_NOTE,'');
-const revert=list=>beforeChartTools(list).map(t=>({...t,description:withoutBodyStatus(t.description).replace('Daily records/estimates (medication level; level_now)/wellness signals.','Daily records/app estimates/wellness signals.')
+const revert=list=>beforeChartTools(before498a(list)).map(t=>({...t,description:withoutBodyStatus(t.description).replace('Daily records/estimates (medication level; level_now)/wellness signals.','Daily records/app estimates/wellness signals.')
   .replace('Period records/estimates (medication level per day)/wellness signals.','Period records/app estimates/wellness signals.')}));
 // Independent count of what a compact page returns; a continued first day repeats its day-level values.
 function countPage(page){
@@ -77,8 +79,8 @@ test('instructions: plain words for sections, estimates, counts and charts; Sect
 
 test('tool descriptions name estimates as the medication level; nothing else in tools/list changes; it stays within 25,000 bytes',async t=>{
   for(const tools of [MCP_TOOLS,MCP_TOOLS_GARMIN]){
-    assert.match(tools.find(x=>x.name==='get_daily_insight').description,/Daily records\/estimates \(medication level; level_now\)\/wellness signals\. Signals: Section 11 wellness rules;/);
-    assert.match(tools.find(x=>x.name==='get_period_insight').description,/Period records\/estimates \(medication level per day\)\/wellness signals\. Signals: Section 11 wellness rules;/);
+    assert.match(tools.find(x=>x.name==='get_daily_insight').description,/^Read daily records, signals and Peakfade's estimated medication level \(estimates, level_now\), not a measurement\. Signals follow Section 11 wellness rules:/);
+    assert.match(tools.find(x=>x.name==='get_period_insight').description,/^Read a period's daily records, signals and estimated medication level per day \(estimates\)\. Section 11 wellness rules and get_daily_insight's notes apply,/);
   }
   assert.equal(sha(revert(MCP_TOOLS)),UNCHANGED.MCP_TOOLS_reverted);assert.equal(sha(revert(MCP_TOOLS_GARMIN)),UNCHANGED.MCP_TOOLS_GARMIN_reverted);
   for(const garminEnabled of [false,true]){

@@ -174,13 +174,13 @@ test('494a a dose without a time is refused everywhere, as before this round, an
   const dose=MCP_VALIDATION_TOOLS.find(x=>x.name==='save_record').inputSchema.oneOf.map(b=>b.properties.record).find(r=>r?.properties?.occurred_at&&r.properties.pain);
   assert.deepEqual(dose.required,['occurred_at','medication_id','dose']);assert.ok(!('date' in dose.properties));
 });
-test('MCP tools/list is smaller than decimal-fields-1\'s largest, 24,953 bytes, within the 25,000 limit',async t=>{
+test('MCP tools/list is within 498a\'s 24,200 bytes, below the 25,000 limit (every variant: mcp-tool-text)',async t=>{
   let largest=0;
   for(const garminEnabled of [false,true]){
     const f=await mcpFixture(t,{garminEnabled}),c=await f.connect();
     for(const modern of [true,false])largest=Math.max(largest,Buffer.byteLength((await f.rpc(c.access_token,'tools/list',{},{modern})).text));
   }
-  assert.ok(largest<24953,String(largest));
+  assert.ok(largest<=24200,String(largest));
 });
 
 // ---- 488 ----

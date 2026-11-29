@@ -236,7 +236,7 @@ test('MCP: main_source save and read; the removed metric_preference branch gives
   }
   assert.deepEqual(f.db.sqlite.prepare('SELECT * FROM metric_preferences').all(),before);
   const save=JSON.stringify(MCP_TOOLS.find(tool=>tool.name==='save_record').inputSchema);assert.match(save,/"main_source"/);assert.doesNotMatch(save,/metric_preference/);
-  assert.equal(MCP_TOOLS.find(tool=>tool.name==='save_record').description,'Use the medicine\'s mg or IU. Updates need a version. Clearing or archiving needs Delete. main_source: one source for all measurements, counted after Manual values.');
+  assert.equal(MCP_TOOLS.find(tool=>tool.name==='save_record').description,"Create or update records, plans and settings with the person's own values. Updates replace saved values and need the current version. Doses use the medicine's mg or IU. Clearing or archiving needs Delete permission. main_source is one source for all measurements, counted after Manual values.");
   assert.doesNotMatch(MCP_DATA_INSTRUCTIONS,/preferen/);
 });
 

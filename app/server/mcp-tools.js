@@ -7,13 +7,8 @@ import { MCP_SECTIONS } from './mcp-compact.js';
 // Shared reading note for the two insight reads (REST docs carry the same text).
 export const SIGNAL_NOTE="Signals follow Section 11's wellness rules: amber is caution, not a reason to override a plan; the person's own feel counts; dose_context explains a likely cause and changes nothing; rule peakfade_sdnn_extension (SDNN) is not a Section 11 value and not comparable with rMSSD; unavailable is never normal; HRV and resting HR need at least 3 values in the 7-day window before a colour, a minimum that is Peakfade's, not Section 11's. Section 11 (https://github.com/CrankAddict/section-11) is the reference for training coaches.";
 export const WEIGHT_START_NOTE='Weight change and weekly rate use start_date (start_rule). baseline_weigh_in_date identifies the starting weight. ';
-// The advertised list stays within its size budget with the short form.
-const SIGNAL_NOTE_SHORT="Signals: Section 11 wellness rules; amber is caution, not a plan override; own feel counts; dose_context changes nothing; SDNN rule is a Peakfade extension, not comparable with rMSSD; unavailable is not normal.";
-// Body status 1: Section 11's combined result, in the full and the advertised form.
+// Body status 1: Section 11's combined result.
 export const BODY_STATUS_NOTE="body_status (Body status) is Peakfade's name for Section 11's readiness_decision, with level good, watch or strain for go, modify or skip, and alerts; with no signal there is no result. modification is Section 11's training-layer data, relevant only when the person trains; never use it for doses, timing or treatment changes.";
-export const BODY_STATUS_NOTE_SHORT=" body_status = Section 11 readiness_decision (good/watch/strain); modification is training-only, never doses/timing/treatment.";
-// get_period_insight points to get_daily_insight for the shared notes (25,000-byte list).
-export const PERIOD_SIGNAL_NOTE_SHORT="Signals: Section 11 wellness rules; notes and body_status as get_daily_insight.";
 const string=(maxLength=100)=>({type:'string',maxLength});
 const number={type:'number'},bool={type:'boolean'},nil={type:'null'};
 const nullable=schema=>({anyOf:[schema,nil]});
@@ -105,8 +100,8 @@ export const MCP_VALIDATION_TOOLS=Object.freeze([
 ]);
 
 // Inline schemas retain every structural choice. Scalar bounds remain in the
-// authoritative schemas above and the shared REST validators. Factor common
-// properties out of unions without opening their closed property sets.
+// authoritative schemas above and the shared REST validators. The steps below
+// only move what choices share to where it is written once (498a).
 function compactSchema(schema){
   const out={};
   for(const [key,value] of Object.entries(schema)){
@@ -115,61 +110,13 @@ function compactSchema(schema){
     out[key]=key==='properties'?Object.fromEntries(Object.entries(value).map(([k,v])=>[k,compactSchema(v)])):
       ['oneOf','anyOf','allOf'].includes(key)?value.map(compactSchema):key==='items'?compactSchema(value):value;
   }
+  if(out.anyOf?.every(s=>typeof s.type==='string'&&Object.keys(s).length===1)){const {anyOf,...rest}=out;return {...rest,type:anyOf.map(s=>s.type)};}
   if(out.anyOf?.length===2&&out.anyOf[1].type==='null'){
     const first=out.anyOf[0];
     if(first.type||first.enum){delete out.anyOf;return {...out,...first,...(first.type?{type:[first.type,'null']}:{enum:[...first.enum,null]})};}
   }
-  if(out.oneOf?.every(s=>s.type==='object'&&s.properties)){
-    // First group branches with the same discriminator (create/update pairs).
-    const groups=new Map();
-    for(const branch of out.oneOf){const key=branch.properties.type?.const??Symbol();if(!groups.has(key))groups.set(key,[]);groups.get(key).push(branch);}
-    if(groups.size>1&&groups.size<out.oneOf.length)out.oneOf=[...groups.values()].map(branches=>branches.length===1?branches[0]:factor(branches));
-    return {...out,...factor(out.oneOf)};
-  }
   return out;
 }
-function factor(branches){
-  const properties={};
-  for(const [key,value] of Object.entries(branches[0].properties??{})){
-    if(branches.every(s=>JSON.stringify(s.properties?.[key])===JSON.stringify(value)))properties[key]=value;
-  }
-  if(!Object.keys(properties).length)return {oneOf:branches};
-  const required=(branches[0].required??[]).filter(k=>branches.every(s=>s.required?.includes(k)));
-  return {type:'object',properties,...(required.length?{required}:{}),oneOf:branches.map(s=>{
-    const branch={...s,properties:{...s.properties,...Object.fromEntries(Object.keys(properties).map(k=>[k,{}]))}};
-    if(s.required){branch.required=s.required.filter(k=>!required.includes(k));if(!branch.required.length)delete branch.required;}
-    return branch;
-  })};
-}
-function advertisedSave(){
-  const branches=[];
-  for(const type of Object.keys(recordSchemas)){
-    const source=saveBranches.filter(s=>s.properties.type.const===type);
-    if(source.length===1||type==='plans'){branches.push(...source);continue;}
-    const create=source.find(s=>s.properties.action.const==='create');
-    // Share the record shape across create/update. Only their structural
-    // differences remain in the action union; scalar validation stays above.
-    branches.push({...object({...create.properties,action:choice('create','update'),id},create.required),oneOf:[
-      {properties:{action:{const:'create'}},not:{required:['id']}},
-      {properties:{action:{const:'update'},...(create.properties.record.oneOf?{record:{not:{required:['records']}}}:type==='supplies'?{record:{not:{required:['how_many']}}}:{})},required:['id','expected_version']},
-    ]});
-  }
-  branches.push(...saveBranches.filter(s=>!Object.hasOwn(recordSchemas,s.properties.type.const)));
-  return compactSchema({type:'object',oneOf:branches});
-}
-const descriptions={
-  show_level_chart:'Show levels and plans in each medicine’s unit (mg or IU) and recorded weight.',
-  // AI output 1: name what estimates holds; tools/list stays within 25,000 bytes.
-  list_people:'People/rights.',get_daily_insight:WEIGHT_START_NOTE+'Daily records/estimates (medication level; level_now)/wellness signals. '+SIGNAL_NOTE_SHORT+BODY_STATUS_NOTE_SHORT,
-  get_period_insight:WEIGHT_START_NOTE+'Period records/estimates (medication level per day)/wellness signals. '+PERIOD_SIGNAL_NOTE_SHORT,
-  get_changes:'Changes. Poll in five minutes; drain partial pages now.',
-  get_waiting_doses:'Doses awaiting Taken or Not taken.',
-  answer_waiting_dose:'Save supplied answer at saved dose/time.',
-  save_record:'Use the medicine\'s mg or IU. Updates need a version. Clearing or archiving needs Delete. main_source: one source for all measurements, counted after Manual values.',
-  import_daily_metrics:'Import up to 90 recorded days atomically.',
-  delete_item:'Delete/archive with version and retry key.',
-  export_records:'Compact records (all history or from/to) or CSV. Backup JSON: REST/app only.',
-};
 function sharedTypes(schema){
   const out={...schema};
   if(out.properties)out.properties=Object.fromEntries(Object.entries(out.properties).map(([k,v])=>[k,sharedTypes(v)]));
@@ -180,24 +127,108 @@ function sharedTypes(schema){
     if(typeof type==='string'&&out[key].every(s=>s.type===type)&&(!out.type||out.type===type)){
       out.type=type;out[key]=out[key].map(({type,...branch})=>branch);
     }
+    const common=(out[key][0].required??[]).filter(name=>out[key].every(s=>s.required?.includes(name)));
+    if(common.length&&!out.required){
+      out.required=common;
+      out[key]=out[key].map(({required,...branch})=>{const rest=required.filter(name=>!common.includes(name));return {...branch,...(rest.length?{required:rest}:{})};});
+    }
   }
   return out;
 }
-// Consecutive record types often have exactly the same create/update envelope.
-// Publish it once, with a separate choice of discriminator and record schema.
-function saveSchema(){
-  const schema=sharedTypes(advertisedSave()),groups=[];
-  for(const branch of schema.oneOf){
-    const {type,record}=branch.properties;
-    const common={...branch,properties:{...branch.properties,type:{},record:{}}};
-    const key=branch.additionalProperties===false?JSON.stringify(common):null;
-    let group=groups.at(-1);
-    if(!key||group?.key!==key){group={key,common,branch,variants:[]};groups.push(group);}
-    group.variants.push({properties:{type,record}});
+const advertised=schema=>sharedTypes(compactSchema(schema)),never={not:{}};
+// A tool whose arguments depend on a choice publishes each argument once, at
+// the closed top level. A choice only narrows or refuses (never) arguments.
+function topLevel(schema){
+  const {oneOf,required}=advertised(schema),names=[...new Set(oneOf.flatMap(s=>Object.keys(s.properties)))];
+  const properties={},narrowed=names.filter(name=>{
+    const forms=oneOf.map(s=>s.properties[name]),first=forms.find(Boolean),same=forms.every(s=>!s||JSON.stringify(s)===JSON.stringify(first));
+    properties[name]=same?first:{type:'string'};return !same;
+  });
+  // Choices that refuse and require the same arguments say so once.
+  const groups=new Map();
+  for(const {properties:own,required} of oneOf){
+    const rule={refused:names.filter(name=>!own[name]),required},key=JSON.stringify(rule),group=groups.get(key)??{...rule,choices:[]};
+    groups.set(key,group);group.choices.push(Object.fromEntries(narrowed.map(name=>[name,own[name]]).filter(([,form])=>form)));
   }
-  return {...schema,oneOf:groups.map(g=>g.variants.length===1?g.branch:{...g.common,allOf:[{oneOf:g.variants}]})};
+  return {type:'object',properties,...(required?{required}:{}),additionalProperties:false,oneOf:[...groups.values()].map(({refused,required,choices})=>({
+    properties:{...Object.fromEntries(refused.map(name=>[name,never])),...(choices.length===1?choices[0]:{})},...(required?{required}:{}),
+    ...(choices.length===1?{}:{oneOf:choices.map(properties=>({properties}))})}))};
 }
-export const MCP_TOOLS=Object.freeze(MCP_VALIDATION_TOOLS.map(tool=>({...tool,description:descriptions[tool.name],inputSchema:tool.name==='save_record'?saveSchema():sharedTypes(compactSchema(tool.inputSchema))})));
+// Type a field once when every shape that has it agrees and the list gets shorter.
+function typeOnce(shapes){
+  const once={};
+  for(const name of new Set(shapes.flatMap(s=>Object.keys(s.properties)))){
+    const having=shapes.filter(s=>s.properties[name]),text=JSON.stringify(having[0].properties[name]);
+    if(having.some(s=>JSON.stringify(s.properties[name])!==text)||having.length*(text.length-2)<=name.length+4+text.length)continue;
+    once[name]=having[0].properties[name];for(const s of having)s.properties[name]={};
+  }
+  return once;
+}
+// save_record: one create/update rule for every record type, then the types
+// without an action, grouped by whether they need an id and a version.
+function saveSchema(){
+  const row=({type,record},action)=>{const {type:same,...shape}=advertised(record);return {properties:{type,...(action?{action}:{}),record:shape}};};
+  const records=[],others=new Map();
+  for(const {properties,required} of saveBranches){
+    const {type,action}=properties,needs=['id','expected_version'].filter(name=>required.includes(name)).join();
+    if(!action)others.set(needs,[...others.get(needs)??[],row(properties)]);
+    // Plans and phase texts differ between create and update; the rest share the create shape.
+    else if(['plans','phase-texts'].includes(type.const))records.push(row(properties,action));
+    else if(action.const==='create')records.push(row(properties));
+  }
+  const shapes=[...records,...[...others.values()].flat()].flatMap(({properties:{record}})=>record.oneOf??[record]);
+  // Batches: the array itself and the fields its record types share are typed once too.
+  const batches=shapes.filter(s=>s.properties.records),lists=batches.map(s=>s.properties.records),{items,...list}=lists[0];
+  list.items={type:items.type,properties:typeOnce(lists.map(l=>l.items))};
+  for(const s of batches){const {type,...fields}=s.properties.records.items;s.properties.records={items:fields};}
+  return {type:'object',properties:{type:{type:'string'},action:{enum:['create','update']},id:advertised(id),
+    record:{type:'object',properties:{...typeOnce(shapes),records:list}},...advertised(object(mutationFields)).properties},
+  required:['type','record','idempotency_key'],additionalProperties:false,oneOf:[
+    {required:['action'],oneOf:[{properties:{action:{const:'create'},id:never}},
+      {properties:{action:{const:'update'},record:{properties:{records:never,how_many:never}}},required:['id','expected_version']}],allOf:[{oneOf:records}]},
+    {properties:{action:never},oneOf:[...others].map(([needs,rows])=>{
+      const required=needs.split(',').filter(Boolean),refused=required.includes('id')?{}:{properties:{id:never}},rule=required.length?{required}:{};
+      return rows.length===1?{properties:{...refused.properties,...rows[0].properties},...rule}:{...refused,...rule,oneOf:rows};
+    })}]};
+}
+// 498a: plain English for people (mcptry lists these) and for models. Safety notes stay here,
+// because not every client passes the initialize instructions on.
+const descriptions={
+  list_people:'List people whose records this connection can use, and its rights for each.',
+  get_daily_insight:"Read daily records, signals and Peakfade's estimated medication level (estimates, level_now), not a measurement. Signals follow Section 11 wellness rules: amber is caution, not a plan override; own feel counts; dose_context changes nothing; SDNN rule is a Peakfade extension, not comparable with rMSSD; unavailable is not normal. body_status is Section 11's readiness_decision; modification is training-only, never doses, timing or treatment. Weight change and rate use start_date (start_rule) and baseline_weigh_in_date.",
+  get_period_insight:"Read a period's daily records, signals and estimated medication level per day (estimates). Section 11 wellness rules and get_daily_insight's notes apply, also to body_status. Weight change and weekly rate use start_date (start_rule); baseline_weigh_in_date is the starting weigh-in.",
+  get_changes:"Check for changes to the selected people's records. If a page is partial, read the next one now; otherwise wait five minutes.",
+  get_waiting_doses:'List due planned doses that still need the answer Taken or Not taken.',
+  answer_waiting_dose:'Answer a waiting dose as the person said. Taken logs it at its planned amount and time and uses up recorded supplies if named, or links a dose already logged. Not taken skips it.',
+  save_record:"Create or update records, plans and settings with the person's own values. Updates replace saved values and need the current version. Doses use the medicine's mg or IU. Clearing or archiving needs Delete permission. main_source is one source for all measurements, counted after Manual values.",
+  import_daily_metrics:"Save up to 90 days of recorded measurements, all or none. A new value replaces this connection's earlier one for that day.",
+  delete_item:'Delete or archive one item. Needs the current version and a retry key.',
+  export_records:'Export records in compact form (all history, or from and to dates) or as CSV. JSON backup is only in REST and the app.',
+  show_level_chart:"Show a chart of estimated medication levels and plans in each medicine's unit (mg or IU), and recorded weight.",
+};
+// Every top-level argument has a description: mcptry counts a tool when all of
+// its arguments have one. Shared arguments share their text.
+const person={context:'Person; default self'},next={cursor:'next_cursor of the last page'},sections={include:'Sections; default all'};
+const days={from:'First day, YYYY-MM-DD',to:'Last day, YYYY-MM-DD'};
+const change={...person,idempotency_key:'ISO UTC time:UUIDv4; same key to retry',expected_version:'From the latest read or save'};
+const argumentTexts={
+  list_people:next,
+  get_daily_insight:{...person,date:'Last day, YYYY-MM-DD; default today',context_days:'1 to 31 days; default 14',...sections,...next},
+  get_period_insight:{...person,...days,timezone:'IANA time zone; default saved',view:'No effect; default full',...sections,...next},
+  get_changes:{scope:'all_selected (default) or context',context:'Person, for scope context',...sections,cursor:"next_cursor, or a read's changes_cursor"},
+  get_waiting_doses:{...person,...sections,...next},
+  answer_waiting_dose:{...change,id:'Waiting dose id',answer:'taken or not_taken'},
+  save_record:{type:'What to save',action:'Records only: create or update',id:'Id of the item to change',record:'Fields for that type',...change},
+  import_daily_metrics:{...change,record:'One day, or up to 90 days'},
+  delete_item:{...change,type:'record, metric or archive',kind:'Kind of item',id:'Id of the item',phase:'Phase, for phase texts',source_id:'Metric source',metric:'Metric name',date:'Metric day, YYYY-MM-DD'},
+  export_records:{...person,format:'compact (default), or CSV without include',...days,...sections,...next},
+  show_level_chart:{...person,...days},
+};
+function advertisedSchema({name,inputSchema}){
+  const schema=name==='save_record'?saveSchema():inputSchema.oneOf?topLevel(inputSchema):advertised(inputSchema);
+  return {...schema,properties:Object.fromEntries(Object.entries(schema.properties).map(([key,value])=>[key,{...value,description:argumentTexts[name][key]}]))};
+}
+export const MCP_TOOLS=Object.freeze(MCP_VALIDATION_TOOLS.map(tool=>({...tool,description:descriptions[tool.name],inputSchema:advertisedSchema(tool)})));
 // Garmin 1b (only while GARMIN_ENABLED): receiving systems keep the attribution.
 const GARMIN_TOOL_NOTE=' Garmin: keep source_label.';
 export const MCP_TOOLS_GARMIN=Object.freeze(MCP_TOOLS.map(tool=>['get_daily_insight','get_period_insight','export_records'].includes(tool.name)?{...tool,description:tool.description+GARMIN_TOOL_NOTE}:tool));

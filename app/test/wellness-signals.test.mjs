@@ -1,4 +1,4 @@
-import { beforeChartTools,beforeChartCapabilities } from './mcp-chart-fixtures.mjs';
+import { before498a,beforeChartTools,beforeChartCapabilities } from './mcp-chart-fixtures.mjs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -336,12 +336,12 @@ test('MCP initialize and discovery carry instructions inside result for every su
   for(const phrase of ["Section 11's wellness rules",'caution, not a reason to override a plan',"The person's own feel counts",'dose_context explains a likely cause and changes nothing','not Section 11 values and are not comparable with rMSSD','never normal','https://github.com/CrankAddict/section-11','never use them to suggest doses, timing or treatment changes'])assert.ok(MCP_INSTRUCTIONS.includes(phrase),phrase);
   assert.ok(MCP_INSTRUCTIONS.length<1200,'short');
   const list=await f.rpc(c.access_token,'tools/list',{});
-  const reverted=beforeChartTools(list.body.result.tools).map(tool=>({...tool,description:{get_daily_insight:'Daily records/app estimates.',get_period_insight:'Period records/app estimates.'}[tool.name]??tool.description}));
+  const reverted=beforeChartTools(before498a(list.body.result.tools)).map(tool=>({...tool,description:{get_daily_insight:'Daily records/app estimates.',get_period_insight:'Period records/app estimates.'}[tool.name]??tool.description}));
   assert.equal(sha(reverted),GOLDEN.tools_list,'only the two insight descriptions changed');
-  assert.match(MCP_TOOLS.find(tool=>tool.name==='get_daily_insight').description,/wellness signals\. Signals: Section 11 wellness rules; amber is caution, not a plan override/);
-  // Body status 1: the period read points to the daily read's notes (25,000-byte list).
-  assert.match(MCP_TOOLS.find(tool=>tool.name==='get_period_insight').description,/wellness signals\. Signals: Section 11 wellness rules; notes and body_status as get_daily_insight\.$/);
-  assert.match(MCP_TOOLS.find(tool=>tool.name==='import_daily_metrics').description,/^Import up to 90 recorded days atomically\.$/);
+  assert.match(MCP_TOOLS.find(tool=>tool.name==='get_daily_insight').description,/Signals follow Section 11 wellness rules: amber is caution, not a plan override; own feel counts; dose_context changes nothing; SDNN rule is a Peakfade extension, not comparable with rMSSD; unavailable is not normal\./);
+  // Body status 1: the period read points to the daily read's notes (tools/list size).
+  assert.match(MCP_TOOLS.find(tool=>tool.name==='get_period_insight').description,/Section 11 wellness rules and get_daily_insight's notes apply, also to body_status\./);
+  assert.match(MCP_TOOLS.find(tool=>tool.name==='import_daily_metrics').description,/^Save up to 90 days of recorded measurements, all or none\. /);
   assert.match(MCP_VALIDATION_TOOLS.find(tool=>tool.name==='import_daily_metrics').description,/No interpretation or estimates\.$/);
 });
 
