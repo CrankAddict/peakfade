@@ -27,7 +27,7 @@ async function harness(t,mode='access') {
   return {DB,raw,call};
 }
 function populated0013(t) {
-  const DB=database({otherSupplies:false});t.after(()=>DB.close());const db=DB.sqlite;
+  const DB=database({otherSupplies:false,optionalSite:false});t.after(()=>DB.close());const db=DB.sqlite;
   const insert=(table,values)=>db.prepare(`INSERT INTO ${table}(${Object.keys(values)}) VALUES(${Object.keys(values).map(()=>'?')})`).run(...Object.values(values));
   for(const uid of ['a','b']){
     insert('users',{user_id:uid,email:uid+'@example.test'});

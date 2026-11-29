@@ -309,7 +309,10 @@ test('404a an ordinary Log dose with no due slot keeps the plan-tidy-1 markup, a
   // dialog and 438a removes the hidden planned-dose note; undoing exactly those two gives the baseline bytes.
   // dose-prefill-1 (456b) also fills the person's last amount for the medicine, with that amount's vial line;
   // undoing that as well still gives the plan-tidy-1 bytes.
+  // dose-options-1 (484) makes the site optional; undoing exactly that as well still gives them.
+  const OPTIONAL_SITE='<label>Injection site <span class="muted">optional</span><select name="site_id"><option value="" selected>No site</option>';
   const baseline=(html,amount,vialLine=null)=>{
+    assert.equal(html.split(OPTIONAL_SITE).length,2);html=html.replace(OPTIONAL_SITE,'<label>Injection site<select name="site_id" required><option value="" selected>Choose site</option>');
     for(const part of ['<h2 id="dialog-title">Log dose</h2>','<div class="repeat-jab">',`name="dose" required autocomplete="off" value="${amount}">`,...(vialLine?[`aria-live="polite">${vialLine}</p>`]:[])])assert.equal(html.split(part).length,2,part);
     if(!vialLine)assert.doesNotMatch(html,/data-vial-units[^>]*>[^<]/);
     const before=html.replace('<h2 id="dialog-title">Log dose</h2>','<h2 id="dialog-title">Add dose</h2>').replace('<div class="repeat-jab">','<p id="planned-jab-note" class="fine" hidden>This will be saved as a planned dose.</p><div class="repeat-jab">')
@@ -354,5 +357,5 @@ test('due-match-1 previews: three standalone pages show the card with Taken and 
   }
 });
 test('due-match-1 shell: the version is bumped and the changed modules stay in the shell',()=>{
-  assert.equal(SHELL_VERSION,'decimal-fields-1');for(const path of ['/lib/due.js','/lib/due-ui.js','/lib/jab-controller.js','/app.js'])assert.ok(SHELL_PATHS.includes(path),path);
+  assert.equal(SHELL_VERSION,'dose-options-1');for(const path of ['/lib/due.js','/lib/due-ui.js','/lib/jab-controller.js','/app.js'])assert.ok(SHELL_PATHS.includes(path),path);
 });

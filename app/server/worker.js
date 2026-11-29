@@ -131,7 +131,8 @@ async function jabValues(db, uid, body, now, existingId = null) {
   const oral=(brand??custom).route==='By mouth';
   let site=null;
   if(oral){if(body.site_id!=null&&body.site_id!=='')fail(400,'By mouth medicines cannot have an injection site.');}
-  else {site=await first(db, 'SELECT id FROM sites WHERE user_id = ? AND id = ?', uid, text(body.site_id, 'site', 100));if(!site)fail(400,'Site not found.');}
+  // 484: an injection's site is optional.
+  else if(body.site_id!=null&&body.site_id!=='') {site=await first(db, 'SELECT id FROM sites WHERE user_id = ? AND id = ?', uid, text(body.site_id, 'site', 100));if(!site)fail(400,'Site not found.');}
   if(oral&&body.pain!=null)fail(400,'By mouth doses cannot have injection pain.');
   if (body.pain != null && !PAINS.includes(body.pain)) fail(400, 'Invalid pain level.');
   return {guards:unitGuards(db,uid,custom?.id,custom?.dose_unit??'mg'),values:[date.toISOString(), brand?.substance_id ?? null, brand?.id ?? null, custom?.id ?? null,

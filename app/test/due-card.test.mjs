@@ -95,7 +95,8 @@ test('injection Taken and every Other time open the existing prefilled dialog wi
     const h=localController(dueFixture(kind));await h.controller.answer(h.o.id,action);
     assert.equal(h.dialogs.length,1);assert.deepEqual(h.dialogs[0],[null,h.o]);assert.equal(h.calls.length,1);assert.equal(h.calls[0][1],undefined);
     const form=renderJabForm(h.data,{occurrence:h.o,now:FIXTURE_NOW});assert.match(form,/Mark as taken/);
-    if(kind==='jab'){assert.match(form,/name="site_id" required/);assert.match(form,/name="pain"/);}
+    // 484: the site is offered and optional.
+    if(kind==='jab'){assert.match(form,/<select name="site_id"><option value="" selected>No site</);assert.match(form,/name="pain"/);}
   }
 });
 test('busy starts before fresh read, disables every card action and rejects rapid or delayed double taps',async()=>{
@@ -205,7 +206,7 @@ test('shipped click handler routes Taken, Other time, Not taken, Undo and expans
   assert.deepEqual(calls,[['answer','p:day','taken',undefined],['answer','p:day','skip',undefined],['answer','p:day','other',undefined],['answer','p:day','link','j'],['undo','p:day'],['expand']]);
 });
 test('card modules are shell-only, Move title shared, previews cover width/theme/group/Undo states',()=>{
-  assert.equal(SHELL_VERSION,'decimal-fields-1');assert.equal(SHELL_PATHS.length,64);
+  assert.equal(SHELL_VERSION,'dose-options-1');assert.equal(SHELL_PATHS.length,64);
   for(const path of ['/lib/due.js','/lib/due-ui.js']){
     assert.equal(shellPath(path,'https://peakfade.test'),path);assert.equal(shellPath(path+'?private=1','https://peakfade.test'),null);
     const url='https://peakfade.test'+path,response={status:200,type:'basic',redirected:false,url,headers:new Headers({'Content-Type':'text/javascript','X-Peakfade-Shell':SHELL_VERSION})};

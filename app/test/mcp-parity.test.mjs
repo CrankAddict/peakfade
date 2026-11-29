@@ -52,9 +52,9 @@ for(const [name,args] of [['list_people',{}],['get_daily_insight',{context_days:
     const before=f.rows('api_health_audit').length,result=await f.tool(c.access_token,name,bad);assert.equal(result.body.error.code,-32602,result.text);assert.equal(f.rows('api_health_audit').length,before);
   }
 });
-test('MCP required site, domain errors, invalid types and foreign IDs match REST outcomes',async t=>{
+test('MCP unknown site, domain errors, invalid types and foreign IDs match REST outcomes',async t=>{
   const f=await mcpFixture(t),g=writeFixture(t),c=await f.connect({bits:rights}),k=await g.key('owner',{can_write:true,can_delete:true});
-  for(const record of [{...dose,site_id:null},{...dose,timezone:'Invalid/Zone'},{...dose,medication_id:'unknown'}]){
+  for(const record of [{...dose,site_id:'missing'},{...dose,timezone:'Invalid/Zone'},{...dose,medication_id:'unknown'}]){
     const r=await f.tool(c.access_token,'save_record',{type:'doses',action:'create',record,idempotency_key:intent()}),rest=await g.save(k.key,'records/doses',record);
     assert.equal(rest.status,422);assert.equal(error(r,rest.body.error.code).error.code,rest.body.error.code);
   }

@@ -303,7 +303,7 @@ export function compactWaiting(rows,sites,options){
   const data=wants(options,'doses')?rows.map(row=>compactRecord(row,options)):[];
   // Every offered site is a referenced answer choice, even if no previous
   // dose used it. The same response version works for all waiting answers.
-  return {data,...(data.some(row=>row.site_required)?{sites:sites.map(row=>compactRecord(row,{...options,write:true}))}:{})};
+  return {data,...(data.some(row=>row.takes_site)?{sites:sites.map(row=>compactRecord(row,{...options,write:true}))}:{})};
 }
 export function compactEvent(event,options){
   const section=({weights:'metrics',metrics:'metrics','daily-metrics':'metrics',doses:'doses',occurrences:'doses','check-ins':'check_ins','side-effects':'side_effects'})[event.entity.kind]??'records';

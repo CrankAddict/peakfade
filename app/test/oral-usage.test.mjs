@@ -98,10 +98,14 @@ test('D11 final integrity assertion refuses an unresolved foreign key and rollba
   assert.throws(()=>db.exec(read('../migrations/0012_oral_usage.sql')),/CHECK constraint failed/);
   db.exec('ROLLBACK');assert.deepEqual(snapshot(db),before);assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
 });
-test('D2 normal logging, editing and exports require injection sites and reject sites on oral doses',async t=>{
+test('D2 normal logging, editing and exports take an optional injection site (484) and reject sites on oral doses',async t=>{
   const {call,raw,DB}=harness(t);
   for(const site_id of ['site-1','missing'])assert.equal((await call('a','jabs','POST',{...ORAL,site_id})).status,400);
-  for(const site_id of [null,''])assert.equal((await call('a','jabs','POST',{...ORAL,medication_id:'ozempic',site_id})).status,400);
+  for(const site_id of [null,'']){
+    const none=await call('a','jabs','POST',{...ORAL,medication_id:'ozempic',site_id});assert.equal(none.status,201);assert.equal(none.data.site_id,null);
+    assert.equal((await call('a',`jabs/${none.data.id}`,'DELETE')).status,200);
+  }
+  assert.equal((await call('a','jabs','POST',{...ORAL,medication_id:'ozempic',site_id:'missing'})).status,400);
   const saved=await call('a','jabs','POST',ORAL);assert.equal(saved.status,201);assert.equal(saved.data.site_id,null);
   const id=saved.data.id;assert.equal((await call('a',`jabs/${id}`,'PUT',{...ORAL,dose:9})).status,200);
   assert.equal((await call('b',`jabs/${id}`,'PUT',ORAL)).status,404);
@@ -164,7 +168,7 @@ test('D2/D5 oral forms, rows and Overview never show a site, and Settings keeps 
   for(const opts of [{},{jab:oral},{occurrence:{medication_id:'rybelsus',site_id:'site-1',at:FIXTURE_NOW,dose:6,notes:''}}]){
     const html=renderJabForm(data,{now:FIXTURE_NOW,...opts});assert.match(html,/By mouth/);assert.doesNotMatch(html,/name="site_id"|Manage sites|Injection site|No active sites/);
   }
-  assert.match(renderJabSite(data,'ozempic','site-1',FIXTURE_NOW),/name="site_id" required/);
+  assert.match(renderJabSite(data,'ozempic','site-1',FIXTURE_NOW),/<select name="site_id"><option value="">No site</);
   const only={...data,jabs:[{...oral,site_id:'site-1'}],plans:[]};
   assert.equal(rotation(only,FIXTURE_NOW).next,null);assert.equal(orderedJabSites(only,FIXTURE_NOW).lastId,undefined);
   assert.doesNotMatch(renderJabs(only),/Abdomen/);assert.match(renderHome(only,{now:FIXTURE_NOW}),/last-jab-line[^]*By mouth/);
@@ -218,7 +222,7 @@ test('D9/D10 pack forms have no mL, preserve mg doses, planned coverage and the 
   assert.equal(SUPPLIES_NAME,'Supplies');assert.match(logNavigation('vials'),/>Supplies</);
   const runtime=[...readdirSync(new URL(previewName('../public/lib/'),import.meta.url)).filter(f=>f.endsWith('.js')).map(f=>'../public/lib/'+f),'../public/app.js',...readdirSync(new URL(previewName('../server/'),import.meta.url)).filter(f=>f.endsWith('.js')).map(f=>'../server/'+f)];
   assert.equal(runtime.reduce((count,file)=>count+(read(file).match(/SUPPLIES_NAME = 'Supplies'/g)??[]).length,0),1);
-  assert.equal(SHELL_VERSION,'decimal-fields-1');assert.ok(SHELL_PATHS.includes('/lib/medication-ui.js'));
+  assert.equal(SHELL_VERSION,'dose-options-1');assert.ok(SHELL_PATHS.includes('/lib/medication-ui.js'));
   const fields={date:'2030-03-14',time:'10:00',timezone:'Europe/Copenhagen',medication_id:'rybelsus',dose:'6',site_id:'stale',notes:'Draft'};
   assert.equal(addition(fields,data,FIXTURE_NOW).body.jab.site_id,null);assert.equal(addition({...fields,medication_id:'ozempic'},data,FIXTURE_NOW).body.jab.site_id,'stale');
 });

@@ -75,7 +75,11 @@ test('representative mg screens match the predecessor except for mL spelling and
       .replace(usageComment,usageComment+usageWeek).replace(recapWeight,recapWeight+recapDay).replace('<p class="fine"><span data-preview-link>Common side effects and tips</span></p>','');
     // log-dose-1 (440a): undo only the Overview button name (Add dose until then).
     const logDose='<div class="overview-actions"><button class="primary" data-action="log">Log dose</button>';assert.equal(html.split(logDose).length,file==='home-phone.html'?2:1,file);
-    const original=undone.replace(logDose,'<div class="overview-actions"><button class="primary" data-action="log">Add dose</button>').replace(compact,'').replace(compare,'').replace(next[0],'\n').replace(wrap,'.last-jab-line .jab-summary-unit,.next-plans .jab-summary-unit{display:inline-block;white-space:nowrap;overflow-wrap:normal}')
+    // dose-options-1 (488): undo only this round's stylesheet block and the search row of the All entries grid.
+    const doseOptions=html.slice(html.indexOf('/* Dose options'),html.indexOf('/* End dose options */\n')+'/* End dose options */\n'.length);assert.ok(doseOptions.length>500&&doseOptions.length<1400,file);
+    const searchRow=html.match(/\n *\.all-logs-layout>\.log-search\{grid-area:search\}/g)??[],searchGrid='grid-template-rows:auto auto 1fr;grid-template-areas:"search calendar" "filter calendar" "list calendar"';
+    assert.equal(searchRow.length,1,file);assert.equal(html.split(searchGrid).length,2,file);
+    const original=undone.replace(doseOptions,'').replace(searchRow[0],'').replace(searchGrid,'grid-template-rows:auto 1fr;grid-template-areas:"filter calendar" "list calendar"').replace(logDose,'<div class="overview-actions"><button class="primary" data-action="log">Add dose</button>').replace(compact,'').replace(compare,'').replace(next[0],'\n').replace(wrap,'.last-jab-line .jab-summary-unit,.next-plans .jab-summary-unit{display:inline-block;white-space:nowrap;overflow-wrap:normal}')
       .replace(notice,'').replace(doses[0],'\n').replace(heading,'.dialog-heading{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}.dialog-heading h2{font-size:24px}.dialog-heading button{font-size:22px;width:44px;padding:0}')
       .replaceAll('mg/mL','mg/ml').replaceAll(' mL total',' ml total').replaceAll(' mL left',' ml left');
     assert.equal(createHash('sha256').update(original).digest('hex'),hash,file);

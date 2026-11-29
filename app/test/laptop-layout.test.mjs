@@ -66,7 +66,7 @@ function laptopContract(source,width,theme) {
     assert.equal(style(r,'.home-summary')['grid-template-columns'],'minmax(0,1fr) minmax(0,1fr)');
     assert.equal(style(r,'.home-summary .levels-grid')['grid-template-columns'],'minmax(0,1fr)');
     assert.equal(style(r,'.home-summary .phase-list')['grid-template-columns'],'minmax(0,1fr)');
-    assert.equal(style(r,'.all-logs-layout')['grid-template-areas'],'"filter calendar" "list calendar"');
+    assert.equal(style(r,'.all-logs-layout')['grid-template-areas'],'"search calendar" "filter calendar" "list calendar"');
     assert.equal(style(r,'.all-logs-layout')['grid-template-columns'],'minmax(0,1fr) 360px');
     assert.equal(style(r,'.all-logs-layout>.logs-calendar').position,'sticky');
     assert.equal(style(r,'.all-logs-layout>.logs-calendar').top,'24px');

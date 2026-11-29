@@ -33,6 +33,8 @@ export function withoutSignals(value){
     const {start_rule,start_date,baseline_weigh_in_date,...facts}=value;
     value=facts;
   }
+  // dose-options-1 (484): no waiting dose requires a site; an injection says it takes one.
+  if(value.site_required===false&&Object.hasOwn(value,'takes_site')){const {takes_site,...dose}=value;value={...dose,site_required:takes_site};}
   if(Object.hasOwn(value,'weight_change_start')){
     const {weight_change_start,...settings}=value;value=settings;
   }

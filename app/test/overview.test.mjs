@@ -227,7 +227,7 @@ test('O7 last jab is a single Now line in entry-local time; no rotation section 
 test('O7 site order uses area groups, Settings order for others, and never preselects a new site',()=>{
   const data=clean();data.sites=[['arm-r','Arm Right'],['lower-r','Abdomen Lower Right'],['solo','Single'],['lower-l','Abdomen Lower Left'],['lower-m','Abdomen Lower Mid'],['upper-l','Abdomen Upper Left']].map(([id,name],position)=>({id,name,position,active:1}));
   data.jabs[0].site_id='lower-l';assert.deepEqual(orderedJabSites(data,now).sites.map(s=>s.id),['lower-l','lower-r','lower-m','upper-l','arm-r','solo']);
-  const site=renderJabForm(data,opts).match(/<select name="site_id"[^>]*>[\s\S]*?<\/select>/)[0];assert.match(site,/required/);assert.match(site,/<option value="" selected>Choose site/);assert.match(site,/<optgroup label="Last used"><option value="lower-l">Abdomen Lower Left<\/option><\/optgroup>/);assert.equal((site.match(/ selected/g)||[]).length,1);
+  const site=renderJabForm(data,opts).match(/<select name="site_id"[^>]*>[\s\S]*?<\/select>/)[0];assert.doesNotMatch(site,/required/);assert.match(site,/<option value="" selected>No site/);assert.match(site,/<optgroup label="Last used"><option value="lower-l">Abdomen Lower Left<\/option><\/optgroup>/);assert.equal((site.match(/ selected/g)||[]).length,1);
   data.jabs[0].site_id='solo';assert.deepEqual(orderedJabSites(data,now).sites.map(s=>s.id),['solo','arm-r','lower-r','lower-l','lower-m','upper-l']);
   data.sites[2].active=0;assert.equal(orderedJabSites(data,now).sites[0].id,'arm-r');
   for(const extra of [{jab:data.jabs[0]},{occurrence:{at:now,dose:0.8,medication_id:'ozempic',site_id:'solo'}}])assert.match(renderJabForm(data,{...opts,...extra}),/<option value="solo" selected>Single/);

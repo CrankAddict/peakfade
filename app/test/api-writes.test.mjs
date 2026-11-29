@@ -107,10 +107,12 @@ test('C coach planning rights intersect the key and current API access; safe his
   f.db.sqlite.prepare('UPDATE coach_api_permissions SET allow_api=0 WHERE link_id=?').run(link);
   assert.equal((await f.save(k.key,'records/plans',planned,{context})).status,404);
 });
-test('C missing injection site, matching choice and folded planned time are enforced',async t=>{
+test('C optional injection site (484), matching choice and folded planned time are enforced',async t=>{
   const f=writeFixture(t),k=await f.key('owner',{can_write:true}),path='waiting-doses/plan:2026-11-16/answer';
   let token=await f.version(k.key);
-  assert.equal((await f.save(k.key,path,{answer:'taken',confirm_new:true},{token})).status,422);
+  assert.equal((await f.save(k.key,path,{answer:'taken',site_id:'missing',confirm_new:true},{token})).status,422);
+  {const g=writeFixture(t),key=await g.key('owner',{can_write:true}),r=await g.save(key.key,path,{answer:'taken',confirm_new:true},{token:await g.version(key.key)});
+    assert.equal(r.status,200,JSON.stringify(r.body));assert.equal(g.db.sqlite.prepare("SELECT site_id FROM jabs WHERE id<>'dose'").get().site_id,null);}
   assert.equal((await f.save(k.key,path,{answer:'taken',site_id:'site'},{token})).status,409);
   assert.equal((await f.save(k.key,path,{answer:'taken',site_id:'site',confirm_new:true,dose:10},{token})).status,400);
   for(const fold of ['earlier','later']){

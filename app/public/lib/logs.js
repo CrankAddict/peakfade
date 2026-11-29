@@ -199,15 +199,33 @@ export function allLogEntries(data,{now=Date.now()}={}) {
   }
   return entries.sort(newestLogFirst);
 }
-export function logPage(data,{now=Date.now(),filter='all',date='',limit=LOG_BATCH_SIZE}={}) {
+// dose-options-1 (488): search in All entries. Text and query are folded alike: upper case,
+// accents (Fältöversten matches "faltoversten"; a search should find too much rather than
+// nothing on a phone keyboard), the two decimal marks ("2,5" is "2.5"), non-breaking spaces
+// and the space before a unit ("2.5 mg" is "2.5mg"). Every word typed must be in the row, in
+// any order. A word that starts with a decimal amount does not match inside a longer number
+// ("2.5" is not in 12.5 mg); any other word matches anywhere ("2417" is in "L-2417").
+export const SEARCH_LENGTH=100;
+export const searchText=text=>String(text??'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/\s+/g,' ').replace(/(\d),(?=\d)/g,'$1.').replace(/(\d) (?=(?:mg|iu|kg|lb|ml|units?)\b)/g,'$1').trim();
+export function logMatcher(query) {
+  const words=searchText(query).split(' ').filter(Boolean);
+  if(!words.length)return null;
+  const tests=words.map(word=>{
+    if(!/^\d+\.\d/.test(word))return text=>text.includes(word);
+    const amount=new RegExp('(?:^|[^\\d])'+word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
+    return text=>amount.test(text);
+  });
+  return text=>{const folded=searchText(text);return tests.every(test=>test(folded));};
+}
+export function logPage(data,{now=Date.now(),filter='all',date='',limit=LOG_BATCH_SIZE,match=null}={}) {
   if(!LOG_FILTERS.some(([value])=>value===filter))throw new RangeError('Choose a log filter.');
   if(date&&!validDate(date))throw new RangeError('Choose a valid date.');
   if(!Number.isInteger(limit)||limit<1)throw new RangeError('Choose a positive batch size.');
-  const entries=allLogEntries(data,{now}).filter(row=>matchesLogFilter(row,filter));
+  const entries=allLogEntries(data,{now}).filter(row=>matchesLogFilter(row,filter)&&(!match||match(row)));
   const start=date?entries.findIndex(row=>row.day<=date):0;
   const available=start<0?[]:entries.slice(start),rows=available.slice(0,limit),groups=[];
   for(const row of rows){if(groups.at(-1)?.day!==row.day)groups.push({day:row.day,entries:[]});groups.at(-1).entries.push(row);}
-  return {groups,shown:rows.length,more:available.length>rows.length,target:rows[0]?.day??null,missing:!!date&&rows[0]?.day!==date};
+  return {groups,shown:rows.length,more:available.length>rows.length,target:rows[0]?.day??null,missing:!!date&&rows[0]?.day!==date,total:entries.length,newest:entries[0]?.day??null};
 }
 export function monthLogEntries(data,month,{now=Date.now()}={}) {
   if(!validDate(`${month}-01`))throw new RangeError('Choose a valid month.');

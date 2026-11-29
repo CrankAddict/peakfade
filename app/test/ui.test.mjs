@@ -58,7 +58,7 @@ test('new and edited jab dialogs show only the person\'s own amount, with no sug
     verify(renderJabForm({...selected,jabs:[{...last,brand_id:medication.id,occurred_at:new Date(FIXTURE_NOW+60000).toISOString()}]},{now:FIXTURE_NOW}));
   }
   assert.doesNotMatch(renderJabForm(data,{now:FIXTURE_NOW}),/Suggested:/);
-  assert.match(renderJabForm(data,{now:FIXTURE_NOW}),/<option value="" selected>Choose site/);
+  assert.match(renderJabForm(data,{now:FIXTURE_NOW}),/<option value="" selected>No site/);
   const preview=readFileSync(new URL(previewName('../../preview/log-jab.html'),import.meta.url),'utf8');
   // Round 2 shows the unified new-jab entry point. Mark as taken fills the user's
   // occurrence, covered in planner-ui tests; the preview's new Log dose starts from the
@@ -293,7 +293,7 @@ test('rendering uses synthetic model data, separate curves, crosshair and escape
   data.jabs[0].notes='<img src=x onerror=alert(1)>';assert.match(renderJabs(data),/&lt;img/);assert.doesNotMatch(renderJabs(data),/<img/);
   data.substances.push({id:'custom-test',name:'<script>bad</script>',custom:true,halfLife:30,tmax:4,F:1,source:'Custom'});
   assert.doesNotMatch(renderSettings(data),/<script>/);
-  const form=renderJabForm(data,{now:FIXTURE_NOW});for(const text of ['Injection site','Choose site','Last used','None','Severe','maxlength="500"','inputmode="decimal"','type="time"'])assert.ok(form.includes(text));
+  const form=renderJabForm(data,{now:FIXTURE_NOW});for(const text of ['Injection site <span class="muted">optional</span>','No site','Last used','None','Severe','maxlength="500"','inputmode="decimal"','type="time"'])assert.ok(form.includes(text));
 });
 test('non-time edits preserve seconds and repeated-hour identity; changed time is converted',()=>{
   const original='2026-10-25T01:30:42.123Z';

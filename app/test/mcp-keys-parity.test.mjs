@@ -47,7 +47,7 @@ for(let mask=0;mask<8;mask++)test('key MCP/REST import rights '+mask,async t=>{
   sameStoredRecords(f,g);
 });
 test('key MCP/REST accepted and rejected domain inputs preserve records and audit',async t=>{
-  for(const record of [{...dose,site_id:null},{...dose,timezone:'Invalid/Zone'},{...dose,medication_id:'unknown'}]){
+  for(const record of [{...dose,site_id:'missing'},{...dose,timezone:'Invalid/Zone'},{...dose,medication_id:'unknown'}]){
     const {f,g,key}=await keyPair(t),id=intent(),mcp=await f.tool(key.key,'save_record',{type:'doses',action:'create',record,idempotency_key:id}),rest=await g.save(key.key,'records/doses',record,{id});
     assert.equal(rest.status,422);keyError(mcp,rest.body.error.code);sameStoredRecords(f,g);
   }

@@ -5,7 +5,7 @@ import { renderReminders } from '../public/lib/reminders-ui.js';
 // 103a: the first screen needs bootstrap (and any weight/wellness pages); the
 // other own-view reads start together and fill in their sections afterwards.
 const APP=new URL('../public/app.js',import.meta.url);
-const BACKGROUND=['access-grants','coaches','coach-inbox','following','reminders','account-email','coach-changes'];
+const BACKGROUND=['access-grants','coaches','coach-inbox','following','reminders','account-email','coach-changes?limit=10'];
 const SECTIONS=['reminders','coaching','api-keys','account'];
 const people=[{...meta(),id:A.slice(6),can_plan:0}];
 const loading=html=>/aria-busy="true"/.test(html);
@@ -56,8 +56,8 @@ test('103a: round trips before the first draw, counted with a fake API, and the 
     {own:1,'own with weight and wellness pages':2,coach:1,'coach with weight and wellness pages':2});
   assert.deepEqual(result.own.waves,[['bootstrap']]);
   assert.deepEqual(sorted(result['own with weight and wellness pages'].waves[1]),sorted([...BACKGROUND,'measurements?cursor=w1','measurements?wellness_cursor=v1']));
-  assert.deepEqual(result.coach.waves,[['bootstrap','coach-changes']]);
-  assert.deepEqual(result['coach with weight and wellness pages'].waves,[['bootstrap','coach-changes'],['measurements?cursor=w1','measurements?wellness_cursor=v1']]);
+  assert.deepEqual(result.coach.waves,[['bootstrap','coach-changes?limit=10']]);
+  assert.deepEqual(result['coach with weight and wellness pages'].waves,[['bootstrap','coach-changes?limit=10'],['measurements?cursor=w1','measurements?wellness_cursor=v1']]);
 });
 
 test('103a: a late section fills in without redrawing the page, a form being edited or an open dialog',async()=>{
@@ -141,7 +141,7 @@ test('103a: coach view reads coach-changes with bootstrap and still shows nothin
   for(const [revision,shown] of [[1,false],[0,true]]){
     const h=await bootApp(APP,{hash:'#home',options:{following:people,coach:{history:{subject_revision:revision}}}});await h.finish();
     const seen=h.root.log.length;h.run(`viewer.select(${JSON.stringify(A)})`);await settle();
-    assert.deepEqual(h.pending.map(entry=>[entry.path,entry.context]),[['bootstrap',A],['coach-changes',A]],'both are requested before either answers');
+    assert.deepEqual(h.pending.map(entry=>[entry.path,entry.context]),[['bootstrap',A],['coach-changes?limit=10',A]],'both are requested before either answers');
     await h.wave();
     const drawn=h.root.log.slice(seen).filter(html=>html.includes('class="main-body"'));
     if(shown){assert.equal(drawn.length,1);assert.match(h.root.innerHTML,/Coach mode · Alex · K4P8/);}

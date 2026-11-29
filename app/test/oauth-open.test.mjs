@@ -64,7 +64,7 @@ test('0037 is additive over a populated 0036 schema: rows, children and foreign 
 });
 
 test('every operator statement in the oauth-open-1 part of DEPLOY.md runs, and the review shows what an operator needs',async t=>{
-  const f=await open(t),part=read('../DEPLOY.md').split('## Planned-dose amount')[0],blocks=[...part.matchAll(/```sql\n([\s\S]*?)```/g)].map(m=>m[1]);assert.equal(blocks.length,4);
+  const f=await open(t),part=read('../DEPLOY.md').split('## Any MCP app can sign in with OAuth')[1].split('## Planned-dose amount')[0],blocks=[...part.matchAll(/```sql\n([\s\S]*?)```/g)].map(m=>m[1]);assert.equal(blocks.length,4);
   const r=await f.app();await f.openConnect(r);await f.app(['http://127.0.0.1/cb']);
   const review=blocks.find(b=>b.includes('redirects_json')).split(';').filter(s=>s.trim()).map(s=>f.db.sqlite.prepare(s).all().map(x=>({...x})));
   assert.deepEqual(review[0].map(x=>[x.redirects_json,x.consented]).sort(),[[JSON.stringify(['http://127.0.0.1/cb']),0],[JSON.stringify([WEB]),1]].sort());assert.deepEqual(review[1],[{redirect_uri:WEB,client:'registered',connections:1}]);
@@ -477,7 +477,7 @@ test('476a: no other app, server or email text limits AI connections to Claude a
   assert.deepEqual(hits.map(([path])=>path),['../public/lib/api-keys-ui.js']);assert.equal((hits[0][1].match(/Claude|ChatGPT/g)??[]).length,2);assert.ok(hits[0][1].includes('in Claude, ChatGPT or another app that supports MCP.'));
 });
 test('oauth-open-1: the shell version',()=>{
-  assert.equal(SHELL_VERSION,'decimal-fields-1');assert.equal(SHELL_PATHS.length,64);for(const path of ['/lib/oauth-consent.js','/lib/api-keys-ui.js'])assert.ok(SHELL_PATHS.includes(path));
+  assert.equal(SHELL_VERSION,'dose-options-1');assert.equal(SHELL_PATHS.length,64);for(const path of ['/lib/oauth-consent.js','/lib/api-keys-ui.js'])assert.ok(SHELL_PATHS.includes(path));
   // Nothing the MCP chart resource inlines changed, so it needs no rebuild.
   assert.doesNotMatch(read('../mcp-ui/resource.json'),/oauth-consent|api-keys-ui\.js"\]/);
 });

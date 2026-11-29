@@ -288,12 +288,12 @@ test('459a no change to what is saved: Edit plan and Replace from date send the 
   }
 });
 
-test('459a wording and versions: short labels that name the two lines, no advice; the shell is decimal-fields-1 and chart.js (inlined in MCP) is unchanged', () => {
+test('459a wording and versions: short labels that name the two lines, no advice; the shell is dose-options-1 and chart.js (inlined in MCP) is unchanged', () => {
   assert.deepEqual([plannerUI.CURRENT_PLAN, plannerUI.WITH_CHANGE], ['Current plan', 'With this change']);
   const {plot} = setup(), html = plannerUI.draftPlotMarkup(plot, NOW + 5 * DAY), text = html.replace(/<[^>]+>/g, ' ');
   for (const words of ['Current plan', 'With this change', 'A fainter line shows the current plan.']) assert.ok(html.includes(words), words);
   assert.doesNotMatch(text + read('../public/lib/planner-ui.js').match(/export const CURRENT_PLAN=[^;]+;/)[0], /better|worse|recommend|suggest|should|advice|optimal|ideal|instead|try /i);
-  assert.equal(SHELL_VERSION, 'decimal-fields-1'); assert.equal(SHELL_PATHS.length, 64);
+  assert.equal(SHELL_VERSION, 'dose-options-1'); assert.equal(SHELL_PATHS.length, 64);
   assert.doesNotMatch(read('../public/lib/chart.js'), /plan-current|459a/); assert.doesNotMatch(read('../mcp-ui/resource.json'), /plan-current|Current plan/);
 });
 

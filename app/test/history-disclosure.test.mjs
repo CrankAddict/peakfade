@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createApp } from '../server/worker.js';
 import { historyQuery,historyProjection } from '../server/change-history.js';
-import { historyPanel,historyVisible,toggleHistory } from '../public/lib/coach-history.js';
+import { historyPanel,historyVisible,toggleHistory,HISTORY_FIRST_PAGE } from '../public/lib/coach-history.js';
 import { readOnlyMarkup } from '../public/lib/coach-view.js';
 import { apiKeysFixture } from '../scripts/api-keys-fixtures.mjs';
 import { writeFixture,NOW } from './api-write-fixtures.mjs';
@@ -128,6 +128,49 @@ test('History disclosure: a coach sees the shared count, keeps the subject-revis
   await toggleHistory(view.root,view.button,{data:again,api:async path=>{stale.push(path);return (await call(path,context)).body;},current:()=>true,
     accept:page=>{if(page.view_context.subject_revision!==again.view_context.subject_revision){unavailable++;return false;}return true;},draw:()=>draws++});
   assert.equal(stale.length,1);assert.equal(unavailable,1);assert.equal(draws,0);assert.equal(again.change_history,first.body);assert.equal(again.change_history.expanded,undefined);
+});
+test('495a: the first page is the 10 newest changes for the owner and a coach; N is still the server total, older pages load 50, and Show all reaches the end',async t=>{
+  assert.equal(HISTORY_FIRST_PAGE,'coach-changes?limit=10');
+  const f=writeFixture(t),link=f.link(),{ownerRaw,ownerVisible,coachRaw}=history(f,link),context='coach:'+link;
+  for(const [call,path,raw,visible,hidden] of [[client(f),undefined,ownerRaw,ownerVisible,1],[client(f,'coach@example.test'),context,coachRaw,coachRaw,0]]){
+    const first=await call(HISTORY_FIRST_PAGE,path),all=await call('coach-changes',path);assert.equal(first.status,200);
+    // The same total as before, and the same newest changes: the first 10 of the earlier 50.
+    assert.equal(first.body.total,visible);assert.equal(all.body.total,visible);assert.equal(all.body.events.length,50);
+    assert.equal(first.body.events.length,10);assert.deepEqual(first.body.events,all.body.events.slice(0,10));assert.ok(first.body.next_cursor);
+    const data=apiKeysFixture('history');data.change_history=first.body;if(path)data.view_context=first.body.view_context;
+    const view=screen(data);
+    // A hidden event on the first page leaves 9 visible: no refill, one control.
+    assert.equal(view.visible(),10-hidden);assert.deepEqual(shownLabel(view),['false',`Show all ${visible}`]);
+    const sizes=[],requests=[],api=async next=>{requests.push(next);const r=await call(next,path);assert.equal(r.status,200);sizes.push(r.body.events.length);return r.body;};
+    const options={data,api,current:()=>true,accept:()=>true,draw:view.draw};
+    await toggleHistory(view.root,view.button,options);
+    assert.ok(requests.every(next=>/^coach-changes\?before=\d+%3A[0-9a-f-]{36}$/.test(next)),'older pages carry no limit');
+    assert.deepEqual(sizes,[50,50,raw-110]);
+    assert.equal(data.change_history.next_cursor,null);assert.equal(new Set(data.change_history.events.map(event=>event.id)).size,raw);
+    assert.equal(view.visible(),visible);assert.deepEqual(shownLabel(view),['true','Show fewer']);
+    // Show fewer returns to the first page in place, and Show all opens it again.
+    const button=view.button;await toggleHistory(view.root,button,options);
+    assert.equal(view.visible(),10-hidden);assert.equal(button.textContent,`Show all ${visible}`);
+    view.draw();assert.equal(view.visible(),10-hidden);assert.deepEqual(shownLabel(view),['false',`Show all ${visible}`]);
+    await toggleHistory(view.root,view.button,options);assert.equal(view.visible(),visible);assert.equal(requests.length,3);
+  }
+});
+test('495a: 10 changes need no control, 11 need one more request; a first page of hidden changes shows the control and asks for nothing by itself',async t=>{
+  const f=writeFixture(t),call=client(f),own=apiKeysFixture('history');f.link();
+  for(let i=0;i<10;i++)audit(f,{at:NOW-i});
+  own.change_history=(await call(HISTORY_FIRST_PAGE)).body;
+  assert.deepEqual([own.change_history.total,own.change_history.next_cursor],[10,null]);assert.equal((historyPanel(own).match(/<article class="change-event">/g)??[]).length,10);assert.doesNotMatch(historyPanel(own),/<button/);
+  audit(f,{at:NOW-10});
+  own.change_history=(await call(HISTORY_FIRST_PAGE)).body;const view=screen(own);assert.equal(view.visible(),10);assert.deepEqual(shownLabel(view),['false','Show all 11']);
+  let requests=0;const api=async path=>{requests++;return (await call(path)).body;};
+  await toggleHistory(view.root,view.button,{data:own,api,current:()=>true,accept:()=>true,draw:view.draw});
+  assert.equal(requests,1);assert.equal(view.visible(),11);assert.deepEqual(shownLabel(view),['true','Show fewer']);
+  // Ten newer changes about a measurement this app does not show.
+  for(let i=0;i<10;i++)audit(f,{at:NOW+1000+i,kind:'metric-preferences',id:'sleep_score',visibility:'owner'});
+  const hidden=apiKeysFixture('history');hidden.change_history=(await call(HISTORY_FIRST_PAGE)).body;const folded=screen(hidden);
+  assert.equal(hidden.change_history.events.length,10);assert.equal(folded.visible(),0);assert.deepEqual(shownLabel(folded),['false','Show all 11']);assert.doesNotMatch(folded.html,/No changes recorded yet/);
+  await toggleHistory(folded.root,folded.button,{data:hidden,api,current:()=>true,accept:()=>true,draw:folded.draw});
+  assert.equal(folded.visible(),11);assert.equal(requests,2);
 });
 test('History disclosure: empty and one-page histories show no control; 51 events need one more request',async t=>{
   const f=writeFixture(t),link=f.link(),owner=client(f),coach=client(f,'coach@example.test'),context='coach:'+link;

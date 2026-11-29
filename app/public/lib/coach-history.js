@@ -117,6 +117,9 @@ export function attribution(data,kind,id){
 // The panel's visibility rule. The server's first-page total applies the same
 // rule in SQL (server/change-history.js), so N matches what Show all reveals.
 export const historyVisible=event=>event.entity_kind==='metric-preferences'?METRICS.includes(event.entity_id)||event.entity_id==='main':!['before_json','after_json','identity_json'].some(key=>{const metric=parse(event[key]).metric;return metric&&!METRICS.includes(metric);})&&!(event.entity_kind==='imports'&&parse(event.after_json).metrics?.every(metric=>!METRICS.includes(metric)));
+// 495a: the own view and coach view (app.js) both read the 10 newest changes first.
+// The total does not depend on the limit, and toggleHistory's older pages keep 50.
+export const HISTORY_FIRST_PAGE='coach-changes?limit=10';
 // Folded, the panel shows the first page as before. "Show all N" and "Show
 // fewer" use the list-disclosure.js control. Older events stay siblings of the
 // first page's events, so the existing divider between events still applies.

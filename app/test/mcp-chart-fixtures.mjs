@@ -1,3 +1,7 @@
+// dose-options-1 (484): an injection's site is optional. Restore exactly the earlier wording.
+const earlierSite=value=>value==='Optional. Never guess one. By-mouth doses have no injection site.'?'Required for injections. By-mouth doses have no injection site.':value;
+const earlierAnswer=text=>text.replace(/^Save supplied answer at saved dose\/time\.$/,'Save supplied answer at saved dose/time; injections need site unless linking.')
+  .replace('Taken uses the saved planned dose and time; an injection site is optional.','Taken uses the saved planned dose and time; injections require a site unless linking an existing dose.');
 // Reconstruct the pre-chart catalog for the existing byte-level golden checks.
 // Expand the factored schema back into its original consecutive alternatives.
 export function beforeChartTools(tools){
@@ -5,7 +9,7 @@ export function beforeChartTools(tools){
     const {title:label,...annotations}=tool.annotations;
     if(['answer_waiting_dose','import_daily_metrics'].includes(tool.name))annotations.destructiveHint=false;
     // The historical catalog predates the owner's weight-start setting.
-    let inputSchema=tool.name==='save_record'?JSON.parse(JSON.stringify(tool.inputSchema,(key,value)=>['weight_change_start','dose_unit','total_iu'].includes(key)||key==='description'&&value==='Amount in the medicine’s dose unit (mg or IU).'?undefined:value)):tool.inputSchema;
+    let inputSchema=tool.name==='save_record'?JSON.parse(JSON.stringify(tool.inputSchema,(key,value)=>['weight_change_start','dose_unit','total_iu'].includes(key)||key==='description'&&value==='Amount in the medicine’s dose unit (mg or IU).'?undefined:earlierSite(value))):tool.inputSchema;
     if(tool.name==='save_record')for(const branch of inputSchema.oneOf) {
       if(branch.properties?.type?.const!=='supplies')continue;
       const fields=branch.properties.record.properties;
@@ -20,7 +24,7 @@ export function beforeChartTools(tools){
       inputSchema={...inputSchema,oneOf};
     }
     const description=tool.description.startsWith(WEIGHT_START_NOTE)?tool.description.slice(WEIGHT_START_NOTE.length):tool.description;
-    return {...tool,description:description.replace("Use the medicine's mg or IU. Updates need a version. Clearing or archiving needs Delete.","Save records; updates need version; clearing/archiving needs Delete."),inputSchema,annotations};
+    return {...tool,description:earlierAnswer(description).replace("Use the medicine's mg or IU. Updates need a version. Clearing or archiving needs Delete.","Save records; updates need version; clearing/archiving needs Delete."),inputSchema,annotations};
   });
 }
 export function beforeChartCapabilities(result){

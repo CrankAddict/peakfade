@@ -32,7 +32,7 @@ const intent={...string(100),pattern:'^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}
 const positive={type:'number',exclusiveMinimum:0,maximum:1e6,description:'Amount in the medicine’s dose unit (mg or IU).'};
 const notes=nullable(string(500));
 const dose=object({occurred_at:instant,timezone:zone,medication_id:string(),dose_unit:choice('mg','IU'),dose:positive,
-  site_id:{...nullable(string()),description:'Required for injections. By-mouth doses have no injection site.'},pain:nullable(choice(...PAINS)),notes,vial_id:nullable(string()),used_supply_ids:{...array({...string(),minLength:1}),uniqueItems:true}},['occurred_at','medication_id','dose']);
+  site_id:{...nullable(string()),description:'Optional. Never guess one. By-mouth doses have no injection site.'},pain:nullable(choice(...PAINS)),notes,vial_id:nullable(string()),used_supply_ids:{...array({...string(),minLength:1}),uniqueItems:true}},['occurred_at','medication_id','dose']);
 const weight=object({date,occurred_at:nullable(instant),timezone:zone,kg:{type:'number',minimum:20,maximum:400},notes},['date','kg']);
 const checkIn=object({'mode':choice('manual','quick'),occurred_at:nullable(instant),timezone:zone,date,
   ...Object.fromEntries(CHECK_IN_ROWS.map(row=>[row.key,nullable(choice(...row.values))]))},['mode']);
@@ -95,7 +95,7 @@ export const MCP_VALIDATION_TOOLS=Object.freeze([
   tool('get_period_insight',WEIGHT_START_NOTE+'Read recorded values, app estimates and wellness signals for a calendar period. Follow continuation cursors for incomplete pages. '+SIGNAL_NOTE+' '+BODY_STATUS_NOTE,object({context,from:date,to:date,timezone:zone,view:choice('full','medication-context'),include,cursor}),true),
   tool('get_changes','Check changes across selected people, or one context. Use the matching cursor and check again in five minutes.',{type:'object',oneOf:[object({scope:{const:'all_selected'},include,cursor}),object({scope:{const:'context'},context,include,cursor},['scope','context','cursor'])]},true),
   tool('get_waiting_doses','Read saved planned doses waiting for the person to answer Taken or Not taken.',object({context,include,cursor}),true),
-  tool('answer_waiting_dose','Record the answer supplied by the person. Taken uses the saved planned dose and time; injections require a site unless linking an existing dose.',object({...mutationFields,id,answer},['id','answer','idempotency_key','expected_version']),false,true),
+  tool('answer_waiting_dose','Record the answer supplied by the person. Taken uses the saved planned dose and time; an injection site is optional.',object({...mutationFields,id,answer},['id','answer','idempotency_key','expected_version']),false,true),
   tool('save_record','Save user-supplied Peakfade records. Use the typed action, a retry key and a current version for changes. Clearing the last check-in value or archiving requires Delete.',{type:'object',oneOf:saveBranches},false,true),
   tool('import_daily_metrics','Import recorded daily values from this connection, up to 90 days atomically. No interpretation or estimates.',object({context,idempotency_key:intent,expected_version:version,record:{oneOf:[daily,object({days:array(daily,90,1)},['days'])]}},['record']),false,true),
   tool('delete_item','Delete or archive one authorized item using its current version and a retry key. No bulk or account deletion.',deleteSchema,false,true),
@@ -164,7 +164,7 @@ const descriptions={
   get_period_insight:WEIGHT_START_NOTE+'Period records/estimates (medication level per day)/wellness signals. '+PERIOD_SIGNAL_NOTE_SHORT,
   get_changes:'Changes. Poll in five minutes; drain partial pages now.',
   get_waiting_doses:'Doses awaiting Taken or Not taken.',
-  answer_waiting_dose:'Save supplied answer at saved dose/time; injections need site unless linking.',
+  answer_waiting_dose:'Save supplied answer at saved dose/time.',
   save_record:'Use the medicine\'s mg or IU. Updates need a version. Clearing or archiving needs Delete. main_source: one source for all measurements, counted after Manual values.',
   import_daily_metrics:'Import up to 90 recorded days atomically.',
   delete_item:'Delete/archive with version and retry key.',

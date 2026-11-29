@@ -96,7 +96,10 @@ test('polish 9: 0012 link/route/history guards remain effective, occurrence link
   const occurrence=f.DB.sqlite.prepare('SELECT * FROM occurrence_overrides').all();
   const foreign=(await f.call('b','vials','POST',supply)).data;
   assert.throws(()=>f.DB.sqlite.prepare('UPDATE jabs SET vial_id=? WHERE user_id=? AND id=?').run(foreign.id,uid,f.j1.id),/ownership/);
-  assert.throws(()=>f.DB.sqlite.prepare('UPDATE jabs SET site_id=NULL WHERE user_id=? AND id=?').run(uid,f.j1.id),/route/);
+  // 484 (0038): an injection may have no site; a dose by mouth still cannot have one.
+  f.DB.sqlite.prepare('UPDATE jabs SET site_id=NULL WHERE user_id=? AND id=?').run(uid,f.j1.id);
+  f.DB.sqlite.prepare('UPDATE jabs SET site_id=? WHERE user_id=? AND id=?').run(f.j1.site_id,uid,f.j1.id);
+  assert.throws(()=>f.DB.sqlite.prepare("UPDATE jabs SET substance_id='semaglutide-oral',brand_id='rybelsus' WHERE user_id=? AND id=?").run(uid,f.j1.id),/route/);
   assert.equal((await f.link()).status,200);assert.deepEqual(f.DB.sqlite.prepare('SELECT * FROM occurrence_overrides').all(),occurrence);
   assert.throws(()=>f.DB.sqlite.prepare("UPDATE vials SET brand_id='wegovy' WHERE user_id=? AND id=?").run(uid,f.v.id),/history/);
   assert.throws(()=>f.DB.sqlite.prepare('DELETE FROM vials WHERE user_id=? AND id=?').run(uid,f.v.id),/history/);

@@ -5,7 +5,7 @@ import { amountWithUnit, mg, keepMg, endpointDatesFit, escapeHTML as e } from '.
 import { attribution, historyPanel } from './coach-history.js';
 import { formatTime, formatDay, formatClock, localInput, countText } from './time.js';
 import { localDate, wallInstant, addDays, dateDistance, occurrenceStatus } from './planner.js';
-import { supplyTotal, firstDoseDate, weightFacts, weightTrend, dayWeights, sevenDayAverage, dailyAverages, weightDate, compareWeights, kgToUnit, cmToFeetInches, allLogEntries, logPage, LOG_FILTERS, LOG_BATCH_SIZE, SEVERITIES, FEELINGS, APPETITE_RATINGS, QUICK_EFFECT_IDS, vialFacts, vialUnits, loggedVialUnits, medicationOf, preferredVial, compatibleSupplies, otherSupplyFacts, otherSupplyChoices, usedSupplyIds, preferredOtherSupplies } from './logs.js';
+import { supplyTotal, firstDoseDate, weightFacts, weightTrend, dayWeights, sevenDayAverage, dailyAverages, weightDate, compareWeights, kgToUnit, cmToFeetInches, allLogEntries, logPage, logMatcher, SEARCH_LENGTH, LOG_FILTERS, LOG_BATCH_SIZE, SEVERITIES, FEELINGS, APPETITE_RATINGS, QUICK_EFFECT_IDS, vialFacts, vialUnits, loggedVialUnits, medicationOf, preferredVial, compatibleSupplies, otherSupplyFacts, otherSupplyChoices, usedSupplyIds, preferredOtherSupplies } from './logs.js';
 import { weightFactLink, DELETED_DATA } from './sources.js';
 import { withEffectiveWeights,weightEntries } from './daily-metrics.js';
 import { garminOn,isGarmin } from './garmin-ui.js';
@@ -44,10 +44,10 @@ export const LOG_MARKS = Object.freeze([
   {kind:'checkin',label:'Check-ins',singular:'check-in',countLabel:'check-ins',shape:'<path d="M4 0L8 4L4 8L0 4Z"/>'},
 ]);
 const logMark=mark=>`<svg class="log-mark" data-log-mark="${mark.kind}" viewBox="0 0 8 8" aria-hidden="true">${mark.shape}</svg>`;
-export function calendarLogDays(data,{now=Date.now(),filter='all'}={}) {
+export function calendarLogDays(data,{now=Date.now(),filter='all',match=null}={}) {
   const days=new Map();
   for(const row of allLogEntries(data,{now})) {
-    if(!LOG_MARKS.some(mark=>mark.kind===row.kind)||!matchesLogFilter(row,filter))continue;
+    if(!LOG_MARKS.some(mark=>mark.kind===row.kind)||!matchesLogFilter(row,filter)||match&&!match(row))continue;
     if(!days.has(row.day))days.set(row.day,{});
     const counts=days.get(row.day);counts[row.kind]=(counts[row.kind]??0)+1;
   }
@@ -137,7 +137,24 @@ export function loggedDoseAmount(data,jab,amount,withoutUnits) {
   return `<span class="pill">${e(text+units)}</span>`;
 }
 
-export function renderLogRow(data,row,{now=Date.now(),showSource=false}={}) {
+// dose-options-1 (488): the site of an injected dose, in the rows of All entries (showSite).
+const rowSite=(data,item)=>jabRoute(data,item)==='By mouth'?'':data.sites?.find(s=>s.id===item.site_id)?.name??'';
+// The imported source a searched row shows (Garmin, Intervals.icu, a connection); your own entries show none.
+const rowSource=item=>{const source=entrySource(item);return source==='Manual'?'':source;};
+// The text of a row in All entries while searching, never more than renderLogRow shows there:
+// its title and value, the site, the notes and an imported source. Not the date or time, which
+// the calendar finds. An amount is also matched without its thousands mark ("1250" for 1,250 IU).
+export function logRowText(data,row) {
+  const {kind,item}=row,unit=data.settings.weight_unit??'kg',words=[];
+  if(kind==='jab')words.push(medName(data,medicationOf(item)),mg(number(item.dose),medicationUnit(data,item))+loggedVialUnits(data,item),mg(Number(item.dose.toFixed(3)),medicationUnit(data,item)),jabRoute(data,item)==='By mouth'?'By mouth':rowSite(data,item));
+  if(kind==='weight')words.push('Weight',amountWithUnit(number(kgToUnit(item.kg,unit)),unit));
+  if(kind==='effect')words.push(data.effect_types?.find(t=>t.id===item.effect_id)?.name??item.type,SEVERITIES[item.severity-1]??'Recorded');
+  if(kind==='checkin')words.push('Check-in',checkInText(item));
+  if(kind==='vial')words.push('Started using',item.name||item.type);
+  return [...words,rowSource(item),item.notes].filter(Boolean).join(' · ');
+}
+export const searchRows=(data,search)=>{const matches=logMatcher(search);return matches&&(row=>matches(logRowText(data,row)));};
+export function renderLogRow(data,row,{now=Date.now(),showSource=false,showSite=false}={}) {
   const {kind,item,id}=row,settings=entrySettings(item,data.settings),unit=data.settings.weight_unit??'kg';
   let label,value,action,valueHTML;
   if(kind==='jab'){
@@ -156,7 +173,8 @@ export function renderLogRow(data,row,{now=Date.now(),showSource=false}={}) {
   const state=kind==='occurrence'?occurrenceStatus(item,now):'';
   const status=kind==='occurrence'&&item.moved?`${state==='Moved'?'':`${state} · `}Moved from ${calendarLabel(item.original_date,data.settings,now)}`:state;
   valueHTML??=kind==='vial'?e(value):value.startsWith(' · ')?` · ${entryUnits(value.slice(3))}`:entryUnits(value);
-  return `<button type="button" class="log-entry" data-compact-entry data-log-kind="${kind}" ${action}><span class="entry-heading"><span class="log-entry-title"><strong>${e(keepMg(label))}</strong>${valueHTML}${showSource?' · '+e(entrySource(item)):''}</span>${stamp?`<span class="entry-date fine">${e(stamp)}</span>`:''}${status?`<span class="entry-status fine log-state">${entryUnits(status)}</span>`:''}</span>${item.notes?`<span class="entry-details muted"><span class="notes">${e(keepMg(item.notes))}</span></span>`:''}</button>`;
+  const details=[showSite&&kind==='jab'?e(keepMg(rowSite(data,item))):'',item.notes?`<span class="notes">${e(keepMg(item.notes))}</span>`:''].filter(Boolean).join(' · ');
+  return `<button type="button" class="log-entry" data-compact-entry data-log-kind="${kind}" ${action}><span class="entry-heading"><span class="log-entry-title"><strong>${e(keepMg(label))}</strong>${valueHTML}${showSource?' · '+e(entrySource(item)):''}</span>${stamp?`<span class="entry-date fine">${e(stamp)}</span>`:''}${status?`<span class="entry-status fine log-state">${entryUnits(status)}</span>`:''}</span>${details?`<span class="entry-details muted">${details}</span>`:''}</button>`;
 }
 // {html, garmin, intervals}: garmin (intervals) when the day's rows include a Garmin
 // (Intervals.icu) weight; the dialog showing them then carries the line under its title.
@@ -166,12 +184,27 @@ export function dayLogsView(data,date,{now=Date.now()}={}) {
   return {...valueSources(data,rows.map(row=>row.item)),html:rows.map(row=>renderLogRow(data,row,{now,showSource:true})).join('')};
 }
 export const renderDayLogs=(data,date,options)=>dayLogsView(data,date,options).html;
-export function renderAllLogs(data,{now=Date.now(),filter='all',date='',limit=LOG_BATCH_SIZE,month=(date||localDate(now,data.settings.timezone)).slice(0,7)}={}) {
+// 488: the search field, its clear button and the result count. They stay on the page while a
+// search redraws the results around them (app.js paintLogs), so typing never loses the field.
+export const logSearchCount=(search,total)=>!logMatcher(search)?'':total?countText(total,'matching entry','matching entries'):'No matching entries.';
+export function logSearchField(search='',total=0) {
+  return `<div class="log-search"><label for="log-search">Search entries</label><span class="log-search-field"><input id="log-search" name="log_search" type="search" value="${e(search)}" maxlength="${SEARCH_LENGTH}" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" aria-controls="logs-list" aria-describedby="log-search-count"><button type="button" data-logs-clear aria-label="Clear search"${search?'':' hidden'}>×</button></span><p class="fine" id="log-search-count" role="status">${e(logSearchCount(search,total))}</p></div>`;
+}
+// The month the calendar shows: the one chosen, the jumped-to day's, the newest match's while
+// searching, or this month.
+export function shownLogsMonth(data,{now=Date.now(),filter='all',date='',search='',month=null}={}) {
+  const match=!month&&!date?searchRows(data,search):null;
+  const newest=match?logPage({...data,weights:weightEntries(data)},{now,filter,match}).newest:null;
+  return (month||date||newest||localDate(now,data.settings.timezone)).slice(0,7);
+}
+export function renderAllLogs(data,{now=Date.now(),filter='all',date='',limit=LOG_BATCH_SIZE,month=null,search=''}={}) {
   data={...data,weights:weightEntries(data)};
-  const page=logPage(data,{now,filter,date,limit});
-  const missing=filter==='all'?'Nothing logged':'No matching entries';
+  const match=searchRows(data,search),page=logPage(data,{now,filter,date,limit,match});
+  month=(month||date||match&&page.newest||localDate(now,data.settings.timezone)).slice(0,7);
+  const missing=filter==='all'&&!match?'Nothing logged':'No matching entries';
   const notice=page.missing?(page.target?`${missing} on ${calendarLabel(date,data.settings,now)}. Showing ${calendarLabel(page.target,data.settings,now)}.`:`${missing} on or before ${calendarLabel(date,data.settings,now)}.`):'';
-  const counts=calendarLogDays(data,{now,filter}),today=localDate(now,data.settings.timezone);
+  // While searching the calendar marks only matching entries, as it does for the filter.
+  const counts=calendarLogDays(data,{now,filter,match}),today=localDate(now,data.settings.timezone);
   const calendar=renderMonthCalendar(month,day=>({
     label:calendarLogLabel(counts.get(day)),
     attributes:day<'1900-01-01'||day>'2199-12-31'?' disabled':'',
@@ -182,7 +215,7 @@ export function renderAllLogs(data,{now=Date.now(),filter='all',date='',limit=LO
   const listed=page.groups.flatMap(group=>group.entries.map(row=>row.item));
   const calendarWeights=['all','weight'].includes(filter)?data.weights.filter(w=>weightDate(w,data.settings.timezone).startsWith(month)):[];
   const lines=titleLines(data,{garmin},valueSources(data,[...listed,...calendarWeights]));
-  return `${lines?`<header class="page-heading"><div class="heading-title"><h1>All entries</h1>${lines}</div></header>`:'<header class="page-heading"><h1>All entries</h1></header>'}<div class="all-logs-layout">${logFilters(filter)}<section class="panel logs-calendar" aria-label="Entry calendar">${calendar}${calendarLogKey()}</section><div class="logs-list" id="logs-list">${date?'<button class="text-action" data-logs-newest>Show newest</button>':''}<p role="status" class="fine">${e(notice)}</p>${page.groups.map(group=>`<section class="log-day" id="logs-${group.day}" tabindex="-1"><h2>${e(logDayLabel(group.day,data.settings,now))}</h2>${group.entries.map(row=>renderLogRow(data,row,{now,showSource:group.day===date})).join('')}</section>`).join('')||(!notice?'<p>No entries logged.</p>':'')}${page.more?`<button type="button" class="disclosure-toggle" data-logs-more aria-controls="logs-list" aria-expanded="${limit>LOG_BATCH_SIZE}">Show more</button>`:''}</div></div>${data.view_context||data.change_history?historyPanel(data):''}`;
+  return `${lines?`<header class="page-heading"><div class="heading-title"><h1>All entries</h1>${lines}</div></header>`:'<header class="page-heading"><h1>All entries</h1></header>'}<div class="all-logs-layout"${match?' data-searching':''}>${logSearchField(search,page.total)}${logFilters(filter)}<section class="panel logs-calendar" id="logs-calendar" aria-label="Entry calendar">${calendar}${calendarLogKey()}</section><div class="logs-list" id="logs-list">${date?'<button class="text-action" data-logs-newest>Show newest</button>':''}<p role="status" class="fine">${e(notice)}</p>${page.groups.map(group=>`<section class="log-day" id="logs-${group.day}" tabindex="-1"><h2>${e(logDayLabel(group.day,data.settings,now))}</h2>${group.entries.map(row=>renderLogRow(data,row,{now,showSite:true,showSource:group.day===date||!!match&&!!rowSource(row.item)})).join('')}</section>`).join('')||(!notice&&!match?'<p>No entries logged.</p>':'')}${page.more?`<button type="button" class="disclosure-toggle" data-logs-more aria-controls="logs-list" aria-expanded="${limit>LOG_BATCH_SIZE}">Show more</button>`:''}</div></div>${data.view_context||data.change_history?historyPanel(data):''}`;
 }
 export function refreshLogHeadings(root,settings,now=Date.now()) {
   for(const section of root.querySelectorAll('.log-day'))section.querySelector('h2').textContent=logDayLabel(section.id.slice(5),settings,now);

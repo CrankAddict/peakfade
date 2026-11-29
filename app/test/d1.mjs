@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { CONSENT_VERSIONS } from '../public/lib/consent.js';
 // Real in-memory SQLite, not a SQL-string fake. Implements the D1 surface used
 // by this app, including atomic batch/rollback and changes metadata.
-export function database({otherSupplies=true,support=otherSupplies,appetite=support,checkIns=appetite,coaching=checkIns,reminders=coaching,accountEmail=reminders,retention=accountEmail,apiAccess=retention,apiWrites=apiAccess,apiImports=apiWrites,apiOAuth=apiImports,coachNotes=apiOAuth,consent=coachNotes,garmin=apiAccess,intervals=garmin,levelAverage=true,weightStart=apiWrites&&levelAverage,supplyPrices=weightStart,doseUnits=supplyPrices,openOAuth=apiOAuth,consented=true}={}) {
+export function database({otherSupplies=true,support=otherSupplies,appetite=support,checkIns=appetite,coaching=checkIns,reminders=coaching,accountEmail=reminders,retention=accountEmail,apiAccess=retention,apiWrites=apiAccess,apiImports=apiWrites,apiOAuth=apiImports,coachNotes=apiOAuth,consent=coachNotes,garmin=apiAccess,intervals=garmin,levelAverage=true,weightStart=apiWrites&&levelAverage,supplyPrices=weightStart,doseUnits=supplyPrices,openOAuth=apiOAuth,optionalSite=true,consented=true}={}) {
   const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync(new URL('../migrations/0001_init.sql',import.meta.url),'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0002_theme.sql',import.meta.url),'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0003_remove_dose_strengths.sql',import.meta.url),'utf8'));
@@ -52,6 +52,7 @@ export function database({otherSupplies=true,support=otherSupplies,appetite=supp
   if(supplyPrices)sqlite.exec(readFileSync(new URL('../migrations/0035_supply_price.sql',import.meta.url),'utf8'));
   if(doseUnits)sqlite.exec(readFileSync(new URL('../migrations/0036_dose_units.sql',import.meta.url),'utf8'));
   if(openOAuth)sqlite.exec(readFileSync(new URL('../migrations/0037_oauth_open.sql',import.meta.url),'utf8'));
+  if(optionalSite)sqlite.exec(readFileSync(new URL('../migrations/0038_optional_site.sql',import.meta.url),'utf8'));
   function prepare(sql){
     const params=[];
     const stmt={sql,params,bind(...values){params.splice(0,params.length,...values);return stmt;},

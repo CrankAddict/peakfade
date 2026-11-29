@@ -42,7 +42,7 @@ document.addEventListener('pointerover',formatChartTooltip);
 let consentShown=false;
 let data, tab, range, label = '1m', crosshair = null, now = Date.now(), dragged = false, resizeTimer, chartObserver;
 let editor = null, month = null, previewTimer, planHash=null;
-let feelingDate, logFilter='all', logLimit=40, logsMonth=null, clearScrollRows=()=>{};
+let feelingDate, logFilter='all', logSearch='', logLimit=40, logsMonth=null, searchTimer, clearScrollRows=()=>{};
 let focusLogs=false,recapPeriod='week',recapAnchor='';
 let measurementRequest=0,measurementPending=null;
 let clearOverviewMenu=()=>{};
@@ -79,7 +79,7 @@ function finishDeletion(kind,broadcast=true,own=data?.auth_mode==='own'||actorOw
   clearTimeout(resizeTimer);clearTimeout(previewTimer);clearTimeout(message.timer);
   data=null;editor=null;range=null;crosshair=null;month=null;planHash=null;
   supportDraft=null;quickCheckInDraft={};
-  feelingDate=null;selectedPlanDate='';logsMonth=null;logFilter='all';logLimit=40;focusLogs=false;dragged=false;
+  feelingDate=null;selectedPlanDate='';logsMonth=null;logFilter='all';logSearch='';clearTimeout(searchTimer);logLimit=40;focusLogs=false;dragged=false;
   planner.clearWallCache();
   for(const dialog of dialogRoot.querySelectorAll('dialog[open]'))dialog.close();
   dialogRoot.innerHTML='';root.innerHTML='';
@@ -106,10 +106,29 @@ function logsDate() {
   return planner.validDate(date)?date:'';
 }
 function openLogs(date='',resetFilter=false) {
-  document.querySelector('#day-view')?.close();if(resetFilter)logFilter='all';logLimit=40;focusLogs=!!date;logsMonth=(date||planner.localDate(Date.now(),data.settings.timezone)).slice(0,7);
+  document.querySelector('#day-view')?.close();if(resetFilter){logFilter='all';logSearch='';}logLimit=40;focusLogs=!!date;logsMonth=(date||planner.localDate(Date.now(),data.settings.timezone)).slice(0,7);
   if(viewer.followed)selectedLogDate=date;
   const hash=`#all-entries${date&&!viewer.followed?'/'+date:''}`;
   if(location.hash===hash)draw();else location.hash=hash;
+}
+// 488: a search covers all entries, so it leaves the day the list started from. Its results
+// are redrawn around the field: the field itself is never replaced while someone types in it.
+function searchLogs(value) {
+  clearTimeout(searchTimer);
+  logSearch=value;logLimit=40;logsMonth=null;
+  if(value.trim()&&logsDate()){if(viewer.followed)selectedLogDate='';else history.replaceState(null,'','#all-entries');}
+  paintLogs();
+}
+function paintLogs() {
+  if(tab!=='all-entries'||!data||!viewer.interactive||session.status!=='ready')return;
+  const content=pageContent(data),html=viewer.followed?coachView.followedShell(content,data.view_context,following,viewer.busy,null,incomingInvitations):content;
+  const replace=(selector,markup)=>{const el=root.querySelector(selector);if(el&&markup)el.outerHTML=markup;};
+  replace('.page-heading',/<header class="page-heading[^"]*">[\s\S]*?<\/header>/.exec(html)?.[0]);
+  for(const id of ['logs-calendar','logs-list'])replace('#'+id,sectionMarkup(html,id));
+  root.querySelector('.all-logs-layout')?.toggleAttribute?.('data-searching',/<div class="all-logs-layout" data-searching>/.test(html));
+  const count=root.querySelector('#log-search-count'),clear=root.querySelector('[data-logs-clear]');
+  if(count)count.textContent=/ id="log-search-count"[^>]*>([^<]*)</.exec(html)?.[1]??'';
+  if(clear)clear.hidden=!logSearch;
 }
 function sessionState() {
   if(session.status==='consent-required'){void showConsent();return;}
@@ -156,7 +175,7 @@ function clearViewedData(){
   clearInterval(viewTimer);
   clearTimeout(resizeTimer);clearTimeout(previewTimer);clearTimeout(message.timer);
   data=null;editor=null;range=null;crosshair=null;month=null;planHash=null;supportDraft=null;dirty=false;
-  feelingDate=undefined;logsMonth=null;logFilter='all';logLimit=40;focusLogs=false;dragged=false;label='1m';
+  feelingDate=undefined;logsMonth=null;logFilter='all';logSearch='';clearTimeout(searchTimer);logLimit=40;focusLogs=false;dragged=false;label='1m';
   recapPeriod='week';recapAnchor='';measurementRequest++;measurementPending=null;selectedLogDate='';selectedPlanDate='';history.replaceState(null,'','#home');
   planner.clearWallCache();for(const dialog of dialogRoot.querySelectorAll('dialog[open]'))dialog.close();
   switchPrompt?.querySelector('dialog')?.close();switchPrompt?.remove();switchPrompt=null;
@@ -346,7 +365,7 @@ function draw() {
   if(!data||viewer.followed&&!viewer.interactive){viewState();return;}
   const generation=dataGeneration,current=()=>generation===dataGeneration&&viewer.interactive;
   if (session.status !== 'ready') { sessionState(); return; }
-  const restoreLogFocus=document.activeElement?.id==='overview-log-toggle';
+  const restoreLogFocus=document.activeElement?.id==='overview-log-toggle',searching=document.activeElement?.id==='log-search'?document.activeElement:null,caret=searching?.selectionStart;
   chartObserver?.disconnect();clearScrollRows();clearOverviewMenu();clearWeightChart();weightCrosshair=null;
   if(!viewer.followed&&setupUI.needsSetup(data.settings)&&!following.length&&!location.hash.startsWith('#invitations')){tab='setup';root.innerHTML=shell(setupUI.renderSetup(),'setup');document.title=pageTitle(root.querySelector?.('h1')?.textContent);ownPicker();return;}
   let page=logsUI.logTab(canonical.slice(1).split('/')[0]);
@@ -395,6 +414,7 @@ function draw() {
   }
   if(tab==='settings'&&!wakeReading)landSettings(settingsFromMenu);
   if(tab==='sources'&&!wakeReading){const heading=document.getElementById(sourcesUI.sourceTarget(location.hash));heading?.scrollIntoView({block:'start'});heading?.focus({preventScroll:true});}
+  if(tab==='all-entries'&&searching){const field=root.querySelector('#log-search');field?.focus?.({preventScroll:true});field?.setSelectionRange?.(caret,caret);}
   if(tab==='all-entries'&&focusLogs){const day=root.querySelector('.log-day');day?.scrollIntoView({block:'start'});day?.focus({preventScroll:true});focusLogs=false;}
   if(tab==='plan'&&editor){
     if(canPlan()){
@@ -461,7 +481,7 @@ const allPhasesOpen=()=>allPhasesChoice;
 // one section of it before and after its read arrives.
 function pageContent(data,clock=Date.now()) {
   const settings=['all-entries','sources','wellness','recap','vials','home','jabs','plan'].includes(tab)?null:settingsView(data,{now:clock,tab:settingsRoute(location.hash),sitesOpen:location.hash==='#settings/sites',effectsOpen:location.hash==='#settings/effects',install:installState(),extra:plannerUI.renderTextSettings(data)});
-  const content=shell(tab==='all-entries'?logsUI.renderAllLogs(data,{now:clock,filter:logFilter,limit:logLimit,date:logsDate(),month:logsMonth??(logsDate()||planner.localDate(clock,data.settings.timezone)).slice(0,7)}):tab==='sources'?sourcesUI.renderSources(data):tab==='wellness'?renderWellness(data,{now,period:recapPeriod,anchor:recapAnchor,periodNow:clock}):tab==='recap'?recapUI.renderRecap(data,{period:recapPeriod,anchor:recapAnchor,now:clock}):tab==='vials'?logsUI.renderVials(data,{now}):tab==='home'?renderHome(data,{now,range,label,crosshair,choosePerson:!viewer.followed&&viewMode.coachLanding(data,following),phasesOpen:allPhasesOpen()}):tab==='jabs'?renderJabs(data,{now,feelingDate}):tab==='plan'?(editor&&!viewer.followed?plannerUI.renderPlanEditor(data,{plan:data.plans?.find(p=>p.id===editor.id),replace:editor.replace,date:editor.date,rule:editor.rule,now}):plannerUI.renderPlan(data,{now,month,selectedDay:plannerUI.planRoute(location.hash).date??selectedPlanDate})):settings.html,tab,settings?{subnav:settingsNavigation(settings.tab,settings.tabs)}:{});
+  const content=shell(tab==='all-entries'?logsUI.renderAllLogs(data,{now:clock,filter:logFilter,limit:logLimit,date:logsDate(),month:logsMonth,search:logSearch}):tab==='sources'?sourcesUI.renderSources(data):tab==='wellness'?renderWellness(data,{now,period:recapPeriod,anchor:recapAnchor,periodNow:clock}):tab==='recap'?recapUI.renderRecap(data,{period:recapPeriod,anchor:recapAnchor,now:clock}):tab==='vials'?logsUI.renderVials(data,{now}):tab==='home'?renderHome(data,{now,range,label,crosshair,choosePerson:!viewer.followed&&viewMode.coachLanding(data,following),phasesOpen:allPhasesOpen()}):tab==='jabs'?renderJabs(data,{now,feelingDate}):tab==='plan'?(editor&&!viewer.followed?plannerUI.renderPlanEditor(data,{plan:data.plans?.find(p=>p.id===editor.id),replace:editor.replace,date:editor.date,rule:editor.rule,now}):plannerUI.renderPlan(data,{now,month,selectedDay:plannerUI.planRoute(location.hash).date??selectedPlanDate})):settings.html,tab,settings?{subnav:settingsNavigation(settings.tab,settings.tabs)}:{});
   return viewer.followed?content:coachHistory.ownerAttribution(content,data);
 }
 // Own Settings controls. A fill passes only the ids of the sections it replaced.
@@ -512,7 +532,7 @@ function startOwnReads(next,run) {
     ()=>data?.reminders&&!loadingState(data.reminders)?{reminders:data.reminders,reminder_device:data.reminder_device}:{reminders:{loading:true},reminder_device:undefined});
   if(next.auth_mode==='own')add(async()=>{try{return {account_email_state:await api('account-email')};}catch(error){return {account_email_state:{error:error.message}};}},
     ()=>({account_email_state:data?.account_email_state&&!loadingState(data.account_email_state)?data.account_email_state:{loading:true}}),location.hash==='#settings/account');
-  add(async()=>{try{return {change_history:await api('coach-changes')};}catch{return {change_history:{error:true}};}},
+  add(async()=>{try{return {change_history:await api(coachHistory.HISTORY_FIRST_PAGE)};}catch{return {change_history:{error:true}};}},
     ()=>({change_history:data?.change_history&&!loadingState(data.change_history)?data.change_history:{loading:true}}));
   return reads;
 }
@@ -625,7 +645,7 @@ async function load({automatic=false}={}) {
     const bootstrap=api('bootstrap');
     // Coach view: coach-changes is read together with bootstrap. The subject-
     // revision check below still runs before anything of this load is shown.
-    if(followed)historyRead=api('coach-changes').then(value=>({value}),error=>({error}));
+    if(followed)historyRead=api(coachHistory.HISTORY_FIRST_PAGE).then(value=>({value}),error=>({error}));
     next=await bootstrap;
     const current=()=>generation===dataGeneration&&request===dataRequest&&!deletionComplete;
     if(!followed)reads=startOwnReads(next,run);
@@ -1042,12 +1062,13 @@ async function pageClick(event){
       draw();pickerTitle(kind)?.focus({preventScroll:true});return;
     }
     if(button.dataset.logsMonth){
-      const current=logsMonth??(logsDate()||planner.localDate(Date.now(),data.settings.timezone)).slice(0,7),d=new Date(`${current}-01`);
+      const current=logsUI.shownLogsMonth(data,{now:Date.now(),filter:logFilter,date:logsDate(),search:logSearch,month:logsMonth}),d=new Date(`${current}-01`);
       d.setUTCMonth(d.getUTCMonth()+Number(button.dataset.logsMonth));
       const next=d.toISOString().slice(0,7);if(next>='1900-01'&&next<='2199-12'){logsMonth=next;draw();}return;
     }
     if(button.hasAttribute('data-logs-more')){const previous=root.querySelectorAll('.logs-list .log-entry').length;logLimit+=40;draw();logsController.focusAddedRows(root,'.logs-list .log-entry',previous);return;}
     if(button.hasAttribute('data-logs-newest')){openLogs();return;}
+    if(button.hasAttribute('data-logs-clear')){const field=root.querySelector('#log-search');if(field)field.value='';searchLogs('');field?.focus?.();return;}
     
     if(button.hasAttribute('data-plans-all')){const expanded=button.getAttribute('aria-expanded')!=='true';button.setAttribute('aria-expanded',String(expanded));button.textContent=expanded?'Show fewer':`Show all ${button.dataset.plansAll}`;logsController.focusListToggle(button);return;}
     if(button.dataset.dayLog){document.querySelector('#day-view')?.close();openJab(null,null,button.dataset.dayLog);return;}
@@ -1137,6 +1158,12 @@ for(const target of [root,dialogRoot])target.addEventListener('submit',async eve
   }catch(error){if(current()&&!error.stale){message(error.message);button.disabled=false;}}
 });
 for(const target of [root,dialogRoot])target.addEventListener('input',event=>{if(event.target.closest('form'))dirty=true;const section=event.target.closest?.(FILL_SELECTOR);if(section)editedSections.add(section);});
+// 488: the search waits for a short pause in typing, so a long log is not redrawn at every key.
+root.addEventListener('input',event=>{
+  if(event.target.name!=='log_search')return;
+  const generation=dataGeneration;logSearch=event.target.value;clearTimeout(searchTimer);
+  searchTimer=setTimeout(()=>{if(generation===dataGeneration)searchLogs(logSearch);},150);
+});
 // Capture before a field handler can redraw its section. The marker lives only
 // on this edit's DOM node, so replacing or closing a form releases the hold.
 for(const type of ['input','change'])document.addEventListener(type,event=>{

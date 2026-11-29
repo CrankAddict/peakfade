@@ -184,7 +184,7 @@ function harness({empty=false,storage,hash='#doses',invitations=[],invitationErr
         return Promise.resolve(Response.json(url.includes('coach-accept')?link:{}));
       }
       if(url==='/api/following')return Promise.resolve(Response.json({following}));
-      if(url==='/api/coach-changes')return Promise.resolve(Response.json({events:[],next_cursor:null,...(options.headers['X-Peakfade-Context']==='self'?{}:{view_context:meta(options.headers['X-Peakfade-Context'])})}));
+      if(url==='/api/coach-changes?limit=10')return Promise.resolve(Response.json({events:[],next_cursor:null,...(options.headers['X-Peakfade-Context']==='self'?{}:{view_context:meta(options.headers['X-Peakfade-Context'])})}));
       if(options.headers['X-Peakfade-Context']==='self')return Promise.resolve(Response.json(own));
       return new Promise((resolve,reject)=>pending.push({url,options,resolve,reject}));
     }});

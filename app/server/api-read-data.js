@@ -116,7 +116,8 @@ export function plannedModel(model,start,end){
 export function waitingModel(model,at){
   const due=dueOccurrences(model,at);if(due.length>READ_LIMITS.records)apiFail(503,'computation_limit',{section:'waiting_doses'});
   return due.map(o=>({...o,planned_dose:o.dose,route:model.choices.find(m=>m.id===o.medication_id)?.route??null,
-    site_required:model.choices.find(m=>m.id===o.medication_id)?.route!=='By mouth',matching_dose:matchingJab(model,o,at)}));
+    // 484: an injection takes a site, and no dose requires one.
+    site_required:false,takes_site:model.choices.find(m=>m.id===o.medication_id)?.route!=='By mouth',matching_dose:matchingJab(model,o,at)}));
 }
 export function estimateModel(model,at,planned=[]){
   const logged=model.jabs.map(j=>({id:j.id,substance:j.substance_id??j.custom_id,at:Date.parse(j.occurred_at),dose:j.dose}));

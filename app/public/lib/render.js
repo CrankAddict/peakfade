@@ -28,11 +28,13 @@ import { renderGarminSettings } from './garmin-ui.js';
 import { detailSource, renderIntervalsSettings, titleLines } from './intervals-ui.js';
 export function engineJabs(data) { return data.jabs.filter(j=>hasLevel(data.substances.find(s=>s.id===(j.substance_id??j.custom_id)))).map(j => ({ ...j, at: Date.parse(j.occurred_at), substance: j.substance_id ?? j.custom_id })); }
 export function rotation(data, now) {
-  const last = data.jabs.filter(j => Date.parse(j.occurred_at) <= now).sort((a,b) => Date.parse(b.occurred_at)-Date.parse(a.occurred_at))[0];
+  const taken = data.jabs.filter(j => Date.parse(j.occurred_at) <= now).sort((a,b) => Date.parse(b.occurred_at)-Date.parse(a.occurred_at)), last = taken[0];
   const active = data.sites.filter(s => s.active).sort((a,b) => a.position-b.position || a.name.localeCompare(b.name));
-  const index = active.findIndex(s => s.id === last?.site_id);
+  // 484: a dose without a site changes no rotation; the last one with a site decides.
+  const sited = taken.find(j => j.site_id != null);
+  const index = active.findIndex(s => s.id === sited?.site_id);
   const oral=last&&jabRoute(data,last)==='By mouth';
-  return { last, lastSite: oral?null:data.sites.find(s => s.id === last?.site_id), next: !oral&&active.length ? active[(index + 1) % active.length] : null, active };
+  return { last, lastSite: oral?null:data.sites.find(s => s.id === sited?.site_id), next: !oral&&active.length ? active[(index + 1) % active.length] : null, active };
 }
 const SITE_AREAS=[...new Set(DEFAULT_SITES.map(name=>name.split(' ')[0]))];
 export function siteArea(name) {
@@ -219,7 +221,8 @@ export function renderJabForm(data, { jab = null, occurrence = null, now = Date.
 export function renderJabSite(data,medId,siteId='',now=Date.now()) {
   if(data.choices.find(m=>m.id===medId)?.route==='By mouth')return '<p class="fine">Taken by mouth, no injection site.</p>';
   const ordered=orderedJabSites(data,now,siteId);
-  return `<label>Injection site<select name="site_id" required><option value=""${selected(siteId,'')}>Choose site</option>${ordered.groups.map(group=>`<optgroup label="${e(group.label)}">${group.sites.map(s=>`<option value="${e(s.id)}"${selected(s.id,siteId)}>${e(keepMg(s.name))}</option>`).join('')}</optgroup>`).join('')}</select></label><p class="fine"><a href="#settings/sites" data-manage-sites>Manage sites</a></p>${ordered.sites.length?'':'<p class="fine">No active sites. <a href="#settings/sites" data-manage-sites>Add a site in Settings.</a></p>'}`;
+  // 484: optional, and never preselected.
+  return `<label>Injection site <span class="muted">optional</span><select name="site_id"><option value=""${selected(siteId,'')}>No site</option>${ordered.groups.map(group=>`<optgroup label="${e(group.label)}">${group.sites.map(s=>`<option value="${e(s.id)}"${selected(s.id,siteId)}>${e(keepMg(s.name))}</option>`).join('')}</optgroup>`).join('')}</select></label><p class="fine"><a href="#settings/sites" data-manage-sites>Manage sites</a></p>${ordered.sites.length?'':'<p class="fine">No active sites. <a href="#settings/sites" data-manage-sites>Add a site in Settings.</a></p>'}`;
 }
 export function renderJabPain(data,medId,pain=null,planned=false) {
   if(data.choices.find(m=>m.id===medId)?.route==='By mouth')return '';

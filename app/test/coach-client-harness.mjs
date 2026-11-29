@@ -37,7 +37,7 @@ export function installCoachHarness(context) {
     if(path==='/api/coaches')return Promise.resolve(Response.json({invites:[],links:[],last_shared_name:''}));
     if(path==='/api/coach-inbox')return Promise.resolve(Response.json({invitations:[]}));
     if(path==='/api/following')return Promise.resolve(Response.json({following:[]}));
-    if(path==='/api/coach-changes')return Promise.resolve(Response.json({events:[],next_cursor:null}));
+    if(path==='/api/coach-changes?limit=10')return Promise.resolve(Response.json({events:[],next_cursor:null}));
     if(path==='/api/reminders')return Promise.resolve(Response.json({preferences:{},plans:[],devices:[],email_capped:false}));
     if(path==='/api/account-email')return Promise.resolve(Response.json({email:'alex@example.test',backup_email:null,pending:[],backup_login:false,cooldown_until:0}));
     if(path==='/api/access-grants')return Promise.resolve(Response.json({keys:[],people:[],access_changes:[],usage:{available:false}}));

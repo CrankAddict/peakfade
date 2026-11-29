@@ -1,5 +1,26 @@
 # Peakfade deployment
 
+## Optional site and search candidate (484, 488, dose-options-1)
+
+Migration, Worker, public files and the embedded MCP chart resource. One migration, `0038_optional_site.sql` (the ledger goes from 37 to 38): the triggers `jab_route_insert` and `jab_route_update` are replaced by the same names, so an injection may have no site and a dose by mouth still refuses one. No table, column or index changes, and no row is read or written. No secret, binding, cron or dependency change, and no new external request. The app shell is `dose-options-1` (64 static URLs, unchanged list). `mcp-ui/resource.json` is rebuilt because it inlines changed modules; the chart it draws is unchanged. It builds on decimal-fields-1, which is live.
+
+Order: inspect the ledger and the restore point, apply 0038, read it back (below), then deploy the Worker and the public files together. The previous Worker works with 0038 applied, because it requires a site itself. The new Worker without 0038 answers 500 to an injection without a site and otherwise works. A page load that straddles the deployment can fail once, because `logs-ui.js` imports new names from `logs.js`; a reload fixes it. A window still on the earlier shell keeps asking for a site.
+
+Change history (495a) needs no server change: both views ask for `coach-changes?limit=10`, which the live Worker already accepts.
+
+Read back after 0038:
+
+```sql
+SELECT name,sql FROM sqlite_master WHERE type='trigger' AND name IN ('jab_route_insert','jab_route_update') ORDER BY name;
+PRAGMA foreign_key_check;
+```
+
+Two triggers are listed, both with `WHEN NEW.site_id IS NOT NULL`, and the foreign key check has no rows.
+
+Rollback is a plain redeploy of decimal-fields-1 with 0038 kept. Doses without a site stay and show without one there, as by-mouth doses do; editing one there asks for a site.
+
+After deploying, on the operator's own account: log an injection with "No site" and check that Log dose suggests the same sites as before, search All entries on a phone (a note, with Doses, both decimal marks, no match, clear), and delete the test dose. Daniel decides when to deploy.
+
 ## Decimal fields use the device's decimal mark candidate (467a, decimal-fields-1)
 
 Public files and the embedded MCP chart resource only: no migration (the database stays at 0037), no `server/` source change, no secret, binding or cron change, and no new external request. It builds on oauth-open-1, which is live. Every decimal input that opens with a saved number (supply amounts and price, weight, height, goal weight, a medicine's level fields and HRV) shows it with the device locale's decimal mark. Saving is unchanged: both marks are accepted, and an untouched field saves exactly the stored number. Changed: `public/lib/decimal.js`, `logs-ui.js`, `medication-ui.js`, `planner-ui.js`, `reference-ui.js`, `settings-ui.js`, `coach-view.js`, `wellness.js` and `render.js`, the shell version in `public/lib/shell-cache-classic.js`, and `mcp-ui/resource.json`, rebuilt with `node scripts/build-mcp-chart.mjs` because it inlines `decimal.js`, `logs-ui.js`, `medication-ui.js` and `reference-ui.js`; the chart it draws is unchanged. The app shell is `decimal-fields-1` (64 static URLs, unchanged list). The Worker bundles that version for the `X-Peakfade-Shell` header and Support's app-version check, and the chart resource, so deploy the Worker and the public files together. `planner-ui.js` now imports two names from `decimal.js`, so a page load that straddles the deployment can fail once; a reload fixes it. A window still on an earlier shell keeps "." in these fields until its shell is replaced; both save the same numbers. Rolling back is a plain redeploy of oauth-open-1. Daniel decides when to deploy.
