@@ -315,7 +315,7 @@ test('467a no decimal input in the app fills a number without the device mark',(
 });
 
 test('decimal-fields-1: the shell version; nothing under server/ names the mark',()=>{
-  assert.equal(SHELL_VERSION,'dose-options-1');assert.equal(SHELL_PATHS.length,64);
+  assert.equal(SHELL_VERSION,'entries-toolbar-1');assert.equal(SHELL_PATHS.length,64);
   for(const path of ['decimal','logs-ui','medication-ui','planner-ui','reference-ui','settings-ui','coach-view','wellness','render'])assert.ok(SHELL_PATHS.includes(`/lib/${path}.js`),path);
   for(const name of readdirSync(new URL('../server/',import.meta.url),{recursive:true}).filter(n=>n.endsWith('.js')))assert.doesNotMatch(read('../server/'+name),/decimalMark|decimalText/,name);
 });

@@ -347,7 +347,7 @@ test('signed-out navigation reaches own login, login responses are uncacheable, 
   assert.match(csp, /connect-src 'self';/); assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval|\*/);
   const asset = await h.call('/app.js', { method: 'GET' }); assert.equal(asset.status, 200); assert.doesNotMatch(asset.headers.get('Content-Security-Policy'), /challenges.cloudflare.com/);
   const cookie = await signedIn(h), shell = await h.call('/', { method: 'GET', cookie });
-  assert.equal(shell.status, 200); assert.equal(shell.headers.get('X-Peakfade-Shell'), 'dose-options-1'); assert.equal(shell.headers.get('Set-Cookie'), null);
+  assert.equal(shell.status, 200); assert.equal(shell.headers.get('X-Peakfade-Shell'), 'entries-toolbar-1'); assert.equal(shell.headers.get('Set-Cookie'), null);
 });
 test('login form supports one-time-code paste, escaped addresses, privacy text and Settings sign-out only in own mode', () => {
   const email = renderLogin({ preview: true }), code = renderLogin({ step: 'code', email: '<script>@example.test' });

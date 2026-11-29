@@ -66,8 +66,9 @@ function laptopContract(source,width,theme) {
     assert.equal(style(r,'.home-summary')['grid-template-columns'],'minmax(0,1fr) minmax(0,1fr)');
     assert.equal(style(r,'.home-summary .levels-grid')['grid-template-columns'],'minmax(0,1fr)');
     assert.equal(style(r,'.home-summary .phase-list')['grid-template-columns'],'minmax(0,1fr)');
-    assert.equal(style(r,'.all-logs-layout')['grid-template-areas'],'"search calendar" "filter calendar" "list calendar"');
-    assert.equal(style(r,'.all-logs-layout')['grid-template-columns'],'minmax(0,1fr) 360px');
+    // entries-toolbar-1 (Daniel 59830): search and Show in the list share the first row; the list spans both columns.
+    assert.equal(style(r,'.all-logs-layout')['grid-template-areas'],'"search filter calendar" "list list calendar"');
+    assert.equal(style(r,'.all-logs-layout')['grid-template-columns'],'minmax(0,1fr) auto 360px');
     assert.equal(style(r,'.all-logs-layout>.logs-calendar').position,'sticky');
     assert.equal(style(r,'.all-logs-layout>.logs-calendar').top,'24px');
     assert.equal(style(r,'.month-day','.logs-calendar .month-day')['min-height'],'52px');
