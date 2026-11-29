@@ -108,7 +108,7 @@ test('changed acceptance terms trigger readback and another explicit acceptance;
   await c.controls.action('cancel-confirm');assert.equal(c.state.confirm,null);assert.equal(c.calls.filter(c=>c.method==='DELETE').length,0);
 });
 test('shell caches new code only; invitation and relationship URLs stay excluded',()=>{
-  assert.equal(SHELL_VERSION,'intervals-brands-2');assert.ok(SHELL_PATHS.includes('/lib/coach-ui.js'));
+  assert.equal(SHELL_VERSION,'intervals-brands-3');assert.ok(SHELL_PATHS.includes('/lib/coach-ui.js'));
   for(const url of ['/api/coaches','/api/coach-inbox','/api/following','/api/coach-invites/'+crypto.randomUUID(),'/lib/coach-ui.js?name=Alex'])assert.equal(shellPath(url,'https://peakfade.test'),null);
   const app=readFileSync(new URL(previewName('../public/app.js'),import.meta.url),'utf8');
   assert.ok(app.indexOf('if(setupUI.needsSetup')<app.indexOf("if(page==='invitations')"));

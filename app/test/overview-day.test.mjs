@@ -169,7 +169,9 @@ test('419a and 418a: Facts and sources is unchanged apart from the Tips sentence
     assert.doesNotMatch(html,/Overview shows one at a time/);
     const wellness=html.split('<h2 id="source-wellness" tabindex="-1">Wellness</h2>')[1].split('</section>')[0];assert.ok(wellness.endsWith(`<p>${chart.escapeHTML(SIGNAL_HELP)}</p>`));
     const undone=html.replace('Overview shows a tip only when it fits a side effect you logged in the last 2 days, or when you or your coach saved one for that phase.','Overview shows one at a time.')
-      .replace('<h2 id="source-wellness" tabindex="-1">Wellness</h2>','<h2>Wellness</h2>').replace(`<p>${chart.escapeHTML(SIGNAL_HELP)}</p></section>`,'</section>');
+      .replace('<h2 id="source-wellness" tabindex="-1">Wellness</h2>','<h2>Wellness</h2>').replace(`<p>${chart.escapeHTML(SIGNAL_HELP)}</p></section>`,'</section>')
+      // 525a (29 Nov 2026): the Wellness sentence names weight, Garmin and Intervals.icu and links to the device list.
+      .replace("<p>Weight, resting heart rate, HRV and sleep can be entered by hand or come from Garmin or Intervals.icu. <a href=\"https://peakfade.com/#devices\" target=\"_blank\" rel=\"noreferrer\">See which devices work</a>.</p>","<p>Resting heart rate, HRV and sleep can be entered by hand or come from a connected source.</p>");
     assert.equal(createHash('sha256').update(undone).digest('hex'),golden);
   }
   assert.equal(BODY_STATUS_SOURCE,'wellness');assert.equal(sourcesUI.sourceTarget('#sources/wellness'),'source-wellness');
@@ -431,7 +433,7 @@ test('410a app: from Overview, Plan a dose and Edit plan open the plan editor on
 
 // Shell and review pages.
 test('shell: dose-options-1 is the cache version; the day view module stays in the cached shell and the preload list',()=>{
-  assert.equal(SHELL_VERSION,'intervals-brands-2');assert.ok(SHELL_PATHS.includes('/lib/day-view.js'));assert.equal(SHELL_PATHS.length,64);
+  assert.equal(SHELL_VERSION,'intervals-brands-3');assert.ok(SHELL_PATHS.includes('/lib/day-view.js'));assert.equal(SHELL_PATHS.length,64);
   assert.ok(read('../public/index.html').includes('<link rel="modulepreload" href="/lib/day-view.js">'));
   assert.match(read('../public/app.js'),/^import \* as dayView from '\.\/lib\/day-view\.js';$/m);
 });

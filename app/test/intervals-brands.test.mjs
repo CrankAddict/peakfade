@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { renderIntervalsSettings } from '../public/lib/intervals-ui.js';
 import { INTERVALS_GARMIN_NOTE } from '../server/intervals/core.js';
 import { intervalsStatus, INTERVALS_NOW } from '../scripts/intervals-fixtures.mjs';
@@ -21,4 +22,20 @@ test('Intervals.icu Works with line: shown before connecting, first fact, compan
 
 test('Intervals.icu Works with line: not repeated once connected or importing',()=>{
   for(const state of ['connected','importing'])assert.doesNotMatch(section(state),/Works with/,state);
+});
+
+// 524a: connected accounts get one Devices row that links to the homepage list.
+test('Intervals.icu Devices row: only once connected, links to the homepage device list in a new tab',()=>{
+  const connected=section('connected');
+  assert.match(connected,/<dt>Devices<\/dt><dd><a href="https:\/\/peakfade\.com\/#devices" target="_blank" rel="noreferrer">See what works via Intervals\.icu<\/a><\/dd>/);
+  assert.ok(connected.indexOf('<dt>Devices</dt>')>connected.indexOf('Imported so far')&&connected.indexOf('<dt>Devices</dt>')<connected.indexOf('Keys and AI connections'));
+  assert.equal(connected.split('<dt>Devices</dt>').length-1,1);
+  for(const state of ['none','importing'])assert.doesNotMatch(section(state),/<dt>Devices<\/dt>/,state);
+});
+
+// 525a: Facts and sources > Wellness names weight and both connections and links to the device list.
+test('Facts and sources Wellness sentence: weight, Garmin or Intervals.icu, link to the homepage device list',()=>{
+  const src=readFileSync(new URL('../public/lib/sources.js',import.meta.url),'utf8');
+  assert.ok(src.includes('<p>Weight, resting heart rate, HRV and sleep can be entered by hand or come from Garmin or Intervals.icu. <a href="https://peakfade.com/#devices" target="_blank" rel="noreferrer">See which devices work</a>.</p>'));
+  assert.ok(!src.includes('come from a connected source'));
 });
