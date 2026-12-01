@@ -200,44 +200,59 @@ function computed(element,width,source=css){
 const menu=(html=settingsNavigation('account'))=>{const root=parseHTML(html),nav=[...descendants(root)].find(el=>el.tag==='nav');return {nav,links:nav.children};};
 // Widths of the six names at 14 px, from the 390 px capture (CSS px).
 const WORDS={General:50,Reminders:68.5,Medicines:65.5,Connections:81,Report:45,Account:59},PAGE=20;
-function grid(width,{font=14,source=css}={}){
-  const {nav}=menu(),style=computed(nav,width,source);if(style.display!=='grid')return null;
-  const [,em,slack]=/^repeat\(auto-fill,minmax\(max\(([\d.]+)em,\(100% - (\d+)px\)\/3\),1fr\)\)$/.exec(style['grid-template-columns']),[rowGap,gap]=style.gap.split(' ').map(parseFloat),padding=splitTop(style.padding,' ').map(parseFloat);
-  const room=width-2*PAGE-padding[1]-(padding[3]??padding[1]),least=Math.max(em*font,(room-slack)/3),columns=Math.max(1,Math.floor((room+gap)/(least+gap)));
-  return {room,columns,rowGap,cell:(room-(columns-1)*gap)/columns,least};
+const ROWS=[['General','Reminders','Medicines'],['Connections','Report','Account']],TAB_NAMES=SETTINGS_TABS.map(([,label])=>label);
+const RULE=/@media\(max-width:500px\)\{\n  \.settings-navigation[^\n]*\n\}\n/;
+// A bounded flex model of the phone menu (34a, Daniel 60744): wrapping, centered rows, the break after the third tab
+// (order and a full-width ::after, checked as text) and the clamped gap. Not a browser.
+function layout(width,{font=14,source=css}={}){
+  const {nav,links}=menu(),style=computed(nav,width,source);if(style['flex-wrap']!=='wrap')return null;
+  const padding=splitTop(style.padding,' ').map(parseFloat),room=width-2*PAGE-padding[1]-(padding[3]??padding[1]);
+  const [rowGap,column]=splitTop(style.gap,' '),[,least,em,most]=/^clamp\((\d+)px,calc\(\(100% - ([\d.]+)em\) \/ 2\),(\d+)px\)$/.exec(column);
+  const gap=Math.min(+most,Math.max(+least,(room-em*font)/2)),groups=[[],[]];
+  links.forEach((a,i)=>groups[computed(a,width,source).order==='2'?1:0].push(TAB_NAMES[i]));
+  const lines=[];for(const group of groups){let line=[],used=0;for(const name of group){const w=WORDS[name]*font/14;if(line.length&&used+gap+w>room){lines.push(line);line=[];used=0;}used+=(line.length?gap:0)+w;line.push(name);}if(line.length)lines.push(line);}
+  return {room,gap,rowGap,lines,justify:style['justify-content']};
 }
-test('29a: on phones the six tabs stand in two rows of three, every name fits its cell, and nothing scrolls sideways',()=>{
+const lineWidth=(line,gap,font=14)=>line.reduce((sum,name)=>sum+WORDS[name]*font/14,0)+(line.length-1)*gap;
+test('29a, 34a: on phones the six tabs stand centered in two rows of three, each at its own width with even 36 px gaps, and nothing scrolls sideways',()=>{
   assert.equal(SETTINGS_TABS.length,6);assert.deepEqual(menu().links.map(a=>a.attrs.href),['#settings','#settings/reminders','#settings/medicines','#settings/connections','#settings/report','#settings/account']);
   assert.match(css,/@media\(max-width:760px\)\{[^\n]*main\{padding:22px 20px 18px\}/);
+  assert.match(css,/\.settings-navigation\.log-navigation::after\{content:'';flex-basis:100%;order:1;height:0\}\.settings-navigation\.log-navigation>:nth-child\(n\+4\)\{order:2\}/,'the break after the third tab');
   for(const width of [360,390,412,430,480,500]){
-    const g=grid(width);assert.equal(g.columns,3,String(width));
-    // With 8% to spare for another system font, and no cell wider than the row allows.
-    for(const [name,px] of Object.entries(WORDS))assert.ok(px*1.08<=g.cell,`${width} ${name}: ${px} of ${g.cell.toFixed(1)}`);assert.ok(g.columns*g.least+(g.columns-1)*4<=g.room);
+    const l=layout(width);assert.equal(l.justify,'center',String(width));assert.equal(l.gap,36,String(width));assert.deepEqual(l.lines,ROWS,String(width));
+    // With 8% to spare for another system font.
+    for(const row of ROWS)assert.ok(lineWidth(row,36,14*1.08)<=l.room,width+' '+row);
   }
-  assert.equal(grid(320).columns,3);for(const px of Object.values(WORDS))assert.ok(px<=grid(320).cell);
-  // Narrower still, or with text at 130% and 160%: rows of two, still without sideways scrolling.
-  for(const [width,font] of [[277,14],[300,14],[360,18.2],[390,18.2],[360,22]]){const g=grid(width,{font});assert.equal(g.columns,2,`${width} ${font}`);for(const [name,px] of Object.entries(WORDS))assert.ok(px*font/14<=g.cell,`${width} ${font} ${name}`);}
+  // Below about 325 px the gap gives way first, still three to a row.
+  assert.equal(layout(340).gap,36);for(const width of [300,320]){const l=layout(width);assert.ok(l.gap>=12&&l.gap<36,width+' '+l.gap);assert.deepEqual(l.lines,ROWS,String(width));}
+  // With text at 130% and 160%, a row wraps further, never sideways, and every name stays whole.
+  for(const [width,font] of [[360,18.2],[390,18.2],[360,22.4],[390,22.4],[277,14]]){
+    const l=layout(width,{font});assert.deepEqual(l.lines.flat(),ROWS.flat());assert.ok(l.lines.length>=2);
+    for(const line of l.lines)assert.ok(lineWidth(line,l.gap,font)<=l.room,width+' '+font+' '+line);
+  }
+  assert.ok(layout(360,{font:22.4}).lines.length>2,'at 160% the rows wrap further');
   // Negative control: the one row before needed more than either phone has.
-  const row=Object.values(WORDS).reduce((a,b)=>a+b)+5*8+2*12;for(const width of [360,390])assert.ok(row>width-2*PAGE,`${row} of ${width-2*PAGE}`);
-  assert.equal(grid(390,{source:css.replace(/@media\(max-width:500px\)\{\n  \.settings-navigation[^\n]*\n\}\n/,'')}),null,'without the rule it is one row');
+  const row=Object.values(WORDS).reduce((a,b)=>a+b)+5*8+2*12;for(const width of [360,390])assert.ok(row>width-2*PAGE,row+' of '+(width-2*PAGE));
+  assert.equal(layout(390,{source:css.replace(RULE,'')}),null,'without the rule it is one row');
 });
-test('29a, 31a: the tabs keep 34 px rows (Daniel 60722), the names and the mark of the open tab, at every phone width',()=>{
+test('29a, 31a, 34a: the tabs keep 34 px rows (Daniel 60722), the names, the reading order and the mark of the open tab, at every phone width',()=>{
   for(const width of [320,360,390,500])for(const [tab,label] of SETTINGS_TABS){
-    const {nav,links}=menu(settingsNavigation(tab)),open=links.filter(a=>a.attrs['aria-current']==='page');assert.equal(open.length,1);assert.ok(settingsNavigation(tab).includes(`aria-current="page">${label}</a>`));
+    const {nav,links}=menu(settingsNavigation(tab)),open=links.filter(a=>a.attrs['aria-current']==='page');assert.equal(open.length,1);assert.ok(settingsNavigation(tab).includes('aria-current="page">'+label+'</a>'));
     for(const a of links){const style=computed(a,width);assert.equal(style['min-height'],'34px');assert.equal(style.display,'flex');assert.equal(style['align-items'],'center');assert.equal(style['white-space'],'nowrap');
       assert.equal(style.color,a===open[0]?'var(--accent)':'var(--muted)');assert.equal(style['text-decoration'],a===open[0]?'underline':'none');}
-    assert.equal(computed(nav,width)['font-size'],'14px');assert.equal(grid(width).rowGap,0,'two rows of 34 px');assert.ok(grid(width).cell>=44,'and each cell is wider than 44 px');
+    // Only the second three move, after the break, so the visual order is the reading and keyboard order.
+    assert.deepEqual(links.map(a=>computed(a,width).order),[undefined,undefined,undefined,'2','2','2']);
+    const style=computed(nav,width);assert.equal(style['font-size'],'14px');assert.equal(splitTop(style.gap,' ')[0],'0','no gap between the two rows');assert.equal(style.display,'flex');
   }
 });
-test('29a: wider screens and the Logbook menu are unchanged; a coach\'s one tab keeps its place',()=>{
-  const without=css.replace(/@media\(max-width:500px\)\{\n  \.settings-navigation[^\n]*\n\}\n/,'');assert.equal(css.length-without.length>100,true);
-  for(const width of [501,600,760,761,1000,1440])assert.deepEqual(computed(menu().nav,width),computed(menu().nav,width,without),String(width));
-  for(const width of [501,760])assert.equal(computed(menu().nav,width).display,'flex');
-  const logbook=menu(logNavigation('jabs')).nav;for(const width of [320,360,390,760,1440]){const style=computed(logbook,width);assert.deepEqual(style,computed(logbook,width,without));assert.equal(style.display,'flex');assert.equal(style['flex-wrap'],'nowrap');}
-  // The first cell begins where the row began.
-  const one=menu(settingsNavigation('medicines',[['medicines','Medicines']]));assert.equal(one.links.length,1);assert.equal(computed(one.nav,390).padding,computed(one.nav,390,without).padding);assert.match(computed(one.nav,390)['grid-template-columns'],/auto-fill/,'empty columns stay, so it does not stretch');
-  // The rule (menu and its 34 px rows, 31a) stands on one line, in its own media block, and only for the Settings menu.
-  assert.equal(css.match(/\.settings-navigation/g).length,2);assert.equal(css.match(/\n  \.settings-navigation[^\n]*\n/g).length,1);
+test('29a, 34a: wider screens and the Logbook menu are unchanged; a coach\'s one tab stands centered like the six',()=>{
+  const without=css.replace(RULE,'');assert.equal(css.length-without.length>100,true);
+  for(const width of [501,600,760,761,1000,1440]){assert.deepEqual(computed(menu().nav,width),computed(menu().nav,width,without),String(width));for(const a of menu().links)assert.deepEqual(computed(a,width),computed(a,width,without),String(width));}
+  for(const width of [501,760])assert.equal(computed(menu().nav,width)['flex-wrap'],'nowrap');
+  const logbook=menu(logNavigation('jabs'));for(const width of [320,360,390,760,1440]){const style=computed(logbook.nav,width);assert.deepEqual(style,computed(logbook.nav,width,without));assert.equal(style.display,'flex');assert.equal(style['flex-wrap'],'nowrap');for(const a of logbook.links)assert.equal(computed(a,width).order,undefined);}
+  const one=menu(settingsNavigation('medicines',[['medicines','Medicines']]));assert.equal(one.links.length,1);assert.equal(computed(one.nav,390).padding,computed(one.nav,390,without).padding);assert.equal(computed(one.nav,390)['justify-content'],'center');
+  // The rule (centered rows, the break, 34 px rows) stands on one line, in its own media block, and only for the Settings menu.
+  assert.equal(css.match(/\.settings-navigation/g).length,4);assert.equal(css.match(/\n  \.settings-navigation[^\n]*\n/g).length,1);
   // Wider screens and the Logbook menu keep their 44 px targets.
   for(const width of [501,760,1440])for(const a of menu().links)assert.equal(computed(a,width)['min-height'],'44px',String(width));
   for(const width of [360,390])for(const a of menu(logNavigation('jabs')).links)assert.equal(computed(a,width)['min-height'],'44px',String(width));
@@ -257,7 +272,7 @@ test('previews: ten static review pages for the tabs and for Connections with th
   assert.match(page('10-connections-switch-on-390'),/<strong>Morning Shortcut<\/strong>/);
 });
 test('shell version, docs and wording',()=>{
-  assert.equal(SHELL_VERSION,'settings-fixes-1');assert.equal(SHELL_PATHS.length,69);
+  assert.equal(SHELL_VERSION,'settings-fixes-2');assert.equal(SHELL_PATHS.length,69);
   assert.equal(readdirSync(new URL('../migrations/',import.meta.url)).length,38,'no migration');
   const dash=String.fromCharCode(0x2014);for(const path of ['../public/lib/metric-ui.js','../server/worker.js','../scripts/settings-fixes-1-previews.mjs','./settings-fixes-1.test.mjs'])assert.ok(!read(path).includes(dash),path);
   for(const path of ['../README.md','../DEPLOY.md'])assert.match(read(path),/settings-fixes-1/);

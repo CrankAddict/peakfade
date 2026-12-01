@@ -148,7 +148,8 @@ test('L3 one shared Overview retains reading order and naturally growing two-med
   // Summary clipping hides only the separator before a wrapped line; intrinsic minimum width protects the text.
   assert.match(css,/\.jab-summary-details\{[^}]*min-width:min-content;overflow:hidden;/);
   const additions=css.slice(css.indexOf('/* Layout wrappers'),css.indexOf('/* Recap:')).replace(/\.page-weight \.weight-chart\{[^}]*\}/g,'').replace(/\.(?:calendar-entry|disclosure-toggle::after|log-mark|calendar-log-key \.log-mark)\{[^}]*\}/g,'').replace('.checkin-plot>svg{display:block;width:100%;height:auto}','').replace(/\.jab-summary-details\{[^}]*\}/g,rule=>rule.replace('overflow:hidden;',''));
-  const overviewAdditions=additions.replace('.checkin-panel[data-checkin-layout="wide"] .latest-checkin{order:-1}','');
+  // 34a: the Settings menu's break after its third tab moves only the second three, keeping the reading order (test/settings-fixes-1.test.mjs).
+  const overviewAdditions=additions.replace('.checkin-panel[data-checkin-layout="wide"] .latest-checkin{order:-1}','').replace(/\n  \.settings-navigation\.log-navigation\{[^\n]*\n/,'\n');
   assert.doesNotMatch(overviewAdditions,/[;{]\s*(?:height|max-height|overflow|order|grid-auto-flow)\s*:/);
 });
 

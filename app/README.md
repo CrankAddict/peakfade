@@ -1,5 +1,9 @@
 # Peakfade
 
+## Settings tabs on a phone, centered (34a, settings-fixes-2)
+
+Up to 500 px the six Settings tabs stand in two centered rows of three, each name at its own width with even 36 px gaps (Daniel 60744), replacing the equal columns of 29a; the rows stay 34 px high (31a). A full-width `::after` and `order` on the fourth to sixth tab make the break after the third, so the visual order stays the reading and keyboard order. Under about 325 px the gap narrows (at least 12 px) before anything wraps; with larger text a row wraps further, never sideways. Wider screens, the Logbook menu and their 44 px targets are unchanged; a coach's one tab stands centered. The shell is `settings-fixes-2`. Tests: `test/settings-fixes-1.test.mjs` (flex model of the rows and gaps).
+
 ## Settings with the API switch off, and its tabs on a phone (29a, settings-fixes-1)
 
 **Measurements and sources.** While the API switch is off, the list in Settings > Connections has only the values that count then (`listedValue` in `public/lib/metric-ui.js`, the rule of `effectiveWeights` and Wellness): Garmin's and Intervals.icu's where enabled, Manual HRV, resting heart rate and sleep, and the person's own weigh-ins. Keys and AI connections have no line, as they are not in the Main source choice either and their own section is not on the page. With the switch on nothing changes.

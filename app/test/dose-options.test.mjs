@@ -306,7 +306,7 @@ test('495a one shared constant: both first-page reads in app.js use it, nothing 
 
 // ---- Shell, docs and review pages ----
 test('dose-options-1: the shell version and its files (64, with the report 67, with the amount question 69)',()=>{
-  assert.equal(SHELL_VERSION,'settings-fixes-1');assert.equal(SHELL_PATHS.length,69);
+  assert.equal(SHELL_VERSION,'settings-fixes-2');assert.equal(SHELL_PATHS.length,69);
   for(const file of ['../migrations/0038_optional_site.sql','../scripts/dose-options-previews.mjs'])assert.ok(!read(file).includes(String.fromCharCode(0x2014)),file);
 });
 test('dose-options-1 DEPLOY.md: the read-back after 0038 runs and shows what it says',t=>{

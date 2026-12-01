@@ -134,7 +134,7 @@ dialog{border:1px solid var(--border);background:var(--paper);width:min(480px,ca
   .log-navigation{justify-content:flex-start;gap:28px;padding:2px 16px;font-size:15px}
 }
 @media(max-width:500px){
-  .settings-navigation.log-navigation{/* 29a: the six Settings tabs do not fit one row here, so they stand in rows of three, all in view; with larger text or a very narrow screen in rows of two. 31a: rows 34 px high, so the two rows read as one menu. */display:grid;grid-template-columns:repeat(auto-fill,minmax(max(5.9em,(100% - 12px)/3),1fr));gap:0 4px}.settings-navigation.log-navigation a{min-height:34px}
+  .settings-navigation.log-navigation{/* 29a: the six Settings tabs do not fit one row here, so they stand in rows of three, all in view. 34a (Daniel 60744): each name at its own width, rows centered, with even gaps of 36 px (less on a very narrow screen); with larger text a row wraps further, never sideways. 31a: rows 34 px high, so the two rows read as one menu. */flex-wrap:wrap;justify-content:center;gap:0 clamp(12px,calc((100% - 13.6em) / 2),36px)}.settings-navigation.log-navigation::after{content:'';flex-basis:100%;order:1;height:0}.settings-navigation.log-navigation>:nth-child(n+4){order:2}.settings-navigation.log-navigation a{min-height:34px}
 }
 /* Coach update after laptop-layout-2: separators. Show all clears the last Plan entry, a details opening a panel draws no second line, and All logs separates days clearly from entries on the same day. */
 .month-entries>.disclosure-link{margin-top:12px}

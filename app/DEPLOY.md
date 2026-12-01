@@ -1,5 +1,11 @@
 # Peakfade deployment
 
+## Settings tabs on a phone, centered (34a, settings-fixes-2)
+
+Public files only, plus the shell version the Worker bundles: no migration (the database stays at 0038), no secret, binding, cron, dependency, endpoint or external-request change. It builds on settings-fixes-1, which is live. Changed: the one Settings-only phone rule in `public/styles.css` and the shell version `settings-fixes-2` in `public/lib/shell-cache-classic.js` (69 static URLs, unchanged list), so phones fetch the new stylesheet. Rollback is a plain redeploy of settings-fixes-1.
+
+After deploying, on the operator's own account: open Settings on a phone and check the two centered rows of three with even gaps; Logbook's menu and Settings on a laptop look as before.
+
 ## Settings with the API switch off, and its tabs on a phone candidate (29a, settings-fixes-1)
 
 Worker and public files: no migration (the database stays at 0038), no secret, binding, cron or dependency change, no new endpoint and no new external request. It builds on report-5-1, which is live. Changed: one guard in `server/worker.js`, `public/lib/metric-ui.js`, one rule in `public/styles.css`, the shell version in `public/lib/shell-cache-classic.js`, and `mcp-ui/resource.json`, rebuilt because it inlines `metric-ui.js`. The app shell is `settings-fixes-1` (69 static URLs, unchanged list). The Worker bundles that version for the `X-Peakfade-Shell` header and Support's app-version check, and the chart resource, so deploy the Worker and the public files together. The API switch is on in source, so only the Settings tabs on a phone look different at this deploy. Rollback is a plain redeploy of report-5-1; a main source saved meanwhile stays valid there.
