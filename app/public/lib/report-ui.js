@@ -1,12 +1,12 @@
 // Report for a doctor or coach (pdf-report-1): the page, its options and the printable sheet.
 // The browser's own print window makes the PDF; no library and no request is involved. The name
 // and the note typed here live in this page's memory only.
-import { mg, keepMg, escapeHTML as e, amountWithUnit, renderChart } from './chart.js';
+import { mg, keepMg, escapeHTML as e, amountWithUnit } from './chart.js';
 import { levelText } from './catalog.js';
 import { BRAND } from './brand.js';
 import { DAY } from './engine.js';
 import { formatClock, countText, localParts } from './time.js';
-import { addDays, dateDistance, localDate } from './planner.js';
+import { addDays, dateDistance, localDate, validDate } from './planner.js';
 import { kgToUnit, SEVERITIES } from './logs.js';
 import { formatWeightChange } from './logs-ui.js';
 import { recapDate } from './recap.js';
@@ -30,7 +30,7 @@ export const STEPS_WEIGHT='Weight change is measured on its own for each amount,
 export const STEPS_EFFECTS='Side-effect days are all days with a logged side effect while this amount was in use.';
 export const LEVEL_NOTE='Estimate, not a measured blood level.';
 export const BODY_NOTE="HRV and resting heart rate are compared with the person's own 7-day normal (at least 3 values), sleep with 7 and 5 hours. Body status combines them as Section 11 does: Good, Watch or Strain.";
-// The report is drawn at two widths and CSS shows one: print and wide screens, or phones.
+// The timeline is drawn at two widths and CSS shows one: print and wide screens, or phones.
 export const WIDE=700,NARROW=320;
 
 const number=value=>Number(value.toFixed(3)).toLocaleString('en-GB',{maximumFractionDigits:3});
@@ -71,30 +71,66 @@ const square=(x,y,r,filled)=>`<rect x="${(x-r).toFixed(2)}" y="${(y-r).toFixed(2
 const SEVERITY_HEIGHT=[2.5,3.5,7,10.5];
 const EFFECT_ROWS=4;
 function levelTick(value,unit){return unit==='IU'?String(Math.round(value)):value>=100?value.toFixed(0):value>=10?value.toFixed(1):value.toFixed(2);}
-// Every lane shares one date axis. Shapes, heights and dashes carry the meaning, so the graph
-// reads the same in black and white. `only` draws one lane family larger (the Weight section).
-export function renderTimeline(model,settings,{width=WIDE,only=null,height=null}={}){
-  const {period}=model,n=period.days.length,wide=width>=500,left=wide?112:84,right=width-8,plot=right-left,gutter=left-8;
+// The row groups of the timeline. On a phone each is its own graph with its part of the key below it.
+export const TIMELINE_GROUPS=Object.freeze(['doses','weight','effects','body']);
+// A lane's least and greatest height, and its share of the height a printed page has left:
+// mainly for HRV, resting heart rate and sleep. Lanes that are not listed keep their height.
+const FILL=Object.freeze({level:{share:1,least:28,most:520},weight:{share:1,least:30,most:360},body:{share:5,least:22,most:200}}),LEAST_GAP=4;
+// Spreads an amount over lanes by weight, each within its own limit; returns what no lane could take.
+function spread(lanes,amount,limit,weight,apply){
+  for(let left=amount;;){
+    const open=lanes.filter(lane=>limit(lane)>.01),total=open.reduce((sum,lane)=>sum+weight(lane),0),round=left;
+    if(left<.5||!open.length)return left;
+    for(const lane of open){const part=Math.min(limit(lane),round*weight(lane)/total);apply(lane,part);left-=part;}
+  }
+}
+function fillLanes(lanes,extra){
+  const flexible=lanes.filter(lane=>lane.fill),body=flexible.filter(lane=>lane.fill===FILL.body),other=flexible.filter(lane=>lane.fill!==FILL.body),lower=(lane,part)=>{lane.h-=part;};
+  if(extra>0)spread(flexible,extra,lane=>lane.fill.most-lane.h,lane=>lane.fill.share,(lane,part)=>{lane.h+=part;});
+  else{
+    // A crowded page: first the gaps give way, then level and weight, and the body rows last.
+    let left=spread(lanes.slice(0,-1),-extra,lane=>lane.gap-LEAST_GAP,()=>1,(lane,part)=>{lane.gap-=part;});
+    for(const group of [other,body])left=spread(group,left,lane=>lane.h-lane.fill.least,()=>1,lower);
+  }
+  for(const lane of lanes){lane.h=Math.floor(lane.h);lane.gap=Math.floor(lane.gap);}
+}
+// Every lane shares one date axis. Shapes, heights and dashes carry the meaning, so the graph reads
+// the same in black and white. Wide, a lane's name stands beside it; narrow (a phone), above it, so
+// the plot uses the full width. `only` draws one group; `fill` is the height a printed page has for it.
+export function renderTimeline(model,settings,{width=WIDE,only=null,fill=0}={}){
+  const {period}=model,n=period.days.length,wide=width>=500,left=wide?112:2,right=width-(wide?8:2),plot=right-left,gutter=left-8;
   const x=time=>left+Math.min(1,Math.max(0,(time-period.start)/(period.end-period.start)))*plot,edge=i=>left+i/n*plot,index=new Map(period.days.map((day,i)=>[day,i]));
   const weekly=n>=WEEKLY_FROM_DAYS,bin=weekly?7:1,bins=Math.ceil(n/bin),center=b=>(edge(b*bin)+edge(Math.min(n,(b+1)*bin)))/2,binOf=day=>Math.floor(index.get(day)/bin);
-  const show=lane=>!only||only===lane,lanes=[],used=new Set(),spoken=[],add=(title,h,draw,gap=8)=>lanes.push({title,h,draw,gap});
-  const titled=(lines,y,h)=>lines.map((text,i)=>label(text,0,(y+h/2+4+(i-(lines.length-1)/2)*13).toFixed(1))).join('');
-  // y numbers sit right-aligned at the top and bottom of the plot; the lane's name is centred beside them.
-  const scale=(y,h,top,bottom)=>line(left,y,right,y)+line(left,y+h,right,y+h)+label(top,left-4,y+8,'end')+label(bottom,left-4,y+h,'end');
+  // Narrow: the line above a lane for its name, and below a lane with numbers the line for the lower one.
+  const head=wide?0:16,foot=wide?0:12;
+  const show=group=>!only||only===group,lanes=[],used=new Set(),spoken=[],add=(title,h,draw,{gap=8,foot=0,fill=null,short=title}={})=>lanes.push({title,short,h,draw,gap,foot,fill});
+  const titled=(lines,y,h)=>wide?lines.map((text,i)=>label(text,0,(y+h/2+4+(i-(lines.length-1)/2)*13).toFixed(1))).join(''):label(lines[0],left,y-4);
+  // Wide, the y numbers sit right-aligned at the top and bottom of the plot, with the lane's name centred
+  // beside them. Narrow, they sit above and below the plot, so nothing is drawn over the values.
+  const scale=(y,h,top,bottom)=>line(left,y,right,y)+line(left,y+h,right,y+h)+(wide?label(top,left-4,y+8,'end')+label(bottom,left-4,y+h,'end'):label(top,right,y-4,'end')+label(bottom,right,y+h+11,'end'));
+  // A narrow lane's name, cut where its upper number begins.
+  const named=(name,top,unit='')=>wide?[clip(name+unit,gutter)]:[clip(name,plot-textWidth(top)-8-textWidth(unit))+unit];
   const many=model.meds.length>1;
   if(show('doses'))for(const med of model.meds){
     const rows=model.rows.filter(row=>row.key===med.key&&row.at>=period.start&&row.at<period.end);
     if(!rows.length)continue;
     spoken.push(many?`${med.label} doses`:'doses');
-    add(wrapTitle(many?med.label:'Dose',gutter),28,(y,h)=>{
+    const bands=med.steps.flatMap((step,i)=>{
+      const until=step.endAt??Math.min(period.asOf,step.lastAt+Math.max(1,med.gap??7)*DAY);
+      if(until<=period.start||step.firstAt>=period.end)return [];
+      const x1=x(step.firstAt),x2=Math.max(x1+2,x(until));
+      return [{x1,x2,shade:i%2,text:doseText(step.dose,step.unit),amount:number(step.dose)}];
+    }),last=bands.at(-1),fits=(text,band)=>textWidth(text)+8<=band.x2-band.x1;
+    // The last band is the current amount, so its label stays: in full, as the amount alone, or (narrow) above the band.
+    const inside=band=>fits(band.text,band)?band.text:band===last&&fits(band.amount,band)?band.amount:'';
+    const outside=!wide&&last&&!inside(last)?last.text:'',name=many?med.label:'Dose',title=wide?wrapTitle(name,gutter):[clip(name,plot-(outside?textWidth(outside)+10:0))];
+    add(title,28,(y,h)=>{
       let out='',shown=0;
-      med.steps.forEach((step,i)=>{
-        const until=step.endAt??Math.min(period.asOf,step.lastAt+Math.max(1,med.gap??7)*DAY);
-        if(until<=period.start||step.firstAt>=period.end)return;
-        const x1=x(step.firstAt),x2=Math.max(x1+2,x(until)),text=doseText(step.dose,step.unit);
-        out+=`<rect x="${x1.toFixed(2)}" y="${y}" width="${(x2-x1).toFixed(2)}" height="16" fill="${i%2?'var(--future)':'var(--paper)'}" stroke="var(--muted)"/>`;
-        if(textWidth(text)+8<=x2-x1){out+=label(text,(x1+4).toFixed(2),y+12);shown++;}
-      });
+      for(const band of bands){
+        out+=`<rect x="${band.x1.toFixed(2)}" y="${y}" width="${(band.x2-band.x1).toFixed(2)}" height="16" fill="${band.shade?'var(--future)':'var(--paper)'}" stroke="var(--muted)"/>`;
+        if(inside(band)){out+=label(inside(band),(band.x1+4).toFixed(2),y+12);shown++;}
+      }
+      if(outside){const w=textWidth(outside);out+=label(outside,Math.min(Math.max(last.x2,left+textWidth(title[0])+10+w),right).toFixed(2),y-4,'end');shown++;}
       if(shown)used.add('step');
       const dense=rows.filter(row=>row.kind==='taken').length>130;
       for(const row of rows){
@@ -108,40 +144,41 @@ export function renderTimeline(model,settings,{width=WIDE,only=null,height=null}
       return out;
     });
   }
-  if(show('level'))for(const level of model.levels){
-    const h=height??(model.levels.length===1?84:model.levels.length===2?64:48),top=Math.max(level.highest,.01);
+  if(show('doses'))for(const level of model.levels){
+    const at=Math.min(model.levels.length,3)-1,top=Math.max(level.highest,.01),tick=levelTick(top,level.unit);
     spoken.push(many?`${level.label} estimated level`:'estimated level');
-    add(many?[clip(level.label,gutter),`level, ${level.unit}`]:[wide?`Est. level, ${level.unit}`:`Level, ${level.unit}`],h,(y,h)=>{
+    const title=wide?(many?[clip(level.label,gutter),`level, ${level.unit}`]:[`Est. level, ${level.unit}`]):named(many?level.label:'Estimated',tick,` level, ${level.unit}`);
+    add(title,(wide?[84,64,48]:[110,84,72])[at],(y,h)=>{
       used.add('level');
       const sy=value=>y+h-value/top*(h-2),path=level.points.map((p,i)=>`${i?'L':'M'}${x(p.time).toFixed(1)} ${sy(p.level).toFixed(1)}`).join('');
       const first=x(level.points[0].time),last=x(level.points.at(-1).time);
-      return scale(y,h,levelTick(top,level.unit),'0')+`<path d="${path}L${last.toFixed(1)} ${y+h}L${first.toFixed(1)} ${y+h}z" fill="var(--series-0)" fill-opacity=".12" stroke="none"/><path d="${path}" fill="none" stroke="var(--series-0)" stroke-width="1.8" stroke-linejoin="round"/>`;
-    });
+      return scale(y,h,tick,'0')+`<path d="${path}L${last.toFixed(1)} ${y+h}L${first.toFixed(1)} ${y+h}z" fill="var(--series-0)" fill-opacity=".12" stroke="none"/><path d="${path}" fill="none" stroke="var(--series-0)" stroke-width="1.8" stroke-linejoin="round"/>`;
+    },{foot,fill:FILL.level,short:wide&&many?[clip(level.label,gutter-34),title[1]]:title});
   }
   if(show('weight')&&model.weight){
     const unit=settings.weight_unit??'kg',points=model.weight.points.map(p=>({day:p.day,value:kgToUnit(p.kg,unit)})),line7=model.weight.averages.map(a=>({day:a.day,value:a.kg==null?null:kgToUnit(a.kg,unit)}));
     const values=[...points.map(p=>p.value),...line7.map(a=>a.value).filter(v=>v!=null)];
     let low=Math.min(...values),high=Math.max(...values);if(high-low<1){const middle=(high+low)/2;low=middle-.5;high=middle+.5;}
-    const h=height??58;spoken.push('weight');
-    add([`Weight, ${unit}`],h,(y,h)=>{
+    spoken.push('weight');
+    add(named('Weight',high.toFixed(1),`, ${unit}`),wide?58:84,(y,h)=>{
       used.add('weight');
       const sy=value=>y+3+(high-value)/(high-low)*(h-6),cx=day=>(edge(index.get(day))+edge(index.get(day)+1))/2,runs=[[]];
       for(const a of line7){if(a.value==null){if(runs.at(-1).length)runs.push([]);continue;}runs.at(-1).push(`${cx(a.day).toFixed(1)} ${sy(a.value).toFixed(1)}`);}
       const average=runs.filter(r=>r.length).map(r=>`M${r.join('L')}${r.length===1?'l0 0':''}`).join('');
       if(average)used.add('average');
       return scale(y,h,high.toFixed(1),low.toFixed(1))+points.map(p=>dot(cx(p.day),sy(p.value),n>120?1.3:2,'var(--muted)')).join('')+(average?`<path d="${average}" fill="none" stroke="var(--text)" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`:'');
-    });
+    },{foot,fill:FILL.weight});
   }
   if(show('effects')&&model.effects){
     spoken.push('side effects');
-    for(const [i,row] of model.effects.rows.slice(0,EFFECT_ROWS).entries())add([clip(row.label,gutter)],12,(y,h)=>{
+    for(const [i,row] of model.effects.rows.slice(0,EFFECT_ROWS).entries())add([clip(row.label,wide?gutter:plot)],12,(y,h)=>{
       const worst=new Map();for(const [day,severity] of row.days){const b=binOf(day);worst.set(b,Math.max(worst.get(b)??0,severity));}
       return line(left,y+h,right,y+h)+[...worst].map(([b,severity])=>{
         used.add('severity'+severity);
         const x1=edge(b*bin),w=Math.max(2,edge(Math.min(n,(b+1)*bin))-x1-1),tall=SEVERITY_HEIGHT[severity];
         return `<rect x="${(x1+.5).toFixed(2)}" y="${(y+h-tall).toFixed(2)}" width="${w.toFixed(2)}" height="${tall}" fill="${severity?'var(--text)':'var(--muted)'}"/>`;
       }).join('');
-    },i===Math.min(EFFECT_ROWS,model.effects.rows.length)-1?8:3);
+    },{gap:i===Math.min(EFFECT_ROWS,model.effects.rows.length)-1?8:3});
     if(model.effects.rows.length>EFFECT_ROWS)used.add('more');
   }
   if(show('body')&&model.body)for(const m of model.body.metrics){
@@ -152,9 +189,10 @@ export function renderTimeline(model,settings,{width=WIDE,only=null,height=null}
     }
     const normals=points.map(p=>p.normal).filter(v=>v!=null),values=[...points.map(p=>p.value),...normals];
     let low=Math.min(...values),high=Math.max(...values);if(high-low<1){const middle=(high+low)/2;low=middle-.5;high=middle+.5;}
-    const tick=value=>m.metric==='sleep_hours'?value.toFixed(1):value.toFixed(0),name=m.metric==='hrv'?`HRV${model.body.metrics.filter(o=>o.metric==='hrv').length>1?' '+m.type:', ms'}`:m.metric==='resting_hr'?(wide?'Resting HR, bpm':'Resting HR'):'Sleep, h';
+    const tick=value=>m.metric==='sleep_hours'?value.toFixed(1):value.toFixed(0),types=m.metric==='hrv'&&model.body.metrics.filter(o=>o.metric==='hrv').length>1;
+    const [name,unit]=m.metric==='hrv'?[types?`HRV ${m.type}`:'HRV',types&&wide?'':', ms']:m.metric==='resting_hr'?['Resting HR',', bpm']:['Sleep',', h'];
     spoken.push(metricLabel(m));
-    add([clip(name,gutter)],26,(y,h)=>{
+    add(named(name,tick(high),unit),wide?26:72,(y,h)=>{
       const sy=value=>y+3+(high-value)/(high-low)*(h-6);let out=scale(y,h,tick(high),tick(low)),path='',previous=null;
       if(m.metric==='sleep_hours'){if(low<=7&&high>=7){used.add('seven');out+=line(left,sy(7),right,sy(7),'stroke="var(--muted)" stroke-dasharray="4 3"');}}
       else for(const p of points){
@@ -169,20 +207,24 @@ export function renderTimeline(model,settings,{width=WIDE,only=null,height=null}
         else{used.add(weekly?'week':'value');out+=dot(px,py,1.8);}
       }
       return out;
-    });
+    },{foot,fill:FILL.body});
   }
-  if(!lanes.length)return {svg:'',used,spoken};
+  if(!lanes.length)return {svg:'',used,spoken,height:0};
   if(weekly&&(show('effects')&&model.effects||show('body')&&model.body))used.add('weekly');
-  let y=6;const placed=lanes.map(lane=>{const at=y;y+=lane.h+lane.gap;return {...lane,y:at};}),bottom=y-lanes.at(-1).gap+2;
-  const longest=n>300?52:46,step=[1,2,7,14,28,56,91,182,364,728].find(days=>n/days*(longest+8)<=plot)??1456;
+  const TOP=6,total=()=>TOP+lanes.reduce((sum,lane)=>sum+head+lane.h+lane.foot+lane.gap,0)-lanes.at(-1).gap+2+20;
+  if(fill)fillLanes(lanes,fill-total());
+  let y=TOP;const placed=lanes.map(lane=>{const at=y+head;y=at+lane.h+lane.foot+lane.gap;return {...lane,y:at};}),height=Math.ceil(total()),bottom=total()-20;
+  const longest=n>300?52:46,step=[1,2,7,14,28,56,91,182,364,728].find(days=>n/days*(longest+8)<=plot)??1456,faint='stroke="var(--border)" stroke-opacity=".35"';
   let grid='',axis='';
   for(let i=0;i<n;i+=step){
     const gx=edge(i),text=n>300?shortYear(period.days[i]):shortDay(period.days[i]),end=gx+textWidth(text)>width;
-    grid+=line(gx,4,gx,bottom,'stroke="var(--border)" stroke-opacity=".35"');
+    // Narrow, a date line stays inside the lanes, so it crosses no name or number.
+    grid+=wide?line(gx,4,gx,bottom,faint):placed.map(lane=>line(gx,lane.y,gx,lane.y+lane.h,faint)).join('');
     if(!end)axis+=label(text,gx.toFixed(1),bottom+14);
   }
-  const body=placed.map(lane=>titled(lane.title,lane.y,lane.h)+lane.draw(lane.y,lane.h)).join('');
-  return {used,spoken,svg:`<svg class="report-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${Math.ceil(bottom+20)}" role="img" aria-label="${e(`Graph from ${rangeText(period.from,period.to)}: ${spoken.join(', ')}.`)}">${grid}${body}${axis}</svg>`};
+  // In a low lane a name of two lines leaves room for the numbers beside it.
+  const body=placed.map(lane=>titled(lane.h<40?lane.short:lane.title,lane.y,lane.h)+lane.draw(lane.y,lane.h)).join('');
+  return {used,spoken,height,svg:`<svg class="report-svg" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="${e(`Graph from ${rangeText(period.from,period.to)}: ${spoken.join(', ')}.`)}">${grid}${body}${axis}</svg>`};
 }
 const symbol=shape=>`<svg class="report-symbol" viewBox="0 0 16 12" width="16" height="12" aria-hidden="true">${shape}</svg>`;
 const bar=h=>symbol(`<rect x="5" y="${12-h}" width="6" height="${h}" fill="var(--text)"/>`);
@@ -191,14 +233,72 @@ const KEY=[['taken','Taken',symbol(dot(8,6,2.6))],['missed','Not logged',symbol(
   ['level','Estimated level',symbol('<path d="M0 10C4 2 6 2 8 4S13 9 16 10" fill="none" stroke="var(--series-0)" stroke-width="1.8"/>')],['weight','Weigh-in',symbol(dot(8,6,2,'var(--muted)'))],['average','7-day average',symbol(line(0,6,16,6,'stroke="var(--text)" stroke-width="2"'))],
   ['severity0','Severity not recorded',symbol('<rect x="5" y="9" width="6" height="3" fill="var(--muted)"/>')],['severity1','Mild',bar(SEVERITY_HEIGHT[1])],['severity2','Moderate',bar(SEVERITY_HEIGHT[2])],['severity3','Severe',bar(SEVERITY_HEIGHT[3])],
   ['value','Daily value',symbol(dot(8,6,1.8))],['week','Weekly average',symbol(dot(8,6,1.8))],['off','Low or high',symbol(diamond(8,6,3,false))],['far','Very low or very high',symbol(diamond(8,6,3.4,true))],['normal','Own 7-day normal',symbol(line(0,6,16,6,dashed))],['seven','7 hours of sleep',symbol(line(0,6,16,6,dashed))]];
-export function renderKeyFor(used,model,settings){
+// The key of a drawing has only what that drawing used, so a phone's row group gets its own part.
+export function renderKeyFor(used,model,settings,{group=false}={}){
   const items=KEY.filter(([key])=>used.has(key)).map(([,text,shape])=>`<span>${shape}${e(text)}</span>`).join('');
-  const notes=[used.has('level')?LEVEL_NOTE:'',used.has('weekly')?'Side effects and body data: each mark is one week.':'',used.has('dense')?'Daily doses are not marked one by one.':'',
+  const notes=[used.has('level')?LEVEL_NOTE:'',used.has('weekly')?(group?'Each mark is one week.':'Side effects and body data: each mark is one week.'):'',used.has('dense')?'Daily doses are not marked one by one.':'',
     used.has('more')?`${countText(model.effects.rows.length-EFFECT_ROWS,'more side effect')} in the table below.`:''].filter(Boolean).join(' ');
   return `<div class="report-key">${items}</div>${notes?`<p class="fine">${e(notes)}</p>`:''}`;
 }
-// Both widths of a graph; CSS shows one (print always shows the wide one).
-const both=draw=>`<div class="report-wide">${draw(WIDE)}</div><div class="report-narrow">${draw(NARROW)}</div>`;
+// A phone's timeline: one graph per row group, each with its own dates and its part of the key.
+function narrowTimeline(model,settings){
+  return TIMELINE_GROUPS.map(only=>{
+    const group=renderTimeline(model,settings,{width:NARROW,only});
+    return group.svg?`<div class="report-group" data-report-group="${only}">${group.svg}${renderKeyFor(group.used,model,settings,{group:true})}</div>`:'';
+  }).join('');
+}
+
+// --- Page 1 in print ---
+// The height page 1 has left for the timeline, for each paper: the width inside the margins and the
+// height report.css gives the summary (mm). The text sizes are report.css's print sizes and the letter
+// width is an average, so the result is close, not exact. report.css keeps the summary on its page
+// whatever the estimate: a drawing that is a little too tall is drawn a little smaller.
+export const PAPERS=Object.freeze({letter:{width:187.9,height:251},a4:{width:182,height:269}});
+const MM=96/25.4,PT=4/3,SMALL=8.5*PT,SMALL_LINE=SMALL*1.35,GLYPH=.53;
+// A drawing at less than this share of its size would have text too small to read.
+const SMALLEST=.75;
+const textPx=(text,size)=>[...text].length*size*GLYPH;
+const plain=html=>html.replace(/<[^>]+>/g,'').replace(/&[a-z0-9#]+;/gi,'x').trim();
+function textLines(text,width,size){
+  return text.split('\n').reduce((sum,part)=>{
+    let lines=1,used=0;
+    for(const word of part.split(' ')){const px=textPx(word,size),gap=used?size*GLYPH:0;if(used&&used+gap+px>width){lines++;used=px;}else used+=gap+px;}
+    return sum+lines;
+  },0);
+}
+const blocks=html=>html.split(/<br>|<span class="fine">/).map(plain).filter(Boolean);
+// An auto-layout table: columns as wide as their text where that fits, otherwise between their longest word and their text.
+function tablePx(html,width){
+  const rows=[...html.matchAll(/<tr>([\s\S]*?)<\/tr>/g)].map(row=>[...row[1].matchAll(/<t[hd][^>]*>([\s\S]*?)<\/t[hd]>/g)].map(cell=>blocks(cell[1])));
+  const columns=rows[0].map((_,i)=>{const texts=rows.flatMap(row=>row[i]);return {most:12+Math.max(0,...texts.map(t=>textPx(t,SMALL))),least:12+Math.max(0,...texts.flatMap(t=>t.split(' ')).map(w=>textPx(w,SMALL)))};});
+  const most=columns.reduce((sum,c)=>sum+c.most,0),least=columns.reduce((sum,c)=>sum+c.least,0),share=most<=width?0:Math.max(0,(width-least)/(most-least));
+  const widths=columns.map(c=>most<=width?c.most*width/most:c.least+(c.most-c.least)*share);
+  return rows.reduce((sum,row)=>sum+Math.max(1,...row.map((cell,i)=>cell.reduce((n,text)=>n+textLines(text,widths[i]-12,SMALL),0)))*SMALL_LINE+6*PT+1,0);
+}
+function tilesPx(html,width){
+  const tiles=[...html.matchAll(/<div>([\s\S]*?)<\/div>/g)].map(tile=>[...tile[1].matchAll(/<d([td])( class="fine")?>([\s\S]*?)<\/d[td]>/g)].map(([,tag,fine,text])=>({text:plain(text),big:tag==='d'&&!fine})));
+  if(!tiles.length)return 0;
+  const gap=8*PT,columns=Math.min(tiles.length,Math.floor((width+gap)/(140+gap))),inner=(width-(columns-1)*gap)/columns-12*PT-2;
+  const heights=tiles.map(tile=>tile.reduce((sum,{text,big})=>sum+textLines(text,inner,big?11.5*PT:SMALL)*(big?11.5*PT*1.35:SMALL_LINE),8*PT+2));
+  let total=12*PT;for(let i=0;i<heights.length;i+=columns)total+=Math.max(...heights.slice(i,i+columns))+(i?gap:0);
+  return total;
+}
+function keyPx(html,width){
+  const [key,note='']=html.split('</div>'),items=[...key.matchAll(/<span>[\s\S]*?<\/svg>([^<]*)<\/span>/g)].map(m=>21+textPx(m[1],SMALL));
+  let rows=1,used=0;for(const px of items){if(used&&used+14+px>width){rows++;used=px;}else used+=(used?14:0)+px;}
+  return 4+rows*SMALL_LINE+(rows-1)*2+(note?16+textLines(plain(note),width,SMALL)*SMALL_LINE:0);
+}
+export function pageOneSpace({title,made,note,medicines,tiles,key},paper){
+  const {width,height}=PAPERS[paper],px=width*MM,lines=html=>[...html.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/g)].map(m=>plain(m[1])).filter(Boolean);
+  // The header's two blocks stand side by side unless the longer lines leave no room for that.
+  const small=lines(made),attribution=lines(title).slice(2),left=Math.max(...lines(title).map((text,i)=>textPx(text,i>1?SMALL:10*PT))),right=Math.max(...small.map(text=>textPx(text,SMALL)));
+  const heading=24+16*PT*1.35+10*PT*1.4+8+attribution.reduce((sum,text)=>sum+textLines(text,px,SMALL)*SMALL_LINE+2,0),side=4+small.length*(SMALL_LINE+2);
+  const header=(left+24+right>px?heading+8+side:Math.max(heading,side))+13;
+  const noted=note?6*PT+8*PT+2+(1+textLines(note,px-16*PT-2,9*PT))*9*PT*1.4:0;
+  const footer=6*PT+textLines(`${REPORT_FOOTER} ${REPORT_MADE}`,px,SMALL)*SMALL_LINE;
+  const used=header+noted+(medicines?12*PT+tablePx(medicines,px):0)+(tiles?tilesPx(tiles,px):0)+8*PT+12*PT*1.4+4*PT+keyPx(key,px)+footer;
+  return (height*MM-used)*WIDE/px;
+}
 
 // --- Tables and facts ---
 // One block per cell, so a phone can show each row as a short list (styles.css). An empty cell stays empty.
@@ -341,16 +441,17 @@ function stepsSection(model,settings){
   return table(heads,model.steps.map(step=>[...(many?[e(keepMg(step.label))]:[]),doseText(step.dose,step.unit),rangeText(step.from,step.doses.at(-1).day),String(step.doses.length),
     ...(weight?[step.weight==null?'Not enough weigh-ins':e(formatWeightChange(step.weight,unit))]:[]),...(effects?[String(step.effectDays)]:[])]))+`<p class="fine">${[STEPS_NOTE,weight?STEPS_WEIGHT:'',effects?STEPS_EFFECTS:''].filter(Boolean).join(' ')}</p>`;
 }
+// The level and the weight are drawn on the timeline only (18a); their sections say the numbers.
 function levelSection(model,settings){
   return model.levels.map(level=>{
-    const {period}=model,s=level.substance,options={jabs:level.jabs,planned:[],substances:[s],now:level.end+1,start:period.start,end:level.end,settings:{...settings,level_average:'off'}};
-    return `<div class="report-level">${model.levels.length>1?`<h4>${e(keepMg(level.label))}</h4>`:''}${both(width=>`<div class="chart">${renderChart({...options,width})}</div>`)}<p>On ${e(stamp(period.asOf,settings))}: <strong>${mg(levelText(level.level,s),level.unit)}</strong>${level.percent==null?'':`, ${level.percent.toFixed(0)}% of latest-dose peak`}. 7-day average ${mg(levelText(level.average,s),level.unit)}. Highest in this period ${mg(levelText(level.highest,s),level.unit)}.</p>${s.warning?`<p class="fine">${e(s.warning)}</p>`:''}</div>`;
-  }).join('')+(model.levels.length?`<p class="fine">${LEVEL_NOTE} Dots mark doses taken. The amount in the body is calculated from the logged doses.</p>`:'');
+    const {period}=model,s=level.substance;
+    return `<div class="report-level">${model.levels.length>1?`<h4>${e(keepMg(level.label))}</h4>`:''}<p>On ${e(stamp(period.asOf,settings))}: <strong>${mg(levelText(level.level,s),level.unit)}</strong>${level.percent==null?'':`, ${level.percent.toFixed(0)}% of latest-dose peak`}. 7-day average ${mg(levelText(level.average,s),level.unit)}. Highest in this period ${mg(levelText(level.highest,s),level.unit)}.</p>${s.warning?`<p class="fine">${e(s.warning)}</p>`:''}</div>`;
+  }).join('')+(model.levels.length?`<p class="fine">${LEVEL_NOTE} The amount in the body is calculated from the logged doses.</p>`:'');
 }
 function weightSection(model,settings){
   const w=model.weight;if(!w)return '';
-  const unit=settings.weight_unit??'kg',wide=renderTimeline(model,settings,{width:WIDE,only:'weight',height:130});
-  return both(width=>renderTimeline(model,settings,{width,only:'weight',height:130}).svg)+renderKeyFor(wide.used,model,settings)+`<dl class="report-facts">${[
+  const unit=settings.weight_unit??'kg';
+  return `<dl class="report-facts">${[
     fact('Start of period',weightText(w.first.kg,unit),recapDate(w.first.day)),
     w.days.length>1?fact('End of period',weightText(w.last.kg,unit),recapDate(w.last.day)):'',
     w.change==null?'':fact('Change',e(formatWeightChange(w.change,unit)),percentText(w.percent)),
@@ -393,11 +494,19 @@ const privateText=(attribute,title,text,tag)=>{const value=text.trim();return `<
 export function renderReportSheet(data,model,state,{now=Date.now()}={}){
   if(model.error)return `<article class="report-sheet" id="report-sheet"><p role="status">${e(model.error)}</p></article>`;
   const {period}=model,settings=data.settings,names=row=>data.choices?.find(m=>m.id===row.medication_id)?.name;
-  const wide=renderTimeline(model,settings,{width:WIDE});
-  const timeline=wide.svg?`<figure class="report-timeline"><figcaption><h3>Timeline</h3></figcaption>${both(width=>width===WIDE?wide.svg:renderTimeline(model,settings,{width}).svg)}${renderKeyFor(wide.used,model,settings)}</figure>`:'';
-  const summary=`<section class="report-summary"><header class="report-header"><div class="report-title"><p class="report-brand">${BRAND.logo}<span>${e(BRAND.name)} report</span></p><h2>${e(keepMg(reportHeading(model)))}</h2><p><strong>${rangeText(period.from,period.to)}</strong> <span class="report-self">${period.key==='custom'?'':`${e(period.label)} · `}Self-reported data</span></p>${titleLines(data,valueSources(data,model.sources))}</div>
-    <div class="report-made">${privateText('data-report-name','',state.name,'div')}<p class="fine">Generated ${e(stamp(now,settings))} ${e(shortZone(now,settings.timezone))}</p><p class="fine">Times in ${e(readableZone(settings.timezone))}</p></div></header>
-    ${privateText('data-report-note','Note for the doctor or coach',state.note,'section')}${medicinesTable(model,settings)}${summaryTiles(model,settings)}${timeline}${model.empty?'<p role="status">Nothing logged in this period.</p>':''}${reportFooter()}</section>`;
+  const title=`<p class="report-brand">${BRAND.logo}<span>${e(BRAND.name)} report</span></p><h2>${e(keepMg(reportHeading(model)))}</h2><p><strong>${rangeText(period.from,period.to)}</strong> <span class="report-self">${period.key==='custom'?'':`${e(period.label)} · `}Self-reported data</span></p>${titleLines(data,valueSources(data,model.sources))}`;
+  const made=`${privateText('data-report-name','',state.name,'div')}<p class="fine">Generated ${e(stamp(now,settings))} ${e(shortZone(now,settings.timezone))}</p><p class="fine">Times in ${e(readableZone(settings.timezone))}</p>`;
+  const medicines=medicinesTable(model,settings),tiles=summaryTiles(model,settings),wide=renderTimeline(model,settings,{width:WIDE}),key=renderKeyFor(wide.used,model,settings);
+  // Print draws the timeline as tall as page 1 has room for, once for each paper; report.css shows the right one.
+  const fills=wide.svg?Object.keys(PAPERS).map(paper=>{const space=pageOneSpace({title,made,note:state.note.trim(),medicines,tiles,key},paper);return {paper,space,...renderTimeline(model,settings,{width:WIDE,fill:Math.max(1,space)})};}).filter(({space,height})=>space>=height*SMALLEST):[];
+  // With too little room on page 1 the timeline keeps its own size, one graph per row group: those that fit stay on
+  // page 1, the others and the details follow on the next pages.
+  const over=wide.svg&&fills[0]?.paper!=='letter',printed=fills.map(({paper})=>` report-fill-${paper}`).join('')+(over?' report-over':'');
+  const drawings=fills.map(({paper,svg})=>[paper,svg]).concat(over?[['over',TIMELINE_GROUPS.map(only=>renderTimeline(model,settings,{width:WIDE,only}).svg).join('')]]:[]);
+  const timeline=wide.svg?`<figure class="report-timeline"><figcaption><h3>Timeline</h3></figcaption><div class="report-wide report-drawing">${wide.svg}</div>${drawings.map(([name,svg])=>`<div class="report-print report-print-${name}">${svg}</div>`).join('')}<div class="report-wide">${key}</div><div class="report-narrow">${narrowTimeline(model,settings)}</div></figure>`:'';
+  const summary=`<section class="report-summary${printed}"><header class="report-header"><div class="report-title">${title}</div>
+    <div class="report-made">${made}</div></header>
+    ${privateText('data-report-note','Note for the doctor or coach',state.note,'section')}${medicines}${tiles}${timeline}${model.empty?'<p role="status">Nothing logged in this period.</p>':''}${reportFooter()}</section>`;
   const details=section('plan','Medicines and current plan',planSection(model,settings))+section('doses','Doses',doseRows(model,settings,names))+section('amounts','By dose amount',stepsSection(model,settings))+
     section('level','Estimated level',levelSection(model,settings))+section('weight','Weight',weightSection(model,settings))+section('effects','Side effects',effectsSection(model))+
     section('feelings','Check-ins',feelingsSection(model))+section('body','Body data',bodySection(model))+section('notes','Notes',notesSection(model,settings));
@@ -419,10 +528,29 @@ export function renderReportOptions(model,state){
     <button type="button" class="primary full" data-report-print${model.error?' disabled':''}>Print or save as PDF</button>
     <p class="fine">In the print window, choose Save as PDF. On iPhone or iPad, share the print preview and save it to Files. Colour is not needed.</p></section>`;
 }
-export function renderReport(data,state,{now=Date.now(),model=reportModel(data,state,now)}={}){
-  return `<div class="report-page"><header class="page-heading"><div><h1>${REPORT_NAME}</h1><p class="muted"><a href="#settings/account">Back to Settings</a></p></div></header><div class="report-layout">${renderReportOptions(model,state)}${renderReportSheet(data,model,state,{now})}</div></div>`;
+// Where the report was opened from, and where its back link goes: #report from Settings, #report/plan
+// from Plan, and #report/recap/from/to from Recap with the dates Recap showed.
+const ORIGINS=Object.freeze({settings:['#settings/report','Back to Settings'],recap:['#recap','Back to Recap'],plan:['#plan','Back to Plan']});
+export function reportRoute(hash){
+  const [page,origin,from,to]=String(hash??'').replace(/^#/,'').split('/');
+  if(page!=='report')return null;
+  if(origin==='plan')return {origin,dates:null};
+  return origin==='recap'?{origin,dates:validDate(from)&&validDate(to)&&from<=to?{from,to}:null}:{origin:'settings',dates:null};
 }
-// The Settings entry point, next to the data export.
+// Arriving at the report: the back link's place, and Recap's period. Every other choice stays as it was.
+export function openReport(state,hash,{timezone},now=Date.now()){
+  const route=reportRoute(hash);if(!route)return;
+  state.origin=route.origin;
+  if(!route.dates)return;
+  const today=localDate(now,timezone),{from}=route.dates,to=route.dates.to>today?today:route.dates.to;
+  if(to===today&&from===addDays(today,-27))state.period='4w';
+  else Object.assign(state,{period:'custom',from,to});
+}
+export function renderReport(data,state,{now=Date.now(),model=reportModel(data,state,now)}={}){
+  const [back,text]=ORIGINS[state.origin]??ORIGINS.settings;
+  return `<div class="report-page"><header class="page-heading"><div><h1>${REPORT_NAME}</h1><p class="muted"><a href="${back}">${text}</a></p></div></header><div class="report-layout">${renderReportOptions(model,state)}${renderReportSheet(data,model,state,{now})}</div></div>`;
+}
+// The Settings section, on its own tab (19a).
 export const reportSettings=()=>`<section class="panel settings-report"><h2>${REPORT_NAME}</h2><p>A summary of your doses, estimated level, weight, side effects and body data to print or save as PDF. <a href="#report">Open the report</a>.</p></section>`;
 
 // Options repaint the sheet in place, so a field in use keeps its focus. Typing a name or note

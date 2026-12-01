@@ -206,7 +206,7 @@ test('shipped click handler routes Taken, Other time, Not taken, Undo and expans
   assert.deepEqual(calls,[['answer','p:day','taken',undefined],['answer','p:day','skip',undefined],['answer','p:day','other',undefined],['answer','p:day','link','j'],['undo','p:day'],['expand']]);
 });
 test('card modules are shell-only, Move title shared, previews cover width/theme/group/Undo states',()=>{
-  assert.equal(SHELL_VERSION,'pdf-report-1');assert.equal(SHELL_PATHS.length,69);
+  assert.equal(SHELL_VERSION,'report-5-1');assert.equal(SHELL_PATHS.length,69);
   for(const path of ['/lib/due.js','/lib/due-ui.js']){
     assert.equal(shellPath(path,'https://peakfade.test'),path);assert.equal(shellPath(path+'?private=1','https://peakfade.test'),null);
     const url='https://peakfade.test'+path,response={status:200,type:'basic',redirected:false,url,headers:new Headers({'Content-Type':'text/javascript','X-Peakfade-Shell':SHELL_VERSION})};

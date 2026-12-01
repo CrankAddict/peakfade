@@ -169,9 +169,10 @@ export function settingsSources() {
 // Settings tabs, each section in the order the tab lists it: General (Time &
 // display, Profile, Install Peakfade), Reminders, Medicines (Medicines and lists),
 // Connections (Garmin, Measurements and sources, Keys and AI connections,
-// Coaching) and Account (Account, Report for your doctor or coach, Your data, Support). Every tab the viewer has
-// is on the page and all but the open one are hidden, so a section fill or
-// rebind finds its section on any tab. A tab without content is left out.
+// Coaching), Report (Report for your doctor or coach) and Account (Account, Your
+// data, Support). Every tab the viewer has is on the page and all but the open one
+// are hidden, so a section fill or rebind finds its section on any tab. A tab
+// without content is left out.
 export function settingsView(data,{tab='general',now=Date.now(),sitesOpen=false,effectsOpen=false,renamingEffect=null,install='hint',extra='',locale}={}) {
   const owner=!data.view_context;
   const parts={
@@ -179,7 +180,8 @@ export function settingsView(data,{tab='general',now=Date.now(),sitesOpen=false,
     reminders:renderReminders(data,{now}),
     medicines:renderMedicinesAndLists(data,{sitesOpen,effectsOpen,renamingEffect,sources:settingsSources(),extra,locale}),
     connections:owner?(data.reviewer_demo?'<section class="panel"><h2>Garmin and Intervals.icu</h2><p>Device connections are unavailable in the demo account.</p></section>':renderGarminSettings(data,{now,ui:data.garmin_ui})+renderIntervalsSettings(data,{now,ui:data.intervals_ui}))+renderMetricSettings(data,{now})+(data.api_enabled===true?renderKeySettings(data.api_keys,data.settings,{now,garmin:data.garmin_enabled===true}):'')+renderCoachSettings(data.coaching,data.settings,{now,apiEnabled:data.api_enabled===true}):'',
-    account:renderAccountEmail(data,{now})+(owner?reportSettings()+exportSettings(data.consent,{garmin:data.garmin_enabled===true&&(data.metric_sources??[]).some(s=>s.id==='garmin')})+'<section class="panel settings-support"><h2>Support</h2><p>Send questions and ideas through our <a href="#support">Support page</a>.</p></section>':''),
+    report:owner?reportSettings():'',
+    account:renderAccountEmail(data,{now})+(owner?exportSettings(data.consent,{garmin:data.garmin_enabled===true&&(data.metric_sources??[]).some(s=>s.id==='garmin')})+'<section class="panel settings-support"><h2>Support</h2><p>Send questions and ideas through our <a href="#support">Support page</a>.</p></section>':''),
   };
   const tabs=SETTINGS_TABS.filter(([id])=>parts[id]),shown=tabs.some(([id])=>id===tab)?tab:tabs[0]?.[0]??null;
   return {tab:shown,tabs,html:`<header class="page-heading"><h1>Settings</h1></header>${tabs.map(([id])=>`<div class="settings-tab" id="settings-tab-${id}" data-settings-tab="${id}"${id===shown?'':' hidden'}>${parts[id]}</div>`).join('')}`};

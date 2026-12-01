@@ -17,12 +17,12 @@ import { followedShell } from '../public/lib/coach-view.js';
 import { settingsLayoutFixture, SETTINGS_LAYOUT_NOW as now } from '../scripts/settings-layout-fixtures.mjs';
 import { modeFixture } from '../scripts/coach-mode-fixtures.mjs';
 
-// Settings tabs (Daniel, Telegram 57277/57278/57282): five tabs with their own
-// addresses, the Logbook menu's look, and every older Settings link landing on
-// the tab and section that now hold its content.
+// Settings tabs (Daniel, Telegram 57277/57278/57282; 19a adds Report): six tabs with
+// their own addresses, the Logbook menu's look, and every older Settings link landing
+// on the tab and section that now hold its content.
 const APP=new URL('../public/app.js',import.meta.url);
 const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
-const TABS=['general','reminders','medicines','connections','account'];
+const TABS=['general','reminders','medicines','connections','report','account'];
 const shownTabs=html=>[...html.matchAll(/data-settings-tab="([a-z]+)"( hidden)?>/g)].filter(m=>!m[2]).map(m=>m[1]);
 // One tab's contents: up to the next tab, or to the end of the page wrapper (in the shell) or of the markup.
 const panel=(html,tab)=>{
@@ -37,7 +37,7 @@ const menuTabs=html=>{const at=html.indexOf('data-settings-nav');if(at<0)return 
 test('Each tab holds exactly its sections, in the listed order, with each section unchanged from its own renderer',()=>{
   const data=settingsLayoutFixture('tabs'),extra=renderTextSettings(data),html=renderSettings(data,{now,extra});
   const expected={general:['Time &amp; display','Profile','Install Peakfade'],reminders:['Reminders and notifications'],medicines:['Medicines and lists','Phase texts'],
-    connections:['Garmin','Measurements and sources','Keys and AI connections','Coaching'],account:['Account','Report for your doctor or coach','Your data','Support']};
+    connections:['Garmin','Measurements and sources','Keys and AI connections','Coaching'],report:['Report for your doctor or coach'],account:['Account','Your data','Support']};
   for(const tab of TABS)assert.deepEqual(headings(panel(html,tab)),expected[tab],tab);
   // Contents unchanged: every panel is the same renderers' output, placed whole and nothing added.
   assert.ok(panel(html,'general').startsWith('<section class="panel settings-display"><h2>Time &amp; display</h2><form data-form="settings">'));
@@ -45,7 +45,8 @@ test('Each tab holds exactly its sections, in the listed order, with each sectio
   assert.equal(panel(html,'reminders'),renderReminders(data,{now}));
   assert.equal(panel(html,'medicines'),renderMedicinesAndLists(data,{sitesOpen:false,effectsOpen:false,renamingEffect:null,sources:settingsSources(),extra}));
   assert.equal(panel(html,'connections'),renderGarminSettings(data,{now,ui:data.garmin_ui})+renderMetricSettings(data,{now})+renderKeySettings(data.api_keys,data.settings,{now,garmin:true})+renderCoachSettings(data.coaching,data.settings,{now,apiEnabled:true}));
-  assert.equal(panel(html,'account'),renderAccountEmail(data,{now})+reportSettings()+exportSettings(data.consent,{garmin:false})+'<section class="panel settings-support"><h2>Support</h2><p>Send questions and ideas through our <a href="#support">Support page</a>.</p></section>');
+  assert.equal(panel(html,'report'),reportSettings());
+  assert.equal(panel(html,'account'),renderAccountEmail(data,{now})+exportSettings(data.consent,{garmin:false})+'<section class="panel settings-support"><h2>Support</h2><p>Send questions and ideas through our <a href="#support">Support page</a>.</p></section>');
   // Every former Settings section is on exactly one tab; ids stay unique on the page.
   const all=headings(html);assert.deepEqual([...all].sort(),Object.values(expected).flat().sort());assert.equal(new Set(all).size,all.length);
   const ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length);
@@ -60,18 +61,18 @@ test('Without the API switch or Garmin, Connections keeps Coaching; without own 
   const view=settingsView(data,{now});
   assert.deepEqual(view.tabs.map(([id])=>id),TABS);
   assert.deepEqual(headings(panel(view.html,'connections')),['Coaching']);
-  assert.deepEqual(headings(panel(view.html,'account')),['Report for your doctor or coach','Your data','Support']);
+  assert.deepEqual(headings(panel(view.html,'report')),['Report for your doctor or coach']);assert.deepEqual(headings(panel(view.html,'account')),['Your data','Support']);
 });
 
-test('Every Settings link maps to its tab: the five tab addresses, older section links, Garmin returns and anything else',()=>{
-  const table={'#settings':'general','#settings/general':'general','#settings/reminders':'reminders','#settings/medicines':'medicines','#settings/connections':'connections','#settings/account':'account',
+test('Every Settings link maps to its tab: the six tab addresses, older section links, Garmin returns and anything else',()=>{
+  const table={'#settings':'general','#settings/general':'general','#settings/reminders':'reminders','#settings/medicines':'medicines','#settings/connections':'connections','#settings/report':'report','#settings/account':'account',
     '#settings/sites':'medicines','#settings/effects':'medicines','#settings/connect':'connections','#settings/coaching':'connections','#settings/api-keys':'connections','#settings/measurements':'connections',
     '#settings/garmin':'connections','#settings/garmin-error':'connections','#settings/garmin-linked':'connections',
     '#settings/intervals':'connections','#settings/intervals-error':'connections','#settings/intervals-scope':'connections','#settings/intervals-linked':'connections',
     '#settings/unknown':'general','#settings/constructor':'general','#settings/__proto__':'general','#settings/':'general'};
   for(const [hash,tab] of Object.entries(table))assert.equal(settingsRoute(hash),tab,hash);
   for(const hash of ['#home','#doses','#support','#invitations','#sources/your-data','#settingsx','','#'])assert.equal(settingsRoute(hash),null,hash);
-  assert.deepEqual(SETTINGS_TABS.map(([id])=>settingsHref(id)),['#settings','#settings/reminders','#settings/medicines','#settings/connections','#settings/account']);
+  assert.deepEqual(SETTINGS_TABS.map(([id])=>settingsHref(id)),['#settings','#settings/reminders','#settings/medicines','#settings/connections','#settings/report','#settings/account']);
   // Every #settings link written in the app and the server is in the table: a new one must be mapped here.
   const sources=[...readdirSync(new URL('../public/lib/',import.meta.url)).map(name=>'../public/lib/'+name),'../public/app.js','../public/login.js','../public/sw.js','../public/index.html',...readdirSync(new URL('../server/',import.meta.url)).filter(n=>n.endsWith('.js')).map(n=>'../server/'+n),...readdirSync(new URL('../server/garmin/',import.meta.url)).map(n=>'../server/garmin/'+n)];
   const found=new Set();
@@ -85,7 +86,7 @@ test('Every Settings link maps to its tab: the five tab addresses, older section
 
 test('Settings menu: the Logbook menu row, classes and link behaviour, with the main nav keeping Settings',()=>{
   const menu=settingsNavigation('medicines');
-  assert.equal(menu,scrollRow('<nav class="log-navigation settings-navigation" data-scroll-strip data-settings-nav aria-label="Settings"><a href="#settings">General</a><a href="#settings/reminders">Reminders</a><a href="#settings/medicines" aria-current="page">Medicines</a><a href="#settings/connections">Connections</a><a href="#settings/account">Account</a></nav>'));
+  assert.equal(menu,scrollRow('<nav class="log-navigation settings-navigation" data-scroll-strip data-settings-nav aria-label="Settings"><a href="#settings">General</a><a href="#settings/reminders">Reminders</a><a href="#settings/medicines" aria-current="page">Medicines</a><a href="#settings/connections">Connections</a><a href="#settings/report">Report</a><a href="#settings/account">Account</a></nav>'));
   // Same wrapper and classes as the Logbook menu, so the same rules style and scroll it on phone and laptop.
   const logbook=logNavigation('jabs');
   for(const part of ['<div class="scroll-row" data-scroll-row data-hidden-start="false" data-hidden-end="false"><span class="scroll-cue scroll-start" aria-hidden="true">←</span><nav class="log-navigation','data-scroll-strip','</nav><span class="scroll-cue scroll-end" aria-hidden="true">→</span></div>'])assert.ok(logbook.includes(part)&&menu.includes(part),part);
@@ -130,8 +131,8 @@ test('showSettingsTab switches the open tab and the menu mark in place, and decl
   const panels=TABS.map(tab=>el({dataset:{settingsTab:tab},hidden:tab!=='general'})),links=TABS.map(tab=>el({href:settingsHref(tab)}));links[0].attributes['aria-current']='page';
   const root={querySelectorAll:s=>s==='[data-settings-tab]'?panels:s==='[data-settings-nav] a'?links:[]};
   assert.equal(showSettingsTab(root,'connections'),true);
-  assert.deepEqual(panels.map(p=>p.hidden),[true,true,true,false,true]);assert.deepEqual(links.map(l=>l.attributes['aria-current']??null),[null,null,null,'page',null]);
-  assert.equal(showSettingsTab(root,'nope'),false);assert.deepEqual(panels.map(p=>p.hidden),[true,true,true,false,true],'unchanged');
+  assert.deepEqual(panels.map(p=>p.hidden),[true,true,true,false,true,true]);assert.deepEqual(links.map(l=>l.attributes['aria-current']??null),[null,null,null,'page',null,null]);
+  assert.equal(showSettingsTab(root,'nope'),false);assert.deepEqual(panels.map(p=>p.hidden),[true,true,true,false,true,true],'unchanged');
   assert.equal(showSettingsTab({querySelectorAll:()=>[]},'general'),false,'another page');
   assert.equal(showSettingsTab({querySelectorAll:s=>s==='[data-settings-tab]'?[panels[2]]:[]},'general'),false,'a tab this viewer does not have');
 });
@@ -140,12 +141,12 @@ test('Coach view shows only the tabs with content for the viewer: Medicines, rea
   for(const role of ['watch','planning']){
     const data=modeFixture(role),view=settingsView(data,{now,tab:'general',extra:renderTextSettings(data)});
     assert.deepEqual(view.tabs,[['medicines','Medicines']],role);assert.equal(view.tab,'medicines','an address for a missing tab opens the first one the viewer has');
-    assert.deepEqual(shownTabs(view.html),['medicines']);assert.doesNotMatch(view.html,/data-settings-tab="(?:general|reminders|connections|account)"/);
+    assert.deepEqual(shownTabs(view.html),['medicines']);assert.doesNotMatch(view.html,/data-settings-tab="(?:general|reminders|connections|report|account)"/);
     const page=followedShell(settingsPage(data,{now,tab:'account'}),data.view_context,[]);
     assert.deepEqual(menuTabs(page),[['#settings/medicines','Medicines']]);assert.deepEqual(menuCurrent(page),['#settings/medicines']);
     assert.match(page,/Coach mode/);assert.doesNotMatch(page,/id="api-keys"|id="account"|id="reminders"|data-form="settings"/);
   }
-  assert.deepEqual(settingsView(settingsLayoutFixture('owner'),{now}).tabs.map(([id])=>id),TABS,'the owner has all five');
+  assert.deepEqual(settingsView(settingsLayoutFixture('owner'),{now}).tabs.map(([id])=>id),TABS,'the owner has all six');
 });
 
 // String-DOM support for the two queries an in-place tab switch makes; attribute
@@ -184,7 +185,7 @@ test('Switching tab opens it in place: no redraw, an unsaved form on the tab lef
   h.root._html=h.root._html.replace('<button class="primary">Save display settings</button>','<input name="draft-marker" value="Typed, not saved"><button class="primary">Save display settings</button>');
   h.root.dispatch('input',{target:{closest:selector=>selector==='form'?{}:null}});assert.equal(h.run('dirty'),true);
   const draws=h.draws(),patches=h.root.patches,rows=h.run('clearScrollRows');
-  for(const tab of ['reminders','medicines','connections','account']){
+  for(const tab of ['reminders','medicines','connections','report','account']){
     menuClick(h,settingsHref(tab));go(h,settingsHref(tab));
     assert.deepEqual(shownTabs(h.root.innerHTML),[tab]);assert.deepEqual(menuCurrent(h.root.innerHTML),[settingsHref(tab)]);
   }
@@ -253,7 +254,7 @@ test('Garmin returns land on Connections: the error messages show there and the 
   for(const name of ['garmin','garmin-error','garmin-linked'])assert.ok(server.includes(`settingsRedirect('${name}')`),name);
 });
 
-test('Coach view in the app: Settings opens Medicines with a one-tab menu, and the owner gets all five back',async()=>{
+test('Coach view in the app: Settings opens Medicines with a one-tab menu, and the owner gets all six back',async()=>{
   const following=[{...meta(),id:A.slice(6),can_plan:0}];
   const h=await bootApp(APP,{hash:'#settings',options:{following}});await h.finish();
   assert.deepEqual(menuTabs(h.root.innerHTML).map(([href])=>href),SETTINGS_TABS.map(([id])=>settingsHref(id)));
@@ -262,7 +263,7 @@ test('Coach view in the app: Settings opens Medicines with a one-tab menu, and t
   for(const hash of ['#settings','#settings/account','#settings/sites','#settings/medicines']){
     go(h,hash);const html=h.root.innerHTML;assert.match(html,/Coach mode/);assert.match(html,/<h1>Settings<\/h1>/,hash);
     assert.deepEqual(menuTabs(html),[['#settings/medicines','Medicines']],hash);assert.deepEqual(menuCurrent(html),['#settings/medicines']);assert.deepEqual(shownTabs(html),['medicines']);
-    assert.doesNotMatch(html,/data-settings-tab="(?:general|reminders|connections|account)"|data-form=/);
+    assert.doesNotMatch(html,/data-settings-tab="(?:general|reminders|connections|report|account)"|data-form=/);
   }
   assert.match(h.root.innerHTML,/<details id="injection-sites">/,'the coach view leaves the list closed after leaving #settings/sites');
 });

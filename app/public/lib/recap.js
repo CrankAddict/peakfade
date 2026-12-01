@@ -2,6 +2,7 @@ import { addDays, localDate, validDate } from './planner.js';
 import { checkInDay } from './check-ins.js';
 import { amountWithUnit } from './chart.js';
 import { weightDate, compareWeights, kgToUnit } from './logs.js';
+import { providerShown } from './daily-metrics.js';
 import { formatClock, countText } from './time.js';
 
 export const RECAP_PERIODS=Object.freeze([['week','Week'],['month','Month']]);
@@ -70,13 +71,14 @@ export function recapEntryDate(entry,kind,zone) {
   if(kind==='jab'&&validDate(entry.occurred_at))return entry.occurred_at;
   const at=Date.parse(entry.occurred_at);return Number.isFinite(at)?localDate(at,zone):'';
 }
+// 16a: with the API off, Garmin and Intervals.icu values count as Recap shows them (providerShown).
+// The summary's first date covers every source, so it counts only with the API on; the loaded
+// weights and wellness values are the whole history.
 export function recapHistoryStart(data,now=Date.now()) {
-  const today=localDate(now,data.settings.timezone),dates=[];
-  if(data.api_enabled!==false){
-    if(data.metric_summary?.first_date&&data.metric_summary.first_date<=today)dates.push(data.metric_summary.first_date);
-    for(const row of data.daily_metric_values??[])if(row.local_date<=today)dates.push(row.local_date);
-  }
-  for(const row of data.wellness_values??[])if((data.api_enabled!==false||row.source_kind==='manual')&&row.local_date<=today)dates.push(row.local_date);
+  const today=localDate(now,data.settings.timezone),dates=[],on=data.api_enabled!==false;
+  if(on&&data.metric_summary?.first_date&&data.metric_summary.first_date<=today)dates.push(data.metric_summary.first_date);
+  for(const row of data.daily_metric_values??[])if((on||providerShown(data,row))&&row.local_date<=today)dates.push(row.local_date);
+  for(const row of data.wellness_values??[])if((on||row.source_kind==='manual'||providerShown(data,row))&&row.local_date<=today)dates.push(row.local_date);
   for(const [key,kind] of [['jabs','jab'],['weights','weight'],['check_ins','checkin'],['side_effects','effect']])for(const row of data[key]??[]){
     const day=recapEntryDate(row,kind,data.settings.timezone),dateOnly=kind==='checkin'&&row.time_not_set||kind==='weight'&&row.date_only||kind==='jab'&&validDate(row.occurred_at);
     if(validDate(day)&&day<=today&&(dateOnly||Date.parse(row.occurred_at)<=now))dates.push(day);

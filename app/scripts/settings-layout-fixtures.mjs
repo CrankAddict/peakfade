@@ -9,7 +9,8 @@ const kinds=['owner','empty','key-form','key-saved'];
 export const SETTINGS_LAYOUT_VARIANTS=kinds.flatMap(kind=>[390,768,1440].flatMap(width=>['light','dark'].map(theme=>({name:`settings-layout-${kind}-${width}-${theme}`,kind,width,theme}))));
 // One page per Settings tab at phone and laptop width: the owner page, with Garmin
 // available but not yet connected so Connections shows all four of its sections.
-export const SETTINGS_TAB_VARIANTS=SETTINGS_TABS.flatMap(([tab])=>[390,1440].map(width=>({name:`settings-tab-${tab}-${width}`,kind:'tabs',tab,width,theme:'light'})));
+// The Report tab's page is previews/report/10 (report-previews.mjs).
+export const SETTINGS_TAB_VARIANTS=SETTINGS_TABS.filter(([tab])=>tab!=='report').flatMap(([tab])=>[390,1440].map(width=>({name:`settings-tab-${tab}-${width}`,kind:'tabs',tab,width,theme:'light'})));
 const people=[{context:'self',label:'Your data'},{context:'coach:example',label:'Morgan'}];
 export function settingsLayoutFixture(kind) {
   if(kind==='empty'){

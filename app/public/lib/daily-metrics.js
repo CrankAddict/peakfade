@@ -58,10 +58,11 @@ export function selectMetric(index,day,metric){
 // Intervals.icu's two source ids (public/lib/intervals-ui.js), shown like Garmin's.
 const INTERVALS_IDS=Object.freeze(['intervals','intervals-sdnn']);
 export const providerShown=(data,r)=>data.garmin_enabled===true&&r.source_id==='garmin'||data.intervals_enabled===true&&INTERVALS_IDS.includes(r.source_id);
+const providersEnabled=data=>data.garmin_enabled===true||data.intervals_enabled===true;
 export function effectiveWeights(data){
   // Garmin and Intervals.icu values show whenever they are enabled, even while the
   // API is off; other imported values keep following the API switch.
-  if(data.api_enabled===false&&data.garmin_enabled!==true&&data.intervals_enabled!==true)return data.raw_weights??data.weights??[];
+  if(data.api_enabled===false&&!providersEnabled(data))return data.raw_weights??data.weights??[];
   if(data.api_enabled===false)data={...data,daily_metric_values:(data.daily_metric_values??[]).filter(r=>providerShown(data,r))};
   if(!(data.daily_metric_values??[]).some(r=>r.metric==='weight'))return data.raw_weights??data.weights??[];
   const zone=data.settings.timezone,index=metricIndex(data,zone),out=[];
@@ -88,8 +89,10 @@ export const hasImportedMeasurements=data=>data.api_enabled!==false?(data.metric
   :[...(data.daily_metric_values??[]),...(data.metric_summary?.latest??[])].some(r=>providerShown(data,r));
 // Bootstrap carries one bounded weight page. Finish history before adapting it,
 // so an older manual/imported entry is never silently lost from a weight view.
+// 16a: also while the API is off, when Garmin or Intervals.icu is enabled; the later
+// pages then keep only the values effectiveWeights shows (providerShown).
 export async function loadMetricWeights(data,api,current=()=>true){
-  if(!data.api_enabled||!data.metric_weights_cursor)return data;
+  if(!data.metric_weights_cursor||!data.api_enabled&&!providersEnabled(data))return data;
   const values=[...(data.daily_metric_values??[])],seen=new Set();let cursor=data.metric_weights_cursor;
   while(cursor){
     if(!current())throw Object.assign(new Error('The selected view changed.'),{stale:true});
@@ -97,7 +100,7 @@ export async function loadMetricWeights(data,api,current=()=>true){
     const page=await api('measurements?cursor='+encodeURIComponent(cursor),'GET',undefined,{valid:current});
     if(!current())throw Object.assign(new Error('The selected view changed.'),{stale:true});
     if(page.metric_version!==data.metric_version||data.view_context&&['id','link_version','subject_revision','role','shared_name','coach_rename','picker_code'].some(k=>page.view_context?.[k]!==data.view_context[k]))throw new Error('Measurements changed. Reload the view.');
-    values.push(...page.daily_metric_values);cursor=page.metric_weights_cursor;
+    values.push(...page.daily_metric_values.filter(r=>data.api_enabled||providerShown(data,r)));cursor=page.metric_weights_cursor;
   }
   return {...data,daily_metric_values:values,metric_weights_cursor:null};
 }

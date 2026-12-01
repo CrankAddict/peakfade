@@ -100,7 +100,7 @@ test('Lines 2type: the thick line sits on the footer, the submenu and the menu-a
   for(const rule of ['.reminders-panel .reminder-other{min-width:0;padding:8px 0;border-top:1px solid var(--border)}','.page-settings .panel details{border-top:1px solid var(--border);padding:4px 0}','.mode-coach{background:var(--accent);color:var(--on-accent)}'])assert.ok(css.includes(rule),rule);
   assert.match(css,/\.wellness-tile\{[^}]*;border:1px solid var\(--border\);/);
   assert.doesNotMatch(css,/\.log-day>\.log-entry\{|\.page-settings :is\(\.coach-row,\.key-row,\.reminder-plan\)\{|\.page-settings :is\(\.site-form,\.list-name,\.own-effect-row\)\{/,'rules that only set the hairline are gone');
-  assert.equal(SHELL_VERSION,'pdf-report-1');
+  assert.equal(SHELL_VERSION,'report-5-1');
 });
 
 test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages cover tablet and 130% text at 360 px',()=>{
@@ -127,8 +127,11 @@ test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages
       .replaceAll('<div class="form-grid supply-price"><label>Price <span class="muted">optional</span><input name="price" type="text" inputmode="decimal" value=""></label><label>Currency<input name="currency" type="text" value=""></label></div>','')
       // The owner add form now has a local search above the original fields.
       .replace(/<div data-reference-search>[\s\S]*?<\/div>/g,'')
-      // pdf-report-1: the Settings entry for the report, above Your data.
+      // pdf-report-1, report-5-1 (19a): the Settings section for the report, its item in the Settings menu, and the
+      // links to the report on Recap and Plan.
       .replace(/<section class="panel settings-report">[\s\S]*?<\/section>/g,'')
+      .replace(/<span(?: aria-current="page")? data-preview-link>Report<\/span>/g,'')
+      .replace(/<p class="fine"><span data-preview-link>Print a report for (?:this period|your doctor or coach)<\/span><\/p>/g,'')
       // 524a (29 Nov 2026): the Devices row in Settings > Intervals.icu once connected.
       .replace(/<dt>Devices<\/dt><dd>[\s\S]*?<\/dd>/g,'')
       // 525a (29 Nov 2026): the Facts and sources Wellness sentence names weight and both connections.

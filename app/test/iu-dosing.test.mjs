@@ -71,7 +71,9 @@ test('representative mg screens match the predecessor except for mL spelling and
     const recapDay='#recap-day-dialog{max-width:560px}\n#recap-day-dialog section{border-top:1px solid var(--border);padding:16px 0}\n#recap-day-dialog p{margin:8px 0;overflow-wrap:anywhere}\n.recap-record{padding:12px 0;border-top:1px solid var(--border)}\n.recap-record h4{font-size:14px;color:var(--muted)}\n.recap-record ul{padding-left:20px}\n';
     const usageComment='/* Usage-only Overview has no phase column or level graph. */\n',recapWeight='.recap-weight{border-top:1px solid var(--border);padding-top:16px}\n';
     for(const part of [usageComment,recapWeight,'.home-levels>:is(.levels,.feeling-panel,.last-days)'])assert.equal(html.split(part).length,2,file+': '+part);
-    const undone=html.replace(day1,'').replace('.home-levels>:is(.levels,.feeling-panel,.last-days)','.home-levels>:is(.levels,.feeling-panel)')
+    // report-5-1 (19a): undo only the link to the report on Plan.
+    const report='<p class="fine"><span data-preview-link>Print a report for your doctor or coach</span></p>';assert.equal(html.split(report).length,file==='plan-phone.html'?2:1,file);
+    const undone=html.replace(day1,'').replace(report,'').replace('.home-levels>:is(.levels,.feeling-panel,.last-days)','.home-levels>:is(.levels,.feeling-panel)')
       .replace(usageComment,usageComment+usageWeek).replace(recapWeight,recapWeight+recapDay).replace('<p class="fine"><span data-preview-link>Common side effects and tips</span></p>','');
     // log-dose-1 (440a): undo only the Overview button name (Add dose until then).
     const logDose='<div class="overview-actions"><button class="primary" data-action="log">Log dose</button>';assert.equal(html.split(logDose).length,file==='home-phone.html'?2:1,file);

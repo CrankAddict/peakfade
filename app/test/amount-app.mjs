@@ -17,10 +17,10 @@ export const setDevice=locale=>{device=locale;};
 
 const put=(name,value)=>Object.defineProperty(globalThis,name,{value,configurable:true,writable:true});
 let boots=0;
-export async function bootApp(t,{now=Date.parse('2026-12-01T12:00:00Z'),locale='en-GB',setup=true,seed=async()=>{},hash='#jabs',coach=false}={}) {
+export async function bootApp(t,{now=Date.parse('2026-12-01T12:00:00Z'),locale='en-GB',setup=true,seed=async()=>{},hash='#jabs',coach=false,app={}}={}) {
   const DB=database();t.after(()=>DB.close());setDevice(locale);
   const realNow=Date.now;Date.now=()=>now;t.after(()=>{Date.now=realNow;setDevice('en-GB');});
-  const server=user=>createApp({authenticate:async()=>({email:`${user}@example.test`,verified:true}),now:()=>now});
+  const server=user=>createApp({authenticate:async()=>({email:`${user}@example.test`,verified:true}),now:()=>now,...app});
   const servers={owner:server('owner'),coach:server('coach')},origin='https://peakfade.test';
   const call=async(path,method='GET',body,{user='owner',headers={}}={})=>{
     const response=await servers[user].fetch(new Request(origin+'/api/'+path,{method,headers:{...headers,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined}),{DB});
@@ -49,6 +49,7 @@ export async function bootApp(t,{now=Date.parse('2026-12-01T12:00:00Z'),locale='
     $:(selector,host=document)=>host.querySelector(selector),
     writes:()=>requests.filter(r=>r.method!=='GET'),
     go:async next=>{location.hash=next;windowListeners.dispatchEvent(new MiniEvent('hashchange'));await settle();},
+    fire:async type=>{windowListeners.dispatchEvent(new MiniEvent(type));await settle();},
     message:()=>document.querySelector('#message').textContent,
     settle};
   await settle();

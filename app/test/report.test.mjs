@@ -4,8 +4,9 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { bootApp, respond, settle, A, meta } from './load-harness.mjs';
 import { reportModel, reportPeriod, newReportState, dayStart, amountRuns, planSpacing, usableSignal, REPORT_PERIODS, WEEKLY_FROM_DAYS } from '../public/lib/report.js';
 import { renderReport, renderReportSheet, renderReportOptions, renderTimeline, renderKeyFor, reportSettings, reportTitle, reportHeading, scheduleText, rangeText, bindReport, clockSpan, intervalText,
-  WIDE, NARROW, REPORT_FOOTER, REPORT_MADE, REPORT_NAME, PRIVATE_FIELDS, NOTES_HELP, STEPS_WEIGHT } from '../public/lib/report-ui.js';
+  WIDE, NARROW, TIMELINE_GROUPS, PAPERS, REPORT_FOOTER, REPORT_MADE, REPORT_NAME, PRIVATE_FIELDS, NOTES_HELP, STEPS_WEIGHT } from '../public/lib/report-ui.js';
 import { reportFixture, reportDose, at, REPORT_NOW as now, REPORT_NOTES, REPORT_ZONE } from '../scripts/report-fixtures.mjs';
+import { stressFixture } from '../scripts/report-stress-fixtures.mjs';
 import { REPORT_PAGES, REPORT_NAME_SAMPLE, REPORT_NOTE_SAMPLE, printRules, withoutViewportHeight } from '../scripts/report-previews.mjs';
 import { formatClock } from '../public/lib/time.js';
 import { renderSettings, shell } from '../public/lib/render.js';
@@ -355,10 +356,8 @@ test('12-hour times read the same everywhere in the report, as formatClock write
   // A report made in the morning: the generated time and the level's time have one-digit hours too.
   const early=Date.parse(at('2026-11-30','08:05')),html=sheet(data,{notes:true},early),words=text(html).replace(/\s/g,' ');
   for(const part of ['3 Nov to 30 Nov 2026 at 7:30 am Metformin 500 mg 28 Daily','Every day at 7:30 am','Every 7 days (Saturday) at 9:10 am','22 Nov 2026, 10:40 am Ozempic','Moved to 1 Dec 2026, 9:10 am','Generated 30 Nov 2026, 8:05 am CET','On 30 Nov 2026, 8:05 am:','5 Nov 2026, 7:30 am · Metformin'])assert.ok(words.includes(part),part);
-  // Markup included: the graphs' dose tooltips are in the HTML as well.
-  assert.match(html,/<title>Semaglutide: 1 mg, 7 Nov 2026, 9:10\sam<\/title>/);assert.doesNotMatch(html,/\b0\d:\d\d\s?[ap]m/i);assert.ok((html.match(/\b\d{1,2}:\d\d\s[ap]m/g)??[]).length>15);
+  assert.doesNotMatch(html,/\b0\d:\d\d\s?[ap]m/i);assert.ok((html.match(/\b\d{1,2}:\d\d\s[ap]m/g)??[]).length>12);
   const full=text(sheet('full',{notes:true}));for(const part of ['7 Nov 2026, 09:10 Ozempic','Generated 30 Nov 2026, 20:15 CET','On 30 Nov 2026, 20:15:','23 Nov 2026, 07:05 · Weight'])assert.ok(full.includes(part),part);
-  assert.match(sheet('full'),/<title>Semaglutide: 1 mg, 7 Nov 2026, 09:10<\/title>/);
 });
 test('an IU medicine keeps its unit and whole-number level',()=>{
   const data=reportFixture('empty'),custom={id:'custom-iu',name:'Test hormone',route:'Injection',custom:true,halfLife:48,tmax:12,F:1,dose_unit:'IU',warning:''};
@@ -478,9 +477,11 @@ test('the timeline shares one date axis and reads without colour: shapes, height
   assert.deepEqual([...new Set([...t.svg.matchAll(/(?:fill|stroke)="([^"]+)"/g)].map(m=>m[1]))].sort(),['none','var(--border)','var(--future)','var(--muted)','var(--paper)','var(--series-0)','var(--text)'].filter(c=>t.svg.includes(`"${c}"`)).sort());
   assert.equal(new Set([2.5,3.5,7,10.5]).size,4);assert.match(t.svg,/height="10.5"|height="7"/);assert.match(renderTimeline(model('full',{period:'12w'}),data.settings,{width:WIDE}).svg,/height="10.5"/);
 });
-test('no label overlaps another or leaves the graph at the print and phone widths',()=>{
-  for(const [kind,period] of CASES)for(const width of [WIDE,NARROW]){
-    const data=reportFixture(kind),{svg}=renderTimeline(model(data,{period}),data.settings,{width});
+// A phone draws each row group on its own, and print draws the timeline at other heights.
+const DRAWINGS=[{width:WIDE},{width:NARROW},...TIMELINE_GROUPS.map(only=>({width:NARROW,only})),{width:WIDE,fill:340},{width:WIDE,fill:560}];
+test('no label overlaps another or leaves the graph at the screen, print and phone sizes',()=>{
+  for(const [kind,period] of [...CASES,[stressFixture(),'first'],[stressFixture(),'12w']])for(const drawing of DRAWINGS){
+    const {width}=drawing,data=typeof kind==='string'?reportFixture(kind):kind,{svg}=renderTimeline(model(data,{period}),data.settings,drawing);if(drawing.only&&!svg)continue;
     const boxes=[...svg.matchAll(/<text x="([\d.]+)" y="([\d.]+)"[^>]*?(text-anchor="end")?>([^<]*)<\/text>/g)].map(m=>{const w=[...m[4]].length*6,x=Number(m[1]);return {l:m[3]?x-w:x,r:m[3]?x:x+w,t:Number(m[2])-8.5,b:Number(m[2])+1,text:m[4]};});
     assert.ok(boxes.length>4);
     for(const [i,a] of boxes.entries()){assert.ok(a.l>=-.5&&a.r<=width+.5,`${kind} ${period} ${width}: ${a.text}`);for(const b of boxes.slice(i+1))assert.ok(!(a.l<b.r-.5&&b.l<a.r-.5&&a.t<b.b-.5&&b.t<a.b-.5),`${kind} ${period} ${width}: ${a.text} / ${b.text}`);}
@@ -495,17 +496,20 @@ test('a long period uses one mark per week and says so; very long names are cut,
   assert.ok(t.used.has('weekly')&&t.used.has('week')&&!t.used.has('value')&&!t.used.has('normal'));assert.match(renderKeyFor(t.used,m,data.settings),/Side effects and body data: each mark is one week\./);
   assert.equal(renderTimeline(model('full',{period:'12w'}),data.settings,{width:WIDE}).used.has('weekly'),false);
   const long=reportFixture('full');long.effect_types.push({id:'own',name:'A very long name for a side effect of my own',active:1,builtin:0});for(const e of long.side_effects)e.effect_id='own';
-  const svg=renderTimeline(model(long),long.settings,{width:NARROW}).svg;assert.match(svg,/>A very long…<\/text>/);
+  assert.match(renderTimeline(model(long),long.settings,{width:WIDE}).svg,/>A very long name…<\/text>/);
+  // A phone has the whole width for the name; a longer one is cut there too.
+  assert.match(renderTimeline(model(long),long.settings,{width:NARROW}).svg,/>A very long name for a side effect of my own<\/text>/);
+  long.effect_types.at(-1).name='x'.repeat(80);assert.match(renderTimeline(model(long),long.settings,{width:NARROW}).svg,/>x{51}…<\/text>/);
 });
-test('each level medicine has its own lane and its own graph, so no line needs a colour to be told apart',()=>{
+test('each level medicine has its own lane and its own sentence, so no line needs a colour to be told apart',()=>{
   const data=reportFixture('full');data.jabs.push(reportDose('2026-11-20','08:30',2.5,9,{id:'second',substance_id:'tirzepatide',brand_id:'mounjaro'}));
   const m=model(data),t=renderTimeline(m,data.settings,{width:WIDE});assert.equal(m.levels.length,2);assert.equal((t.svg.match(/>level, mg<\/text>/g)??[]).length,2);
   const html=sheet(data),level=html.slice(html.indexOf('data-report-section="level"'),html.indexOf('data-report-section="weight"'));
-  assert.equal((level.match(/<path class="history"/g)??[]).length,4,'two medicines at two widths');assert.equal((level.match(/<h4>/g)??[]).length,2);assert.doesNotMatch(level,/class="projection"|>Now</);
+  assert.equal((level.match(/<h4>/g)??[]).length,2);assert.equal((level.match(/<p>On 30 Nov 2026, 20:15: <strong>/g)??[]).length,2);assert.doesNotMatch(level,/<svg/);
 });
 
 // --- Print ---
-const css=read('../public/report.css'),{inner:printCss,rest:screenCss}=printRules(css);
+const css=read('../public/report.css'),{inner:printCss,a4:a4Css,rest:screenCss}=printRules(css);
 test('the print stylesheet: any paper size, light whatever the theme, no controls, rows and headings kept together',()=>{
   assert.match(css,/@page report\{margin:/);assert.doesNotMatch(css,/@page[^{]*\{[^}]*[{;]\s*size:/,'A4 and US Letter: the paper is the person\'s choice');
   assert.match(printCss,/:root:has\(\.report-page\) body\{page:report/);
@@ -514,7 +518,7 @@ test('the print stylesheet: any paper size, light whatever the theme, no control
   const index=read('../public/index.html');assert.ok(index.indexOf('href="/report.css"')>index.indexOf('href="/styles.css"'));
   for(const token of [...read('../public/styles.css').matchAll(/^:root\[data-theme="dark"\]\{([^}]*)\}/gm)][0][1].matchAll(/--(paper|text|muted|border|control|hover|accent|on-accent|future|series-0|now|crosshair):/g))assert.match(light,new RegExp(`--${token[1]}:`),token[1]);
   const hidden=/:root:has\(\.report-page\) :is\(([^{]*)\)\{display:none\}/.exec(printCss)[1];for(const part of ['.sidebar','.mode-bar','main>footer','#message','#connection-state','#dialog-root','.report-options','.report-page>.page-heading'])assert.ok(hidden.split(',').includes(part),part);
-  assert.match(printCss,/\.report-table tr,[^{]*\{break-inside:avoid\}/);assert.match(printCss,/\.report-sheet svg/);assert.match(printCss,/thead\{display:table-header-group\}/);assert.match(printCss,/\.report-section>h3\{break-inside:avoid;break-after:avoid\}/);assert.match(printCss,/\.report-summary:not\(:last-child\)\{break-after:page\}/);
+  assert.match(printCss,/\.report-table tr,[^{]*\{break-inside:avoid\}/);assert.match(printCss,/\.report-sheet svg/);assert.match(printCss,/thead\{display:table-header-group;/);assert.match(printCss,/\.report-section>h3\{break-inside:avoid;break-after:avoid\}/);assert.match(printCss,/\.report-summary:not\(:last-child\)\{break-after:page\}/);
   assert.match(printCss,/\.report-wide\{display:block\}/);assert.match(printCss,/\.report-narrow\{display:none\}/);
 });
 test('every control on the page is inside a part that print leaves out',()=>{
@@ -523,40 +527,44 @@ test('every control on the page is inside a part that print leaves out',()=>{
   const options=html.slice(html.indexOf('<section class="panel report-options"'),html.indexOf('<article class="report-sheet"'));assert.match(options,/data-report-print>Print or save as PDF<\/button>/);
 });
 test('report.css touches only the report, so other pages and their printing are unchanged',()=>{
-  const selectors=[...(screenCss.replace(/\/\*[\s\S]*?\*\//g,'')+printCss).replace(/@page[^{]*\{(?:[^{}]|\{[^{}]*\})*\}/g,'').matchAll(/(?:^|[{}])\s*([^{}@]+)\{/g)].map(m=>m[1].trim());
+  const selectors=[...(screenCss+printCss+a4Css).replace(/\/\*[\s\S]*?\*\//g,'').replace(/@page[^{]*\{(?:[^{}]|\{[^{}]*\})*\}/g,'').matchAll(/(?:^|[{}])\s*([^{}@]+)\{/g)].map(m=>m[1].trim());
   assert.ok(selectors.length>60);for(const selector of selectors)assert.match(selector,/\.report-/,selector);
   assert.doesNotMatch(read('../public/styles.css'),/report-|@media print|@page/);
   // Same two line types as the rest of the app, and no inline style needed under the CSP.
   for(const m of css.matchAll(/(?<!-)\bborder(?:-(?:top|right|bottom|left))?:([^;}]+)/g))assert.ok(['0','1px solid var(--border)','2px solid var(--muted)'].includes(m[1]),m[0]);
   assert.doesNotMatch(screenCss,/#[0-9a-f]{3,8}\b/i,'screen colours come from the theme');
 });
-test('page 1 fits one A4 and one US Letter page in print for one medicine, by a generous height estimate',()=>{
+test('page 1 holds the summary with a filled timeline on A4 and US Letter, by a second, generous height estimate',()=>{
   // Heights in CSS px at the print sizes of report.css (10pt = 13.3px; small text 8.5pt at 1.35 = 15.3px).
-  const small=15.3,pt=4/3,width=688;
+  const small=15.3,pt=4/3;
   const lines=(text,px)=>Math.max(1,Math.ceil([...text].length*5.7/px));
-  function height(kind,values){
-    const data=reportFixture(kind),options=state(values),m=reportModel(data,options,now),html=renderReportSheet(data,m,options,{now}),page=html.slice(0,html.indexOf('class="report-details"'));
-    const {svg}=renderTimeline(m,data.settings,{width:WIDE}),box=Number(/viewBox="0 0 700 (\d+)"/.exec(svg)[1]);
+  // The height of everything but the timeline's drawing, and the drawing made for that paper.
+  function heights(kind,values,paper){
+    const width=PAPERS[paper].width*96/25.4,data=reportFixture(kind),options=state(values),m=reportModel(data,options,now),html=renderReportSheet(data,m,options,{now}),page=html.slice(0,html.indexOf('class="report-details"'));
+    const box=Number(new RegExp(`class="report-print report-print-${paper}"><svg[^>]*viewBox="0 0 700 (\\d+)"`).exec(html)[1]);
     const tiles=[...page.slice(page.indexOf('report-tiles')).split('</dl>')[0].matchAll(/<div>([\s\S]*?)<\/div>/g)].map(t=>{const fine=[...t[1].matchAll(/<dd class="fine">([\s\S]*?)<\/dd>/g)].map(d=>text(d[1]));return small+21+fine.reduce((s,f)=>s+lines(f,144)*small,0)+13;});
     const row=3*small+8,note=options.note?17+options.note.split('\n').reduce((s,l)=>s+Math.ceil(([...l].length||1)*6.2/664)*16.8,0)+20:0;
     const head=24+29+19+26+18,medicines=(small+8)+m.meds.length*row+16*pt,key=Math.ceil(13*105/width)*18+small+8;
-    return head+note+medicines+Math.max(...tiles)+12*pt+12*pt+22+Math.min(423,box*width/700)+key+6*pt+2*small;
+    return {rest:head+note+medicines+Math.max(...tiles)+12*pt+12*pt+22+key+6*pt+2*small,drawing:box*width/700};
   }
-  const A4=(297-26)*96/25.4,LETTER=(279.4-26)*96/25.4;
-  for(const period of ['4w','12w','first'])assert.ok(height('full',{period})<=LETTER,`${period}: ${height('full',{period}).toFixed(0)} of ${LETTER.toFixed(0)}`);
-  assert.ok(height('full',{period:'12w',note:REPORT_NOTE_SAMPLE})<=LETTER,`note: ${height('full',{period:'12w',note:REPORT_NOTE_SAMPLE}).toFixed(0)} of ${LETTER.toFixed(0)}`);assert.ok(height('full',{period:'12w',note:'x'.repeat(400)})<=A4,`${height('full',{period:'12w',note:'x'.repeat(400)}).toFixed(0)} of ${A4.toFixed(0)}`);
-  assert.ok(height('two',{})<=A4,`${height('two',{}).toFixed(0)} of ${A4.toFixed(0)}`);
+  const PAGE={a4:(297-26)*96/25.4,letter:(279.4-26)*96/25.4};
+  for(const paper of ['a4','letter'])for(const [kind,values] of [['full',{}],['full',{period:'12w'}],['full',{period:'first'}],['full',{period:'12w',note:REPORT_NOTE_SAMPLE}],['full',{period:'12w',note:'x y '.repeat(100)}],['two',{}]]){
+    // Close to the page: at most 4% over by this generous estimate (report.css then draws it a little smaller), and no more than 12% of the page left.
+    const {rest,drawing}=heights(kind,values,paper),total=rest+drawing,page=PAGE[paper];
+    assert.ok(total<=page*1.04&&total>=page*.88,`${paper} ${kind} ${JSON.stringify(values)}: ${rest.toFixed(0)} + ${drawing.toFixed(0)} of ${page.toFixed(0)}`);
+    assert.ok(PAPERS[paper].height*96/25.4<=page,'the summary\'s own height is inside the margins');
+  }
 });
 
 // --- Shell, previews and wording ---
 test('shell: the report\'s files are cached and preloaded under the new version',()=>{
-  assert.equal(SHELL_VERSION,'pdf-report-1');assert.equal(SHELL_PATHS.length,69);for(const path of ['/report.css','/lib/report.js','/lib/report-ui.js'])assert.ok(SHELL_PATHS.includes(path),path);
+  assert.equal(SHELL_VERSION,'report-5-1');assert.equal(SHELL_PATHS.length,69);for(const path of ['/report.css','/lib/report.js','/lib/report-ui.js'])assert.ok(SHELL_PATHS.includes(path),path);
   assert.equal(shellType('/report.css','text/css; charset=utf-8'),true);const index=read('../public/index.html');assert.match(index,/<link rel="modulepreload" href="\/lib\/report\.js">/);assert.match(index,/<link rel="modulepreload" href="\/lib\/report-ui\.js">/);
   // No server file knows the report: no endpoint, no migration.
   const walk=dir=>readdirSync(new URL(dir,import.meta.url),{withFileTypes:true}).flatMap(f=>f.isDirectory()?walk(dir+f.name+'/'):[dir+f.name]);
   for(const file of walk('../server/'))assert.doesNotMatch(read(file),/lib\/report|report-ui|#report|\/report\b/,file);assert.equal(readdirSync(new URL('../migrations/',import.meta.url)).length,38);
 });
-test('previews: eleven report pages, static, with every section on the full print page and none of the absent ones on the sparse page',()=>{
+test('previews: eighteen report pages, static, with every section on the full print page and none of the absent ones on the sparse page',()=>{
   const dir=new URL('../../previews/report/',import.meta.url);assert.deepEqual(readdirSync(dir).filter(n=>n.endsWith('.html')).sort(),REPORT_PAGES.map(([name])=>name+'.html').sort());
   const pages=Object.fromEntries(REPORT_PAGES.map(([name])=>[name,readFileSync(new URL(name+'.html',dir),'utf8')]));
   for(const [name,html] of Object.entries(pages)){assert.doesNotMatch(html,/<script\b|<form\b|\shref="|\ssrc="|undefined|NaN|\[object/,name);assert.equal((html.match(/<h1\b/g)??[]).length,1,name);assert.match(html,/Not medical advice\./,name);}
@@ -572,9 +580,10 @@ test('previews: eleven report pages, static, with every section on the full prin
   assert.doesNotMatch(css+read('../public/styles.css')+read('../public/lib/report-ui.js'),/report-paper/);
   // Live pages: the live stylesheets, with only the sizes that follow the viewport height taken out of styles.css.
   const live=read('../public/styles.css');assert.match(live,/min-height:100dvh/);
-  for(const name of ['08-report-live-print-full','09-report-live-print-dark-since-first-dose']){assert.ok(pages[name].includes(`${withoutViewportHeight(live)}${css}`),name);assert.doesNotMatch(pages[name],/\d(?:d|s|l)?vh\b/,name);}
+  const LIVE=REPORT_PAGES.filter(([,{live}])=>live).map(([name])=>name);assert.equal(LIVE.length,8);
+  for(const name of LIVE){assert.ok(pages[name].includes(`${withoutViewportHeight(live)}${css}`),name);assert.doesNotMatch(pages[name],/\d(?:d|s|l)?vh\b/,name);}
   const changed=live.split('\n').filter((l,i)=>l!==withoutViewportHeight(live).split('\n')[i]);assert.ok(changed.length>0&&changed.every(l=>/\d(?:d|s|l)?vh\b/.test(l)));assert.equal(withoutViewportHeight(css),css,'report.css has none');
-  assert.match(pages['01-report-phone-390'],/@container preview \(max-width:640px\)/);assert.match(pages['10-settings-report-entry-390'],/<h2>Report for your doctor or coach<\/h2>/);
+  assert.match(pages['01-report-phone-390'],/@container preview \(max-width:640px\)/);assert.match(pages['10-settings-report-entry-390'],/<div class="settings-tab" id="settings-tab-report" data-settings-tab="report"><section class="panel settings-report"><h2>Report for your doctor or coach<\/h2>/);
 });
 test('wording: British English, no em dash, no exclamation mark, no advice, and the app\'s own words',()=>{
   for(const file of ['report.js','report-ui.js']){const source=read('../public/lib/'+file);assert.doesNotMatch(source,/\u2014|dose[ -]?steps?\b/i,file);for(const m of source.matchAll(/'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"/g))assert.doesNotMatch(m[1]??m[2],/[a-z]!(?:\s|$)|\bcolor(?!-|:)\b|\bmedication is|\bshould\b/i,m[0]);}

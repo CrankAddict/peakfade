@@ -53,8 +53,9 @@ let clearOverviewMenu=()=>{};
 let weightCrosshair=null,clearWeightChart=()=>{};
 let dataGeneration=0, deletionComplete=false;
 let supportDraft=null,quickCheckInDraft={};
-// The report's choices, with the name and note typed for it: this window's memory only.
-let reportState=null;
+// The report's choices, with the name and note typed for it: this window's memory only. reportHash is
+// the address it was opened with, so a redraw never applies Recap's period a second time.
+let reportState=null,reportHash=null;
 let dataRequest=0;
 let averageSave=null, averageRevision=0, lastAverage='off';
 const STALE_VIEW_MS=30*60*1000;
@@ -304,7 +305,7 @@ async function refreshDue(){
   if(viewer.followed||wakeReading||refreshWanted||Date.now()-lastWakeRead<5000)return;
   if(loadedAt!==null&&Date.now()-loadedAt>=STALE_VIEW_MS)return wakeSession(true);
   const displayRevision=averageRevision,request=++dataRequest,generation=dataGeneration;let next=await api('bootstrap');
-  if(next.api_enabled&&next.metric_weights_cursor)next=await logsUI.loadMetricWeights(next,api,()=>generation===dataGeneration&&request===dataRequest&&!deletionComplete);
+  if(next.metric_weights_cursor)next=await logsUI.loadMetricWeights(next,api,()=>generation===dataGeneration&&request===dataRequest&&!deletionComplete);
     if(next.wellness_cursor)next=await loadWellness(next,api,()=>generation===dataGeneration&&request===dataRequest&&!deletionComplete);
   if(request!==dataRequest||generation!==dataGeneration||deletionComplete)return;
   measurementRequest++;measurementPending=null;
@@ -381,6 +382,7 @@ function draw() {
   }
   if(tab==='settings'&&page!=='settings')clearKeySecret(data.api_keys);
   tab = ['home','plan','all-entries','jabs','settings','wellness','recap','vials','sources','support','report'].includes(page) ? page : 'home';
+  if(tab!=='report')reportHash=null;
   // Wellness shows Recap's day grid and shares its period selection. Without the
   // bootstrap measurement summary its grid reads the loaded rows directly.
   const clock=Date.now();
@@ -394,7 +396,7 @@ function draw() {
   if(tab==='report'){
     // A redraw (a refresh after a long pause) keeps the field in use and what was typed.
     const typing=document.activeElement?.dataset?.reportField,caret=document.activeElement?.selectionStart;
-    reportState??=reportUI.newReportState();
+    if(!reportState||reportHash!==location.hash){reportState??=reportUI.newReportState();reportHash=location.hash;reportUI.openReport(reportState,reportHash,data.settings,clock);}
     const at=Date.now(),model=reportUI.reportModel(data,reportState,at);
     root.innerHTML=shell(reportUI.renderReport(data,reportState,{now:at,model}),'report');document.title=pageTitle(reportUI.reportTitle(model));ownPicker();
     reportUI.bindReport(root,{data,state:reportState,now:()=>Date.now(),current,print:()=>{if(typeof window.print==='function')window.print();else message('This browser cannot print from the page. Use its own menu to print or share.');},retitle:text=>{document.title=pageTitle(text);}});
@@ -666,7 +668,7 @@ async function load({automatic=false}={}) {
     const current=()=>generation===dataGeneration&&request===dataRequest&&!deletionComplete;
     if(!followed)reads=startOwnReads(next,run);
     // Weight and wellness pages do not depend on each other: page both at once.
-    const [weights,wellness]=await Promise.allSettled([next.api_enabled&&next.metric_weights_cursor?logsUI.loadMetricWeights(next,api,current):null,next.wellness_cursor?loadWellness(next,api,current):null]);
+    const [weights,wellness]=await Promise.allSettled([next.metric_weights_cursor?logsUI.loadMetricWeights(next,api,current):null,next.wellness_cursor?loadWellness(next,api,current):null]);
     if(weights.status==='rejected')throw weights.reason;
     if(wellness.status==='rejected')throw wellness.reason;
     if(weights.value)next={...next,daily_metric_values:weights.value.daily_metric_values,metric_weights_cursor:weights.value.metric_weights_cursor};

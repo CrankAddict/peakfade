@@ -433,7 +433,7 @@ test('410a app: from Overview, Plan a dose and Edit plan open the plan editor on
 
 // Shell and review pages.
 test('shell: dose-options-1 is the cache version; the day view module stays in the cached shell and the preload list',()=>{
-  assert.equal(SHELL_VERSION,'pdf-report-1');assert.ok(SHELL_PATHS.includes('/lib/day-view.js'));assert.equal(SHELL_PATHS.length,69);
+  assert.equal(SHELL_VERSION,'report-5-1');assert.ok(SHELL_PATHS.includes('/lib/day-view.js'));assert.equal(SHELL_PATHS.length,69);
   assert.ok(read('../public/index.html').includes('<link rel="modulepreload" href="/lib/day-view.js">'));
   assert.match(read('../public/app.js'),/^import \* as dayView from '\.\/lib\/day-view\.js';$/m);
 });

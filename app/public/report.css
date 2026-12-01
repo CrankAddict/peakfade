@@ -1,6 +1,6 @@
 /* The printable report for a doctor or coach (pdf-report-1). On screen it follows the app's theme.
-   In print it is always light, leaves out every control, keeps headings with their content and
-   never splits a table row. Every rule is limited to the report page, so printing any other page
+   In print it is always light, leaves out every control, fills page 1, keeps headings with their first
+   content and never splits a table row or a graph. Every rule is limited to the report page, so printing any other page
    is unchanged. The colours on screen and the base styles come from styles.css. */
 .report-page [hidden]{display:none}
 .report-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
@@ -42,6 +42,9 @@
 .report-timeline{margin:16px 0 0}
 .report-svg{display:block;width:100%;height:auto}
 .report-narrow{display:none;max-width:440px}
+.report-print{display:none}
+.report-group+.report-group{margin-top:16px}
+.report-group .fine{margin:4px 0 0;line-height:1.4}
 .report-key{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:14px;margin-top:4px}
 .report-key>span{display:inline-flex;align-items:center;gap:5px}
 .report-symbol{flex:none}
@@ -88,18 +91,53 @@
   .report-tiles,.report-facts,.report-medicines{margin:6pt 0;gap:8pt}
   .report-table th,.report-table td{padding-top:3pt;padding-bottom:3pt}
   .report-timeline{margin-top:8pt}
-  .report-timeline .report-svg{max-height:112mm}
+  .report-timeline .report-svg{max-height:190mm}
   .report-footer{margin-top:6pt}
   .report-footer p{display:inline}
   .report-summary:not(:last-child){break-after:page}
   .report-details{margin:0}
+  /* Page 1 is as tall as the paper leaves between the margins: US Letter here, A4 in the block below. The
+     timeline drawn for that paper takes the space left, and shrinks rather than start a second page. A report
+     with too little room for it (report-over) prints one graph per row group instead, as many as page 1 holds,
+     and has no page break of its own after the summary. */
+  .report-fill-letter{display:flex;flex-direction:column;height:251mm}
+  .report-fill-letter>*{flex:none}
+  .report-fill-letter>.report-timeline{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+  .report-fill-letter>.report-timeline>*{flex:none}
+  .report-fill-letter .report-drawing{display:none}
+  .report-fill-letter>.report-timeline>.report-print-letter{display:block;flex:0 1 auto;min-height:0}
+  .report-fill-letter>.report-timeline .report-svg{max-height:100%}
+  .report-fill-letter>.report-footer{margin-top:auto;padding-top:6pt}
+  .report-summary.report-over:not(:last-child){break-after:auto}
+  .report-over+.report-details{margin-top:16pt}
+  .report-over .report-drawing{display:none}
+  .report-over .report-print-over{display:block}
+  .report-over .report-timeline{break-inside:auto}
+  .report-timeline figcaption{break-after:avoid}
   .report-section{margin-top:16pt}
   .report-section:first-child{margin-top:0}
   .report-section>h3{break-inside:avoid;break-after:avoid}
   .report-section>h3::after{content:"";display:block;height:48pt;margin-bottom:-48pt}
-  .report-section:is([data-report-section="plan"],[data-report-section="amounts"],[data-report-section="weight"],[data-report-section="effects"],[data-report-section="feelings"],[data-report-section="body"]){break-inside:avoid}
-  .report-table thead{display:table-header-group}
-  .report-table tr,.report-sheet svg,.report-sheet figure,.report-level,.report-notes>div,.report-tiles>div,.report-sheet [data-report-note]{break-inside:avoid}
+  .report-table thead{display:table-header-group;break-inside:avoid;break-after:avoid}
+  .report-table tr,.report-sheet svg,.report-sheet figure,.report-level,.report-facts,.report-tiles>div,.report-sheet [data-report-note]{break-inside:avoid}
+  .report-table tbody>tr:first-child{break-before:avoid}
+  .report-level h4,.report-notes dt{break-after:avoid}
+  .report-notes dd{orphans:3;widows:3}
   .report-section>.fine,.report-footer{break-before:avoid}
   .report-sheet svg{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}
+/* A4 by its shape, whether a browser measures the sheet or the area inside the margins. A browser that measures
+   its window instead keeps the US Letter height above, which fits both. */
+@media print and (min-aspect-ratio:2/3) and (max-aspect-ratio:18/25) and (min-height:900px){
+  .report-fill-a4{display:flex;flex-direction:column;height:269mm}
+  .report-fill-a4>*{flex:none}
+  .report-fill-a4>.report-timeline{flex:0 1 auto;min-height:0;display:flex;flex-direction:column}
+  .report-fill-a4>.report-timeline>*{flex:none}
+  .report-fill-a4 .report-drawing{display:none}
+  .report-fill-a4>.report-timeline>:is(.report-print-letter,.report-print-over){display:none}
+  .report-fill-a4>.report-timeline>.report-print-a4{display:block;flex:0 1 auto;min-height:0}
+  .report-fill-a4>.report-timeline .report-svg{max-height:100%}
+  .report-fill-a4>.report-footer{margin-top:auto;padding-top:6pt}
+  .report-summary.report-fill-a4:not(:last-child){break-after:page}
+  .report-fill-a4+.report-details{margin-top:0}
 }

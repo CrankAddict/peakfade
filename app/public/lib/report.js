@@ -17,8 +17,8 @@ const PERIOD_DAYS=Object.freeze({'4w':28,'12w':84});
 export const REPORT_MAX_DAYS=3650,NAME_LENGTH=80,NOTE_LENGTH=400;
 // From this many days each mark on the timeline is one week instead of one day.
 export const WEEKLY_FROM_DAYS=127;
-// What the person chose, in memory only (app.js drops it with the rest of the viewed data).
-export const newReportState=()=>({period:'4w',from:'',to:'',excluded:new Set(),notes:false,name:'',note:''});
+// What the person chose, and where the report was opened from, in memory only (app.js drops it with the rest of the viewed data).
+export const newReportState=()=>({period:'4w',from:'',to:'',excluded:new Set(),notes:false,name:'',note:'',origin:'settings'});
 
 // The first instant of a local day; some zones change their clocks at midnight.
 export function dayStart(day,zone){

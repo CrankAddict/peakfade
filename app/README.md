@@ -1,5 +1,27 @@
 # Peakfade
 
+## Report round 5: print fill, phone timeline, placement (17a, 18a, 19a, report-5-1)
+
+The report's figures and sentences are unchanged; `test/report-5.test.mjs` holds digests of them, and of the wide timeline, from the round before.
+
+**Print fill (17a).** Page 1 is still the summary alone. Print has its own drawing of the timeline for A4 and for US Letter, as tall as page 1 has room for: `pageOneSpace` in `public/lib/report-ui.js` estimates the height of everything else on the page from its text, and `renderTimeline(…, {fill})` gives the rest to the rows, five parts for HRV, resting heart rate and sleep to one for level and weight, up to a limit for each. In `report.css` page 1 is a column of a fixed height (251 mm, A4 269 mm) in which the drawing may shrink, so an estimate that is a little off never starts a second page. A4 is recognised by the page's shape in a media query of its own; a browser that measures its window instead gets the US Letter height, which fits both. A crowded page (three medicines) first closes the gaps, then lowers level and weight, and the body rows last. With less room than 75% of that (`report-over`, for example three medicines and a note on US Letter), print draws one graph per row group instead, as many as page 1 holds, and the details follow without a page break of their own. From page 2 a section may break after its first content: headings stay with it, and table rows, the weight figures and graphs never split. Long notes may continue on the next page.
+
+**Repeated graphs (18a).** The Estimated level and Weight sections have no graph and no key, on screen and in print. The level sentence, the weight figures and the lines that still apply stay ("Dots mark doses taken." went with its graph).
+
+**Phone timeline (17a).** Up to 640 px the timeline is one graph per row group (`TIMELINE_GROUPS`: dose and level, weight, side effects, body data), each with its own dates and, below it, its own part of the key. Names stand above their rows, the plot has the full width, the numbers stand above and below the plot, and the body rows are 72 units high instead of 26. The last dose band always has its label: in full, as the amount alone, or above the band. Wide screens keep the side names and one key.
+
+**Placement (19a).** The report has its own Settings tab ("Report", `#settings/report`), and links on Recap ("Print a report for this period") and Plan ("Print a report for your doctor or coach"), all for the owner only. The address says where it was opened from, so the back link returns there: `#report`, `#report/plan`, and `#report/recap/<from>/<to>` with the dates Recap shows, up to today (`reportRoute`, `openReport`). The last 4 weeks open as that choice, any other dates as Custom dates. `app.js` applies an address once per visit, so a redraw keeps a later choice.
+
+**Heavy examples (17a).** `scripts/report-stress-fixtures.mjs` is one made-up person with a heavy year; `previews/report/12-stress-one-year` to `17-stress-everything` keep the live stylesheets for a real browser print, and `18-stress-everything-phone-390` is a phone (`node scripts/preview.mjs --only=report`).
+
+No migration, endpoint, server source, REST or MCP change; `mcp-ui/resource.json` inlines none of the files changed in this round. The shell is `report-5-1` (69 static URLs, unchanged list). Tests: `test/report-5.test.mjs` and `test/report.test.mjs`.
+
+## Imported weights and Recap's start with the API switch off (16a, api-off-fixes-1)
+
+Rule 8a (Garmin and Intervals.icu values show whenever they are enabled, also while the API switch is off; values from keys and AI connections follow the switch) now also holds in two places it missed. **Weights:** the bootstrap carries the oldest 256 imported weights, and the later pages were read only with the switch on, so newer weights were missing in Wellness, Overview, All entries, Recap and the report. `loadMetricWeights` in `public/lib/daily-metrics.js` now also reads them with the switch off when Garmin or Intervals.icu is enabled, and those pages keep only the values `effectiveWeights` shows (`providerShown`); `app.js` leaves the decision to it at load and at Overview's refresh. With neither enabled nothing more is read. **Recap:** `recapHistoryStart` in `public/lib/recap.js` counts loaded Garmin and Intervals.icu values with the switch off; the summary's `first_date` covers every source, so it still counts only with the switch on.
+
+The server is unchanged: the app's bootstrap and `measurements` reads never depended on the switch, for the owner or a coach. With the switch on (as in source) nothing changes. No migration, endpoint, REST or MCP change. `mcp-ui/resource.json` is rebuilt because it inlines `daily-metrics.js` and `recap.js`; the chart it draws is unchanged. The shell is `api-off-fixes-1` (69 static URLs, unchanged list). Tests: `test/api-off-fixes.test.mjs`.
+
 ## Typed amounts: ask when 5,000 can mean two things (60548, 60572, 60579, pdf-report-1)
 
 A typed "5,000" or "5.000" was saved as 5, because either mark was read as the decimal mark. Now a newly typed or pasted amount that is exactly one comma or point followed by three digits, with 1 to 999 before it (5,000, 1.125, 12.345), is asked about directly under its field: "Which amount did you mean?", with "Use 5000 IU" and "Use 5 IU". A fraction is labelled "(decimal)" and shown in the device's decimal mark. Choosing fills the field; only the form's own button saves. Until it is answered, the form sends nothing, keeps the draft and focuses the first choice.

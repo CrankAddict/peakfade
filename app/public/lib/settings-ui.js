@@ -6,7 +6,7 @@ import { renderOwnEffects, scrollRow } from './logs-ui.js';
 import { attribution } from './coach-history.js';
 const selected=(a,b)=>a===b?' selected':'';
 // Settings tabs (Daniel, 21 Nov 2026), each with its own address; #settings is General.
-export const SETTINGS_TABS=[['general','General'],['reminders','Reminders'],['medicines','Medicines'],['connections','Connections'],['account','Account']];
+export const SETTINGS_TABS=[['general','General'],['reminders','Reminders'],['medicines','Medicines'],['connections','Connections'],['report','Report'],['account','Account']];
 // Older section links, Garmin's redirects back and the connection guide land on
 // the tab that now holds their section.
 const SECTION_TABS=new Map([['sites','medicines'],['effects','medicines'],['connect','connections'],['coaching','connections'],['api-keys','connections'],['measurements','connections'],['garmin','connections'],['garmin-error','connections'],['garmin-linked','connections'],
