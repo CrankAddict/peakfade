@@ -1,5 +1,11 @@
 # Peakfade deployment
 
+## The Report tab opens the report (report-tab-1)
+
+Public files only, plus the shell version the Worker bundles: no migration (the database stays at 0038), no secret, binding, cron, dependency, endpoint or external-request change. It builds on settings-fixes-2, which is live. Changed: `public/lib/settings-ui.js` (the Report tab links to `#report`; `#settings/report` is no Settings tab), `public/lib/report-ui.js` (no back link when opened from Settings), `public/app.js` (forwards `#settings/report` to `#report`; from Settings the report stands under the Settings menu), `public/report.css` (the menu is not printed) and the shell version `report-tab-1`. Rollback is a plain redeploy of settings-fixes-2.
+
+After deploying, on the operator's own account: Settings > Report opens the report under the Settings menu on phone and laptop; Recap's and Plan's links still open it with their back link; a print shows no menu.
+
 ## Settings tabs on a phone, centered (34a, settings-fixes-2)
 
 Public files only, plus the shell version the Worker bundles: no migration (the database stays at 0038), no secret, binding, cron, dependency, endpoint or external-request change. It builds on settings-fixes-1, which is live. Changed: the one Settings-only phone rule in `public/styles.css` and the shell version `settings-fixes-2` in `public/lib/shell-cache-classic.js` (69 static URLs, unchanged list), so phones fetch the new stylesheet. Rollback is a plain redeploy of settings-fixes-1.

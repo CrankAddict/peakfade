@@ -366,7 +366,8 @@ function draw() {
   if(deletionComplete)return;
   // A full redraw renders from data and rebinds; a held fill waits for the next load.
   heldFills.clear();
-  const canonical=logsUI.canonicalLogHash(location.hash);
+  // #settings/report was the Report tab's address; the tab now opens the report itself.
+  const canonical=logsUI.canonicalLogHash(location.hash).replace(/^#settings\/report$/,'#report');
   if(canonical!==location.hash)history.replaceState(null,'',canonical);
   if(invitationPage!==canonical){coachUI.clearInvitationNotice(actorCoaching);invitationPage=canonical;dialogRoot.querySelector('#mode-selector')?.refreshMode?.();}
   if(!data||viewer.followed&&!viewer.interactive){viewState();return;}
@@ -398,7 +399,10 @@ function draw() {
     const typing=document.activeElement?.dataset?.reportField,caret=document.activeElement?.selectionStart;
     if(!reportState||reportHash!==location.hash){reportState??=reportUI.newReportState();reportHash=location.hash;reportUI.openReport(reportState,reportHash,data.settings,clock);}
     const at=Date.now(),model=reportUI.reportModel(data,reportState,at);
-    root.innerHTML=shell(reportUI.renderReport(data,reportState,{now:at,model}),'report');document.title=pageTitle(reportUI.reportTitle(model));ownPicker();
+    // From Settings the report stands under the Settings menu, Report open (Daniel 60776).
+    const subnav=reportState.origin==='settings'?settingsNavigation('report',settingsView(data,{now:at,tab:'report'}).tabs):'';
+    root.innerHTML=shell(reportUI.renderReport(data,reportState,{now:at,model}),'report',{subnav});document.title=pageTitle(reportUI.reportTitle(model));ownPicker();
+    clearScrollRows=logsUI.bindScrollRows(root);
     reportUI.bindReport(root,{data,state:reportState,now:()=>Date.now(),current,print:()=>{if(typeof window.print==='function')window.print();else message('This browser cannot print from the page. Use its own menu to print or share.');},retitle:text=>{document.title=pageTitle(text);}});
     if(typing){const field=root.querySelector(`[data-report-field="${typing}"]`);field?.focus?.({preventScroll:true});if(['name','note'].includes(typing))field?.setSelectionRange?.(caret,caret);}
     return;

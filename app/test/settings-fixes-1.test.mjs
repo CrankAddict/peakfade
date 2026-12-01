@@ -215,7 +215,7 @@ function layout(width,{font=14,source=css}={}){
 }
 const lineWidth=(line,gap,font=14)=>line.reduce((sum,name)=>sum+WORDS[name]*font/14,0)+(line.length-1)*gap;
 test('29a, 34a: on phones the six tabs stand centered in two rows of three, each at its own width with even 36 px gaps, and nothing scrolls sideways',()=>{
-  assert.equal(SETTINGS_TABS.length,6);assert.deepEqual(menu().links.map(a=>a.attrs.href),['#settings','#settings/reminders','#settings/medicines','#settings/connections','#settings/report','#settings/account']);
+  assert.equal(SETTINGS_TABS.length,6);assert.deepEqual(menu().links.map(a=>a.attrs.href),['#settings','#settings/reminders','#settings/medicines','#settings/connections','#report','#settings/account']);
   assert.match(css,/@media\(max-width:760px\)\{[^\n]*main\{padding:22px 20px 18px\}/);
   assert.match(css,/\.settings-navigation\.log-navigation::after\{content:'';flex-basis:100%;order:1;height:0\}\.settings-navigation\.log-navigation>:nth-child\(n\+4\)\{order:2\}/,'the break after the third tab');
   for(const width of [360,390,412,430,480,500]){
@@ -272,7 +272,7 @@ test('previews: ten static review pages for the tabs and for Connections with th
   assert.match(page('10-connections-switch-on-390'),/<strong>Morning Shortcut<\/strong>/);
 });
 test('shell version, docs and wording',()=>{
-  assert.equal(SHELL_VERSION,'settings-fixes-2');assert.equal(SHELL_PATHS.length,69);
+  assert.equal(SHELL_VERSION,'report-tab-1');assert.equal(SHELL_PATHS.length,69);
   assert.equal(readdirSync(new URL('../migrations/',import.meta.url)).length,38,'no migration');
   const dash=String.fromCharCode(0x2014);for(const path of ['../public/lib/metric-ui.js','../server/worker.js','../scripts/settings-fixes-1-previews.mjs','./settings-fixes-1.test.mjs'])assert.ok(!read(path).includes(dash),path);
   for(const path of ['../README.md','../DEPLOY.md'])assert.match(read(path),/settings-fixes-1/);

@@ -293,7 +293,7 @@ test('459a wording and versions: short labels that name the two lines, no advice
   const {plot} = setup(), html = plannerUI.draftPlotMarkup(plot, NOW + 5 * DAY), text = html.replace(/<[^>]+>/g, ' ');
   for (const words of ['Current plan', 'With this change', 'A fainter line shows the current plan.']) assert.ok(html.includes(words), words);
   assert.doesNotMatch(text + read('../public/lib/planner-ui.js').match(/export const CURRENT_PLAN=[^;]+;/)[0], /better|worse|recommend|suggest|should|advice|optimal|ideal|instead|try /i);
-  assert.equal(SHELL_VERSION, 'settings-fixes-2'); assert.equal(SHELL_PATHS.length, 69);
+  assert.equal(SHELL_VERSION, 'report-tab-1'); assert.equal(SHELL_PATHS.length, 69);
   assert.doesNotMatch(read('../public/lib/chart.js'), /plan-current|459a/); assert.doesNotMatch(read('../mcp-ui/resource.json'), /plan-current|Current plan/);
 });
 

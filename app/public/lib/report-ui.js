@@ -529,8 +529,9 @@ export function renderReportOptions(model,state){
     <p class="fine">In the print window, choose Save as PDF. On iPhone or iPad, share the print preview and save it to Files. Colour is not needed.</p></section>`;
 }
 // Where the report was opened from, and where its back link goes: #report from Settings, #report/plan
-// from Plan, and #report/recap/from/to from Recap with the dates Recap showed.
-const ORIGINS=Object.freeze({settings:['#settings/report','Back to Settings'],recap:['#recap','Back to Recap'],plan:['#plan','Back to Plan']});
+// from Plan, and #report/recap/from/to from Recap with the dates Recap showed. From Settings the page
+// stands under the Settings menu with Report open, so it has no back link (Daniel 60776).
+const ORIGINS=Object.freeze({recap:['#recap','Back to Recap'],plan:['#plan','Back to Plan']});
 export function reportRoute(hash){
   const [page,origin,from,to]=String(hash??'').replace(/^#/,'').split('/');
   if(page!=='report')return null;
@@ -547,10 +548,11 @@ export function openReport(state,hash,{timezone},now=Date.now()){
   else Object.assign(state,{period:'custom',from,to});
 }
 export function renderReport(data,state,{now=Date.now(),model=reportModel(data,state,now)}={}){
-  const [back,text]=ORIGINS[state.origin]??ORIGINS.settings;
-  return `<div class="report-page"><header class="page-heading"><div><h1>${REPORT_NAME}</h1><p class="muted"><a href="${back}">${text}</a></p></div></header><div class="report-layout">${renderReportOptions(model,state)}${renderReportSheet(data,model,state,{now})}</div></div>`;
+  const [back,text]=ORIGINS[state.origin]??[];
+  return `<div class="report-page"><header class="page-heading"><div><h1>${REPORT_NAME}</h1>${back?`<p class="muted"><a href="${back}">${text}</a></p>`:''}</div></header><div class="report-layout">${renderReportOptions(model,state)}${renderReportSheet(data,model,state,{now})}</div></div>`;
 }
-// The Settings section, on its own tab (19a).
+// The Settings section, on its own tab (19a). The menu's Report link opens the report itself (settingsHref),
+// so this panel only keeps the tab in the owner's list.
 export const reportSettings=()=>`<section class="panel settings-report"><h2>${REPORT_NAME}</h2><p>A summary of your doses, estimated level, weight, side effects and body data to print or save as PDF. <a href="#report">Open the report</a>.</p></section>`;
 
 // Options repaint the sheet in place, so a field in use keeps its focus. Typing a name or note

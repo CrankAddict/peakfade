@@ -65,14 +65,15 @@ test('Without the API switch or Garmin, Connections keeps Coaching; without own 
 });
 
 test('Every Settings link maps to its tab: the six tab addresses, older section links, Garmin returns and anything else',()=>{
-  const table={'#settings':'general','#settings/general':'general','#settings/reminders':'reminders','#settings/medicines':'medicines','#settings/connections':'connections','#settings/report':'report','#settings/account':'account',
+  const table={'#settings':'general','#settings/general':'general','#settings/reminders':'reminders','#settings/medicines':'medicines','#settings/connections':'connections','#settings/report':null,'#settings/account':'account',
     '#settings/sites':'medicines','#settings/effects':'medicines','#settings/connect':'connections','#settings/coaching':'connections','#settings/api-keys':'connections','#settings/measurements':'connections',
     '#settings/garmin':'connections','#settings/garmin-error':'connections','#settings/garmin-linked':'connections',
     '#settings/intervals':'connections','#settings/intervals-error':'connections','#settings/intervals-scope':'connections','#settings/intervals-linked':'connections',
     '#settings/unknown':'general','#settings/constructor':'general','#settings/__proto__':'general','#settings/':'general'};
   for(const [hash,tab] of Object.entries(table))assert.equal(settingsRoute(hash),tab,hash);
   for(const hash of ['#home','#doses','#support','#invitations','#sources/your-data','#settingsx','','#'])assert.equal(settingsRoute(hash),null,hash);
-  assert.deepEqual(SETTINGS_TABS.map(([id])=>settingsHref(id)),['#settings','#settings/reminders','#settings/medicines','#settings/connections','#settings/report','#settings/account']);
+  // Daniel 60776: the Report tab opens the report itself (#report); its older address is forwarded there by app.js.
+  assert.deepEqual(SETTINGS_TABS.map(([id])=>settingsHref(id)),['#settings','#settings/reminders','#settings/medicines','#settings/connections','#report','#settings/account']);
   // Every #settings link written in the app and the server is in the table: a new one must be mapped here.
   const sources=[...readdirSync(new URL('../public/lib/',import.meta.url)).map(name=>'../public/lib/'+name),'../public/app.js','../public/login.js','../public/sw.js','../public/index.html',...readdirSync(new URL('../server/',import.meta.url)).filter(n=>n.endsWith('.js')).map(n=>'../server/'+n),...readdirSync(new URL('../server/garmin/',import.meta.url)).map(n=>'../server/garmin/'+n)];
   const found=new Set();
@@ -86,7 +87,7 @@ test('Every Settings link maps to its tab: the six tab addresses, older section 
 
 test('Settings menu: the Logbook menu row, classes and link behaviour, with the main nav keeping Settings',()=>{
   const menu=settingsNavigation('medicines');
-  assert.equal(menu,scrollRow('<nav class="log-navigation settings-navigation" data-scroll-strip data-settings-nav aria-label="Settings"><a href="#settings">General</a><a href="#settings/reminders">Reminders</a><a href="#settings/medicines" aria-current="page">Medicines</a><a href="#settings/connections">Connections</a><a href="#settings/report">Report</a><a href="#settings/account">Account</a></nav>'));
+  assert.equal(menu,scrollRow('<nav class="log-navigation settings-navigation" data-scroll-strip data-settings-nav aria-label="Settings"><a href="#settings">General</a><a href="#settings/reminders">Reminders</a><a href="#settings/medicines" aria-current="page">Medicines</a><a href="#settings/connections">Connections</a><a href="#report">Report</a><a href="#settings/account">Account</a></nav>'));
   // Same wrapper and classes as the Logbook menu, so the same rules style and scroll it on phone and laptop.
   const logbook=logNavigation('jabs');
   for(const part of ['<div class="scroll-row" data-scroll-row data-hidden-start="false" data-hidden-end="false"><span class="scroll-cue scroll-start" aria-hidden="true">←</span><nav class="log-navigation','data-scroll-strip','</nav><span class="scroll-cue scroll-end" aria-hidden="true">→</span></div>'])assert.ok(logbook.includes(part)&&menu.includes(part),part);
@@ -185,7 +186,7 @@ test('Switching tab opens it in place: no redraw, an unsaved form on the tab lef
   h.root._html=h.root._html.replace('<button class="primary">Save display settings</button>','<input name="draft-marker" value="Typed, not saved"><button class="primary">Save display settings</button>');
   h.root.dispatch('input',{target:{closest:selector=>selector==='form'?{}:null}});assert.equal(h.run('dirty'),true);
   const draws=h.draws(),patches=h.root.patches,rows=h.run('clearScrollRows');
-  for(const tab of ['reminders','medicines','connections','report','account']){
+  for(const tab of ['reminders','medicines','connections','account']){
     menuClick(h,settingsHref(tab));go(h,settingsHref(tab));
     assert.deepEqual(shownTabs(h.root.innerHTML),[tab]);assert.deepEqual(menuCurrent(h.root.innerHTML),[settingsHref(tab)]);
   }
@@ -196,6 +197,10 @@ test('Switching tab opens it in place: no redraw, an unsaved form on the tab lef
   // Nearby case: leaving Settings is a page change and draws, as before.
   go(h,'#home');assert.equal(h.draws(),draws+1);assert.doesNotMatch(h.root.innerHTML,/draft-marker|data-settings-nav/);
   go(h,'#settings/reminders');assert.equal(h.draws(),draws+2);assert.deepEqual(shownTabs(h.root.innerHTML),['reminders']);assert.deepEqual(menuCurrent(h.root.innerHTML),['#settings/reminders']);
+  // Daniel 60776: Report opens the report page itself, under the same menu with Report open, like a page change.
+  menuClick(h,settingsHref('report'));go(h,settingsHref('report'));assert.equal(h.draws(),draws+3);
+  assert.match(h.root.innerHTML,/<div class="report-page">/);assert.deepEqual(shownTabs(h.root.innerHTML),[]);assert.deepEqual(menuCurrent(h.root.innerHTML),['#report']);
+  go(h,'#settings/account');assert.equal(h.draws(),draws+4);assert.deepEqual(shownTabs(h.root.innerHTML),['account']);assert.deepEqual(menuCurrent(h.root.innerHTML),['#settings/account']);
 });
 
 test('A section read that arrives while another tab is open fills its section in place on its own hidden tab',async()=>{

@@ -73,7 +73,7 @@
 @media print{
   :root:has(.report-page){color-scheme:light;--paper:#ffffff;--text:#292928;--muted:#4a4946;--border:#85847e;--control:#ffffff;--hover:#efeeea;--accent:#176655;--on-accent:#ffffff;--future:#f0efeb;--series-0:#176655;--now:#566b5e;--crosshair:#292928;background:var(--paper);font-size:10pt;line-height:1.4}
   :root:has(.report-page) body{page:report;background:var(--paper)}
-  :root:has(.report-page) :is(.sidebar,.mode-bar,main>footer,#message,#connection-state,#dialog-root,.report-options,.report-page>.page-heading){display:none}
+  :root:has(.report-page) :is(.sidebar,.mode-bar,main>footer,#message,#connection-state,#dialog-root,.report-options,.report-page>.page-heading,.main-body>.scroll-row){display:none}
   :root:has(.report-page) :is(.app-shell,main,.main-body,.report-layout){display:block;min-height:0;max-width:none;margin:0;padding:0}
   .report-sheet,.report-section{border-top:0;padding-top:0}
   .report-wide{display:block}

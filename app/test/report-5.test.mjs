@@ -222,7 +222,8 @@ test('Settings: the report has its own tab, for the owner only, and Account no l
   const data=reportFixture('full');Object.assign(data,{auth_mode:'access',coaching:{links:[],invites:[],following:[],invitations:[]},reminders:{loading:true}});
   const view=settingsView(data,{now,tab:'report'});assert.equal(view.tab,'report');assert.ok(view.tabs.some(([id,name])=>id==='report'&&name==='Report'));
   assert.ok(view.html.includes(`<div class="settings-tab" id="settings-tab-report" data-settings-tab="report">${reportSettings()}</div>`));assert.doesNotMatch(view.html.slice(view.html.indexOf('id="settings-tab-account"')),/settings-report|#report/);
-  assert.equal(settingsRoute('#settings/report'),'report');assert.equal(view.html.split('settings-report').length,2);
+  // Daniel 60776: the menu's Report link opens the report itself; the old tab address is the report's (app.js forwards it).
+  assert.equal(settingsRoute('#settings/report'),null);assert.equal(view.html.split('settings-report').length,2);
   data.view_context=meta();const followed=settingsView(data,{now,tab:'report'});assert.ok(followed.tabs.every(([id])=>id!=='report'));assert.doesNotMatch(followed.html,/#report|settings-report/);
 });
 const recapHref=html=>/<a href="(#report\/recap\/[^"]+)">Print a report for this period<\/a>/.exec(html)?.[1]??null;
@@ -252,12 +253,19 @@ test('the report\'s address says where it was opened from; its back link returns
   for(const [hash,origin,route] of [['#report','settings',null],['#report/plan','plan',null],['#report/recap/2026-11-02/2026-11-08','recap',dates],['#report/recap','recap',null],['#report/recap/2026-11-08/2026-11-02','recap',null],['#report/recap/2026-02-30/2026-03-01','recap',null],['#report/recap/%3Cb%3E/2026-03-01','recap',null],['#report/other','settings',null],['#report/constructor','settings',null]])
     assert.deepEqual(reportRoute(hash),{origin,dates:route},hash);
   for(const hash of ['#recap','#settings/report','#reports','','#'])assert.equal(reportRoute(hash),null,hash);
-  const back=values=>/<p class="muted"><a href="([^"]+)">([^<]+)<\/a><\/p>/.exec(renderReport(reportFixture('full'),state(values),{now})).slice(1);
-  assert.deepEqual([back({}),back({origin:'recap'}),back({origin:'plan'}),back({origin:'nowhere'})],[['#settings/report','Back to Settings'],['#recap','Back to Recap'],['#plan','Back to Plan'],['#settings/report','Back to Settings']]);
+  // From Settings the page stands under the Settings menu (app.js), so it has no back link (Daniel 60776).
+  const back=values=>/<p class="muted"><a href="([^"]+)">([^<]+)<\/a><\/p>/.exec(renderReport(reportFixture('full'),state(values),{now}))?.slice(1)??null;
+  assert.deepEqual([back({}),back({origin:'settings'}),back({origin:'recap'}),back({origin:'plan'}),back({origin:'nowhere'})],[null,null,['#recap','Back to Recap'],['#plan','Back to Plan'],null]);
+  assert.ok(renderReport(reportFixture('full'),state({}),{now}).startsWith(`<div class="report-page"><header class="page-heading"><div><h1>Report for your doctor or coach</h1></div></header>`));
   // Dates without a valid pair, or in the future, never reach the period: the choice stays, or the end is today.
   const kept=state({period:'12w'});openReport(kept,'#report/recap/2026-11-08/2026-11-02',{timezone:REPORT_ZONE},now);assert.deepEqual([kept.period,kept.from],['12w','']);
   const ahead=state();openReport(ahead,'#report/recap/2026-11-20/2026-12-25',{timezone:REPORT_ZONE},now);assert.deepEqual([ahead.period,ahead.from,ahead.to],['custom','2026-11-20','2026-11-30']);
   openReport(ahead,'#report',{timezone:REPORT_ZONE},now);assert.deepEqual([ahead.origin,ahead.from],['settings','2026-11-20'],'from Settings the last choice stays');
+});
+test('print: the Settings menu above the report is not printed (Daniel 60776)',()=>{
+  const rule=/:root:has\(\.report-page\) :is\(([^)]*)\)\{display:none\}/.exec(printCss)?.[1]??'';
+  for(const part of ['.sidebar','.report-options','.report-page>.page-heading','.main-body>.scroll-row'])assert.ok(rule.split(',').includes(part),part);
+  assert.doesNotMatch(screenCss,/scroll-row/,'on screen the menu shows');
 });
 const APP=new URL('../public/app.js',import.meta.url);
 const open=async(hash,options={})=>{const h=await bootApp(APP,{hash,...options});for(let i=0;i<8&&h.pending.length;i++)await h.wave();await settle();return h;};
@@ -278,8 +286,16 @@ test('app.js: from Recap the report opens with that period and goes back there; 
   go(h,'#recap');assert.equal(recapHref(h.root.innerHTML),href);go(h,href);assert.deepEqual(chosen(),['custom',from,to,'recap']);assert.match(h.root.innerHTML,/Alex Example/);
   // Opening it from Settings or Plan keeps the choice and changes only the way back.
   go(h,'#plan');const plan=/<a href="(#report\/plan)">/.exec(h.root.innerHTML)[1];go(h,plan);assert.deepEqual(backLink(h),['#plan','Back to Plan']);assert.deepEqual(chosen(),['custom',from,to,'plan']);
-  go(h,'#settings/report');const settings=/<a href="(#report)">Open the report<\/a>/.exec(h.root.innerHTML)[1];go(h,settings);assert.deepEqual(backLink(h),['#settings/report','Back to Settings']);
-  go(h,'#settings/report');assert.match(h.root.innerHTML,/data-settings-tab="report">/);
+  // Daniel 60776: from Settings the report stands under the Settings menu with Report open, and has no back link.
+  const settingsMenu=html=>{const at=html.indexOf('data-settings-nav');return at<0?null:[...html.slice(at,html.indexOf('</nav>',at)).matchAll(/<a href="([^"]+)"( aria-current="page")?>/g)].map(m=>m[1]+(m[2]?'*':''));};
+  assert.equal(settingsMenu(h.root.innerHTML),null,'from Plan: no Settings menu');
+  go(h,'#settings');const tab=/<a href="(#report)">Report<\/a>/.exec(h.root.innerHTML)[1];go(h,tab);assert.equal(backLink(h),undefined);assert.deepEqual(chosen(),['custom',from,to,'settings']);
+  assert.deepEqual(settingsMenu(h.root.innerHTML),['#settings','#settings/reminders','#settings/medicines','#settings/connections','#report*','#settings/account']);
+  assert.ok(h.root.innerHTML.indexOf('data-settings-nav')<h.root.innerHTML.indexOf('<div class="report-page">'),'the menu above the report');
+  assert.match(h.root.innerHTML,/<nav aria-label="Main navigation">[\s\S]*?<a href="#settings" aria-current="page">Settings<\/a>/);
+  // The tab's older address shows the same page.
+  go(h,'#settings/report');assert.match(h.root.innerHTML,/<div class="report-page">/);assert.deepEqual(settingsMenu(h.root.innerHTML),['#settings','#settings/reminders','#settings/medicines','#settings/connections','#report*','#settings/account']);assert.doesNotMatch(h.root.innerHTML,/data-settings-tab=/);
+  go(h,href);assert.equal(settingsMenu(h.root.innerHTML),null,'from Recap: no Settings menu');assert.deepEqual(backLink(h),['#recap','Back to Recap']);
   // No request carried any of it.
   for(const entry of h.issued)assert.doesNotMatch(JSON.stringify([entry.path,entry.body??'']),/Alex|report/);
 });

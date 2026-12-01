@@ -1,5 +1,9 @@
 # Peakfade
 
+## The Report tab opens the report (report-tab-1)
+
+Daniel 60776: the Report tab held one sentence and a link, so the report took an extra click and had no Settings menu. Now Settings > Report (`settingsHref('report')` = `#report`) opens the report itself, drawn under the Settings menu with Report open and the main menu on Settings, without a back link. Opened from Recap or Plan the report keeps its back link and has no Settings menu. The older address `#settings/report` is forwarded to `#report`. The menu is hidden in print (`report.css`). The tab stays owner-only. Leaving a Settings tab for the report is a page change, like Overview: text typed and not saved on another tab is not kept. Tests: `test/report-5.test.mjs`, `test/settings-tabs.test.mjs`.
+
 ## Settings tabs on a phone, centered (34a, settings-fixes-2)
 
 Up to 500 px the six Settings tabs stand in two centered rows of three, each name at its own width with even 36 px gaps (Daniel 60744), replacing the equal columns of 29a; the rows stay 34 px high (31a). A full-width `::after` and `order` on the fourth to sixth tab make the break after the third, so the visual order stays the reading and keyboard order. Under about 325 px the gap narrows (at least 12 px) before anything wraps; with larger text a row wraps further, never sideways. Wider screens, the Logbook menu and their 44 px targets are unchanged; a coach's one tab stands centered. The shell is `settings-fixes-2`. Tests: `test/settings-fixes-1.test.mjs` (flex model of the rows and gaps).

@@ -13,12 +13,14 @@ const SECTION_TABS=new Map([['sites','medicines'],['effects','medicines'],['conn
   ['intervals','connections'],['intervals-error','connections'],['intervals-scope','connections'],['intervals-linked','connections']]);
 // The tab a #settings address opens, or null for another page. Any other
 // #settings/... address opens General, the top of Settings, as before.
+// #settings/report is the report's older address: app.js forwards it to #report.
 export function settingsRoute(hash) {
   const [page,part]=String(hash??'').replace(/^#/,'').split('/');
-  if(page!=='settings')return null;
+  if(page!=='settings'||part==='report')return null;
   return SETTINGS_TABS.some(([id])=>id===part)?part:SECTION_TABS.get(part)??'general';
 }
-export const settingsHref=id=>id==='general'?'#settings':`#settings/${id}`;
+// The Report tab opens the report itself, under this menu (Daniel 60776: no extra click).
+export const settingsHref=id=>id==='general'?'#settings':id==='report'?'#report':`#settings/${id}`;
 // The Logbook menu's row, look and behaviour, with the tabs this viewer has.
 export function settingsNavigation(tab,tabs=SETTINGS_TABS) {
   return scrollRow(`<nav class="log-navigation settings-navigation" data-scroll-strip data-settings-nav aria-label="Settings">${tabs.map(([id,name])=>`<a href="${settingsHref(id)}"${id===tab?' aria-current="page"':''}>${name}</a>`).join('')}</nav>`);
