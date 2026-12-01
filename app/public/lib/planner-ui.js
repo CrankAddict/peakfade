@@ -1,6 +1,6 @@
 import { listRemainder } from './list-disclosure.js';
 import { DAY } from './engine.js';
-import { parseDecimal, decimalMark, decimalText } from './decimal.js';
+import { parseDecimal, decimalMark, decimalText, isOpenAmount } from './decimal.js';
 import { mg, keepMg, escapeHTML as e, renderChart, renderReadout, renderKey, chartBounds, COLORS } from './chart.js';
 import { formatTime, localInput, formatDay, formatClock, formatPhaseTime, formatCurveTime, countText } from './time.js';
 import { UPCOMING_DAYS, PROJECTION_DAYS, localDate, validDate, addDays, dateDistance, occurrence, occurrences, withLinkedHistory, occurrenceStatus, projectedJabs, validatePlan, wallInstant, carryOverrides } from './planner.js';
@@ -279,6 +279,8 @@ export function readPlanFields(f, settings, data={}) {
     start_date:value('start_date'),local_time,timezone:settings.timezone,end_date:value('end_date')||null,max_count:value('max_count')?+value('max_count'):null,dose:parseDecimal(value('dose'),{min:.000001}),fold:['earlier','later'].includes(value('fold'))?value('fold'):'earlier',
     weekdays:f.getAll('weekdays').map(Number),dates:value('rule')==='single'?f.getAll('dates').map(String):[],
     steps:f.getAll('step_date').map((d,i)=>({from_date:String(d),dose:parseDecimal(f.getAll('step_dose')[i],{min:.000001})}))};
+  // The curve and Next doses wait until a typed amount with two readings is answered.
+  if([value('dose'),...f.getAll('step_dose')].some(isOpenAmount))throw new RangeError('Choose which amount you meant.');
   try{return validatePlan(fields);}
   catch(error){if(/dated steps/.test(error.message))throw new RangeError(laterDoseError(fields.steps,fields.start_date));throw error;}
 }

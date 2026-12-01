@@ -1,0 +1,13 @@
+/* The question under a typed amount that can mean two things (public/lib/amount-field.js). */
+.amount-question{min-width:0;margin:-4px 0 12px;padding:10px 12px 12px;border-inline-start:2px solid var(--accent);background:var(--hover);background:color-mix(in srgb,var(--accent) 8%,var(--paper))}
+.amount-prompt{margin:0;font-size:15px;font-weight:600}
+.amount-choices{display:flex;flex-wrap:wrap;gap:8px;margin-top:8px}
+.amount-choices button{flex:1 1 110px;min-width:0;min-height:44px;padding:8px 12px;background:var(--control);font-size:15px;line-height:1.25}
+.amount-choices button:hover{background:var(--hover)}
+.amount-choices.stacked{flex-direction:column}
+.amount-choices.stacked button{flex:none}
+[data-amount-error]{margin:-6px 0 12px}
+/* Beside another field, both take the whole row under it; the neighbour keeps its place. */
+:is(.form-grid,.dose-row)>:is(.amount-question,[data-amount-error]){grid-column:1/-1}
+.form-grid>:is(.amount-question,[data-amount-error]){margin-top:-16px}
+:is(.form-grid,.dose-row):has(>.amount-question,>[data-amount-error]){grid-auto-flow:row dense}

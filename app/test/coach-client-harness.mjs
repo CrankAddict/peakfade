@@ -14,6 +14,7 @@ import * as remindersUI from '../public/lib/reminders-ui.js';
 import { bindAccountEmail } from '../public/lib/account-email-ui.js';
 import { bindKeys, keyUIState, clearKeySecret } from '../public/lib/api-keys-ui.js';
 import { renderConsent,bindConsent } from '../public/lib/consent.js';
+import { bindAmounts } from '../public/lib/amount-field.js';
 
 // Existing VM tests strip import declarations. Supply the real new module and
 // empty actor-scoped read responses without changing their health/API fakes.
@@ -30,7 +31,7 @@ export function installCoachHarness(context) {
   context.coachHistory=coachHistory;context.coachNotes=coachNotes;
   context.bindAccountEmail=bindAccountEmail;
   Object.assign(context,{bindKeys,keyUIState,clearKeySecret});
-  Object.assign(context,{renderConsent,bindConsent});
+  Object.assign(context,{renderConsent,bindConsent,bindAmounts});
   context.remindersUI={...remindersUI,readPushDevice:state=>remindersUI.readPushDevice(state,context),clearLocalPush:()=>remindersUI.clearLocalPush(context)};
   const fetch=context.fetch;
   context.fetch=(path,options)=>{

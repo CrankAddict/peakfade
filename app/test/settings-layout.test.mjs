@@ -24,7 +24,7 @@ function children(html,open){
 }
 const firstHeading=(html,child)=>html.slice(child.at+child.open.length).match(/^<(h[1-4])\b[^>]*>([^<]*)/)?.slice(1);
 // Settings tabs: each section's tab and its order there (Garmin is off in these fixtures).
-const TAB_SECTIONS={general:['Time &amp; display','Profile','Install Peakfade'],reminders:['Reminders and notifications'],medicines:['Medicines and lists'],connections:['Measurements and sources','Keys and AI connections','Coaching'],account:['Account','Your data','Support']};
+const TAB_SECTIONS={general:['Time &amp; display','Profile','Install Peakfade'],reminders:['Reminders and notifications'],medicines:['Medicines and lists'],connections:['Measurements and sources','Keys and AI connections','Coaching'],account:['Account','Report for your doctor or coach','Your data','Support']};
 test('Settings tabs are the page wrapper children; each tab holds its sections, each opening with its h2, in one fixed order',()=>{
   for(const kind of ['owner','empty','key-form','key-saved']){
     const html=page(kind),top=children(html,'<div class="page-layout page-settings">');
@@ -147,7 +147,7 @@ test('24 Settings layout previews cover 390, 768 and 1440 in both themes and sta
 test('10 Settings tab previews: each tab at 390 and 1440, opened with the Logbook menu look and inert',()=>{
   assert.equal(SETTINGS_TAB_VARIANTS.length,10);
   const directory=new URL('../../preview/',import.meta.url),names=new Set(readdirSync(directory));
-  const headings={general:['Time &amp; display','Profile','Install Peakfade'],reminders:['Reminders and notifications'],medicines:['Medicines and lists','Phase texts'],connections:['Garmin','Measurements and sources','Keys and AI connections','Coaching'],account:['Account','Your data','Support']};
+  const headings={general:['Time &amp; display','Profile','Install Peakfade'],reminders:['Reminders and notifications'],medicines:['Medicines and lists','Phase texts'],connections:['Garmin','Measurements and sources','Keys and AI connections','Coaching'],account:['Account','Report for your doctor or coach','Your data','Support']};
   for(const v of SETTINGS_TAB_VARIANTS){
     assert.equal(v.name,`settings-tab-${v.tab}-${v.width}`);assert.ok([390,1440].includes(v.width));
     assert.ok(names.has(v.name+'.html'),v.name);const html=readFileSync(new URL(v.name+'.html',directory),'utf8');

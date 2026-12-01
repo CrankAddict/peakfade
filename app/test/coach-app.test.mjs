@@ -112,6 +112,7 @@ test('selector Manage link uses the guarded switch before own Coaching and keeps
 });
 
 import { openMedicationDialog } from '../public/lib/medication-ui.js';
+import { bindAmounts } from '../public/lib/amount-field.js';
 import { referenceForm } from './reference-form-fixture.mjs';
 import { bindReferenceAdd, referenceSource } from '../public/lib/reference-ui.js';
 import { searchReference } from '../public/lib/reference.js';
@@ -165,7 +166,7 @@ function harness({empty=false,storage,hash='#doses',invitations=[],invitationErr
   const own=appetiteFixture();own.account_email='actor@example.test';own.auth_mode='own';own.settings.theme='dark';
   if(empty){for(const key of ['jabs','weights','check_ins','side_effects','vials','plans','feelings','daily_appetite'])own[key]=[];own.substances=own.substances.filter(s=>!s.custom);own.settings.setup_completed_at=null;}
   const following=[{...meta(A),id:A.slice(6),can_plan:0},{...meta(B),id:B.slice(6),can_plan:1}];
-  const context=createContext({renderWellness,loadWellness,hasAppMeasurements,...render,...chart,...dueUI,bindReferenceAdd,openMedicationDialog,planner,plannerUI,logsUI,logsController,recapUI,dayView,sourcesUI,setupUI,sessionUI,coachUI,remindersUI,bindAccountEmail,bindKeys,keyUIState,clearKeySecret,coachView,viewMode,coachHistory,entryTime,BRAND,DAY,document,location,history,sessionStorage:storage,
+  const context=createContext({renderWellness,loadWellness,hasAppMeasurements,bindAmounts,...render,...chart,...dueUI,bindReferenceAdd,openMedicationDialog,planner,plannerUI,logsUI,logsController,recapUI,dayView,sourcesUI,setupUI,sessionUI,coachUI,remindersUI,bindAccountEmail,bindKeys,keyUIState,clearKeySecret,coachView,viewMode,coachHistory,entryTime,BRAND,DAY,document,location,history,sessionStorage:storage,
     Date:class extends Date{static now(){return FIXTURE_NOW;}},performance:{now:()=>clock},navigator:{onLine:true},
     window:{PeakfadeTheme:{apply(value){themes.push(value);}},addEventListener(k,v){windows[k]=v;}},
     setTimeout(fn,delay){timers.set(++timerId,{fn,at:clock+delay});return timerId;},clearTimeout(id){timers.delete(id);},setInterval(fn,delay){timers.set(++timerId,{fn,at:clock+delay,repeat:true});return timerId;},clearInterval(id){timers.delete(id);},

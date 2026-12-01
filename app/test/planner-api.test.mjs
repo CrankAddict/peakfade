@@ -130,7 +130,9 @@ test('phase-text CRUD, reset, per-user isolation and custom ownership',async t=>
   assert.deepEqual((await call('b','phase-texts/semaglutide')).data,[]);
   await call('b','phase-texts/semaglutide?phase=Rising','DELETE');assert.equal((await call('a','phase-texts')).data.length,1);
   await call('b','phase-texts/semaglutide','PUT',{...body,now_text:'Other note'});assert.equal((await call('a','phase-texts')).data[0].now_text,body.now_text);
-  for(const change of [{phase:'Invalid'},{tip_text:'x'.repeat(121)},{tip_text:'Skip the jab'},{tip_text:'Take 1 mg'},{extra:true}])assert.equal((await call('a','phase-texts/semaglutide','PUT',{...body,...change})).status,400);
+  for(const change of [{phase:'Invalid'},{tip_text:'x'.repeat(121)},{extra:true}])assert.equal((await call('a','phase-texts/semaglutide','PUT',{...body,...change})).status,400);
+  // A person's own words are saved as written.
+  for(const tip_text of ['Skip the jab','Take 1 mg!']){assert.equal((await call('a','phase-texts/semaglutide','PUT',{...body,tip_text})).status,200);assert.equal((await call('a','phase-texts/semaglutide')).data[0].tip_text,tip_text);}
   assert.equal((await call('a','phase-texts/retatrutide','PUT',{...body,tip_text:'x'.repeat(120)})).status,200);
   const custom=(await call('a','medications','POST',{name:'Test',halfLife:40,tmax:8,F:1})).data;
   for(const method of ['GET','PUT','DELETE'])assert.equal((await call('b',`phase-texts/${custom.id}?phase=Rising`,method,method==='PUT'?body:undefined)).status,404);
@@ -157,7 +159,8 @@ test('five-line Tip and two-line Watch overrides, length limits, isolation and r
   const saved=(await call('a','phase-texts/tirzepatide')).data[0];assert.equal(saved.tip_text,body.tip_text);assert.equal(saved.watch_text,body.watch_text);
   assert.deepEqual((await call('b','phase-texts/tirzepatide')).data,[]);
   assert.equal((await call('a','phase-texts/tirzepatide','PUT',{...body,watch_text:Array(2).fill('x'.repeat(120)).join('\n'),tip_text:Array(5).fill('x'.repeat(120)).join('\n')})).status,200);
-  for(const change of [{tip_text:'a\nb\nc\nd\ne\nf'},{tip_text:'a\n'+'x'.repeat(121)},{watch_text:'a\nb\nc'},{watch_text:'x'.repeat(121)},{watch_text:'Around 10%'},{tip_text:'Walk 3 times'},{tip_text:defaults.tip_text+' Skip a jab.'}])assert.equal((await call('a','phase-texts/tirzepatide','PUT',{...body,...change})).status,400);
+  for(const change of [{tip_text:'a\nb\nc\nd\ne\nf'},{tip_text:'a\n'+'x'.repeat(121)},{watch_text:'a\nb\nc'},{watch_text:'x'.repeat(121)}])assert.equal((await call('a','phase-texts/tirzepatide','PUT',{...body,...change})).status,400);
+  for(const change of [{watch_text:'Around 10%'},{tip_text:'Walk 3 times'},{tip_text:defaults.tip_text+' Skip a jab.'}])assert.equal((await call('a','phase-texts/tirzepatide','PUT',{...body,...change})).status,200);
   await call('a','phase-texts/tirzepatide?phase=Rising','DELETE');assert.deepEqual((await call('a','phase-texts/tirzepatide')).data,[]);
   const reset=phaseTexts({settings:{timezone:'UTC',time_format:'24'},phase_text_overrides:[]},'tirzepatide',{phase:'Rising',last:{brand_id:'mounjaro'}},NOW);assert.equal(reset.tip_text,'');assert.equal(reset.tips.length,0,'405c: after a reset, no default tip without a recent side effect');assert.equal(reset.watch_text,'');
 });

@@ -65,9 +65,9 @@ test('polish 5/6: log kind/name alone is semibold; laptop dates follow with a sm
   assert.match(css,/\.feeling-history strong\{font-weight:600\}/);assert.match(css,/\.feeling-history \.entry-date\{color:var\(--muted\);font-weight:400/);
   d.choices=d.choices.map(m=>({...m,name:'<img src=x>'}));assert.doesNotMatch(renderAllLogs(d,{now}),/<img/);
 });
-test('polish 7: shared decimal grammar accepts both marks, preserves exponent input and rejects ambiguous input',()=>{
-  for(const [raw,expected] of [['1,5',1.5],['1.5',1.5],[' ,5 ',.5],['1,',1],['1.5e2',150],['1,5e2',150],['0',0],['-1,5',-1.5]])assert.equal(parseDecimal(raw),expected,raw);
-  for(const raw of ['',null,'1,2,3','1.234,5','1,234.5','0x10','Infinity','NaN','1 500','1e999','bad'])assert.ok(Number.isNaN(parseDecimal(raw)),String(raw));
+test('polish 7: shared decimal grammar accepts both marks, preserves exponent input and rejects malformed input (60579: clear grouping is read)',()=>{
+  for(const [raw,expected] of [['1,5',1.5],['1.5',1.5],[' ,5 ',.5],['1,',1],['1.5e2',150],['1,5e2',150],['0',0],['-1,5',-1.5],['1.234,5',1234.5],['1,234.5',1234.5]])assert.equal(parseDecimal(raw),expected,raw);
+  for(const raw of ['',null,'1,2,3','0x10','Infinity','NaN','1 500','1e999','bad'])assert.ok(Number.isNaN(parseDecimal(raw)),String(raw));
   assert.ok(Number.isNaN(parseDecimal('0,0000009',{min:.000001})));assert.equal(parseDecimal('0,000001',{min:.000001}),.000001);
 });
 test('polish 7: every decimal field uses text and decimal inputmode, required fields remain and a new plan\'s dose stays empty',()=>{
@@ -163,7 +163,7 @@ test('timed check-ins keep compact choice order and move earlier date editing in
   assert.match(css,/\.checkin-panel \.daily-rating\{grid-template-columns:74px minmax\(0,1fr\)\}/);
 });
 test('polish previews and shell include the new dialog, comma input and dependency',()=>{
-  assert.equal(SHELL_VERSION,'intervals-brands-3');assert.ok(SHELL_PATHS.includes('/lib/decimal.js'));
+  assert.equal(SHELL_VERSION,'pdf-report-1');assert.ok(SHELL_PATHS.includes('/lib/decimal.js'));
   const link=read('../../preview/supplies-link-jabs-phone.html'),comma=read('../../preview/decimal-comma-phone.html');
   assert.match(link,/Link earlier doses/);assert.equal((link.match(/ checked/g)||[]).length,1);assert.match(link,/supply holds 6.4\u00a0mg/);
   assert.match(comma,/name="weight" type="text" inputmode="decimal" required value="84,9"/);

@@ -1,8 +1,10 @@
 export const countText=(count,singular,plural=singular+'s')=>`${count} ${Number(count)===1?singular:plural}`;
 
+// 8b: a 12-hour time has no leading zero ("7:30 am"), here as in formatClock; a 24-hour one keeps it ("07:30").
 export function formatTime(at, settings, short = false) {
+  const twelve = settings.time_format === '12';
   return new Intl.DateTimeFormat('en-GB', { timeZone: settings.timezone,
-    ...(short ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hourCycle: settings.time_format === '12' ? 'h12' : 'h23' }),
+    ...(short ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric', hour: twelve ? 'numeric' : '2-digit', minute: '2-digit', hourCycle: twelve ? 'h12' : 'h23' }),
   }).format(new Date(at));
 }
 export function localParts(at, zone) {

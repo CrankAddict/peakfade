@@ -4,7 +4,7 @@ export function supplyPrice(price, currency) {
   const unit = (currency ?? '').trim();
   if ([...unit].length > 8 || /[\u0000-\u001f\u007f]/u.test(unit)) throw new RangeError('Enter a currency of 1 to 8 characters.');
   if (price == null || (typeof price === 'string' && !price.trim())) return {price:null, currency:null};
-  const raw = String(price).trim().replace(',', '.');
+  const raw = plainNumber(price);
   if (!['string','number'].includes(typeof price) || !/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw) || !(Number(raw) > 0) || !Number.isFinite(Number(raw)))
     throw new RangeError('Enter a price above 0 with at most 2 decimal places.');
   if (!unit) throw new RangeError('Enter a currency with the price.');
@@ -19,11 +19,32 @@ export function decimalMark(locale) {
   catch { return '.'; }
 }
 export const decimalText=(value,mark='.')=>typeof value==='number'&&Number.isFinite(value)?String(value).replace('.',mark):'';
-// Accept either decimal mark, without guessing grouping separators or coercing
-// an empty field to zero. Existing domain validators own ranges and messages.
-export function parseDecimal(value,{min=-Infinity,max=Infinity}={}) {
+// An amount the app fills in after the form opened (another medicine's last amount, a picked
+// reference): amount-field.js never questions it until the person types.
+export const filledAmounts=new WeakMap();
+export function fillAmount(input,text) { input.value=text;filledAmounts.set(input,text); }
+// An unanswered amount as the app reads it: no number, whatever the field's text is.
+export const openAmount=text=>text+' ?';
+export const isOpenAmount=text=>String(text??'').endsWith(' ?');
+// One number as plain digits with a point, every digit kept, or '' when the text is not one
+// number. Either mark can be the decimal mark. A mark used twice, or both marks with the
+// decimal one last, can only be thousands grouping: 1 to 3 digits, then groups of exactly 3.
+// One mark is always read as the decimal mark here. A typed 5,000 can also mean five thousand:
+// twoReadings finds those, and amount-field.js asks before such a text reaches this reading.
+export function plainNumber(value) {
   const text=String(value??'').trim();
-  if(!/^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?$/i.test(text))return NaN;
-  const number=Number(text.replace(',','.'));
+  if(/^[+-]?(?:\d+(?:[.,]\d*)?|[.,]\d+)(?:e[+-]?\d+)?$/i.test(text))return text.replace(',','.');
+  const grouped=/^([+-]?[1-9]\d{0,2}([.,])\d{3}(?:\2\d{3})*)(?:(?!\2)[.,](\d*))?$/.exec(text);
+  return grouped?grouped[1].replace(/[.,]/g,'')+(grouped[3]?'.'+grouped[3]:''):'';
+}
+// Exactly one mark with exactly three digits after it, and 1 to 999 before it, can be a whole
+// number with a thousands mark or a decimal. Both numbers, or null when the text is clear.
+export function twoReadings(value) {
+  const text=String(value??'').trim();
+  return /^\+?[1-9]\d{0,2}[.,]\d{3}$/.test(text)?{grouped:Number(text.replace(/[.,]/,'')),decimal:Number(text.replace(',','.'))}:null;
+}
+// Without coercing an empty field to zero. Existing domain validators own ranges and messages.
+export function parseDecimal(value,{min=-Infinity,max=Infinity}={}) {
+  const text=plainNumber(value),number=text?Number(text):NaN;
   return Number.isFinite(number)&&number>=min&&number<=max?number:NaN;
 }

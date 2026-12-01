@@ -1,0 +1,105 @@
+/* The printable report for a doctor or coach (pdf-report-1). On screen it follows the app's theme.
+   In print it is always light, leaves out every control, keeps headings with their content and
+   never splits a table row. Every rule is limited to the report page, so printing any other page
+   is unchanged. The colours on screen and the base styles come from styles.css. */
+.report-page [hidden]{display:none}
+.report-layout{display:grid;grid-template-columns:minmax(0,1fr);gap:24px}
+.report-options{border-top:2px solid var(--muted);padding:16px 0 0}
+.report-options>h2{margin-bottom:4px}
+.report-options fieldset{padding:4px 12px 8px;min-width:0}
+.report-options legend{font-size:14px;font-weight:600;padding:0 4px}
+.report-options .form-error:empty{display:none}
+.report-check{display:flex;align-items:center;gap:10px;min-height:44px;margin:0}
+.report-check input{width:auto;margin:0;flex:none;accent-color:var(--accent)}
+.report-check span{min-width:0;overflow-wrap:anywhere}
+.report-sheet{min-width:0;border-top:2px solid var(--muted);padding-top:16px;overflow-wrap:break-word}
+.report-sheet h2{font-size:24px}
+.report-sheet h3{font-size:18px;margin:0 0 8px}
+.report-sheet h4{font-size:16px;margin:12px 0 4px}
+.report-header{display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px 24px;border-bottom:1px solid var(--border);padding-bottom:12px}
+.report-header>div{min-width:0}
+.report-header p{margin:2px 0}
+.report-brand{display:flex;align-items:center;gap:8px;font-size:15px;font-weight:700}
+.report-brand svg{width:24px;height:24px;flex:none}
+.report-self{color:var(--muted)}
+.report-name{font-size:16px;font-weight:700;overflow-wrap:anywhere}
+.report-header+[data-report-note]{border:1px solid var(--border);padding:8px 12px;margin-top:12px}
+.report-sheet [data-report-note] h3{font-size:15px;margin:0}
+.report-sheet [data-report-note] p{margin:4px 0 0}
+.report-table{width:100%;border-collapse:collapse;font-size:14px;line-height:1.4}
+.report-table th,.report-table td{text-align:left;vertical-align:top;padding:6px 12px 6px 0;border-bottom:1px solid var(--border);overflow-wrap:break-word}
+.report-table th:last-child,.report-table td:last-child{padding-right:0}
+.report-table th{color:var(--muted);font-weight:600}
+.report-table .fine{display:block;line-height:1.4}
+.report-medicines{margin:12px 0}
+.report-tiles,.report-facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(140px,1fr));gap:12px;margin:12px 0}
+.report-tiles>div{border:1px solid var(--border);padding:8px 10px;min-width:0}
+.report-facts>div{min-width:0}
+.report-tiles dt,.report-facts dt{font-size:14px;color:var(--muted)}
+.report-tiles dd,.report-facts dd{margin:0}
+.report-tiles dt+dd,.report-facts dt+dd{font-size:18px;font-weight:600;line-height:1.35}
+.report-tiles .fine,.report-facts .fine{line-height:1.4}
+.report-timeline{margin:16px 0 0}
+.report-svg{display:block;width:100%;height:auto}
+.report-narrow{display:none;max-width:440px}
+.report-key{display:flex;flex-wrap:wrap;gap:2px 14px;font-size:14px;margin-top:4px}
+.report-key>span{display:inline-flex;align-items:center;gap:5px}
+.report-symbol{flex:none}
+.report-details{margin-top:8px}
+.report-section{margin-top:28px;border-top:1px solid var(--border);padding-top:16px}
+.report-notes>div{border-bottom:1px solid var(--border);padding:6px 0}
+.report-notes dt{font-size:14px;color:var(--muted)}
+.report-notes dd{margin:0}
+.report-footer{margin-top:16px;font-size:14px;color:var(--muted)}
+.report-footer p{margin:2px 0}
+@media screen and (max-width:640px){
+  .report-wide{display:none}
+  .report-narrow{display:block}
+  .report-table thead{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+  .report-table,.report-table tbody{display:block}
+  .report-table tr{display:block;padding:8px 0;border-bottom:1px solid var(--border)}
+  .report-table td{display:grid;grid-template-columns:7.5em minmax(0,1fr);gap:8px;border-bottom:0;padding:2px 0}
+  .report-table td::before{content:attr(data-label);color:var(--muted)}
+  .report-table td:empty{display:none}
+  .report-table td>div{min-width:0}
+}
+@media(min-width:1000px){
+  .report-layout{grid-template-columns:300px minmax(0,820px);gap:32px;align-items:start}
+}
+@page report{margin:12mm 14mm 14mm;@bottom-right{content:"Page " counter(page) " of " counter(pages);font-size:8pt}}
+@media print{
+  :root:has(.report-page){color-scheme:light;--paper:#ffffff;--text:#292928;--muted:#4a4946;--border:#85847e;--control:#ffffff;--hover:#efeeea;--accent:#176655;--on-accent:#ffffff;--future:#f0efeb;--series-0:#176655;--now:#566b5e;--crosshair:#292928;background:var(--paper);font-size:10pt;line-height:1.4}
+  :root:has(.report-page) body{page:report;background:var(--paper)}
+  :root:has(.report-page) :is(.sidebar,.mode-bar,main>footer,#message,#connection-state,#dialog-root,.report-options,.report-page>.page-heading){display:none}
+  :root:has(.report-page) :is(.app-shell,main,.main-body,.report-layout){display:block;min-height:0;max-width:none;margin:0;padding:0}
+  .report-sheet,.report-section{border-top:0;padding-top:0}
+  .report-wide{display:block}
+  .report-narrow{display:none}
+  .report-sheet h2{font-size:16pt}
+  .report-sheet h3{font-size:12pt;margin-bottom:4pt}
+  .report-sheet h4{font-size:10.5pt}
+  .report-sheet :is(.fine,.report-table,.report-key,.report-footer,.source-attribution,dt){font-size:8.5pt;line-height:1.35}
+  .report-sheet :is(.report-tiles,.report-facts) dt+dd{font-size:11.5pt}
+  .report-tiles>div{padding:4pt 6pt}
+  .report-sheet [data-report-note]{padding:4pt 8pt;margin-top:6pt}
+  .report-sheet [data-report-note] :is(h3,p){font-size:9pt;margin:0}
+  .report-brand,.report-name{font-size:11pt}
+  .report-brand svg{width:18pt;height:18pt}
+  .report-tiles,.report-facts,.report-medicines{margin:6pt 0;gap:8pt}
+  .report-table th,.report-table td{padding-top:3pt;padding-bottom:3pt}
+  .report-timeline{margin-top:8pt}
+  .report-timeline .report-svg{max-height:112mm}
+  .report-footer{margin-top:6pt}
+  .report-footer p{display:inline}
+  .report-summary:not(:last-child){break-after:page}
+  .report-details{margin:0}
+  .report-section{margin-top:16pt}
+  .report-section:first-child{margin-top:0}
+  .report-section>h3{break-inside:avoid;break-after:avoid}
+  .report-section>h3::after{content:"";display:block;height:48pt;margin-bottom:-48pt}
+  .report-section:is([data-report-section="plan"],[data-report-section="amounts"],[data-report-section="weight"],[data-report-section="effects"],[data-report-section="feelings"],[data-report-section="body"]){break-inside:avoid}
+  .report-table thead{display:table-header-group}
+  .report-table tr,.report-sheet svg,.report-sheet figure,.report-level,.report-notes>div,.report-tiles>div,.report-sheet [data-report-note]{break-inside:avoid}
+  .report-section>.fine,.report-footer{break-before:avoid}
+  .report-sheet svg{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}

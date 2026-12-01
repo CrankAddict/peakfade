@@ -71,7 +71,9 @@ test('268a: a positive gap smaller than one space is insufficient',()=>{
 
 test('268a: complete fitting weight SVGs and level SVGs match the frozen chart-dates-1 renderer',()=>{
   const oldWeight=(...args)=>renderWeightChart(...args).replace(/\u00a0(?=kg\b|lb\b)/g,' ');
-  assert.deepEqual(frozenFingerprints(oldWeight,renderChart),{
+  // 8b: the dose titles' 12-hour clock lost its leading zero. Restoring exactly that gives the frozen renderer's bytes.
+  const oldLevel=(...args)=>renderChart(...args).replace(/, (\d:\d\d\s[ap]m)(?=<\/title>)/g,', 0$1');
+  assert.deepEqual(frozenFingerprints(oldWeight,oldLevel),{
     fitting:88,weight:'a1766ccecb0da106bd96ebd16013221bacfa9c05ab465ab0d5423dd0147f0072',
     graphs:64,level:'521108c374023e2ed120563fd10368d0e3051d4d4209b058f563da17e077c394',
   });

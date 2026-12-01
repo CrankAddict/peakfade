@@ -2,6 +2,7 @@ import { customDoseUnit, medicationUnit } from './lib/catalog.js';
 import { BRAND } from './lib/brand.js';
 import { parseDecimal } from './lib/decimal.js';
 import { pageTitle, shell, renderHome, renderJabs, renderJabForm, renderJabSite, renderJabPain, engineJabs, installBody, settingsView, settingsNavigation, settingsRoute, showSettingsTab } from './lib/render.js';
+import { bindAmounts } from './lib/amount-field.js';
 import { updateDoseLabels, medicationPayload, openMedicationDialog } from './lib/medication-ui.js';
 import { bindReferenceAdd } from './lib/reference-ui.js';
 import { keepAmountUnits, formatChartTooltip, hitTest, renderChart, renderReadout, rangeFor, escapeHTML, bindLevelInspection } from './lib/chart.js';
@@ -20,6 +21,7 @@ import { renderConsent,bindConsent } from './lib/consent.js';
 import * as entryTime from './lib/entry-time.js';
 import * as setupUI from './lib/setup.js';
 import * as supportUI from './lib/support-ui.js';
+import * as reportUI from './lib/report-ui.js';
 import * as remindersUI from './lib/reminders-ui.js';
 import { bindAccountEmail } from './lib/account-email-ui.js';
 import { bindKeys,keyUIState,clearKeySecret } from './lib/api-keys-ui.js';
@@ -39,6 +41,8 @@ import { hasAppMeasurements } from './lib/metric-ui.js';
 document.title = BRAND.name;
 const root = document.querySelector('#app'), dialogRoot = document.querySelector('#dialog-root');
 document.addEventListener('pointerover',formatChartTooltip);
+// First of the document's listeners: it sees every typed amount, and stops a form whose amount is unanswered.
+bindAmounts(document);
 let consentShown=false;
 let data, tab, range, label = '1m', crosshair = null, now = Date.now(), dragged = false, resizeTimer, chartObserver;
 let editor = null, month = null, previewTimer, planHash=null;
@@ -49,6 +53,8 @@ let clearOverviewMenu=()=>{};
 let weightCrosshair=null,clearWeightChart=()=>{};
 let dataGeneration=0, deletionComplete=false;
 let supportDraft=null,quickCheckInDraft={};
+// The report's choices, with the name and note typed for it: this window's memory only.
+let reportState=null;
 let dataRequest=0;
 let averageSave=null, averageRevision=0, lastAverage='off';
 const STALE_VIEW_MS=30*60*1000;
@@ -78,7 +84,7 @@ function finishDeletion(kind,broadcast=true,own=data?.auth_mode==='own'||actorOw
   chartObserver?.disconnect();clearScrollRows();clearOverviewMenu();clearWeightChart();weightCrosshair=null;
   clearTimeout(resizeTimer);clearTimeout(previewTimer);clearTimeout(message.timer);
   data=null;editor=null;range=null;crosshair=null;month=null;planHash=null;
-  supportDraft=null;quickCheckInDraft={};
+  supportDraft=null;quickCheckInDraft={};reportState=null;
   feelingDate=null;selectedPlanDate='';logsMonth=null;logFilter='all';logSearch='';clearTimeout(searchTimer);logLimit=40;focusLogs=false;dragged=false;
   planner.clearWallCache();
   for(const dialog of dialogRoot.querySelectorAll('dialog[open]'))dialog.close();
@@ -174,7 +180,7 @@ function clearViewedData(){
   quickCheckInDraft={};dueController.state.receipts=[];dueController.state.error='';dueController.state.expanded=false;
   clearInterval(viewTimer);
   clearTimeout(resizeTimer);clearTimeout(previewTimer);clearTimeout(message.timer);
-  data=null;editor=null;range=null;crosshair=null;month=null;planHash=null;supportDraft=null;dirty=false;
+  data=null;editor=null;range=null;crosshair=null;month=null;planHash=null;supportDraft=null;reportState=null;dirty=false;
   feelingDate=undefined;logsMonth=null;logFilter='all';logSearch='';clearTimeout(searchTimer);logLimit=40;focusLogs=false;dragged=false;label='1m';
   recapPeriod='week';recapAnchor='';measurementRequest++;measurementPending=null;selectedLogDate='';selectedPlanDate='';history.replaceState(null,'','#home');
   planner.clearWallCache();for(const dialog of dialogRoot.querySelectorAll('dialog[open]'))dialog.close();
@@ -374,7 +380,7 @@ function draw() {
     tab='invitations';root.innerHTML=shell(coachUI.renderIncoming(data.coaching,data.settings),'settings');document.title=pageTitle('Invitations');ownPicker();bindCoachView();return;
   }
   if(tab==='settings'&&page!=='settings')clearKeySecret(data.api_keys);
-  tab = ['home','plan','all-entries','jabs','settings','wellness','recap','vials','sources','support'].includes(page) ? page : 'home';
+  tab = ['home','plan','all-entries','jabs','settings','wellness','recap','vials','sources','support','report'].includes(page) ? page : 'home';
   // Wellness shows Recap's day grid and shares its period selection. Without the
   // bootstrap measurement summary its grid reads the loaded rows directly.
   const clock=Date.now();
@@ -384,6 +390,16 @@ function draw() {
     if(!supportDraft.request&&!supportDraft.saved&&!supportDraft.busy)supportDraft.details=supportUI.collectAppDetails({userAgent:navigator.userAgent,screen:window.screen,installed:runningInstalled(),theme:document.documentElement.dataset.theme,timezone:data.settings.timezone});
     root.innerHTML=shell(supportUI.renderSupport(data.account_email,supportDraft),'support');document.title=pageTitle('Support');ownPicker();
     supportUI.bindSupport(root,{state:supportDraft,api:boundApi(generation),redraw:()=>{if(current())draw();},canSubmit:()=>current()&&session.status==='ready'&&!deletionComplete});return;
+  }
+  if(tab==='report'){
+    // A redraw (a refresh after a long pause) keeps the field in use and what was typed.
+    const typing=document.activeElement?.dataset?.reportField,caret=document.activeElement?.selectionStart;
+    reportState??=reportUI.newReportState();
+    const at=Date.now(),model=reportUI.reportModel(data,reportState,at);
+    root.innerHTML=shell(reportUI.renderReport(data,reportState,{now:at,model}),'report');document.title=pageTitle(reportUI.reportTitle(model));ownPicker();
+    reportUI.bindReport(root,{data,state:reportState,now:()=>Date.now(),current,print:()=>{if(typeof window.print==='function')window.print();else message('This browser cannot print from the page. Use its own menu to print or share.');},retitle:text=>{document.title=pageTitle(text);}});
+    if(typing){const field=root.querySelector(`[data-report-field="${typing}"]`);field?.focus?.({preventScroll:true});if(['name','note'].includes(typing))field?.setSelectionRange?.(caret,caret);}
+    return;
   }
   month??=planner.localDate(now,data.settings.timezone).slice(0,7);
   let planDay=null;

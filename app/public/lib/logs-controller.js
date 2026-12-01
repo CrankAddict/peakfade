@@ -6,6 +6,7 @@ import { entryInstant, entrySettings, bindTimeFields } from './entry-time.js';
 import { kgToUnit, unitToKg, medicationOf, cmToFeetInches, feetInchesToCm, validateProfile, validateWeightStart } from './logs.js';
 import { jabRoute, medicationUnit } from './catalog.js';
 import { parseDecimal, supplyPrice } from './decimal.js';
+import { amountDraft, restoreAmounts } from './amount-field.js';
 import { wellnessClick } from './wellness.js';
 import { activeCheckIn, CHECK_IN_ROWS, saveCheckIn } from './check-ins.js';
 import { bindEffectManagement } from './jab-controller.js';
@@ -150,8 +151,10 @@ export function openLog(kind,id,{data,dialogRoot,api,load,message,onEffectSaved,
       const typeSelect=medicineChanged?form.querySelector('[name="type"]'):event.target;
       const nextUnit=medicineChanged?medicationUnit(data,event.target.value):unit;
       if(medicineChanged&&unit===nextUnit)return;
-      const draft=Object.fromEntries(new FormData(form));
-      amounts[group(previousType)]=draft;
+      // Drawn again as typed: the texts, and what is known about them, stay the person's own.
+      const draft=Object.fromEntries(new FormData(form)),typed=amountDraft(form);
+      for(const [name,{text}] of typed)draft[name]=text;
+      draft.typed=typed;amounts[group(previousType)]=draft;
       if(draft.price!==undefined)priceDraft=draft;
       if(unit!==nextUnit){
         unit=nextUnit;amounts={};
@@ -160,21 +163,25 @@ export function openLog(kind,id,{data,dialogRoot,api,load,message,onEffectSaved,
         else if(!pack)typeSelect.add(new Option('Pack','Pack'),[...typeSelect.options].find(o=>o.value==='Other'));
       }
       previousType=typeSelect.value;
-      form.querySelector('#supply-amounts').innerHTML=supplyFields(previousType,amounts[group(previousType)],unit)+supplyPriceFields(data,previousType,priceDraft);
+      const host=form.querySelector('#supply-amounts');
+      host.innerHTML=supplyFields(previousType,amounts[group(previousType)],unit)+supplyPriceFields(data,previousType,priceDraft);
+      for(const draft of [amounts[group(previousType)],priceDraft])restoreAmounts(host,draft?.typed);
+      refreshStrength();
       const other=previousType==='Other';
       form.querySelector('#supply-medicine').hidden=other;
       form.querySelector('[name="medication_id"]').disabled=other;
       form.querySelector('[name="name"]').required=other;
       form.querySelector('#supply-name-label').textContent=other?'Name':'Name (optional)';
     });
-    form.addEventListener('input',()=>{
+    const refreshStrength=()=>{
       const readout=form.querySelector('#strength-readout');
       if(!readout)return;
       const fields=Object.fromEntries(new FormData(form));
       const amount=parseDecimal(fields.total_iu??fields.total_mg),fluid=parseDecimal(fields.total_ml);
       const strength=amount/fluid;
       readout.textContent=amount>0&&fluid>0&&Number.isFinite(strength)?`Strength: ${mg(strengthText(strength,unit),unit)}/mL`:'Enter totals to show strength.';
-    });
+    };
+    form.addEventListener('input',refreshStrength);
   }
   form.addEventListener('submit',async event=>{
     event.preventDefault();if(addingEffect())return;const button=form.querySelector('[type="submit"]');button.disabled=true;

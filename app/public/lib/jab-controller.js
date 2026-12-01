@@ -7,7 +7,8 @@ import { calendarLabel, formVialUnits } from './logs-ui.js';
 import { medicationOf } from './logs.js';
 import { mg, escapeHTML as e } from './chart.js';
 import { medicationRoute, customDoseUnit, medicationUnit, SUPPLIES_NAME } from './catalog.js';
-import { parseDecimal } from './decimal.js';
+import { parseDecimal, fillAmount } from './decimal.js';
+import { amountText } from './amount-field.js';
 import { dueOccurrences, matchLimit } from './due.js';
 import { formatDay, formatClock } from './time.js';
 
@@ -75,13 +76,13 @@ export const lastAmount=(data,medication,now,locale)=>decimalText(lastJab(data,m
 export function followLastAmount(root,data,{now=()=>Date.now(),locale,current=()=>true}={}) {
   const dose=root.querySelector('[name="dose"]'),medicine=root.querySelector('[name="medication_id"]');let typed=false;
   dose.addEventListener('input',()=>{typed=true;});
-  medicine.addEventListener('change',event=>{if(!typed&&current())dose.value=lastAmount(data,event.target.value,now(),locale);});
+  medicine.addEventListener('change',event=>{if(!typed&&current())fillAmount(dose,lastAmount(data,event.target.value,now(),locale));});
 }
 export function refreshVialUnits(form,data,original=null) {
   const output=form.querySelector('[data-vial-units]');
   if (!output) return;
   const select=form.querySelector('[name="vial_id"]');
-  const label=select && !select.disabled ? formVialUnits(data,form.querySelector('[name="dose"]').value,select.value,original) : '';
+  const label=select && !select.disabled ? formVialUnits(data,amountText(form.querySelector('[name="dose"]')),select.value,original) : '';
   if (output.textContent!==label) output.textContent=label;
   output.hidden=!label;
 }

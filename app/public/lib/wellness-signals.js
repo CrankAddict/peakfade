@@ -6,7 +6,7 @@
 // TSB and ACWR are always unavailable; readiness modification data is Section 11's
 // training layer and never dose, timing or treatment advice.
 import { addDays,dateDistance,validDate } from './planner.js';
-import { metricIndex,selectMetric } from './daily-metrics.js';
+import { metricIndex,selectMetric,providerShown } from './daily-metrics.js';
 
 export const SIGNAL_NAME='Wellness signals';
 export const SIGNAL_METRICS=Object.freeze(['sleep_hours','hrv','resting_hr']);
@@ -248,9 +248,11 @@ const sleepSeconds=hours=>{if(typeof hours!=='number'||!Number.isFinite(hours))r
 const validRhr=value=>typeof value==='number'&&Number.isFinite(value)&&value!==0;
 
 // Every wellness row available to this read, deduplicated by ID. The app uses
-// its complete Wellness history plus the loaded Recap period rows.
+// its complete Wellness history plus the loaded Recap period rows. As on Wellness (8a), Garmin
+// and Intervals.icu values count whenever they are enabled, even while the API is off; values
+// imported by keys and AI connections keep following the API switch.
 export function signalRows(data){
-  const keep=row=>SIGNAL_METRICS.includes(row.metric)&&(data.api_enabled!==false||row.source_kind==='manual');
+  const keep=row=>SIGNAL_METRICS.includes(row.metric)&&(data.api_enabled!==false||row.source_kind==='manual'||providerShown(data,row));
   return [...new Map([...(data.wellness_values??[]),...(data.daily_metric_values??[]),...(data.recap_metric_values??[])].filter(keep).map(row=>[row.id,row])).values()];
 }
 export const hasSignalData=data=>signalRows(data).length>0;

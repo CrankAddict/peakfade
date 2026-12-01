@@ -57,7 +57,7 @@ export function selectMetric(index,day,metric){
 }
 // Intervals.icu's two source ids (public/lib/intervals-ui.js), shown like Garmin's.
 const INTERVALS_IDS=Object.freeze(['intervals','intervals-sdnn']);
-const providerShown=(data,r)=>data.garmin_enabled===true&&r.source_id==='garmin'||data.intervals_enabled===true&&INTERVALS_IDS.includes(r.source_id);
+export const providerShown=(data,r)=>data.garmin_enabled===true&&r.source_id==='garmin'||data.intervals_enabled===true&&INTERVALS_IDS.includes(r.source_id);
 export function effectiveWeights(data){
   // Garmin and Intervals.icu values show whenever they are enabled, even while the
   // API is off; other imported values keep following the API switch.

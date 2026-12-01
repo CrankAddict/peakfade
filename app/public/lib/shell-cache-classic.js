@@ -2,7 +2,7 @@
 globalThis.PeakfadeShellCache = (() => {
   // Bump with every shell release. This list contains public, non-personalized
   // files only; API URLs and arbitrary navigation paths are never cache keys.
-  const SHELL_VERSION = 'intervals-brands-3';
+  const SHELL_VERSION = 'pdf-report-1';
   const CACHE_PREFIX = 'peakfade-shell-';
   const CACHE_NAME = CACHE_PREFIX + SHELL_VERSION;
   const SHELL_PATHS = Object.freeze([
@@ -23,6 +23,8 @@ globalThis.PeakfadeShellCache = (() => {
     '/lib/oauth-consent.js', '/lib/login-return.js',
     '/lib/daily-metrics.js', '/lib/metric-ui.js', '/lib/wellness.js', '/lib/wellness-signals.js',
     '/lib/garmin-ui.js', '/lib/intervals-ui.js',
+    '/report.css', '/lib/report.js', '/lib/report-ui.js',
+    '/amount.css', '/lib/amount-field.js',
     '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png',
     '/icons/apple-touch-icon.png',
   ]);

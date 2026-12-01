@@ -44,7 +44,7 @@ class ProtocolError extends Error{constructor(code,message,status=400,data){supe
 const protocol=(code,message,status=400,data)=>{throw new ProtocolError(code,message,status,data);};
 function resetText(at,usage,timeFormat='24'){
   const date=new Intl.DateTimeFormat('en-GB',{timeZone:usage.timezone,day:'numeric',month:'short'}).format(new Date(at));
-  const time=new Intl.DateTimeFormat('en-GB',{timeZone:usage.timezone,hour:'2-digit',minute:'2-digit',hourCycle:timeFormat==='12'?'h12':'h23'}).format(new Date(at));
+  const time=new Intl.DateTimeFormat('en-GB',{timeZone:usage.timezone,hour:timeFormat==='12'?'numeric':'2-digit',minute:'2-digit',hourCycle:timeFormat==='12'?'h12':'h23'}).format(new Date(at));
   return `${time} ${usage.timezone} (${date})`;
 }
 export function mcpUsageLine(usage,timeFormat='24'){

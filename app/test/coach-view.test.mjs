@@ -120,7 +120,7 @@ test('picker uses stable links, sorts effective names then codes, puts self firs
   assert.match(view.coverView(),/Checking access…/);assert.doesNotMatch(view.coverView(),/class="empty|Connect to check access/);
 });
 test('coach modules are nonpersonal shell assets; cache policy still excludes all context-bearing API URLs',()=>{
-  assert.equal(SHELL_VERSION,'intervals-brands-3');for(const path of ['/lib/coach-context.js','/lib/coach-view.js','/lib/coach-history.js'])assert.ok(SHELL_PATHS.includes(path));
+  assert.equal(SHELL_VERSION,'pdf-report-1');for(const path of ['/lib/coach-context.js','/lib/coach-view.js','/lib/coach-history.js'])assert.ok(SHELL_PATHS.includes(path));
   assert.ok(!SHELL_PATHS.some(path=>/\/api(?:\/|$)|coach:|K4P8/.test(path)));
   for(const file of ['coach-context.js','coach-view.js','coach-history.js'])assert.doesNotMatch(readFileSync(new URL(previewName('../public/lib/'+file),import.meta.url),'utf8'),/localStorage|sessionStorage|indexedDB|cache\.put|history\.(?:replaceState|pushState)|location\./);
 });

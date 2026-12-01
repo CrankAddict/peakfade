@@ -12,6 +12,7 @@ import { renderKeySettings, CONNECT_GUIDE_ROUTE } from '../public/lib/api-keys-u
 import { renderCoachSettings } from '../public/lib/coach-ui.js';
 import { renderAccountEmail } from '../public/lib/account-email-ui.js';
 import { renderTextSettings } from '../public/lib/planner-ui.js';
+import { reportSettings } from '../public/lib/report-ui.js';
 import { followedShell } from '../public/lib/coach-view.js';
 import { settingsLayoutFixture, SETTINGS_LAYOUT_NOW as now } from '../scripts/settings-layout-fixtures.mjs';
 import { modeFixture } from '../scripts/coach-mode-fixtures.mjs';
@@ -36,7 +37,7 @@ const menuTabs=html=>{const at=html.indexOf('data-settings-nav');if(at<0)return 
 test('Each tab holds exactly its sections, in the listed order, with each section unchanged from its own renderer',()=>{
   const data=settingsLayoutFixture('tabs'),extra=renderTextSettings(data),html=renderSettings(data,{now,extra});
   const expected={general:['Time &amp; display','Profile','Install Peakfade'],reminders:['Reminders and notifications'],medicines:['Medicines and lists','Phase texts'],
-    connections:['Garmin','Measurements and sources','Keys and AI connections','Coaching'],account:['Account','Your data','Support']};
+    connections:['Garmin','Measurements and sources','Keys and AI connections','Coaching'],account:['Account','Report for your doctor or coach','Your data','Support']};
   for(const tab of TABS)assert.deepEqual(headings(panel(html,tab)),expected[tab],tab);
   // Contents unchanged: every panel is the same renderers' output, placed whole and nothing added.
   assert.ok(panel(html,'general').startsWith('<section class="panel settings-display"><h2>Time &amp; display</h2><form data-form="settings">'));
@@ -44,7 +45,7 @@ test('Each tab holds exactly its sections, in the listed order, with each sectio
   assert.equal(panel(html,'reminders'),renderReminders(data,{now}));
   assert.equal(panel(html,'medicines'),renderMedicinesAndLists(data,{sitesOpen:false,effectsOpen:false,renamingEffect:null,sources:settingsSources(),extra}));
   assert.equal(panel(html,'connections'),renderGarminSettings(data,{now,ui:data.garmin_ui})+renderMetricSettings(data,{now})+renderKeySettings(data.api_keys,data.settings,{now,garmin:true})+renderCoachSettings(data.coaching,data.settings,{now,apiEnabled:true}));
-  assert.equal(panel(html,'account'),renderAccountEmail(data,{now})+exportSettings(data.consent,{garmin:false})+'<section class="panel settings-support"><h2>Support</h2><p>Send questions and ideas through our <a href="#support">Support page</a>.</p></section>');
+  assert.equal(panel(html,'account'),renderAccountEmail(data,{now})+reportSettings()+exportSettings(data.consent,{garmin:false})+'<section class="panel settings-support"><h2>Support</h2><p>Send questions and ideas through our <a href="#support">Support page</a>.</p></section>');
   // Every former Settings section is on exactly one tab; ids stay unique on the page.
   const all=headings(html);assert.deepEqual([...all].sort(),Object.values(expected).flat().sort());assert.equal(new Set(all).size,all.length);
   const ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length);
@@ -59,7 +60,7 @@ test('Without the API switch or Garmin, Connections keeps Coaching; without own 
   const view=settingsView(data,{now});
   assert.deepEqual(view.tabs.map(([id])=>id),TABS);
   assert.deepEqual(headings(panel(view.html,'connections')),['Coaching']);
-  assert.deepEqual(headings(panel(view.html,'account')),['Your data','Support']);
+  assert.deepEqual(headings(panel(view.html,'account')),['Report for your doctor or coach','Your data','Support']);
 });
 
 test('Every Settings link maps to its tab: the five tab addresses, older section links, Garmin returns and anything else',()=>{

@@ -19,6 +19,7 @@ import { graphData, renderNext, renderPhases, activePlans, renderPlanLine, planH
 import { loggedDoseAmount, logNavigation, weightSettings, profileSettings, renderHomeWeight, homeWeightSources, exportSettings, penField, usedSupplyField, renderFeelings, renderOverviewLogMenu, renderEffects, renderOwnEffects } from './logs-ui.js';
 
 import { renderDueCard } from './due-ui.js';
+import { reportSettings } from './report-ui.js';
 import { renderCoachSettings } from './coach-ui.js';
 import { renderReminders } from './reminders-ui.js';
 import { renderAccountEmail } from './account-email-ui.js';
@@ -105,7 +106,7 @@ export function footer(signedIn=true) {
 export function shell(content, tab = 'home', {signedIn=true,subnav=''}={}) {
   const logs=['all-entries','jabs','wellness','weight','recap','vials'].includes(tab);
   if(['jabs','wellness','weight','recap','vials','settings'].includes(tab)||(tab==='plan'&&content.includes('class="month-grid"')))content=`<div class="page-layout page-${tab}">${content}</div>`;
-  return `<div class="app-shell"><header class="sidebar"><div class="header-inner"><a href="#home" class="brand">${BRAND.logo}<span>${e(BRAND.name)}</span></a><nav aria-label="Main navigation">${[['home','Overview'],['doses','Logbook'],['plan','Plan'],['settings','Settings']].map(([id,name]) => `<a href="#${id}" ${tab===id||id==='doses'&&logs||id==='settings'&&['sources','support'].includes(tab)?'aria-current="page"':''}>${name}</a>`).join('')}</nav></div></header><main><div class="main-body">${logs?logNavigation(tab):''}${subnav}${content}</div>${footer(signedIn)}</main></div>`;
+  return `<div class="app-shell"><header class="sidebar"><div class="header-inner"><a href="#home" class="brand">${BRAND.logo}<span>${e(BRAND.name)}</span></a><nav aria-label="Main navigation">${[['home','Overview'],['doses','Logbook'],['plan','Plan'],['settings','Settings']].map(([id,name]) => `<a href="#${id}" ${tab===id||id==='doses'&&logs||id==='settings'&&['sources','support','report'].includes(tab)?'aria-current="page"':''}>${name}</a>`).join('')}</nav></div></header><main><div class="main-body">${logs?logNavigation(tab):''}${subnav}${content}</div>${footer(signedIn)}</main></div>`;
 }
 export function renderHome(data, opts = {}) {
   const now = opts.now ?? Date.now(), jabs = engineJabs(data).filter(j => j.at <= now);
@@ -168,7 +169,7 @@ export function settingsSources() {
 // Settings tabs, each section in the order the tab lists it: General (Time &
 // display, Profile, Install Peakfade), Reminders, Medicines (Medicines and lists),
 // Connections (Garmin, Measurements and sources, Keys and AI connections,
-// Coaching) and Account (Account, Your data, Support). Every tab the viewer has
+// Coaching) and Account (Account, Report for your doctor or coach, Your data, Support). Every tab the viewer has
 // is on the page and all but the open one are hidden, so a section fill or
 // rebind finds its section on any tab. A tab without content is left out.
 export function settingsView(data,{tab='general',now=Date.now(),sitesOpen=false,effectsOpen=false,renamingEffect=null,install='hint',extra='',locale}={}) {
@@ -178,7 +179,7 @@ export function settingsView(data,{tab='general',now=Date.now(),sitesOpen=false,
     reminders:renderReminders(data,{now}),
     medicines:renderMedicinesAndLists(data,{sitesOpen,effectsOpen,renamingEffect,sources:settingsSources(),extra,locale}),
     connections:owner?(data.reviewer_demo?'<section class="panel"><h2>Garmin and Intervals.icu</h2><p>Device connections are unavailable in the demo account.</p></section>':renderGarminSettings(data,{now,ui:data.garmin_ui})+renderIntervalsSettings(data,{now,ui:data.intervals_ui}))+renderMetricSettings(data,{now})+(data.api_enabled===true?renderKeySettings(data.api_keys,data.settings,{now,garmin:data.garmin_enabled===true}):'')+renderCoachSettings(data.coaching,data.settings,{now,apiEnabled:data.api_enabled===true}):'',
-    account:renderAccountEmail(data,{now})+(owner?exportSettings(data.consent,{garmin:data.garmin_enabled===true&&(data.metric_sources??[]).some(s=>s.id==='garmin')})+'<section class="panel settings-support"><h2>Support</h2><p>Send questions and ideas through our <a href="#support">Support page</a>.</p></section>':''),
+    account:renderAccountEmail(data,{now})+(owner?reportSettings()+exportSettings(data.consent,{garmin:data.garmin_enabled===true&&(data.metric_sources??[]).some(s=>s.id==='garmin')})+'<section class="panel settings-support"><h2>Support</h2><p>Send questions and ideas through our <a href="#support">Support page</a>.</p></section>':''),
   };
   const tabs=SETTINGS_TABS.filter(([id])=>parts[id]),shown=tabs.some(([id])=>id===tab)?tab:tabs[0]?.[0]??null;
   return {tab:shown,tabs,html:`<header class="page-heading"><h1>Settings</h1></header>${tabs.map(([id])=>`<div class="settings-tab" id="settings-tab-${id}" data-settings-tab="${id}"${id===shown?'':' hidden'}>${parts[id]}</div>`).join('')}`};

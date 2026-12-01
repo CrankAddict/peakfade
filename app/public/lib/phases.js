@@ -164,13 +164,11 @@ export function phaseTexts(data, substance, state, now = Date.now(), days) {
 export function validatePhaseText(body) {
   if (!body || Object.keys(body).some(k => !['phase','now_text','watch_text','tip_text'].includes(k)) || !PHASES.includes(body.phase)) throw new RangeError('Choose a phase.');
   for (const key of ['now_text','watch_text','tip_text']) {
+    // A person's own words are theirs: only the limits that protect the layout apply.
     const value = body[key];
-    // The owner-approved food tip is not an instruction to skip medication.
-    const instructions=typeof value==='string'?value.split('\n').map(line=>key==='watch_text'&&line===WATCH_SETTLING||key==='tip_text'&&line===FLUID_TIP?'':key==='tip_text'?line.replace(/\bskip fried or greasy food\b/gi,''):line).join('\n'):value;
     const lines=key!=='now_text'&&typeof value==='string'?value.split('\n'):[value],count=key==='tip_text'?TIP_LINES:key==='watch_text'?WATCH_LINES:1;
-    if (typeof value !== 'string' || lines.length > count || lines.some(line=>line.length>120) ||
-        key !== 'now_text' && /\d/.test(value) || /[\u2014!]/.test(value) || /\b(?:skip(?:s|ped|ping)?|stop(?:s|ped|ping)?|start(?:s|ed|ing)?|inject(?:s|ed|ing)?)\b|\d[\d.,]*\s*(?:mg|mcg|iu|milligrams?|international units?)\b/i.test(instructions)) {
-      throw new RangeError('Use up to two Watch lines and five Tip lines, each at most 120 characters. Watch and Tip cannot contain numbers or medication instructions.');
+    if (typeof value !== 'string' || lines.length > count || lines.some(line=>line.length>120)) {
+      throw new RangeError('Use at most 120 characters for Now, and up to two Watch lines and five Tip lines of at most 120 characters each.');
     }
   }
   return body;

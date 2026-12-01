@@ -68,12 +68,13 @@ test('user text is explicitly labelled and escaped on Sources, with no false cit
   }
   assert.doesNotMatch(html,/<Now>|<Watch>|<Tip>/);
 });
-test('two Watch and five Tip lines enforce per-line limits and narrow owner-copy exceptions',()=>{
+test('two Watch and five Tip lines enforce per-line limits, and the built-in texts can be saved unchanged',()=>{
   const base={phase:'Low',now_text:'My note',watch_text:WATCH.semaglutide+'\n'+WATCH_SETTLING,tip_text:DEFAULT_TIPS.map(t=>t.text).join('\n')};
   assert.equal(WATCH_SETTLING.length,120);assert.match(WATCH_SETTLING,/starting the medicine/);assert.match(WATCH_SETTLING,/increasing the dose/);
   assert.doesNotThrow(()=>validatePhaseText(base));
   assert.doesNotThrow(()=>validatePhaseText({...base,watch_text:Array(2).fill('x'.repeat(120)).join('\n'),tip_text:Array(5).fill('x'.repeat(120)).join('\n')}));
-  for(const change of [{watch_text:'x'.repeat(121)},{watch_text:'a\nb\nc'},{tip_text:Array(6).fill('a').join('\n')},{tip_text:FLUID_TIP+' Start tomorrow.'},{watch_text:WATCH_SETTLING+' Stop tomorrow.'},{tip_text:'Starting the medicine? Take more.'}])assert.throws(()=>validatePhaseText({...base,...change}));
+  for(const change of [{watch_text:'x'.repeat(121)},{watch_text:'a\nb\nc'},{tip_text:Array(6).fill('a').join('\n')},{watch_text:WATCH_SETTLING+' '}])assert.throws(()=>validatePhaseText({...base,...change}));
+  for(const change of [{tip_text:FLUID_TIP+' Start tomorrow.'},{tip_text:'Starting the medicine? Take more.'}])assert.doesNotThrow(()=>validatePhaseText({...base,...change}));
   const legacy={...base,watch_text:'x'.repeat(123),tip_text:'One\nTwo\nThree\nFour\nFive'};
   const shown=overridePhaseTexts(legacy);assert.equal(shown.watch_text.replaceAll('\n',''),legacy.watch_text);assert.equal(shown.watch_text.split('\n').length,2);assert.equal(shown.tips.length,5);assert.doesNotThrow(()=>validatePhaseText({...base,watch_text:shown.watch_text,tip_text:shown.tip_text}));
 });

@@ -100,7 +100,7 @@ test('changing units clears entered amounts, including plan steps, and keeps sam
   updateDoseLabels(form,'IU');assert.ok(values.every(i=>i.firstChild.nodeValue==='Dose (IU)'&&i.value===''));
   const text={phase:'Peak',now_text:'Near the peak',watch_text:'',tip_text:''};
   assert.doesNotThrow(()=>validatePhaseText(text));
-  assert.throws(()=>validatePhaseText({...text,now_text:'250 IU'}));
+  assert.doesNotThrow(()=>validatePhaseText({...text,now_text:'250 IU'}));
   for(const name of ['show_level_chart','save_record'])assert.match(MCP_TOOLS.find(t=>t.name===name).description,/mg or IU/);
 });
 test('four review pages show the specified live states and capture dimensions',()=>{

@@ -42,11 +42,11 @@ test('readout uses Settings units/time format and the saved entry zone, includin
   assert.equal(plain(logsUI.renderWeightReadout(data,'weight-selected')),'72.1\u00a0kg · Fri 13 Nov 2026, 14:26 CET');
   assert.equal(plain(logsUI.renderWeightReadout(data)),'72.2\u00a0kg · Fri 13 Nov 2026, 15:15 GMT-5');
   data.settings.weight_unit='lb';data.settings.time_format='12';
-  assert.equal(plain(logsUI.renderWeightReadout(data,'weight-selected')),'158.953\u00a0lb · Fri 13 Nov 2026, 02:26 pm CET');
+  assert.equal(plain(logsUI.renderWeightReadout(data,'weight-selected')),'158.953\u00a0lb · Fri 13 Nov 2026, 2:26 pm CET');
   delete data.weights[3].timezone;data.weights[3].entry_timezone='Europe/Copenhagen';
-  assert.match(plain(logsUI.renderWeightReadout(data,'weight-selected')),/02:26 pm CET$/);
+  assert.match(plain(logsUI.renderWeightReadout(data,'weight-selected')),/, 2:26 pm CET$/);
   data.weights[3].occurred_at='2026-07-13T13:26:00Z';
-  assert.match(plain(logsUI.renderWeightReadout(data,'weight-selected')),/03:26 pm CEST$/);
+  assert.match(plain(logsUI.renderWeightReadout(data,'weight-selected')),/, 3:26 pm CEST$/);
 });
 test('keyboard starts at the default latest entry, steps through every identity and stops at both ends',()=>{
   const data=weightGraphFixture(),ids=data.weights.map(w=>w.id);

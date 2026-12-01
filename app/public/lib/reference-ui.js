@@ -1,6 +1,6 @@
 import { escapeHTML as e } from './chart.js';
 import { canSearch, matchingName, searchReference } from './reference.js';
-import { decimalMark, decimalText } from './decimal.js';
+import { decimalMark, decimalText, fillAmount } from './decimal.js';
 
 const searchHint = 'Type at least two letters of a medicine or brand name. Peakfade is not affiliated with the brands listed.';
 const fallback = 'Not listed? Enter the values from your label or prescriber.';
@@ -57,7 +57,7 @@ export function bindReferenceAdd(section, current, locale) {
       return;
     }
     for (const key of ['name', 'route']) form.elements.namedItem(key).value = String(entry[key]);
-    for (const key of ['halfLife', 'tmax', 'F']) form.elements.namedItem(key).value = decimalText(entry[key], decimalMark(locale));
+    for (const key of ['halfLife', 'tmax', 'F']) fillAmount(form.elements.namedItem(key), decimalText(entry[key], decimalMark(locale)));
     form.elements.namedItem('dose_unit').value = entry.dose_unit ?? 'mg';
     form.querySelector('[data-reference-source]').innerHTML = referenceSource(entry);
     list([], 'Reference values filled. You can edit them before adding the medication.');
