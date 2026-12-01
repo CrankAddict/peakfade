@@ -14,7 +14,8 @@ import { seedEffects, logsState, logsApi, validateVialLink } from './logs-api.js
 import { checkInsApi } from './check-ins.js';
 import { exportData } from './export.js';
 import { metricState,appMetricRead } from './metric-data.js';
-import { appMetricMutation } from './daily-metrics.js';
+import { appMetricMutation,MAIN_SOURCE_KEY } from './daily-metrics.js';
+import { providerShown } from '../public/lib/daily-metrics.js';
 import { ApiError } from './api-errors.js';
 import { deleteData } from './delete-data.js';
 import { linkJabs } from './link-jabs.js';
@@ -217,7 +218,10 @@ export async function api(request, env, email, now, authenticatedUid = null, sup
     return json(await appMetricRead(db,uid,new URL(request.url)));
   }
   if(['metric-preferences','daily-metrics'].includes(resource)){
-    if(resource==='metric-preferences'&&!metricsEnabled)fail(404,'Not found.');
+    // While the API is off the main source can be Garmin or Intervals.icu, as Settings offers (providerShown, 29a);
+    // a key or AI connection, and everything else here, stays absent with the API.
+    const offered=method==='PUT'&&id===MAIN_SOURCE_KEY&&providerShown({garmin_enabled:garmin.enabled===true,intervals_enabled:intervals.enabled===true},{source_id:body?.source_id});
+    if(resource==='metric-preferences'&&!metricsEnabled&&!offered)fail(404,'Not found.');
     try{return json(await appMetricMutation({db,uid,resource,id,method,body,at:now()}));}
     catch(error){if(error instanceof ApiError)fail(error.status,error.code.replaceAll('_',' '));throw error;}
   }

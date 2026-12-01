@@ -163,7 +163,7 @@ test('timed check-ins keep compact choice order and move earlier date editing in
   assert.match(css,/\.checkin-panel \.daily-rating\{grid-template-columns:74px minmax\(0,1fr\)\}/);
 });
 test('polish previews and shell include the new dialog, comma input and dependency',()=>{
-  assert.equal(SHELL_VERSION,'report-5-1');assert.ok(SHELL_PATHS.includes('/lib/decimal.js'));
+  assert.equal(SHELL_VERSION,'settings-fixes-1');assert.ok(SHELL_PATHS.includes('/lib/decimal.js'));
   const link=read('../../preview/supplies-link-jabs-phone.html'),comma=read('../../preview/decimal-comma-phone.html');
   assert.match(link,/Link earlier doses/);assert.equal((link.match(/ checked/g)||[]).length,1);assert.match(link,/supply holds 6.4\u00a0mg/);
   assert.match(comma,/name="weight" type="text" inputmode="decimal" required value="84,9"/);

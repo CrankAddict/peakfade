@@ -1,5 +1,15 @@
 # Peakfade
 
+## Settings with the API switch off, and its tabs on a phone (29a, settings-fixes-1)
+
+**Measurements and sources.** While the API switch is off, the list in Settings > Connections has only the values that count then (`listedValue` in `public/lib/metric-ui.js`, the rule of `effectiveWeights` and Wellness): Garmin's and Intervals.icu's where enabled, Manual HRV, resting heart rate and sleep, and the person's own weigh-ins. Keys and AI connections have no line, as they are not in the Main source choice either and their own section is not on the page. With the switch on nothing changes.
+
+**Main source.** `PUT /api/metric-preferences/main` answered 404 for everything while the switch was off; that guard came with daily imports (checkpoint D), before Garmin and Intervals.icu could be connected. It now accepts exactly what Settings offers then: Garmin or Intervals.icu, where enabled and connected (`providerShown`). A key or AI connection, clearing, the older per-measurement addresses and other methods keep answering 404 or 405, and a coach keeps answering 403. With the switch on nothing changes, and `/v1` and `/mcp` stay off with it.
+
+**Settings tabs.** Up to 500 px the six tabs stand in two rows of three with 44 px targets, so all are in view (one Settings-only rule in `styles.css`). The columns follow the text size: with larger text or under about 320 px they become rows of two. Wider screens, the Logbook menu and a coach's one tab are unchanged.
+
+No migration, endpoint, REST or MCP change. `mcp-ui/resource.json` is rebuilt because it inlines `metric-ui.js`; the chart it draws is unchanged. The shell is `settings-fixes-1` (69 static URLs, unchanged list). Review pages: `previews/settings-fixes-1/01-tabs-360-general` to `10-connections-switch-on-390` (`scripts/settings-fixes-1-previews.mjs`, `node scripts/preview.mjs --only=settings-fixes-1`). Tests: `test/settings-fixes-1.test.mjs`.
+
 ## Report round 5: print fill, phone timeline, placement (17a, 18a, 19a, report-5-1)
 
 The report's figures and sentences are unchanged; `test/report-5.test.mjs` holds digests of them, and of the wide timeline, from the round before.

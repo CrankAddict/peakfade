@@ -2,7 +2,7 @@ import { medicationUnit } from './catalog.js';
 import { amountWithUnit, mg, keepMg, escapeHTML as e } from './chart.js';
 import { kgToUnit } from './logs.js';
 import { localDate,addDays } from './planner.js';
-import { METRICS,METRIC_LABELS,metricIndex,selectMetric,hasImportedMeasurements,automaticSources,sourceOrder } from './daily-metrics.js';
+import { METRICS,METRIC_LABELS,metricIndex,selectMetric,hasImportedMeasurements,automaticSources,sourceOrder,providerShown } from './daily-metrics.js';
 import { signalContext,hasSignalData,bodyStatusSources,SIGNAL_NAME,SDNN_RULE,MIN_REASON,MIN_BASELINE_VALUES,BODY_STATUS_NAME,formatSeconds } from './wellness-signals.js';
 import { recapMedicine,recapDate,recapGridHeadings,recapGridOffset,recapDayNumber } from './recap.js';
 import { garminOn,garminConnected } from './garmin-ui.js';
@@ -261,10 +261,14 @@ export const SOURCE_RULE_TEXT='Your own entries always count first.';
 export const MAIN_SOURCE_TEXT='Your own entries count first, then your main source, then your other sources in the order you connected them.';
 // The automatic sources whose values the app shows: other imports only while the API switch is on.
 export const shownSources=data=>automaticSources(data).filter(s=>data.api_enabled!==false||garminOn(data)&&s.id==='garmin'||intervalsOn(data)&&INTERVALS_SOURCES.includes(s.id));
+// The values its list shows while the API is off are the ones that count then (29a), as the shown data has it: Garmin's
+// and Intervals.icu's (providerShown), Manual HRV, resting heart rate and sleep, and the person's own weigh-ins.
+const listedValue=(data,row)=>data.api_enabled!==false||providerShown(data,row)||row.source_kind==='manual'&&row.metric!=='weight';
 export function renderMetricSettings(data){
   // Shown with the API switch, or with Garmin or Intervals.icu enabled.
   if(data.view_context||data.api_enabled!==true&&data.garmin_enabled!==true&&!intervalsOn(data))return '';
-  const summary=data.metric_summary,index=metricIndex(summary?{...data,daily_metric_values:[...(data.daily_metric_values??[]),...summary.latest.filter(r=>r.metric!=='weight')]}:data);
+  const summary=data.metric_summary,rows=[...(data.daily_metric_values??[]),...(summary?.latest??[]).filter(r=>r.metric!=='weight')];
+  const index=metricIndex({...data,daily_metric_values:rows.filter(row=>listedValue(data,row))});
   const garmin=data.garmin_enabled===true&&(data.metric_sources??[]).some(s=>s.id==='garmin');
   const intervals=intervalsOn(data)&&(data.metric_sources??[]).some(s=>INTERVALS_SOURCES.includes(s.id));
   // One Main source choice, only with two or more automatic sources. Until one is

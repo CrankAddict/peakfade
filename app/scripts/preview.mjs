@@ -90,6 +90,7 @@ import { buildDecimalFieldsPreviews } from './decimal-fields-previews.mjs';
 import { buildDoseOptionsPreviews } from './dose-options-previews.mjs';
 import { buildReportPreviews } from './report-previews.mjs';
 import { buildAmountPreviews } from './amount-previews.mjs';
+import { buildSettingsFixesPreviews } from './settings-fixes-1-previews.mjs';
 // Historical effect fixtures now exercise their controls in Jabs.
 const renderEffects=renderJabs;
 const shell=(content,tab,...args)=>renderShell(content,tab==='effects'?(content.includes('<h1>Recap</h1>')?'recap':'jabs'):tab==='all-logs'?'all-entries':tab,...args);
@@ -238,6 +239,8 @@ export function buildPreviews({only=''}={}) {
   if(!only||only==='report')buildReportPreviews(fullCss,captureCss);
   // Typed amounts: the question under the field (its own stylesheet, amount.css).
   if(!only||only==='amounts')buildAmountPreviews(fullCss,captureCss);
+  // settings-fixes-1 (29a): ten numbered review pages in ../previews/settings-fixes-1/ (test/settings-fixes-1.test.mjs).
+  if(!only||only==='settings-fixes-1')buildSettingsFixesPreviews(fullCss,captureCss);
   if(!only)buildRecapPreviews(directory,reminderCss(css),captureCss);
   if(!only)buildSignalPreviews(directory,reminderCss(css),captureCss,reminderCss(fullCss));
   if(!only)buildGarminPreviews(directory,reminderCss(fullCss),captureCss);

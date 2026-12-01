@@ -85,12 +85,12 @@ test('16a: the switch on is unchanged, and with nothing enabled nothing more is 
   assert.equal(await loadMetricWeights(bare,api),bare);assert.equal(asked,0);
   const small=await (await person(t,{rows:WEIGHTS.slice(-256)})).load();assert.equal(small.weightPages,0);assert.deepEqual(days(small.data),WEIGHTS.slice(-256).filter(w=>w.source!=='key:watch').map(w=>w.day).sort());
 });
-test('16a: with the switch off, Settings lists the newest Garmin and Intervals.icu weight; a key\'s line there is as before',async t=>{
+test('16a, 29a: with the switch off, Settings lists the newest Garmin and Intervals.icu weight and no line of a key',async t=>{
   const p=await person(t),{first,data}=await p.load();
   const line=(view,label)=>new RegExp(`<h3>Weight</h3><ul[^>]*>(?:(?!</ul>)[\\s\\S])*<li><strong>${label.replace('.','\\.')}</strong><span>([^<]*)</span>`).exec(renderMetricSettings(view,{now:NOW}))?.[1].replaceAll('\u00a0',' ');
   const text=source=>{const w=WEIGHTS.findLast(v=>v.source===source),day=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(w.day+'T12:00Z'));return `${w.value.toFixed(1)} kg · ${day}`;};
   assert.equal(line(data,'Garmin'),text('garmin'));assert.equal(line(data,'Intervals.icu'),text('intervals'));
-  assert.equal(line(data,'Watch'),line(withEffectiveWeights(first),'Watch'));assert.notEqual(line(data,'Garmin'),line(withEffectiveWeights(first),'Garmin'));
+  assert.equal(line(data,'Watch'),undefined);const on=await (await person(t,{api:true})).load();assert.equal(line(on.data,'Watch'),text('key:watch'),'with the switch on it is listed');assert.notEqual(line(data,'Garmin'),line(withEffectiveWeights(first),'Garmin'));
 });
 test('16a: Manual weigh-ins keep counting first over the later pages, and a key\'s value on the same day never shows',async t=>{
   const last=WEIGHTS.at(-3),next=WEIGHTS.at(-2);assert.deepEqual([last.source,next.source],['garmin','intervals']);
@@ -159,5 +159,5 @@ test('16a: Recap can be turned back to the first imported week, whose values are
 test('16a: app.js leaves the paging rule to loadMetricWeights, and the shell version',()=>{
   const read=path=>readFileSync(new URL(path,import.meta.url),'utf8'),app=read('../public/app.js');
   assert.equal((app.match(/loadMetricWeights\(/g)??[]).length,2);assert.doesNotMatch(app,/api_enabled&&next\.metric_weights_cursor/);
-  assert.equal(SHELL_VERSION,'report-5-1');
+  assert.equal(SHELL_VERSION,'settings-fixes-1');
 });

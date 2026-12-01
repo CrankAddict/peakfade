@@ -90,7 +90,7 @@ test('Settings menu: the Logbook menu row, classes and link behaviour, with the 
   // Same wrapper and classes as the Logbook menu, so the same rules style and scroll it on phone and laptop.
   const logbook=logNavigation('jabs');
   for(const part of ['<div class="scroll-row" data-scroll-row data-hidden-start="false" data-hidden-end="false"><span class="scroll-cue scroll-start" aria-hidden="true">←</span><nav class="log-navigation','data-scroll-strip','</nav><span class="scroll-cue scroll-end" aria-hidden="true">→</span></div>'])assert.ok(logbook.includes(part)&&menu.includes(part),part);
-  assert.doesNotMatch(read('../public/styles.css'),/\.settings-navigation/,'no Settings-only menu styling');
+  assert.equal(read('../public/styles.css').match(/\.settings-navigation/g).length,2,'one Settings-only menu line for phones: the grid (29a) and its 34 px rows (31a), test/settings-fixes-1.test.mjs');
   // In the page the menu sits where the Logbook menu does, first in the page body, above the Settings heading.
   const page=settingsPage(settingsLayoutFixture('owner'),{now,tab:'account'});
   assert.ok(page.includes('<div class="main-body">'+settingsNavigation('account')+'<div class="page-layout page-settings"><header class="page-heading"><h1>Settings</h1></header>'));
