@@ -16,21 +16,22 @@ import { medicationUnit, SUPPLIES_NAME, latestMedication, jabRoute } from './cat
 import { medicationSelect } from './medication-ui.js';
 import { matchesLogFilter } from './logs.js';
 import { renderCheckIns, renderCheckInForm, checkInText, checkInStamp } from './check-ins-ui.js';
+import { english } from './i18n/translator.js';
 // 140a: your own entry counts for its day; the imported value is kept.
 export const MANUAL_CORRECTION_TEXT='Your own entry counts for this day. The imported value is kept.';
 const selected=(a,b)=>a===b?' selected':'';
 const number=v=>Number(v.toFixed(3)).toLocaleString('en-GB',{maximumFractionDigits:3});
 const signed=v=>`${v>0?'+':''}${Number(v.toFixed(1))===0?'0.0':v.toFixed(1)}`;
 export const formatWeightChange=(kg,unit)=>kg==null?'':amountWithUnit(signed(kgToUnit(kg,unit)),unit);
-export function weightRecency(weight,zone,now=Date.now()) {
+export function weightRecency(weight,zone,now=Date.now(),{t,tn}=english) {
   const days=dateDistance(weightDate(weight,zone),localDate(now,zone));
-  return days===0?'today':days===1?'yesterday':`${days} days ago`;
+  return days===0?t('common.today'):days===1?t('common.yesterday'):tn('common.daysAgo',days);
 }
 const fullDate=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
-function weightStartFields(setting){
+function weightStartFields(setting,{th}){
   const chosen=Boolean(setting&&setting!=='first_weigh_in');
   const rule=chosen?'chosen_date':setting??'first_dose';
-  return `<label>Count weight change from<select name="weight_start_rule"><option value="first_dose"${selected(rule,'first_dose')}>First dose</option><option value="first_weigh_in"${selected(rule,'first_weigh_in')}>First weigh-in</option><option value="chosen_date"${selected(rule,'chosen_date')}>A date you choose</option></select></label><label data-weight-start-date${chosen?'':' hidden'}>Start date<input name="weight_start_date" type="date" min="1900-01-01" max="2199-12-31" value="${chosen?e(setting):''}"${chosen?' required':' disabled'}></label>`;
+  return `<label>${th('settings.profile.fromLabel')}<select name="weight_start_rule"><option value="first_dose"${selected(rule,'first_dose')}>${th('settings.profile.fromFirstDose')}</option><option value="first_weigh_in"${selected(rule,'first_weigh_in')}>${th('settings.profile.fromFirstWeighIn')}</option><option value="chosen_date"${selected(rule,'chosen_date')}>${th('settings.profile.fromDate')}</option></select></label><label data-weight-start-date${chosen?'':' hidden'}>${th('settings.profile.startDate')}<input name="weight_start_date" type="date" min="1900-01-01" max="2199-12-31" value="${chosen?e(setting):''}"${chosen?' required':' disabled'}></label>`;
 }
 const medName=(data,id)=>data.choices.find(m=>m.id===id)?.name??id;
 export const calendarLabel=(date,settings={timezone:'UTC'},now=Date.now())=>new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',...(date.slice(0,4)!==localDate(now,settings.timezone).slice(0,4)?{year:'numeric'}:{}),timeZone:'UTC'}).format(new Date(date));
@@ -227,13 +228,13 @@ export function refreshLogHeadings(root,settings,now=Date.now()) {
     button.setAttribute('aria-label',button.getAttribute('aria-label').replace(/, Today$/,'')+(current?', Today':''));
   }
 }
-export function weightSettings(data) {
+export function weightSettings(data,{th}=english) {
   const unit=data.settings.weight_unit??'kg';
-  return `<label>Weight unit<select name="weight_unit"><option value="kg"${selected(unit,'kg')}>kg</option><option value="lb"${selected(unit,'lb')}>lb</option></select></label>`;
+  return `<label>${th('settings.display.weightUnit')}<select name="weight_unit"><option value="kg"${selected(unit,'kg')}>kg</option><option value="lb"${selected(unit,'lb')}>lb</option></select></label>`;
 }
-export function profileSettings(data,now=Date.now(),locale) {
-  const s=data.settings,unit=s.weight_unit??'kg',height=cmToFeetInches(s.height_cm,2),mark=decimalMark(locale);
-  return `<section class="panel profile-panel"><h2>Profile</h2><form data-form="profile"><p class="fine">Optional. Height is used only for BMI.</p>${unit==='kg'?`<label>Height (cm)<input name="height_cm" type="text" inputmode="decimal" value="${decimalText(s.height_cm,mark)}"></label>`:`<div class="form-grid"><label>Height (ft)<input name="height_feet" type="number" min="0" max="8" step="1" value="${height.feet}"></label><label>Height (in)<input name="height_inches" type="text" inputmode="decimal" value="${height.inches===''?'':decimalText(Number(height.inches.toFixed(2)),mark)}"></label></div>`}<label>Goal weight (${unit})<input name="goal_weight" type="text" inputmode="decimal" value="${s.goal_weight_kg==null?'':decimalText(Number(kgToUnit(s.goal_weight_kg,unit).toFixed(1)),mark)}"></label><p class="fine">Leave the goal blank to turn it off.</p>${weightStartFields(s.weight_change_start)}<button>Save profile</button></form>${settingsWeight(data,now)}</section>`;
+export function profileSettings(data,now=Date.now(),locale,i18n=english) {
+  const {th}=i18n,s=data.settings,unit=s.weight_unit??'kg',height=cmToFeetInches(s.height_cm,2),mark=decimalMark(locale);
+  return `<section class="panel profile-panel"><h2>${th('settings.profile.title')}</h2><form data-form="profile"><p class="fine">${th('settings.profile.note')}</p>${unit==='kg'?`<label>${th('settings.profile.heightCm')}<input name="height_cm" type="text" inputmode="decimal" value="${decimalText(s.height_cm,mark)}"></label>`:`<div class="form-grid"><label>${th('settings.profile.heightFt')}<input name="height_feet" type="number" min="0" max="8" step="1" value="${height.feet}"></label><label>${th('settings.profile.heightIn')}<input name="height_inches" type="text" inputmode="decimal" value="${height.inches===''?'':decimalText(Number(height.inches.toFixed(2)),mark)}"></label></div>`}<label>${th('settings.profile.goal',{},{unit})}<input name="goal_weight" type="text" inputmode="decimal" value="${s.goal_weight_kg==null?'':decimalText(Number(kgToUnit(s.goal_weight_kg,unit).toFixed(1)),mark)}"></label><p class="fine">${th('settings.profile.goalNote')}</p>${weightStartFields(s.weight_change_start,i18n)}<button>${th('settings.profile.save')}</button></form>${settingsWeight(data,now,i18n)}</section>`;
 }
 export function renderHomeWeight(data,{now=Date.now()}={}) {
   data=withEffectiveWeights(data);
@@ -248,10 +249,10 @@ export function homeWeightSources(data,{now=Date.now()}={}) {
 }
 export const homeWeightGarmin=(data,options)=>homeWeightSources(data,options).garmin;
 export const homeWeightIntervals=(data,options)=>homeWeightSources(data,options).intervals;
-export function settingsWeight(data,now=Date.now()) {
+export function settingsWeight(data,now=Date.now(),i18n=english) {
   data=withEffectiveWeights(data);
-  const zone=data.settings.timezone,unit=data.settings.weight_unit??'kg',last=weightFacts(data.weights??[],now,zone).last;
-  return `<div class="profile-weight"><p>${last?`Latest weight ${amountWithUnit(kgToUnit(last.kg,unit).toFixed(1),unit)} · ${weightRecency(last,zone,now)}`:'No weight logged'}</p><button type="button" data-log-new="weight">Log weight</button></div>`;
+  const {th}=i18n,zone=data.settings.timezone,unit=data.settings.weight_unit??'kg',last=weightFacts(data.weights??[],now,zone).last;
+  return `<div class="profile-weight"><p>${last?th('settings.profile.latestWeight',{},{weight:amountWithUnit(kgToUnit(last.kg,unit).toFixed(1),unit),when:weightRecency(last,zone,now,i18n)}):th('settings.profile.noWeight')}</p><button type="button" data-log-new="weight">${th('settings.profile.logWeight')}</button></div>`;
 }
 export function exportSettings(consent,{garmin=false}={}) {
   return `<section class="panel your-data"><h2>Your data</h2>${consentLine(consent)}<h3>Download your data</h3><p class="muted">JSON includes all your saved data. CSV files contain individual entries, supplies and coach notes.</p><div class="download-links"><a href="/api/export/data.json" download>All data · JSON</a><a href="/api/export/jabs.csv" download>Doses · CSV</a><a href="/api/export/weights.csv" download>Weights · CSV</a><a href="/api/export/side-effects.csv" download>Side effects · CSV</a><a href="/api/export/check-ins.csv" download>Check-ins · CSV</a><a href="/api/export/daily-metrics.csv" download>Daily measurements · CSV</a><a href="/api/export/supplies.csv" download>Supplies · CSV</a><a href="/api/export/coach-notes.csv" download>Coach notes · CSV</a></div>${garmin?'<p class="fine">Downloads include values from Garmin, each marked Garmin. Cycle and pregnancy data from Garmin is in All data · JSON.</p>':''}<div class="button-row"><button type="button" class="danger" data-delete-data="entries">Delete all entries</button><button type="button" class="danger" data-delete-data="account">Delete account</button></div></section>`;
@@ -429,21 +430,21 @@ function garminWeight(data,section,html){
   if(section||!lines)return html;
   return html.replace('<header class="page-heading"><h1>Weight</h1>',()=>`<header class="page-heading"><div class="heading-title"><h1>Weight</h1>${lines}</div>`);
 }
-export function renderOwnEffectRow(t,{renaming=false,data={}}={}) {
-  const error='<p class="form-error" role="alert"></p>',stamp=attribution(data,'effect',t.id);
-  if(data.view_context)return `<article class="jab-row own-effect-row" data-compact-entry data-effect-type="${e(t.id)}"><div class="entry-content"><div class="entry-heading"><h3>${e(t.name)}</h3>${t.active?'':'<span class="pill">Archived</span>'}</div>${stamp}</div></article>`;
-  if(renaming)return `<form class="jab-row own-effect-row" data-compact-entry data-form="effect-rename" data-id="${e(t.id)}" data-effect-type="${e(t.id)}"><div class="entry-content"><label>Effect<input name="name" required maxlength="80" value="${e(t.name)}"></label>${stamp}${error}</div><div class="row-actions"><button type="submit">Save</button><button type="button" data-effect-cancel="${e(t.id)}">Cancel</button></div></form>`;
-  return `<article class="jab-row own-effect-row" data-compact-entry data-effect-type="${e(t.id)}"><div class="entry-content"><div class="entry-heading"><h3>${e(t.name)}</h3>${t.active?'':'<span class="pill">Archived</span>'}</div>${stamp}${error}</div><div class="row-actions"><button type="button" data-effect-rename="${e(t.id)}">Rename</button><button type="button" data-effect-status="${e(t.id)}">${t.active?'Archive':'Restore'}</button></div></article>`;
+export function renderOwnEffectRow(t,{renaming=false,data={},i18n=english}={}) {
+  const {th}=i18n,error='<p class="form-error" role="alert"></p>',stamp=attribution(data,'effect',t.id),archived=t.active?'':`<span class="pill">${th('common.archived')}</span>`;
+  if(data.view_context)return `<article class="jab-row own-effect-row" data-compact-entry data-effect-type="${e(t.id)}"><div class="entry-content"><div class="entry-heading"><h3>${e(t.name)}</h3>${archived}</div>${stamp}</div></article>`;
+  if(renaming)return `<form class="jab-row own-effect-row" data-compact-entry data-form="effect-rename" data-id="${e(t.id)}" data-effect-type="${e(t.id)}"><div class="entry-content"><label>${th('medicines.effects.name')}<input name="name" required maxlength="80" value="${e(t.name)}"></label>${stamp}${error}</div><div class="row-actions"><button type="submit">${th('common.save')}</button><button type="button" data-effect-cancel="${e(t.id)}">${th('common.cancel')}</button></div></form>`;
+  return `<article class="jab-row own-effect-row" data-compact-entry data-effect-type="${e(t.id)}"><div class="entry-content"><div class="entry-heading"><h3>${e(t.name)}</h3>${archived}</div>${stamp}${error}</div><div class="row-actions"><button type="button" data-effect-rename="${e(t.id)}">${th('medicines.effects.rename')}</button><button type="button" data-effect-status="${e(t.id)}">${t.active?th('medicines.effects.archive'):th('medicines.effects.restore')}</button></div></article>`;
 }
 export function renderEffects(data,{now=Date.now()}={}) {
   const entries=[...(data.side_effects??[])].sort((a,b)=>b.occurred_at.localeCompare(a.occurred_at)||a.id.localeCompare(b.id));
   const row=s=>`<article class="jab-row" data-compact-entry><div class="entry-content"><div class="entry-heading"><h3>${e(data.effect_types?.find(t=>t.id===s.effect_id)?.name??s.type)} <span class="pill">${e(SEVERITIES[s.severity-1]??'Severity not recorded')}</span></h3><p class="entry-date">${entryStamp(s,data.settings,'effect')}</p></div>${s.notes?`<p class="entry-details muted"><span class="notes">${e(keepMg(s.notes))}</span></p>`:''}</div>${rowActions('effect',s.id)}</article>`;
   return `<section class="panel jabs-effects"><div class="section-heading"><h2>Side effects</h2>${data.view_context?'':'<button type="button" class="primary" data-log-new="effect">Log side effect</button>'}</div>${entries.slice(0,3).map(row).join('')||'<p>No side effects logged.</p>'}${entries.length>3?listRemainder('side-effects-more',entries.length,entries.slice(3).map(row).join('')):''}<p class="fine"><a href="#sources/side-effects">Common side effects and tips</a></p>${data.view_context?'':'<p class="fine"><a href="#settings/effects" data-manage-effects>Manage custom effects</a></p>'}</section>`;
 }
-export function renderOwnEffects(data,{renamingEffect=null,effectsOpen=false}={}) {
-  const owner=!data.view_context,planning=data.view_context?.role==='planning';
+export function renderOwnEffects(data,{renamingEffect=null,effectsOpen=false,i18n=english}={}) {
+  const {th}=i18n,owner=!data.view_context,planning=data.view_context?.role==='planning';
   const own=(data.effect_types??[]).filter(t=>!t.builtin);
-  return `<section class="panel own-effects"><details id="custom-effects"${effectsOpen?' open':''}><summary class="disclosure-toggle">Custom effects (${own.length})</summary>${owner?'<p class="fine">Side effects you added yourself. Archiving keeps your history.</p><form class="new-effect" data-form="effect-type"><label>Add new effect<input name="name" required maxlength="80"></label><button>Add effect</button></form>':planning?'<button type="button" data-coach-taxonomy="effects">Add side-effect type</button>':''}<div class="entry-list-container"><div class="entry-list">${own.map(t=>renderOwnEffectRow(t,{data,renaming:t.id===renamingEffect})).join('')}</div></div></details></section>`;
+  return `<section class="panel own-effects"><details id="custom-effects"${effectsOpen?' open':''}><summary class="disclosure-toggle">${th('medicines.effects.title',{},{count:own.length})}</summary>${owner?`<p class="fine">${th('medicines.effects.note')}</p><form class="new-effect" data-form="effect-type"><label>${th('medicines.effects.addLabel')}<input name="name" required maxlength="80"></label><button>${th('medicines.effects.add')}</button></form>`:planning?`<button type="button" data-coach-taxonomy="effects">${th('medicines.effects.addCoach')}</button>`:''}<div class="entry-list-container"><div class="entry-list">${own.map(t=>renderOwnEffectRow(t,{data,renaming:t.id===renamingEffect,i18n})).join('')}</div></div></details></section>`;
 }
 const money = new Intl.NumberFormat('en-GB', {minimumFractionDigits:2, maximumFractionDigits:2});
 function dosePrice(v, basis, unit) {

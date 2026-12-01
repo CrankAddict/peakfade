@@ -75,7 +75,7 @@ test('Every Settings link maps to its tab: the six tab addresses, older section 
   // Daniel 60776: the Report tab opens the report itself (#report); its older address is forwarded there by app.js.
   assert.deepEqual(SETTINGS_TABS.map(([id])=>settingsHref(id)),['#settings','#settings/reminders','#settings/medicines','#settings/connections','#report','#settings/account']);
   // Every #settings link written in the app and the server is in the table: a new one must be mapped here.
-  const sources=[...readdirSync(new URL('../public/lib/',import.meta.url)).map(name=>'../public/lib/'+name),'../public/app.js','../public/login.js','../public/sw.js','../public/index.html',...readdirSync(new URL('../server/',import.meta.url)).filter(n=>n.endsWith('.js')).map(n=>'../server/'+n),...readdirSync(new URL('../server/garmin/',import.meta.url)).map(n=>'../server/garmin/'+n)];
+  const sources=[...readdirSync(new URL('../public/lib/',import.meta.url),{recursive:true}).filter(name=>name.endsWith('.js')).map(name=>'../public/lib/'+name),'../public/app.js','../public/login.js','../public/sw.js','../public/index.html',...readdirSync(new URL('../server/',import.meta.url)).filter(n=>n.endsWith('.js')).map(n=>'../server/'+n),...readdirSync(new URL('../server/garmin/',import.meta.url)).map(n=>'../server/garmin/'+n)];
   const found=new Set();
   for(const path of sources)for(const match of read(path).matchAll(/#settings(?:\/[a-z-]+)?/g))found.add(match[0]);
   for(const file of ['../server/garmin/connection.js','../server/intervals/connection.js'])for(const match of read(file).matchAll(/settingsRedirect\('([a-z-]+)'\)/g))found.add('#settings/'+match[1]);

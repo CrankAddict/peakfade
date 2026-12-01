@@ -724,7 +724,7 @@ test('193a webhook: no payload, secret or header value reaches a log, also when 
 
 test('179a: one constant holds the shortest line; the bootstrap and coach reads send it, null switches it off',async t=>{
   assert.equal(INTERVALS_GARMIN_NOTE,'May include data from Garmin devices');
-  const owned=[...readdirSync(new URL('../public/lib/',import.meta.url)).map(n=>'../public/lib/'+n),...readdirSync(new URL('../server/',import.meta.url)).filter(n=>n.endsWith('.js')).map(n=>'../server/'+n),
+  const owned=[...readdirSync(new URL('../public/lib/',import.meta.url),{recursive:true}).filter(n=>n.endsWith('.js')).map(n=>'../public/lib/'+n),...readdirSync(new URL('../server/',import.meta.url)).filter(n=>n.endsWith('.js')).map(n=>'../server/'+n),
     ...readdirSync(new URL('../server/intervals/',import.meta.url)).map(n=>'../server/intervals/'+n),'../public/app.js','../public/index.html',
     ...readdirSync(new URL('../scripts/',import.meta.url)).map(n=>'../scripts/'+n)];
   const holders=owned.filter(path=>readFileSync(new URL(path,import.meta.url),'utf8').includes(INTERVALS_GARMIN_NOTE));

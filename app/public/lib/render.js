@@ -1,9 +1,9 @@
 import { listRemainder } from './list-disclosure.js';
-import { renderMedicinesAndLists, SETTINGS_TABS, settingsNavigation } from './settings-ui.js';
+import { renderMedicinesAndLists, settingsTabs, settingsNavigation } from './settings-ui.js';
 export { SETTINGS_TABS, settingsRoute, settingsHref, settingsNavigation, showSettingsTab } from './settings-ui.js';
 import { renderDoseNotes } from './coach-notes.js';
 import { BRAND } from './brand.js';
-import { contactLinks, externalLink as ext } from './support.js';
+import { mailLink, TIP_URL, externalLink as ext } from './support.js';
 export { pageTitle } from './brand.js';
 import { doseUnit, levelText, medicationUnit, PAINS, DEFAULT_SITES, jabRoute, hasLevel } from './catalog.js';
 import { medicationSelect, pkFields, customMedicationFields } from './medication-ui.js';
@@ -27,6 +27,7 @@ import { renderKeySettings } from './api-keys-ui.js';
 import { renderMetricSettings,overviewBodyStatusView } from './metric-ui.js';
 import { renderGarminSettings } from './garmin-ui.js';
 import { detailSource, renderIntervalsSettings, titleLines } from './intervals-ui.js';
+import { english } from './i18n/translator.js';
 export function engineJabs(data) { return data.jabs.filter(j=>hasLevel(data.substances.find(s=>s.id===(j.substance_id??j.custom_id)))).map(j => ({ ...j, at: Date.parse(j.occurred_at), substance: j.substance_id ?? j.custom_id })); }
 export function rotation(data, now) {
   const taken = data.jabs.filter(j => Date.parse(j.occurred_at) <= now).sort((a,b) => Date.parse(b.occurred_at)-Date.parse(a.occurred_at)), last = taken[0];
@@ -100,13 +101,15 @@ export function renderUsage(data,now) {
 // Footer. Peakfade is published under AGPL-3.0 at public launch (owner decision 191a);
 // the repository link works from then. The name and logo stay outside the licence.
 export const REPOSITORY = 'https://github.com/CrankAddict/peakfade';
-export function footer(signedIn=true) {
-  return '<footer><p>Not medical advice.</p><p class="footer-links"><span>Free and open source</span>' + ext('https://www.gnu.org/licenses/agpl-3.0.html', 'AGPL-3.0 licence') + ext(REPOSITORY, 'Source code') + '<span><a href="#sources/your-data">Data stored in the EU</a></span>'+(signedIn?'<span><a href="#support">Support</a></span>':'')+contactLinks+ext('https://peakfade.com/calculators/','Calculators')+ext('https://peakfade.com/privacy','Privacy')+ext('https://peakfade.com/terms','Terms')+'</p></footer>';
+export function footer(signedIn=true,{th}=english) {
+  return '<footer><p>'+th('shell.footer.notAdvice')+'</p><p class="footer-links"><span>'+th('shell.footer.free')+'</span>' + ext('https://www.gnu.org/licenses/agpl-3.0.html', th('shell.footer.licence')) + ext(REPOSITORY, th('shell.footer.sourceCode')) + '<span><a href="#sources/your-data">'+th('shell.footer.dataInEU')+'</a></span>'+(signedIn?'<span><a href="#support">'+th('shell.footer.support')+'</a></span>':'')+mailLink+ext(TIP_URL,th('shell.footer.tip'))+ext('https://peakfade.com/calculators/',th('shell.footer.calculators'))+ext('https://peakfade.com/privacy',th('shell.footer.privacy'))+ext('https://peakfade.com/terms',th('shell.footer.terms'))+'</p></footer>';
 }
-export function shell(content, tab = 'home', {signedIn=true,subnav=''}={}) {
+const MENU=[['home','shell.menu.overview'],['doses','shell.menu.logbook'],['plan','shell.menu.plan'],['settings','shell.menu.settings']];
+export function shell(content, tab = 'home', {signedIn=true,subnav='',i18n=english}={}) {
+  const {th}=i18n;
   const logs=['all-entries','jabs','wellness','weight','recap','vials'].includes(tab);
   if(['jabs','wellness','weight','recap','vials','settings'].includes(tab)||(tab==='plan'&&content.includes('class="month-grid"')))content=`<div class="page-layout page-${tab}">${content}</div>`;
-  return `<div class="app-shell"><header class="sidebar"><div class="header-inner"><a href="#home" class="brand">${BRAND.logo}<span>${e(BRAND.name)}</span></a><nav aria-label="Main navigation">${[['home','Overview'],['doses','Logbook'],['plan','Plan'],['settings','Settings']].map(([id,name]) => `<a href="#${id}" ${tab===id||id==='doses'&&logs||id==='settings'&&['sources','support','report'].includes(tab)?'aria-current="page"':''}>${name}</a>`).join('')}</nav></div></header><main><div class="main-body">${logs?logNavigation(tab):''}${subnav}${content}</div>${footer(signedIn)}</main></div>`;
+  return `<div class="app-shell"><header class="sidebar"><div class="header-inner"><a href="#home" class="brand">${BRAND.logo}<span>${e(BRAND.name)}</span></a><nav aria-label="${th('shell.menu.label')}">${MENU.map(([id,key]) => `<a href="#${id}" ${tab===id||id==='doses'&&logs||id==='settings'&&['sources','support','report'].includes(tab)?'aria-current="page"':''}>${th(key)}</a>`).join('')}</nav></div></header><main><div class="main-body">${logs?logNavigation(tab):''}${subnav}${content}</div>${footer(signedIn,i18n)}</main></div>`;
 }
 export function renderHome(data, opts = {}) {
   const now = opts.now ?? Date.now(), jabs = engineJabs(data).filter(j => j.at <= now);
@@ -155,16 +158,17 @@ export function renderJabs(data,{now=Date.now(),feelingDate,renamingEffect=null}
   return `<header class="page-heading"><div><h1>Doses</h1><p class="muted">${countText(data.jabs.length,'entry','entries')}</p></div><button class="primary" data-action="log">Log dose</button></header>${renderPlanLine(data,now)}${renderEffects(data,{now})}<section class="panel jab-history"><h2>Dose entries</h2>${jabs.length ? jabs.slice(0,5).map(row).join('')+(jabs.length>5?listRemainder('jab-entries-more',jabs.length,jabs.slice(5).map(row).join('')):'') : `<div class="empty"><h3>No doses logged</h3>${data.view_context?'':'<p>Log a medicine to add an entry.</p>'}</div>`}</section>`;
 }
 const selected = (a,b) => a===b ? ' selected' : '';
-export function installBody(state='hint') {
-  if(state==='installed')return '<p>Peakfade is installed on this device.</p>';
-  if(state==='ready')return '<p class="muted">Opens in its own window, like other apps.</p><button class="primary" data-install-app="prompt">Install Peakfade</button>';
-  return '<p class="fine">Chrome or Edge: use the install icon in the address bar or the browser menu. Safari on a Mac: File › Add to Dock. iPhone or iPad: Share › Add to Home Screen. Firefox installs web apps only on Windows.</p>';
+const THEMES=[['system','settings.display.themeSystem'],['light','settings.display.themeLight'],['dark','settings.display.themeDark']];
+export function installBody(state='hint',{th}=english) {
+  if(state==='installed')return '<p>'+th('settings.install.installed')+'</p>';
+  if(state==='ready')return '<p class="muted">'+th('settings.install.window')+'</p><button class="primary" data-install-app="prompt">'+th('settings.install.button')+'</button>';
+  return '<p class="fine">'+th('settings.install.hint')+'</p>';
 }
-export function installSettings(state='hint') {
-  return '<section class="panel"><h2>Install Peakfade</h2><div id="install-app">'+installBody(state)+'</div></section>';
+export function installSettings(state='hint',i18n=english) {
+  return '<section class="panel"><h2>'+i18n.th('settings.install.title')+'</h2><div id="install-app">'+installBody(state,i18n)+'</div></section>';
 }
-export function settingsSources() {
-  return '<section class="panel settings-sources"><a href="#sources/medicine-values">Facts and sources</a></section>';
+export function settingsSources({th}=english) {
+  return '<section class="panel settings-sources"><a href="#sources/medicine-values">'+th('medicines.sourcesLink')+'</a></section>';
 }
 // Settings tabs, each section in the order the tab lists it: General (Time &
 // display, Profile, Install Peakfade), Reminders, Medicines (Medicines and lists),
@@ -173,18 +177,18 @@ export function settingsSources() {
 // data, Support). Every tab the viewer has is on the page and all but the open one
 // are hidden, so a section fill or rebind finds its section on any tab. A tab
 // without content is left out.
-export function settingsView(data,{tab='general',now=Date.now(),sitesOpen=false,effectsOpen=false,renamingEffect=null,install='hint',extra='',locale}={}) {
-  const owner=!data.view_context;
+export function settingsView(data,{tab='general',now=Date.now(),sitesOpen=false,effectsOpen=false,renamingEffect=null,install='hint',extra='',locale,i18n=english}={}) {
+  const {th}=i18n,owner=!data.view_context;
   const parts={
-    general:owner?`<section class="panel settings-display"><h2>Time &amp; display</h2><form data-form="settings">${zoneSelect(data.settings.timezone,{at:now})}<label>Time format<select name="time_format"><option value="24"${selected(data.settings.time_format,'24')}>24-hour · 14:30</option><option value="12"${selected(data.settings.time_format,'12')}>12-hour · 2:30 PM</option></select></label><label>Theme<select name="theme">${[['system','System'],['light','Light'],['dark','Dark']].map(([value,name])=>`<option value="${value}"${selected(data.settings.theme??'system',value)}>${name}</option>`).join('')}</select></label>${weightSettings(data)}<button class="primary">Save display settings</button></form></section>${profileSettings(data,now,locale)}${installSettings(install)}`:'',
+    general:owner?`<section class="panel settings-display"><h2>${th('settings.display.title')}</h2><form data-form="settings">${zoneSelect(data.settings.timezone,{at:now,label:th('settings.display.timeZone')})}<label>${th('settings.display.timeFormat')}<select name="time_format"><option value="24"${selected(data.settings.time_format,'24')}>${th('settings.display.time24')}</option><option value="12"${selected(data.settings.time_format,'12')}>${th('settings.display.time12')}</option></select></label><label>${th('settings.display.theme')}<select name="theme">${THEMES.map(([value,key])=>`<option value="${value}"${selected(data.settings.theme??'system',value)}>${th(key)}</option>`).join('')}</select></label>${weightSettings(data,i18n)}<button class="primary">${th('settings.display.save')}</button></form></section>${profileSettings(data,now,locale,i18n)}${installSettings(install,i18n)}`:'',
     reminders:renderReminders(data,{now}),
-    medicines:renderMedicinesAndLists(data,{sitesOpen,effectsOpen,renamingEffect,sources:settingsSources(),extra,locale}),
+    medicines:renderMedicinesAndLists(data,{sitesOpen,effectsOpen,renamingEffect,sources:settingsSources(i18n),extra,locale,i18n}),
     connections:owner?(data.reviewer_demo?'<section class="panel"><h2>Garmin and Intervals.icu</h2><p>Device connections are unavailable in the demo account.</p></section>':renderGarminSettings(data,{now,ui:data.garmin_ui})+renderIntervalsSettings(data,{now,ui:data.intervals_ui}))+renderMetricSettings(data,{now})+(data.api_enabled===true?renderKeySettings(data.api_keys,data.settings,{now,garmin:data.garmin_enabled===true}):'')+renderCoachSettings(data.coaching,data.settings,{now,apiEnabled:data.api_enabled===true}):'',
     report:owner?reportSettings():'',
     account:renderAccountEmail(data,{now})+(owner?exportSettings(data.consent,{garmin:data.garmin_enabled===true&&(data.metric_sources??[]).some(s=>s.id==='garmin')})+'<section class="panel settings-support"><h2>Support</h2><p>Send questions and ideas through our <a href="#support">Support page</a>.</p></section>':''),
   };
-  const tabs=SETTINGS_TABS.filter(([id])=>parts[id]),shown=tabs.some(([id])=>id===tab)?tab:tabs[0]?.[0]??null;
-  return {tab:shown,tabs,html:`<header class="page-heading"><h1>Settings</h1></header>${tabs.map(([id])=>`<div class="settings-tab" id="settings-tab-${id}" data-settings-tab="${id}"${id===shown?'':' hidden'}>${parts[id]}</div>`).join('')}`};
+  const tabs=settingsTabs(i18n).filter(([id])=>parts[id]),shown=tabs.some(([id])=>id===tab)?tab:tabs[0]?.[0]??null;
+  return {tab:shown,tabs,html:`<header class="page-heading"><h1>${th('settings.title')}</h1></header>${tabs.map(([id])=>`<div class="settings-tab" id="settings-tab-${id}" data-settings-tab="${id}"${id===shown?'':' hidden'}>${parts[id]}</div>`).join('')}`};
 }
 export function renderSettings(data,options={}){
   return settingsView(data,options).html;
@@ -192,7 +196,7 @@ export function renderSettings(data,options={}){
 // One Settings tab in the app shell with the Settings menu, as the app draws it.
 export function settingsPage(data,options={},shellOptions={}) {
   const view=settingsView(data,options);
-  return shell(view.html,'settings',{...shellOptions,subnav:settingsNavigation(view.tab,view.tabs)});
+  return shell(view.html,'settings',{i18n:options.i18n,...shellOptions,subnav:settingsNavigation(view.tab,view.tabs,options.i18n)});
 }
 export function renderJabForm(data, { jab = null, occurrence = null, now = Date.now(), at = now, date = null, staticOpen = false, repeatDays = null, locale } = {}) {
   const r = rotation(data, now), settings=entrySettings(jab??occurrence,data.settings);

@@ -1,5 +1,11 @@
 # Peakfade deployment
 
+## The string catalog, English only candidate (39a, i18n-1)
+
+Public files and the rebuilt `mcp-ui/resource.json`, plus the shell version the Worker bundles: no migration (the database stays at 0038), no `server/` source change, no secret, binding, cron, dependency, endpoint or external-request change. It builds on report-tab-1, which is live. Six files are new under `public/lib/i18n/`. Changed: `public/lib/render.js`, `settings-ui.js`, `medication-ui.js`, `reference-ui.js`, `logs-ui.js`, `entry-time.js`, `support.js`, the preload links in `public/index.html`, and the shell version and list in `public/lib/shell-cache-classic.js`. The resource is rebuilt because it inlines `logs-ui.js`, `medication-ui.js`, `reference-ui.js` and `entry-time.js`. The app shell is `i18n-1` (75 static URLs, six more). The Worker bundles that version for the `X-Peakfade-Shell` header and Support's app-version check, so deploy the Worker and the public files together. A page load that straddles the deployment can fail once, because `render.js` and `settings-ui.js` change together. English is the only language and every text stays as it was. Rollback is a plain redeploy of report-tab-1; nothing is stored.
+
+After deploying, on the operator's own account: open Settings > General and Medicines, search a medicine under Add custom medication, and look at the menu and the footer on phone and laptop; they read as before. Open the app once offline. Daniel decides when to deploy.
+
 ## The Report tab opens the report (report-tab-1)
 
 Public files only, plus the shell version the Worker bundles: no migration (the database stays at 0038), no secret, binding, cron, dependency, endpoint or external-request change. It builds on settings-fixes-2, which is live. Changed: `public/lib/settings-ui.js` (the Report tab links to `#report`; `#settings/report` is no Settings tab), `public/lib/report-ui.js` (no back link when opened from Settings), `public/app.js` (forwards `#settings/report` to `#report`; from Settings the report stands under the Settings menu), `public/report.css` (the menu is not printed) and the shell version `report-tab-1`. Rollback is a plain redeploy of settings-fixes-2.

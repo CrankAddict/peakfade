@@ -2,8 +2,10 @@
 export const SUPPORT_TOPICS = Object.freeze({feature:'Feature request',bug:'Bug report',privacy:'Data & privacy',general:'General'});
 // Shared app and sign-in footer markup. All labels and destinations are fixed.
 export const externalLink = (href, text) => '<span><a href="' + href + '" target="_blank" rel="noopener noreferrer">' + text + '</a></span>';
-export const tipLink = externalLink('https://ko-fi.com/peakfade', 'Tip on Ko-fi');
-export const contactLinks = '<span><a href="mailto:support@peakfade.com">support@peakfade.com</a></span>' + tipLink;
+export const TIP_URL = 'https://ko-fi.com/peakfade';
+export const tipLink = externalLink(TIP_URL, 'Tip on Ko-fi');
+export const mailLink = '<span><a href="mailto:support@peakfade.com">support@peakfade.com</a></span>';
+export const contactLinks = mailLink + tipLink;
 export const SUPPORT_FAILED = "Saved, but the email didn't go through. Try again, or write to support@peakfade.com.";
 export const SUPPORT_LIMITED = 'You have reached the support message limit. Please try again later, or write to support@peakfade.com.';
 export const SUPPORT_WAIT = 'Your message is saved. Please wait a minute before trying the email again.';

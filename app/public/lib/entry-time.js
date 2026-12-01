@@ -40,8 +40,9 @@ export function zoneOptions(zone,at) {
   for(const row of rows){const heading=utcOffset(at,row.value);if(!groups.has(heading))groups.set(heading,[]);groups.get(heading).push(`<option value="${e(row.value)}"${zone===row.value?' selected':''}>${e(row.label)}</option>`);}
   return [...groups].map(([heading,options])=>`<optgroup label="${e(heading)}">${options.join('')}</optgroup>`).join('');
 }
-export function zoneSelect(zone,{name='timezone',hidden=false,at=Date.now()}={}) {
-  return `<label${hidden?' hidden':''} data-zone-picker>Time zone<select name="${e(name)}">${zoneOptions(zone,at)}</select></label>`;
+// The website copies this module, so it has no catalog import; a caller passes its own label as HTML.
+export function zoneSelect(zone,{name='timezone',hidden=false,at=Date.now(),label='Time zone'}={}) {
+  return `<label${hidden?' hidden':''} data-zone-picker>${label}<select name="${e(name)}">${zoneOptions(zone,at)}</select></label>`;
 }
 export function clockState(date,time,zone) {
   if(!date||!time)return {kind:'empty'};

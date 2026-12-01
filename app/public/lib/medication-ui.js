@@ -3,6 +3,7 @@ import { doseUnit, ROUTES, orderedMedications } from './catalog.js';
 import { validatePK } from './engine.js';
 import { bindReferenceAdd, referenceSource, renderReferenceSearch } from './reference-ui.js';
 import { parseDecimal, decimalMark, decimalText } from './decimal.js';
+import { english } from './i18n/translator.js';
 
 export function updateDoseLabels(form,unit) {
   for(const input of form.querySelectorAll('[name="dose"],[name="step_dose"]')){
@@ -19,29 +20,29 @@ export function medicationOptions(choices,id='') {
 export function medicationSelect(choices,id='') {
   return `<label>Medication<select name="medication_id" required>${medicationOptions(choices,id)}</select></label><p class="fine"><a href="#add-medication" data-add-medication>Add your own medication</a></p>`;
 }
-export function routeField(route='Injection') {
-  return `<label>How it's taken<select name="route" required>${ROUTES.map(r=>`<option${r===route?' selected':''}>${r}</option>`).join('')}</select></label>`;
+export function routeField(route='Injection',{th}=english) {
+  return `<label>${th('medicines.form.route')}<select name="route" required>${ROUTES.map(r=>`<option${r===route?' selected':''}>${r}</option>`).join('')}</select></label>`;
 }
-export function pkFields(s={},optional=false,locale) {
+export function pkFields(s={},optional=false,locale,{th}=english) {
   const required=optional?'':' required',mark=decimalMark(locale);
-  return `${optional?'<p class="fine">Leave all three level fields empty to log usage without a level estimate.</p>':''}<div class="form-grid"><label>Half-life (hours)<input name="halfLife" type="text" inputmode="decimal"${required} value="${decimalText(s.halfLife,mark)}"></label><label>Time to peak (hours)<input name="tmax" type="text" inputmode="decimal"${required} value="${decimalText(s.tmax,mark)}"></label></div><label>Bioavailability (0–1)<input name="F" type="text" inputmode="decimal" value="${decimalText(s.F,mark)}"></label>`;
+  return `${optional?`<p class="fine">${th('medicines.form.usageOnly')}</p>`:''}<div class="form-grid"><label>${th('medicines.form.halfLife')}<input name="halfLife" type="text" inputmode="decimal"${required} value="${decimalText(s.halfLife,mark)}"></label><label>${th('medicines.form.peak')}<input name="tmax" type="text" inputmode="decimal"${required} value="${decimalText(s.tmax,mark)}"></label></div><label>${th('medicines.form.bioavailability')}<input name="F" type="text" inputmode="decimal" value="${decimalText(s.F,mark)}"></label>`;
 }
-function unitField(s) {
-  if (s.unit_locked) return `<p>Dose unit: <strong>${doseUnit(s)}</strong></p><p class="fine">The dose unit is locked because this medicine has doses, plans or supplies.</p>`;
-  return `<label>Dose unit<select name="dose_unit">${['mg','IU'].map(unit=>`<option${unit===doseUnit(s)?' selected':''}>${unit}</option>`).join('')}</select></label>`;
+function unitField(s,{th}) {
+  if (s.unit_locked) return `<p>${th('medicines.form.unitFixed',{b:text=>`<strong>${text}</strong>`},{unit:doseUnit(s)})}</p><p class="fine">${th('medicines.form.unitLocked')}</p>`;
+  return `<label>${th('medicines.form.unit')}<select name="dose_unit">${['mg','IU'].map(unit=>`<option${unit===doseUnit(s)?' selected':''}>${unit}</option>`).join('')}</select></label>`;
 }
-export function customMedicationFields(s={},locale) {
-  return `<label>Name<input name="name" maxlength="80" required value="${e(s.name??'')}"></label>${routeField(s.route)}${unitField(s)}${pkFields(s,true,locale)}`;
+export function customMedicationFields(s={},locale,i18n=english) {
+  return `<label>${i18n.th('medicines.form.name')}<input name="name" maxlength="80" required value="${e(s.name??'')}"></label>${routeField(s.route,i18n)}${unitField(s,i18n)}${pkFields(s,true,locale,i18n)}`;
 }
-export function referenceMedicationFields(picked,locale) {
-  return customMedicationFields(picked && !picked.builtIn ? picked : {},locale) + `<div data-reference-source>${referenceSource(picked)}</div>`;
+export function referenceMedicationFields(picked,locale,i18n=english) {
+  return customMedicationFields(picked && !picked.builtIn ? picked : {},locale,i18n) + `<div data-reference-source>${referenceSource(picked,i18n)}</div>`;
 }
-export function medicationPayload(fields) {
+export function medicationPayload(fields,{t}=english) {
   const custom=fields.name!==undefined,values=['halfLife','tmax','F'].map(k=>fields[k]==null||String(fields[k]).trim()===''?null:parseDecimal(fields[k],{min:k==='halfLife'?.01:.000001}));
-  if(custom&&values.some(v=>v===null)&&!values.every(v=>v===null))throw new Error('Enter all three level fields, or leave all three empty.');
+  if(custom&&values.some(v=>v===null)&&!values.every(v=>v===null))throw new Error(t('medicines.form.levelFields'));
   const pk={halfLife:values[0],tmax:values[1],F:custom?values[2]:values[2]??1};
   if(!custom||!values.every(v=>v===null))validatePK(pk);
-  if(custom&&!ROUTES.includes(fields.route??'Injection'))throw new Error('Choose Injection or By mouth.');
+  if(custom&&!ROUTES.includes(fields.route??'Injection'))throw new Error(t('medicines.form.chooseRoute',{injection:ROUTES[0],byMouth:ROUTES[1]}));
   return {...(custom?{name:fields.name,route:fields.route??'Injection',...(fields.dose_unit===undefined?{}:{dose_unit:fields.dose_unit})}:{}),...pk};
 }
 export function renderMedicationDialog({staticOpen=false,query='',picked=null,locale}={}) {

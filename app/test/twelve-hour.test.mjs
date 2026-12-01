@@ -52,7 +52,7 @@ test('8b: whole pages with the 12-hour clock have no padded time, and have times
   }
 });
 test('8b: no formatter pads a 12-hour hour: each one that can write 12-hour times asks for a plain hour there',()=>{
-  const files=[...readdirSync(new URL('../public/lib/',import.meta.url)).map(n=>'../public/lib/'+n),'../public/app.js',...readdirSync(new URL('../server/',import.meta.url)).filter(n=>n.endsWith('.js')).map(n=>'../server/'+n),'../mcp-ui/charts.js','../mcp-ui/view.js'];
+  const files=[...readdirSync(new URL('../public/lib/',import.meta.url),{recursive:true}).filter(n=>n.endsWith('.js')).map(n=>'../public/lib/'+n),'../public/app.js',...readdirSync(new URL('../server/',import.meta.url)).filter(n=>n.endsWith('.js')).map(n=>'../server/'+n),'../mcp-ui/charts.js','../mcp-ui/view.js'];
   let found=0;
   for(const file of files){
     const source=readFileSync(new URL(file,import.meta.url),'utf8');

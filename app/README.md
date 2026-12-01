@@ -1,5 +1,13 @@
 # Peakfade
 
+## The string catalog, English only (39a, i18n-1)
+
+Round 1 of translations: the app's text starts to move into one catalog. Nothing a person sees changes, and there is no language setting. `public/lib/i18n/en/` holds one module per area (`common`, `shell`, `settings`, `medicines`), joined by `index.js`; a key starts with its area and names the meaning (`settings.tab.general`). `public/lib/i18n/translator.js` has `createTranslator(lang,catalog)` and `english`. `t(key,values)` is plain text, escaped by the caller. `th(key,tags,values)` is HTML: text and values are escaped there, the catalog holds only flat `<name>...</name>` tags, and the code supplies each tag's markup and address. `tn(key,count,values)` picks the plural form by `Intl.PluralRules`. A key a language lacks shows English.
+
+No current language is kept: one Worker serves many people, so a shared function takes a translator (the option `i18n`, or a last parameter) and uses English without one. Server, API and MCP pass none. Modules the website copies (`entry-time.js` and others) import no catalog; `zoneSelect` takes its label instead. Medicine names, values, sources, warnings and stored words (Injection, By mouth) never go into a catalog.
+
+Converted: main menu, footer, Settings menu and heading, Settings > General, Medicines and lists, the custom medicine form and the medicine search. To convert more, add the key to its area file in key order, write the key out in full in the code, and draw the state in `pages()` of `test/i18n.test.mjs`. The checks (`test/i18n-check.mjs`) fail for missing, extra, unused, unknown and computed keys, placeholders, tags, plural forms, values and tags not supplied, and for English left on a converted page, which a test-only pseudo-language (about 35% longer) shows. The shell is `i18n-1` with 75 static URLs.
+
 ## The Report tab opens the report (report-tab-1)
 
 Daniel 60776: the Report tab held one sentence and a link, so the report took an extra click and had no Settings menu. Now Settings > Report (`settingsHref('report')` = `#report`) opens the report itself, drawn under the Settings menu with Report open and the main menu on Settings, without a back link. Opened from Recap or Plan the report keeps its back link and has no Settings menu. The older address `#settings/report` is forwarded to `#report`. The menu is hidden in print (`report.css`). The tab stays owner-only. Leaving a Settings tab for the report is a page change, like Overview: text typed and not saved on another tab is not kept. Tests: `test/report-5.test.mjs`, `test/settings-tabs.test.mjs`.
