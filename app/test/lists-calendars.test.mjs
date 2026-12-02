@@ -15,7 +15,7 @@ import { bindEffectManagement } from '../public/lib/jab-controller.js';
 import { focusAddedRows } from '../public/lib/logs-controller.js';
 import { renderDueCard, createDueController } from '../public/lib/due-ui.js';
 import { historyPanel } from '../public/lib/coach-history.js';
-import { dueFixture } from '../scripts/fixtures.mjs';
+import { dueFixture, FIXTURE_NOW } from '../scripts/fixtures.mjs';
 const opts={now},read=p=>readFileSync(new URL(p,import.meta.url),'utf8');
 const count=(html,re)=>(html.match(re)||[]).length;
 const section=(html,cls)=>html.split(`class="panel ${cls}">`)[1].split('</section>')[0];
@@ -123,7 +123,9 @@ test('Did you take it toggles both ways with total count and keeps the three-row
   const control=createDueController({getData:()=>d,changed(){}});
   const html=renderDueCard(d,{now:clock});assert.ok(count(html,/class="due-row"/g)<=3);
   control.expand();assert.equal(control.state.expanded,true);control.expand();assert.equal(control.state.expanded,false);
-  const source=read('../public/lib/due-ui.js');assert.ok(source.includes('Show all ${rows.length}'));assert.ok(source.includes("expanded?'Show fewer'"));
+  // i18n-3-2: the card uses the shared list control's words (list-disclosure.js toggleText), Show all N and Show fewer.
+  const source=read('../public/lib/due-ui.js');assert.ok(source.includes('toggleText(expanded,rows.length,i18n)'));
+  const group=dueFixture('group');assert.match(renderDueCard(group,{now:FIXTURE_NOW}),/aria-expanded="false">Show all \d+<\/button>/);assert.match(renderDueCard(group,{now:FIXTURE_NOW,expanded:true}),/aria-expanded="true">Show fewer<\/button>/);
 });
 test('2430 previews retain the 582 originals and add every requested width/theme/state',()=>{
   const names=readdirSync(new URL('../../preview/',import.meta.url));assert.equal(names.length,2430);assert.equal(LISTS_VARIANTS.length,104);

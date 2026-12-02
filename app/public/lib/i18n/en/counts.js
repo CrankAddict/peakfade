@@ -2,6 +2,7 @@
 export const COUNTS=Object.freeze({
   'counts.checkIn':Object.freeze({one:'{count} check-in',other:'{count} check-ins'}),
   'counts.chosenDate':Object.freeze({one:'{count} chosen date',other:'{count} chosen dates'}),
+  'counts.cycle':Object.freeze({one:'{count} cycle',other:'{count} cycles'}),
   'counts.date':Object.freeze({one:'{count} date',other:'{count} dates'}),
   'counts.day':Object.freeze({one:'{count} day',other:'{count} days'}),
   'counts.dayOfValues':Object.freeze({one:'{count} day of sleep, HRV and resting heart rate',other:'{count} days of sleep, HRV and resting heart rate'}),

@@ -51,9 +51,9 @@ export function sourceTarget(hash) {
   const group=hash.split('/')[1];
   return ['medicine-values','side-effects',...Object.keys(WATCH).map(id=>`side-effects-${id}`),'tips','phases','wellness','weight-and-bmi','your-data',...Object.keys(WEIGHT_FACTS)].includes(group)?`source-${group}`:'source-top';
 }
-export function phaseSourceLink(substance) {
+export function phaseSourceLink(substance,{th}=i18nOf()) {
   const group=Object.hasOwn(WATCH,substance)?`side-effects-${substance}`:'phases';
-  return `<a class="fine source-link" href="#sources/${group}">Facts and sources</a>`;
+  return `<a class="fine source-link" href="#sources/${group}">${th('overview.phases.sources')}</a>`;
 }
 export const WEIGHT_FACTS = {
   'weight-same-day':{title:'Several entries on the same day',text:'If you log several weights on one day, the latest one counts. Entries with a time are ordered by that time. An entry without a time counts from when you saved it if it is for today, or from the start of an earlier day where possible.',checked:'Checked 13 Nov 2026'},

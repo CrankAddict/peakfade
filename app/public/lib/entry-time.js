@@ -44,51 +44,72 @@ export function zoneOptions(zone,at) {
 export function zoneSelect(zone,{name='timezone',hidden=false,at=Date.now(),label='Time zone'}={}) {
   return `<label${hidden?' hidden':''} data-zone-picker>${label}<select name="${e(name)}">${zoneOptions(zone,at)}</select></label>`;
 }
-export function clockState(date,time,zone) {
+// i18n-3-2: the words of the date and time fields. The website copies this module, which reaches no
+// catalog: the app passes `say` (its translator's t); these English texts are the default, which
+// test/i18n.test.mjs holds equal to the catalog's.
+export const ENTRY_TEXT=Object.freeze({
+  'common.time.after':'After',
+  'common.time.before':'Before',
+  'common.time.changeZone':'Change entry time zone: {zone}',
+  'common.time.choose':'Choose a date and time.',
+  'common.time.date':'Date',
+  'common.time.enter12':'Enter a time like 2:30 PM.',
+  'common.time.enter24':'Enter a time like 14:30.',
+  'common.time.example12':'e.g. 2:30 PM',
+  'common.time.example24':'e.g. 14:30',
+  'common.time.gap':'{time} did not exist that night because the clocks went forward. Pick another time. {zone}.',
+  'common.time.now':'Now',
+  'common.time.repeated':'{time} happened twice that night. Before or after the clocks went back? {zone}.',
+  'common.time.time':'Time',
+  'common.time.timeOptional':'Time (optional)',
+  'common.time.zone':'Time zone',
+});
+export const englishEntry=(key,values={})=>ENTRY_TEXT[key].replace(/\{([a-z][A-Za-z]*)\}/g,(all,name)=>Object.hasOwn(values,name)?String(values[name]):all);
+export function clockState(date,time,zone,say=englishEntry) {
   if(!date||!time)return {kind:'empty'};
   try{
     const earlier=parseLocal(date,time,{timezone:zone,time_format:'24'},'earlier');
     const later=parseLocal(date,time,{timezone:zone,time_format:'24'},'later');
     return {kind:earlier===later?'single':'repeated',earlier,later};
   }catch(error){
-    if(error.code==='clock_gap')return {kind:'skipped',message:`${time} did not exist that night because the clocks went forward. Pick another time. ${readableZone(zone)}.`};
+    if(error.code==='clock_gap')return {kind:'skipped',message:say('common.time.gap',{time,zone:readableZone(zone)})};
     return {kind:'invalid',message:error.message};
   }
 }
-export function clockQuestion(state,time,zone,fold='reject') {
+export function clockQuestion(state,time,zone,fold='reject',say=englishEntry) {
   if(state.kind==='skipped')return `<p role="alert">${e(state.message)}</p>`;
   if(state.kind!=='repeated')return '';
-  return `<p>${e(time)} happened twice that night. Before or after the clocks went back? ${e(readableZone(zone))}.</p><div class="button-row">${[['earlier','Before'],['later','After']].map(([value,label])=>`<button type="button" data-clock-answer="${value}" aria-pressed="${fold===value}">${label}</button>`).join('')}</div>`;
+  return `<p>${e(say('common.time.repeated',{time,zone:readableZone(zone)}))}</p><div class="button-row">${[['earlier','common.time.before'],['later','common.time.after']].map(([value,key])=>`<button type="button" data-clock-answer="${value}" aria-pressed="${fold===value}">${e(say(key))}</button>`).join('')}</div>`;
 }
-export function clockInstant(date,time,zone,fold='reject') {
-  const state=clockState(date,time,zone);
-  if(state.kind==='empty')throw new Error('Choose a date and time.');
+export function clockInstant(date,time,zone,fold='reject',say=englishEntry) {
+  const state=clockState(date,time,zone,say);
+  if(state.kind==='empty')throw new Error(say('common.time.choose'));
   if(state.kind==='skipped'||state.kind==='invalid')throw new Error(state.message);
-  if(state.kind==='repeated'&&!['earlier','later'].includes(fold))throw new Error(`${time} happened twice that night. Before or after the clocks went back? ${readableZone(zone)}.`);
+  if(state.kind==='repeated'&&!['earlier','later'].includes(fold))throw new Error(say('common.time.repeated',{time,zone:readableZone(zone)}));
   return state[fold==='later'?'later':'earlier'];
 }
-export function entryInstant(original,fields,settings,originalZone=settings.timezone) {
+export function entryInstant(original,fields,settings,originalZone=settings.timezone,say=englishEntry) {
   const zone=fields.timezone??settings.timezone,fold=fields.fold??'reject';
   if(original&&zone===originalZone){
-    const old=nativeInput(Date.parse(original),zone),state=clockState(fields.date,fields.time,zone);
+    const old=nativeInput(Date.parse(original),zone),state=clockState(fields.date,fields.time,zone,say);
     const sameFold=state.kind!=='repeated'||fold==='reject'||Date.parse(state[fold])===Math.floor(Date.parse(original)/60000)*60000;
     if(old.date===fields.date&&old.time===fields.time&&sameFold)return original;
   }
-  return clockInstant(fields.date,fields.time,zone,fold);
+  return clockInstant(fields.date,fields.time,zone,fold,say);
 }
-export function entryStamp(item,settings,kind) {
+export function entryStamp(item,settings,kind,say=englishEntry) {
   const s=entrySettings(item,settings),at=Date.parse(item.occurred_at);
-  return `${e(formatTime(at,s))} <button class="text-action zone-button" data-entry-zone="${kind}" data-id="${e(item.id)}" aria-label="Change entry time zone: ${e(readableZone(s.timezone))}">${e(shortZone(at,s.timezone))}</button>`;
+  return `${e(formatTime(at,s))} <button class="text-action zone-button" data-entry-zone="${kind}" data-id="${e(item.id)}" aria-label="${e(say('common.time.changeZone',{zone:readableZone(s.timezone)}))}">${e(shortZone(at,s.timezone))}</button>`;
 }
 // Each displayed value/status phrase moves together; separators remain ordinary text.
 export function entryUnits(text) {
   return String(text).split(' · ').map(part=>`<span class="entry-unit">${e(part)}</span>`).join(' · ');
 }
-export function timeFields({zone,date,time='',optional=false,timeName='time',dateName='date',editableZone=true,now=Date.now(),fold='reject',timeFormat='24',hintId=`${timeName}-example`,dateLabel='Date'}) {
-  const state=clockState(date,time||'12:00',zone),original=nativeInput(now,zone);
+export function timeFields({zone,date,time='',optional=false,timeName='time',dateName='date',editableZone=true,now=Date.now(),fold='reject',timeFormat='24',hintId=`${timeName}-example`,say=englishEntry,dateLabel=e(say('common.time.date'))}) {
+  const state=clockState(date,time||'12:00',zone,say),original=nativeInput(now,zone);
   const at=original.date===date&&original.time===time?now:state[fold==='later'?'later':'earlier']??now,label=formZoneLabel(at,zone);
-  const example=timeFormat==='12'?'e.g. 2:30 PM':'e.g. 14:30';
-  return `<div class="form-grid date-time-grid"><label>${dateLabel}<input name="${dateName}" type="date" required value="${e(date)}"></label><div><label>Time${optional?' (optional)':''}<span class="time-input" data-time-empty="${!time}"><input name="${timeName}" type="time"${optional?'':' required'} value="${e(time)}" aria-describedby="${e(hintId)}"><span class="time-example" aria-hidden="true">${example}</span></span></label><span class="visually-hidden" id="${e(hintId)}">${example}</span><div class="time-actions"><button type="button" data-time-now>Now</button>${editableZone?`<button type="button" class="text-action zone-button" data-zone-toggle aria-expanded="false" aria-label="Change entry time zone: ${e(readableZone(zone))}">${e(label)}</button>`:`<span class="fine" data-zone-label>${e(label)}</span>`}</div></div></div>${editableZone?zoneSelect(zone,{hidden:true,at}):''}<input type="hidden" name="fold" value="${e(fold)}"><div data-clock-question aria-live="polite"></div>`;
+  const example=e(say(timeFormat==='12'?'common.time.example12':'common.time.example24'));
+  return `<div class="form-grid date-time-grid"><label>${dateLabel}<input name="${dateName}" type="date" required value="${e(date)}"></label><div><label>${e(say(optional?'common.time.timeOptional':'common.time.time'))}<span class="time-input" data-time-empty="${!time}"><input name="${timeName}" type="time"${optional?'':' required'} value="${e(time)}" aria-describedby="${e(hintId)}"><span class="time-example" aria-hidden="true">${example}</span></span></label><span class="visually-hidden" id="${e(hintId)}">${example}</span><div class="time-actions"><button type="button" data-time-now>${e(say('common.time.now'))}</button>${editableZone?`<button type="button" class="text-action zone-button" data-zone-toggle aria-expanded="false" aria-label="${e(say('common.time.changeZone',{zone:readableZone(zone)}))}">${e(label)}</button>`:`<span class="fine" data-zone-label>${e(label)}</span>`}</div></div></div>${editableZone?zoneSelect(zone,{hidden:true,at,label:e(say('common.time.zone'))}):''}<input type="hidden" name="fold" value="${e(fold)}"><div data-clock-question aria-live="polite"></div>`;
 }
 export function parseTypedTime(text) {
   const s=String(text??'').trim().toLowerCase().replace(/\s+/g,'').replace(/([ap])\.?m?\.?$/,'$1');
@@ -108,26 +129,28 @@ export function typedTimeText(value,format='24') {
   return `${h%12||12}:${String(m).padStart(2,'0')} ${h<12?'AM':'PM'}`;
 }
 const finePointer=()=>typeof matchMedia==='function'&&matchMedia('(hover: hover) and (pointer: fine)').matches;
+// The typed time's refusal and example in the app's format (i18n-3-2: exported so the texts can be drawn).
+export const typedTimeTexts=(format,say=englishEntry)=>({message:say(format==='12'?'common.time.enter12':'common.time.enter24'),placeholder:say(format==='12'?'common.time.example12':'common.time.example24')});
 // Desktop browsers draw time pickers in their own locale, so desktop types the time in the app's format.
-function typeTimeOnDesktop(input,settings,date) {
+function typeTimeOnDesktop(input,settings,date,say=englishEntry) {
   if(input.type!=='time'||!finePointer())return null;
   const format=settings?.time_format==='12'?'12':'24',doc=input.ownerDocument;
   const value=doc.createElement('input');value.type='hidden';value.name=input.name;value.value=input.value;
-  const message=format==='12'?'Enter a time like 2:30 PM.':'Enter a time like 14:30.';
+  const {message,placeholder}=typedTimeTexts(format,say);
   input.removeAttribute('name');input.type='text';input.autocomplete='off';input.spellcheck=false;input.maxLength=8;
-  input.placeholder=format==='12'?'e.g. 2:30 PM':'e.g. 14:30';input.value=typedTimeText(value.value,format);
+  input.placeholder=placeholder;input.value=typedTimeText(value.value,format);
   input.closest('[data-time-empty]')?.setAttribute('data-time-typed','');input.after(value);
   input.addEventListener('input',()=>{const parsed=parseTypedTime(input.value);value.value=parsed??'';input.setCustomValidity(parsed===null?message:'');});
   input.addEventListener('blur',()=>{const parsed=parseTypedTime(input.value);if(parsed)input.value=typedTimeText(parsed,format);});
   date.addEventListener('click',()=>{try{date.showPicker?.();}catch{}});
   return {value,show(){if(value.value&&parseTypedTime(input.value)!==value.value){input.value=typedTimeText(value.value,format);input.setCustomValidity('');}}};
 }
-export function bindTimeFields(form,{settings,original=null,timeName='time',dateName='date',now=Date.now,planDates=false}={}) {
+export function bindTimeFields(form,{settings,original=null,timeName='time',dateName='date',now=Date.now,planDates=false,say=englishEntry}={}) {
   if(!form)return;
   const field=name=>form.querySelector(`[name="${name}"]`),date=field(dateName),zone=field('timezone'),fold=field('fold');
   let time=field(timeName);
   if(!time||!date||!fold)return;
-  const typed=typeTimeOnDesktop(time,settings,date);
+  const typed=typeTimeOnDesktop(time,settings,date,say);
   if(typed)time=typed.value;
   let key,optionsKey;
   const refresh=()=>{
@@ -139,12 +162,12 @@ export function bindTimeFields(form,{settings,original=null,timeName='time',date
     if(next!==key){if(key!==undefined)fold.value='reject';key=next;
       if(original&&z===settings.timezone){const old=nativeInput(Date.parse(original),z);if(old.date===date.value&&old.time===time.value){const state=clockState(date.value,time.value,z);fold.value=Date.parse(state.later)===Math.floor(Date.parse(original)/60000)*60000?'later':'earlier';}}
     }
-    const states=dates.map(d=>clockState(d,time.value,z)),state=states.find(s=>s.kind==='skipped')??states.find(s=>s.kind==='repeated')??states[0]??{kind:'empty'},host=form.querySelector('[data-clock-question]');
-    if(host)host.innerHTML=clockQuestion(state,time.value,z,fold.value);
+    const states=dates.map(d=>clockState(d,time.value,z,say)),state=states.find(s=>s.kind==='skipped')??states.find(s=>s.kind==='repeated')??states[0]??{kind:'empty'},host=form.querySelector('[data-clock-question]');
+    if(host)host.innerHTML=clockQuestion(state,time.value,z,fold.value,say);
     const toggle=form.querySelector('[data-zone-toggle]');
     const label=toggle??form.querySelector('[data-zone-label]');
     if(label)label.textContent=formZoneLabel(state[fold.value==='later'?'later':'earlier']??clockState(dates[0],'12:00',z).earlier??now(),z);
-    if(toggle)toggle.setAttribute('aria-label',`Change entry time zone: ${readableZone(z)}`);
+    if(toggle)toggle.setAttribute('aria-label',say('common.time.changeZone',{zone:readableZone(z)}));
     const picker=form.querySelector('[data-zone-picker]');
     if(zone&&picker&&(!optionsKey||!picker.hidden)){
       const at=state[fold.value==='later'?'later':'earlier']??clockState(dates[0],'12:00',z).earlier??now(),nextOptions=JSON.stringify([z,at]);

@@ -15,7 +15,7 @@ export const RECAP_ROWS=Object.freeze([
 export const SEVERITY_WORDS=['mild','moderate','severe','Severity not recorded'];
 export const severityIndex=value=>[1,2,3].includes(value)?value-1:3;
 export const effectKey=entry=>entry.effect_id!=null?`id:${entry.effect_id}`:`legacy:${entry.type??''}`;
-export const recapDate=day=>dateFormat({timeZone:'UTC',day:'numeric',month:'short',year:'numeric'}).format(new Date(day+'T12:00:00Z'));
+export const recapDate=(day,locale)=>dateFormat({timeZone:'UTC',day:'numeric',month:'short',year:'numeric'},locale).format(new Date(day+'T12:00:00Z'));
 // Compact week range: 12–18 Oct 2026, 28 Sept – 4 Oct 2026, 29 Dec 2025 – 4 Jan 2026.
 // Built from fixed parts so every browser shows the same text.
 const recapPart=(day,options)=>dateFormat({timeZone:'UTC',...options}).format(new Date(day+'T12:00:00Z'));

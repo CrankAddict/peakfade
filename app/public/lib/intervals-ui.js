@@ -39,7 +39,7 @@ export function valueSources(data,rows){
   return {garmin:rows.some(row=>garminValue(data,row)),intervals:rows.some(row=>intervalsValue(data,row)),labels:[...labels]};
 }
 // A saved entry opened on its own, including an editor prefilled from that entry.
-export const detailSource=(data,row)=>row?titleLines(data,valueSources(data,[row]))+`<p class="fine">Source: ${e(sourceLabel(entrySource(row),row,i18nOf(data)))}</p>`:'';
+export const detailSource=(data,row)=>row?titleLines(data,valueSources(data,[row]))+`<p class="fine">${i18nOf(data).th('logbook.form.source',{},{source:sourceLabel(entrySource(row),row,i18nOf(data))})}</p>`:'';
 export function mergeSources(...groups){
   return {garmin:groups.some(g=>g.garmin),intervals:groups.some(g=>g.intervals),labels:[...new Set(groups.flatMap(g=>g.labels??[]))]};
 }

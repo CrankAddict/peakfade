@@ -102,7 +102,7 @@ export function renderUsage(data,now) {
   return medicines.length?`<section class="usage-medicines" aria-label="${th('overview.usage.label')}"><p class="fine">${th('overview.usage.note')}</p><div class="levels-grid">${medicines.map(s=>{
     const last=[...data.jabs].filter(j=>(j.substance_id??j.custom_id)===s.id&&Date.parse(j.occurred_at)<=now).sort((a,b)=>Date.parse(b.occurred_at)-Date.parse(a.occurred_at))[0];
     const planned=next.find(o=>o.substance===s.id||o.substance_id===s.id||o.custom_id===s.id||data.choices.find(m=>m.id===o.medication_id)?.substance_id===s.id);
-    return `<article class="level-card"><h3>${e(keepMg(s.name))}</h3><p class="fine">${e(routeLabel(s.route,i18n))}</p><p>${last?`${th('overview.usage.lastDose',{},{dose:mg(last.dose,doseUnit(s))})} · ${entryStamp(last,data.settings,'jab')}`:th('overview.usage.noDose')}</p><p>${planned?`<a href="${planHref(data,planned)}">${th('overview.usage.nextDose',{},{dose:mg(planned.dose,doseUnit(s)),time:planned.at==null?occurrenceLabel('Clock-change time unavailable',i18n):formatTime(planned.at,{...data.settings,timezone:planned.timezone})})}</a>`:th('overview.usage.noPlan')}</p>${planned?renderDoseNotes(data,planned,{add:false}):''}</article>`;
+    return `<article class="level-card"><h3>${e(keepMg(s.name))}</h3><p class="fine">${e(routeLabel(s.route,i18n))}</p><p>${last?`${th('overview.usage.lastDose',{},{dose:mg(last.dose,doseUnit(s))})} · ${entryStamp(last,data.settings,'jab',i18n.t)}`:th('overview.usage.noDose')}</p><p>${planned?`<a href="${planHref(data,planned)}">${th('overview.usage.nextDose',{},{dose:mg(planned.dose,doseUnit(s)),time:planned.at==null?occurrenceLabel('Clock-change time unavailable',i18n):formatTime(planned.at,{...data.settings,timezone:planned.timezone})})}</a>`:th('overview.usage.noPlan')}</p>${planned?renderDoseNotes(data,planned,{add:false}):''}</article>`;
   }).join('')}</div></section>`:'';
 }
 // Footer. Peakfade is published under AGPL-3.0 at public launch (owner decision 191a);
@@ -149,9 +149,9 @@ export function renderHome(data, opts = {}) {
   }).join('')}</div>` : usage?'':`<div class="empty${!opts.choosePerson&&!data.view_context?' overview-first-use':''}"><h3>${th('overview.empty.title')}</h3>${opts.choosePerson?`<p>${th('overview.empty.choosePerson')}</p>`:data.view_context?'':`<p>${th('overview.empty.start')}</p>`}</div>`}${renderNext({...data,plans:(data.plans??[]).filter(p=>hasLevel(data.substances.find(s=>s.id===(p.substance_id??p.custom_id))))},now)}${activePlans(data,now).length?`<p class="fine open-plan"><a href="#plan">${th('overview.plan.open')}</a></p>`:''}${usage}${activePlans(data,now).length?'':(data.view_context?`<p class="fine"><a href="#plan">${th('overview.plan.view')}</a></p>`:`<p class="fine"><a href="#plan/new">${th('overview.plan.new')}</a></p>`)}</section>
   ${card?checkIn:''}</div><div class="home-side">${phases}${renderLastDays(data,now)}${card?'':checkIn}</div></div>
   ${!substances.length?'':`<section class="panel graph-panel"><div class="section-heading"><h2>${th('overview.graph.title')}</h2></div>
-  <div id="readout" class="readout" aria-live="polite">${renderReadout(crosshair ?? now,jabs,substances,data.settings,planned)}</div>
-  ${renderKey(substances,data.settings)}
-  <div id="chart" class="chart" tabindex="0" role="group" aria-label="${th('common.inspectChart')}">${renderChart({ jabs, planned, substances, now, ...range, width: opts.chartWidth ?? 700, settings: data.settings, crosshair })}</div>
+  <div id="readout" class="readout" aria-live="polite">${renderReadout(crosshair ?? now,jabs,substances,data.settings,planned,i18n.t)}</div>
+  ${renderKey(substances,data.settings,{say:i18n.t})}
+  <div id="chart" class="chart" tabindex="0" role="group" aria-label="${th('common.inspectChart')}">${renderChart({ jabs, planned, substances, now, ...range, width: opts.chartWidth ?? 700, settings: data.settings, crosshair, say: i18n.t })}</div>
   <div class="chart-tools"><button data-action="pan-left" aria-label="${th('overview.graph.earlier')}">←</button><label class="scrubber">${th('overview.graph.range')}<input id="pan" type="range" min="-100" max="100" value="0" aria-label="${th('overview.graph.pan')}"></label><button data-action="pan-right" aria-label="${th('overview.graph.later')}">→</button><button data-action="zoom-out" aria-label="${th('overview.graph.zoomOut')}">−</button><button data-action="zoom-in" aria-label="${th('overview.graph.zoomIn')}">＋</button></div>
   <div class="range-buttons" aria-label="${th('overview.graph.ranges')}">${RANGES.map(([r,key]) => `<button data-range="${r}" aria-pressed="${(opts.label ?? '1m')===r}">${th(key)}</button>`).join('')}</div>
   <p class="fine">${th('overview.graph.includes')}</p><p class="fine">${th('overview.graph.estimate')}</p></section>`}`;
@@ -160,12 +160,14 @@ export function renderHome(data, opts = {}) {
 const RANGES=[['2w','overview.graph.range2w'],['1m','overview.graph.range1m'],['3m','overview.graph.range3m'],['All','overview.graph.rangeAll']];
 export function renderJabs(data,{now=Date.now(),feelingDate,renamingEffect=null}={}) {
   const jabs=[...data.jabs].sort((a,b)=>b.occurred_at.localeCompare(a.occurred_at)||a.id.localeCompare(b.id));
+  // i18n-3-3: the Doses tab through the catalog (logbook.doses.*), with the row stamp's `say`.
+  const i18n=i18nOf(data),{th}=i18n;
   const row=j=>{
-    const site=e(doseSite(data,j)),pain=jabRoute(data,j)!=='By mouth'&&j.pain?`<span class="entry-unit">${e(painLabel(j.pain,i18nOf(data)))}</span>`:'';
+    const site=e(doseSite(data,j)),pain=jabRoute(data,j)!=='By mouth'&&j.pain?`<span class="entry-unit">${e(painLabel(j.pain,i18n))}</span>`:'';
     const details=[site,pain,j.notes?`<span class="notes">${e(keepMg(j.notes))}</span>`:''].filter(Boolean).join(' · ');
-    return `<article class="jab-row" data-compact-entry><div class="entry-content"><div class="entry-heading"><h2>${e(keepMg(data.choices.find(m => m.id === (j.brand_id ?? j.custom_id))?.name))} ${loggedDoseAmount(data,j,j.dose)}</h2><p class="entry-date">${entryStamp(j,data.settings,'jab')}</p></div>${details?`<p class="entry-details muted">${details}</p>`:''}</div><div class="row-actions"><button data-edit="${e(j.id)}">${data.view_context?'View details':'Edit'}</button><button data-delete="${e(j.id)}">Delete</button></div></article>`;
+    return `<article class="jab-row" data-compact-entry><div class="entry-content"><div class="entry-heading"><h2>${e(keepMg(data.choices.find(m => m.id === (j.brand_id ?? j.custom_id))?.name))} ${loggedDoseAmount(data,j,j.dose)}</h2><p class="entry-date">${entryStamp(j,data.settings,'jab',i18n.t)}</p></div>${details?`<p class="entry-details muted">${details}</p>`:''}</div><div class="row-actions"><button data-edit="${e(j.id)}">${th(data.view_context?'common.viewDetails':'common.edit')}</button><button data-delete="${e(j.id)}">${th('common.delete')}</button></div></article>`;
   };
-  return `<header class="page-heading"><div><h1>Doses</h1><p class="muted">${i18nOf(data).tn('counts.entry',data.jabs.length)}</p></div><button class="primary" data-action="log">Log dose</button></header>${renderPlanLine(data,now)}${renderEffects(data,{now})}<section class="panel jab-history"><h2>Dose entries</h2>${jabs.length ? jabs.slice(0,5).map(row).join('')+(jabs.length>5?listRemainder('jab-entries-more',jabs.length,jabs.slice(5).map(row).join('')):'') : `<div class="empty"><h3>No doses logged</h3>${data.view_context?'':'<p>Log a medicine to add an entry.</p>'}</div>`}</section>`;
+  return `<header class="page-heading"><div><h1>${th('logbook.doses.title')}</h1><p class="muted">${i18n.tn('counts.entry',data.jabs.length)}</p></div><button class="primary" data-action="log">${th('overview.logDose')}</button></header>${renderPlanLine(data,now)}${renderEffects(data,{now})}<section class="panel jab-history"><h2>${th('logbook.doses.entries')}</h2>${jabs.length ? jabs.slice(0,5).map(row).join('')+(jabs.length>5?listRemainder('jab-entries-more',jabs.length,jabs.slice(5).map(row).join(''),{i18n}):'') : `<div class="empty"><h3>${th('logbook.doses.none')}</h3>${data.view_context?'':`<p>${th('logbook.doses.start')}</p>`}</div>`}</section>`;
 }
 const selected = (a,b) => a===b ? ' selected' : '';
 const THEMES=[['system','settings.display.themeSystem'],['light','settings.display.themeLight'],['dark','settings.display.themeDark']];
@@ -223,25 +225,29 @@ export function renderJabForm(data, { jab = null, occurrence = null, now = Date.
   const amount = occurrence ? decimalText(occurrence.dose,decimalMark(locale)) : jab ? decimalText(jab.dose,decimalMark(locale)) : lastAmount(data,medId,now,locale);
   // 438a: Log dose never plans. A time more than an hour ahead shows no replacement line.
   let timing=null;try{timing=repeatDays?jabTiming({occurred_at:new Date(at).toISOString()},repeatDays,data.settings,now):null;}catch{timing=null;}
+  // i18n-3-3: the Log dose dialog through the catalog (logbook.dose.*); its date and time fields get `say`.
+  const i18n=i18nOf(data),{th}=i18n;
   return `<dialog id="jab-dialog"${staticOpen ? ' open class="static-dialog"' : ''} aria-labelledby="dialog-title"><form id="jab-form" data-id="${e(jab?.id ?? '')}">
-    <div class="dialog-heading"><h2 id="dialog-title">${jab?'Edit dose':'Log dose'}</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div>
-    ${detailSource(data,jab)}${occurrence?`<p class="fine">${plannedFillLine(shown,now)}</p>`+renderDoseNotes(data,occurrence,{controls:false}):''}
-    ${timeFields({zone:settings.timezone,date:date??input.date,time:jab||occurrence?input.time:'',now:shown,timeFormat:settings.time_format,hintId:'jab-time-example'})}${occurrence?plannedTimeHTML(data,occurrence,{date:input.date,time:input.time,timezone:settings.timezone},now):''}
-    ${medicationSelect(data.choices,medId,i18nOf(data))}<p id="med-warning" class="fine">${e(substance?.warning ?? '')}</p>
-    ${doseLabel(medicationUnit(data,medId),i18nOf(data))}<input type="text" inputmode="decimal" name="dose" required autocomplete="off"${occurrence||amount!==''?` value="${e(amount)}"`:''}></label>
+    <div class="dialog-heading"><h2 id="dialog-title">${th(jab?'logbook.dose.editTitle':'logbook.dose.logTitle')}</h2><button type="button" data-action="close" aria-label="${th('common.closeDialog')}">×</button></div>
+    ${detailSource(data,jab)}${occurrence?`<p class="fine">${plannedFillLine(shown,now,i18n)}</p>`+renderDoseNotes(data,occurrence,{controls:false}):''}
+    ${timeFields({zone:settings.timezone,date:date??input.date,time:jab||occurrence?input.time:'',now:shown,timeFormat:settings.time_format,hintId:'jab-time-example',say:i18n.t})}${occurrence?plannedTimeHTML(data,occurrence,{date:input.date,time:input.time,timezone:settings.timezone},now):''}
+    ${medicationSelect(data.choices,medId,i18n)}<p id="med-warning" class="fine">${e(substance?.warning ?? '')}</p>
+    ${doseLabel(medicationUnit(data,medId),i18n)}<input type="text" inputmode="decimal" name="dose" required autocomplete="off"${occurrence||amount!==''?` value="${e(amount)}"`:''}></label>
     <div id="pen-field">${penField(data,medId,jab,false,now,amount)}</div>${usedSupplyField(data,medId,jab,false,now)}
     <div id="jab-site-field">${renderJabSite(data,medId,siteId,now)}</div>
-    <div id="jab-pain-field">${renderJabPain(data,medId,jab?.pain)}</div><label>Notes <span class="muted">optional · up to 500 characters</span><textarea name="notes" maxlength="500" rows="3" placeholder="Notes">${e(jab?.notes??occurrence?.notes??'')}</textarea></label>
-    ${!jab&&!occurrence?`<div class="repeat-jab"><label>Repeat every N days <span class="muted">optional</span><input name="repeat_days" type="number" min="1" max="90" step="1" inputmode="numeric"${repeatDays?` value="${repeatDays}"`:'' }></label><div id="repeat-plan">${timing?repeatPlanHTML(data,{medication_id:medId},timing,now):''}</div></div>`:''}
-    <p class="form-error" id="jab-error" role="alert"></p><button class="primary full" type="submit">${jab?'Save changes':'Log dose'}</button></form></dialog>`;
+    <div id="jab-pain-field">${renderJabPain(data,medId,jab?.pain)}</div><label>${th('logbook.dose.notes')} <span class="muted">${th('logbook.form.noteHint')}</span><textarea name="notes" maxlength="500" rows="3" placeholder="${th('logbook.dose.notes')}">${e(jab?.notes??occurrence?.notes??'')}</textarea></label>
+    ${!jab&&!occurrence?`<div class="repeat-jab"><label>${th('logbook.dose.repeat')} <span class="muted">${th('logbook.form.optional')}</span><input name="repeat_days" type="number" min="1" max="90" step="1" inputmode="numeric"${repeatDays?` value="${repeatDays}"`:'' }></label><div id="repeat-plan">${timing?repeatPlanHTML(data,{medication_id:medId},timing,now):''}</div></div>`:''}
+    <p class="form-error" id="jab-error" role="alert"></p><button class="primary full" type="submit">${th(jab?'logbook.dose.save':'logbook.dose.log')}</button></form></dialog>`;
 }
 export function renderJabSite(data,medId,siteId='',now=Date.now()) {
-  if(data.choices.find(m=>m.id===medId)?.route==='By mouth')return '<p class="fine">Taken by mouth, no injection site.</p>';
-  const ordered=orderedJabSites(data,now,siteId);
+  const i18n=i18nOf(data),{th}=i18n;
+  if(data.choices.find(m=>m.id===medId)?.route==='By mouth')return `<p class="fine">${th('logbook.dose.byMouth')}</p>`;
+  const ordered=orderedJabSites(data,now,siteId),manage=text=>`<a href="#settings/sites" data-manage-sites>${text}</a>`;
   // 484: optional, and never preselected.
-  return `<label>Injection site <span class="muted">optional</span><select name="site_id"><option value=""${selected(siteId,'')}>No site</option>${ordered.groups.map(group=>`<optgroup label="${e(group.label)}">${group.sites.map(s=>`<option value="${e(s.id)}"${selected(s.id,siteId)}>${e(keepMg(siteName(s,i18nOf(data))))}</option>`).join('')}</optgroup>`).join('')}</select></label><p class="fine"><a href="#settings/sites" data-manage-sites>Manage sites</a></p>${ordered.sites.length?'':'<p class="fine">No active sites. <a href="#settings/sites" data-manage-sites>Add a site in Settings.</a></p>'}`;
+  return `<label>${th('logbook.dose.site')} <span class="muted">${th('logbook.form.optional')}</span><select name="site_id"><option value=""${selected(siteId,'')}>${th('logbook.dose.noSite')}</option>${ordered.groups.map(group=>`<optgroup label="${e(group.label)}">${group.sites.map(s=>`<option value="${e(s.id)}"${selected(s.id,siteId)}>${e(keepMg(siteName(s,i18n)))}</option>`).join('')}</optgroup>`).join('')}</select></label><p class="fine">${manage(th('logbook.dose.manageSites'))}</p>${ordered.sites.length?'':`<p class="fine">${th('logbook.dose.noActiveSites',{link:manage})}</p>`}`;
 }
 export function renderJabPain(data,medId,pain=null,planned=false) {
   if(data.choices.find(m=>m.id===medId)?.route==='By mouth')return '';
-  return `<label data-actual-only${planned?' hidden':''}>Pain <span class="muted">optional</span><select name="pain"${planned?' disabled':''}><option value="">Not recorded</option>${PAINS.map(p=>codeOption(p,painLabel(p,i18nOf(data)),p===pain)).join('')}</select></label>`;
+  const i18n=i18nOf(data),{th}=i18n;
+  return `<label data-actual-only${planned?' hidden':''}>${th('logbook.dose.pain')} <span class="muted">${th('logbook.form.optional')}</span><select name="pain"${planned?' disabled':''}><option value="">${th('logbook.dose.painNotRecorded')}</option>${PAINS.map(p=>codeOption(p,painLabel(p,i18n),p===pain)).join('')}</select></label>`;
 }

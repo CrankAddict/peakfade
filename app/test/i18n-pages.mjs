@@ -1,6 +1,6 @@
 // i18n-2: the drawings test/i18n.test.mjs and test/i18n-codes.test.mjs share. Every function takes
 // a translator, or none for English.
-import { DEFAULT_SITES } from '../public/lib/catalog.js';
+import { DEFAULT_SITES, MEDICATIONS } from '../public/lib/catalog.js';
 import { defaultEffects } from '../public/lib/logs.js';
 import { areaLabel, effectName, occurrenceLabel, painLabel, phaseLabel, ratingText, routeLabel, severityInText, severityLabel, siteName, sourceLabel, statusLabel, supplyLabel, unitLabel } from '../public/lib/i18n/labels.js';
 import { doseLabel } from '../public/lib/medication-ui.js';
@@ -24,6 +24,7 @@ import { stressFixture } from '../scripts/report-stress-fixtures.mjs';
 import { renderCyclePanel, renderGarminDeleteDialog, renderGarminSettings } from '../public/lib/garmin-ui.js';
 import { renderIntervalsDeleteDialog, renderIntervalsSettings } from '../public/lib/intervals-ui.js';
 import { intervalsStatus } from '../scripts/intervals-fixtures.mjs';
+import { clockInstant, clockQuestion, clockState, readableZone, timeFields, typedTimeTexts } from '../public/lib/entry-time.js';
 
 export const PAINS=['None','Mild','Moderate','Severe'],SUPPLIES=['Pen','Vial','Pack','Other'],PHASES=['Rising','Peak','Falling','Low'];
 export const REFERENCE_STATUSES=['approved','not approved','research only','supplement'];
@@ -115,28 +116,23 @@ import { weightTrendFixture } from '../scripts/weight-trend-fixtures.mjs';
 // What people typed (names, notes) and the medicine facts of a fixture: data, never catalog text. Names
 // are shown with the app's amount spacing (keepMg) too.
 export const typedTexts=data=>[...(data.choices??[]).map(m=>m.name),...(data.substances??[]).flatMap(s=>[s.name,s.warning,s.source]),...(data.vials??[]).flatMap(v=>[v.name,v.currency]),
-  ...['jabs','weights','side_effects','check_ins'].flatMap(key=>(data[key]??[]).map(row=>row.notes)),...(data.effect_types??[]).filter(t=>!t.builtin).map(t=>t.name)].filter(Boolean).flatMap(text=>[text,keepMg(text)]);
-// Parts of these screens that stay English for now, cut out by their markup: the date and time fields
-// and the zone button of entry-time.js, which the website copies (its texts are passed in at round 7),
-// the Source line of intervals-ui.js detailSource and the medicine select of medication-ui.js (both with
-// Settings > Connections and the dose form, later parts).
-export const laterParts=html=>html.replace(/<div class="form-grid date-time-grid">[\s\S]*?<div data-clock-question aria-live="polite"><\/div>/g,'').replace(/ aria-label="Change entry time zone: [^"]*"/g,'')
-  .replace(/<p class="fine">Source: [^<]*<\/p>/g,'').replace(/<label>[^<]*<select (?:disabled )?name="medication_id"[\s\S]*?<\/select><\/label><p class="fine"><a href="#add-medication" data-add-medication>[^<]*<\/a><\/p>/g,'');
+  ...['jabs','weights','side_effects','check_ins'].flatMap(key=>(data[key]??[]).map(row=>row.notes)),...(data.effect_types??[]).filter(t=>!t.builtin).map(t=>t.name),
+  // i18n-3-2: the names of measurement sources (a key or connection a person named), and the time zones'
+  // place names of the tz database (readableZone), which the zone button names.
+  ...['daily_metric_values','wellness_values','metric_sources'].flatMap(key=>(data[key]??[]).flatMap(row=>[row.source_label,row.label])),
+  ...[data.settings?.timezone,...['jabs','weights','side_effects','check_ins'].flatMap(key=>(data[key]??[]).map(row=>row.timezone))].filter(Boolean).map(readableZone)].filter(Boolean).flatMap(text=>[text,keepMg(text)]);
+// i18n-3-2: the date and time fields and zone button (entry-time.js, texts passed in), the Source line
+// (intervals-ui.js detailSource) and the medicine select (medication-ui.js) are converted, so the
+// round-3-1 cut-outs for them are gone and these pages are drawn whole.
+// The partner attribution lines under a title ("Includes data from Garmin", Intervals.icu's note): their
+// wording may be set by the partners (plan section 4), so they stay as they are until that is checked.
+export const partnerLines=html=>html.replace(/<p class="source-attribution">[^<]*<\/p>/g,'');
 const without=(html,parts)=>parts.filter(Boolean).reduce((rest,part)=>{if(!rest.includes(part))throw Error('Not on the page: '+part.slice(0,80));return rest.split(part).join('');},html);
-const levelPlans=data=>({...data,plans:(data.plans??[]).filter(p=>hasLevel(data.substances.find(s=>s.id===(p.substance_id??p.custom_id))))});
-// The Overview without the due card, Body status, Next, phases, Last 7 days and the level graph's
-// readout, key and curve (planner-ui, due-ui, metric-ui, chart.js: later parts).
-function overview(data,options={}) {
-  const now=options.now,html=renderHome(data,options),jabs=engineJabs(data).filter(j=>j.at<=now),range=rangeFor('1m',now,jabs),{substances,planned}=graphData(data,now,range.end);
-  return without(html,[data.view_context?'':renderDueCard(data,{now}),overviewBodyStatusView(data,{now}).html,renderNext(levelPlans(data),now),substances.length?renderPhases(data,now,{}):'',renderLastDays(data,now),
-    ...(substances.length?[renderReadout(now,jabs,substances,data.settings,planned),renderKey(substances,data.settings),renderChart({jabs,planned,substances,now,...range,width:700,settings:data.settings,crosshair:null})]:[])]);
-}
-// The day view without the rows of planned doses and the body values (planner-ui, metric-ui).
-function day(data,date,now) {
-  const html=renderDayView(data,date,{now}),m=dayViewModel(data,date,{now});
-  const metrics=m.past?metricDayView(withEffectiveWeights(data),date,{now}).html:'';
-  return without(m.planned.length?html.replace(/<section class="day-view-section"><h3>[^<]*<\/h3><article[\s\S]*?<\/article><\/section>/,''):html,[metrics]);
-}
+// The Overview whole (i18n-3-2): the due card, Body status, Next, phases, Last 7 days and the level graph
+// are converted, so nothing is cut out of it any more.
+const overview=(data,options={})=>renderHome(data,options);
+// The day view whole (i18n-3-2): planned-dose rows, body values and the cycle day are converted.
+const day=(data,date,now)=>renderDayView(data,date,{now});
 // The state a single dose has reached at FIXTURE_NOW: daysBelow10 0 (below the line), or under half a day.
 const doseAgo=(data,days)=>({...data,plans:[],jabs:[{...data.jabs[0],occurred_at:new Date(FIXTURE_NOW-days*86400000).toISOString()}]});
 function levelState(data,test) {
@@ -188,7 +184,7 @@ export function convertedPages(i18n) {
     'List control':listRemainder('x',5,'',{i18n})+listRemainder('x',5,'',{expanded:true,i18n}),
     'Logbook menu':shell('','vials',{i18n}).match(/<nav class="log-navigation"[\s\S]*?<\/nav>/)[0],
   };
-  return Object.fromEntries(Object.entries(pages).map(([name,html])=>[name,laterParts(html)]));
+  return pages;
 }
 const e=text=>String(text??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 // The Logbook's own words at run time: messages, questions and refusals of logs-controller.js, and the
@@ -220,6 +216,182 @@ export async function runtimeTexts(i18n) {
     await refused(()=>saveEffectType(async()=>{},{name:' '},i18n));
     await refused(()=>profilePayload({height_feet:'5',height_inches:'',goal_weight:''},{weight_unit:'lb'},i18n));
     const root={querySelector:()=>({hidden:true})};toggleList(root,button,i18n);said.push(button.textContent);button.getAttribute=()=>'true';toggleList(root,button,i18n);said.push(button.textContent);
+    // i18n-3-2: the due card's two refusals, a plan changed while answering and an entry changed before undo.
+    const due={...dueFixture('pill'),i18n},o=dueOccurrences(due,FIXTURE_NOW)[0];let answer={...o,dose:o.dose+1};
+    const controller=createDueController({getData:()=>due,api:async()=>answer,refresh:async()=>{},openJab(){},changed(){},now:()=>FIXTURE_NOW});
+    await controller.answer(o.id,'skip');said.push(controller.state.error);
+    controller.state.receipts.push({kind:'skipped',o});answer={status:'planned'};await controller.undo(o.id);said.push(controller.state.error);
+  } finally {Object.assign(globalThis,old);}
+  return said.map(text=>`<p>${e(text)}</p>`).join('');
+}
+
+// i18n-3-2: the Overview pieces of shared modules. The medical texts of phases.js (the sourced tips and
+// Watch lists) are data here, as the medicine facts are on the search pages.
+import { DEFAULT_TIPS, WATCH, WATCH_SETTLING } from '../public/lib/phases.js';
+import { renderCoachNote, renderDoseNotes } from '../public/lib/coach-notes.js';
+import { createDueController } from '../public/lib/due-ui.js';
+import { dueOccurrences } from '../public/lib/due.js';
+import { dueFixture, dueMatchedFixture } from '../scripts/fixtures.mjs';
+import { notePreviewData } from '../scripts/coach-notes-fixtures.mjs';
+import { OVERVIEW_DAY_NOW, personalFixture, tipOnlyFixture, watchOnlyFixture } from '../scripts/overview-day-previews.mjs';
+import { OVERVIEW_BODY_STATUS_STATES, overviewBodyStatusFixture } from '../scripts/signals-fixtures.mjs';
+import { nowText, occurrenceRow, renderAllPhases, yourLogsLine } from '../public/lib/planner-ui.js';
+import { metricSignalText, runText, sleepPatternText, unavailableText } from '../public/lib/metric-ui.js';
+import { MIN_REASON, SDNN_RULE } from '../public/lib/wellness-signals.js';
+import { occurrences } from '../public/lib/planner.js';
+// Also data: the coach notes and their attributions (typed by people, named by the server).
+const NOTE_KINDS=['owner-next','owner-due','coach-plan','coach-add','coach-edit','watch'];
+export const dataTexts=()=>[...DEFAULT_TIPS.flatMap(tip=>[tip.text,tip.source]),...Object.values(WATCH),WATCH_SETTLING,
+  ...NOTE_KINDS.flatMap(kind=>ownMedicines(()=>notePreviewData(kind)).data.coach_notes.flatMap(note=>[note.text,note.attribution]))];
+// coachPlanningFixture (scripts/coach-fixtures.mjs) adds its medicine to the shared MEDICATIONS list of
+// catalog.js. Each use here keeps its own copy of the list and puts the shared one back, so later drawings
+// in the same run do not list that medicine again and again.
+function ownMedicines(build) {
+  const before=MEDICATIONS.length;
+  try{const made=build();made.data.choices=[...made.data.choices];return made;}finally{MEDICATIONS.length=before;}
+}
+// The date and time fields in each state (entry-time.js, texts passed in): 12-hour and optional, a time
+// the clocks skipped, a time they repeated, and the refusals of an empty or unanswered time.
+function timeStates(i18n) {
+  const say=i18n?.t,zone='Europe/Copenhagen',refusal=(...args)=>{try{clockInstant(...args,say);}catch(error){return error.message;}return '';};
+  const typed=['12','24'].map(format=>typedTimeTexts(format,say)).flatMap(({message,placeholder})=>[message,placeholder]);
+  return timeFields({zone,date:'2030-03-14',time:'',optional:true,editableZone:false,timeFormat:'12',now:FIXTURE_NOW,say})
+    +clockQuestion(clockState('2030-03-31','02:30',zone,say),'02:30',zone,'reject',say)+clockQuestion(clockState('2030-10-27','02:30',zone,say),'02:30',zone,'later',say)
+    +p([refusal('','',zone,'reject'),refusal('2030-10-27','02:30',zone,'reject'),...typed].map(e));
+}
+export function convertedPages2(i18n) {
+  const language=data=>({...data,i18n,settings:{...data.settings,...(i18n?{locale:i18n.locale}:{})}});
+  const now=FIXTURE_NOW,logs=language(logsFixture()),DAY=86400000;
+  const dueGroup=language(dueFixture('group')),dueRows=dueOccurrences(dueGroup,now);
+  const notes=NOTE_KINDS.map(kind=>{const {data,o,p}=ownMedicines(()=>notePreviewData(kind)),d=language(data);return renderDoseNotes(d,o)+renderCoachNote(d,'plan',p.id);}).join('');
+  const later={...logs,plans:logs.plans.map(p=>({...p,start_date:'2040-01-01'}))},gap={...logs,plans:[{...logs.plans[0],start_date:'2030-03-31',local_time:'02:30'}]};
+  const personal=d=>language(d),own={...personal(personalFixture()),phase_text_overrides:['Rising','Peak','Falling','Low'].map(phase=>({substance_key:'tirzepatide',phase,now_text:'Σ',watch_text:'Τ',tip_text:'Υ'}))};
+  const rising={...logs,jabs:[{...logs.jabs[0],occurred_at:new Date(now-150*60000).toISOString()},...logs.jabs.slice(1)]};
+  const state={phase:'Falling',phaseStarts:[{phase:'Rising',at:now-6*DAY},{phase:'Falling',at:now-2*DAY}],next:{planned:false,at:now+DAY}};
+  const iu={...logs,substances:[...logs.substances,{id:'iu-medicine',name:'Ιυ',route:'Injection',custom:true,dose_unit:'IU',unit_locked:1,halfLife:30,tmax:12,F:.4}],
+    choices:[...logs.choices,{id:'iu-medicine',name:'Ιυ',substance_id:'iu-medicine',route:'Injection',custom:true}],jabs:[...logs.jabs,{...logs.jabs[0],id:'iu-dose',brand_id:null,substance_id:null,custom_id:'iu-medicine',dose:5000}]};
+  return withoutPartnerLines({
+    'Due card':[dueFixture('pill'),dueFixture('jab'),dueMatchedFixture()].map(d=>renderDueCard(language(d),{now})).join('')+renderDueCard(dueGroup,{now})+renderDueCard(dueGroup,{now,expanded:true,busy:true,receipts:[{kind:'skipped',o:dueRows[0]},{kind:'logged',o:dueRows[1]}]}),
+    'Coach notes':notes,
+    'Next':renderNext(logs,now)+renderNext(later,now)+renderNext(gap,now),
+    'Phase cards':[personalFixture(),watchOnlyFixture(),tipOnlyFixture()].map(d=>renderPhases(personal(d),OVERVIEW_DAY_NOW)).join('')+renderPhases(own,OVERVIEW_DAY_NOW)+renderPhases(rising,now)+renderAllPhases(state,logs.settings,now,{open:true,id:'x',i18n})
+      // A curve without a peak yet, and the "Your logs" line for each and for some of the last doses.
+      +p([nowText('Low',{peakAt:null},i18n),...[[3,3],[2,3]].map(([count,total])=>yourLogsLine({count,total,day:4,label:'ψ'},i18n))]),
+    'Level graph':renderHome({...logs,settings:{...logs.settings,level_average:'on'}},{now,crosshair:now+5*DAY})+renderHome(iu,{now}),
+    'Body status':Object.keys(OVERVIEW_BODY_STATUS_STATES).map(state=>{const {data,now}=overviewBodyStatusFixture(state);return overviewBodyStatusView(language(data),{now}).html;}).join(''),
+    // The day view's body values: every Body status, signal and reason state of the signal fixtures.
+    'Day, body values':SIGNAL_DAYS.map(([kind,date])=>day(language(signalsFixture(kind)),date,SIGNALS_NOW)).join(''),
+    'Day, planned rows':['2030-03-15','2030-03-20','2030-03-27','2030-03-28'].map(date=>day(language(overridesFixture()),date,now)).join('')+day(language({...logsFixture(),view_context:{id:'coach:x',role:'watch'},occurrence_overrides:[{plan_id:'synthetic-plan',original_date:'2030-03-08',status:'done',logged_jab_id:logsFixture().jabs[0].id}]}),'2030-03-08',now),
+    'Day, cycle':['2030-03-03','2030-03-04','2030-03-05','2030-03-06','2030-03-07','2030-03-10'].map(date=>day(language(cycleFixture()),date,now)).join('')
+      +['FIRST_TRIMESTER','SECOND_TRIMESTER','THIRD_TRIMESTER',null].map(phase_type=>day(language({...cycleFixture(),garmin_pregnancy:{phase_type,due_date:phase_type?'2030-08-01':null,updated_at:now}}),'2030-03-10',now)).join(''),
+    // Every branch of a day's signal lines and sleep pattern, with signals made for each.
+    'Day, signal lines':signalLines(language(logsFixture()),i18n),
+    'Day, measurements':metricDayView(language({...logsFixture(),metric_summary:{has_manual_wellness:true},metric_period:{status:'loading'}}),'2030-03-10',{now}).html
+      +metricDayView(language({...logsFixture(),metric_summary:{has_manual_wellness:true},metric_period:{status:'ready',from:'2030-03-01',to:'2030-03-31'}}),'2030-03-10',{now}).html
+      // A day without any body value among days with values.
+      +(()=>{const d=signalsFixture('recap-week');for(const key of ['daily_metric_values','wellness_values'])d[key]=(d[key]??[]).filter(row=>row.local_date!=='2026-11-18');return day(language(d),'2026-11-18',SIGNALS_NOW);})(),
+    'Date and time fields':timeStates(i18n),
+    'Planned rows':(()=>{const d=language(overridesFixture()),o=occurrences(d,now,now+20*86400000);const done={...o[0],status:'done',logged_jab_id:'x'};
+      return [false,true].map(dayView=>o.map(row=>occurrenceRow(d,row,now,{dayView})).join('')+occurrenceRow(d,done,now)+occurrenceRow({...d,view_context:{id:'coach:x',role:'watch'}},done,now)).join('');})(),
+  });
+}
+const withoutPartnerLines=pages=>Object.fromEntries(Object.entries(pages).map(([name,html])=>[name,partnerLines(html)]));
+function signalLines(data,i18n) {
+  const base={source_kind:'manual',source_id:'manual',baseline_7d:50,baseline_values:5,delta_pct:0,delta_bpm:0,persists_over_2_days:false,persistence_days:0};
+  const lines=[
+    ['hrv',{...base,status:'green',value:50,hrv_type:'RMSSD'}],['hrv',{...base,status:'amber',value:44,hrv_type:'SDNN',rule:SDNN_RULE,delta_pct:-12.5}],
+    ['hrv',{...base,status:'red',value:30,hrv_type:'RMSSD',reason:'rmssd_used_over_sdnn',delta_pct:-40,persists_over_2_days:true,persistence_days:3}],
+    ['resting_hr',{...base,status:'red',value:70,delta_bpm:6,persists_over_2_days:true,persistence_days:3}],['resting_hr',{...base,status:'green',value:60}],
+    ...['green','amber','red'].map((status,i)=>['sleep_hours',{...base,status,value:[7.5,6.5,4.5][i]}]),
+    ['hrv',{...base,status:'unavailable',reason:MIN_REASON,value:44,hrv_type:'SDNN',baseline_values:1}],['resting_hr',{...base,status:'unavailable',reason:MIN_REASON,value:60,baseline_values:2}],
+    ...['outside_valid_range','hrv_type_unknown','not_recorded','needs_hrv_and_resting_hr','other'].flatMap(reason=>[['hrv',{...base,status:'unavailable',reason,value:5}],['resting_hr',{...base,status:'unavailable',reason,value:400}]]),
+  ].map(([metric,signal])=>metricSignalText(metric,signal,data));
+  const pattern=(status,extra={})=>sleepPatternText({status,reference:{median_seconds:26400,median_formatted:'x',observed_nights:20},recent:{observed_nights:5,latest_three_difference_sum_seconds:5400},...extra},i18n);
+  return p([...lines,pattern('not_assessed',{reason:'incomplete_reference'}),pattern('not_assessed'),pattern('assessed',{repeat_context:true}),pattern('partial_recent'),
+    unavailableText({reason:MIN_REASON,baseline_values:2},data,'ri',i18n),unavailableText({reason:MIN_REASON,baseline_values:2},data,'hrv',i18n),...['ri','hrv','resting_hr'].map(metric=>runText(metric,{persists_over_2_days:true,persistence_days:4},i18n))]);
+}
+// Signal days of scripts/signals-fixtures.mjs: a run, Pending, building only, no values and each Body status.
+const SIGNAL_DAYS=[['recap-week','2026-11-18'],['recap-week','2026-11-17'],['run','2026-11-18'],['pending','2026-11-17'],['pending-only','2026-11-16'],['body','2026-11-09'],['body','2026-11-11'],['body','2026-11-13'],['body','2026-11-14'],['body','2026-11-15'],['body','2026-11-16'],['recap-week','2026-11-01']];
+// A plan with a skipped and a moved dose (as in i18n-codes), and Garmin cycle days with and without a cycle.
+function overridesFixture() {
+  const d=logsFixture();d.plans=[{...d.plans[0],start_date:'2030-03-13',interval_days:7}];
+  d.occurrence_overrides=[{plan_id:d.plans[0].id,original_date:'2030-03-20',status:'skipped',scheduled_at:null},{plan_id:d.plans[0].id,original_date:'2030-03-27',status:'planned',scheduled_at:'2030-03-28T16:00:00.000Z',moved:1}];
+  return d;
+}
+function cycleFixture() {
+  return {...logsFixture(),garmin_enabled:true,garmin_cycles:[{id:'c1',period_start_date:'2030-02-01',cycle_length_days:30,period_length_days:5},{id:'c2',period_start_date:'2030-03-03',cycle_length_days:null,period_length_days:4}],
+    garmin_cycle_days:[{cycle_id:'c2',local_date:'2030-03-03',day_in_cycle:1,phase_type:'MENSTRUAL',period:1},{cycle_id:'c2',local_date:'2030-03-04',day_in_cycle:2,phase_type:'ΑΛΛΗ_ΦΑΣΗ',period:0},
+      ...['FOLLICULAR','OVULATION','LUTEAL'].map((phase_type,i)=>({cycle_id:'c2',local_date:`2030-03-0${5+i}`,day_in_cycle:3+i,phase_type,period:0})),{cycle_id:'missing',local_date:'2030-03-10',day_in_cycle:null,phase_type:null,period:0}]};
+}
+
+// i18n-3-3: the Log dose dialog, the Doses tab and the Wellness tab.
+import { renderJabForm, renderJabPain } from '../public/lib/render.js';
+import { addition, bindEffectManagement, bindSiteManagement, bindSupplyManagement, plannedDoseHTML, plannedTimeLine } from '../public/lib/jab-controller.js';
+import { loadWellness, openWellness, renderWellness, renderWellnessForm, wellnessPayload } from '../public/lib/wellness.js';
+import { gridSignalText, metricPeriodView } from '../public/lib/metric-ui.js';
+import { recap } from '../public/lib/recap.js';
+import { localDate } from '../public/lib/planner.js';
+// Parts of the Wellness tab that later parts convert, cut out by their markup: the Recap wrapper around
+// the measurement grid (recap-ui.js signalGridView: its title, help, navigation and medicines; part 4)
+// and Garmin's cycle panel (garmin-ui.js renderCyclePanel, not in this part's scope).
+export const laterParts3=html=>html.replace(/<section class="panel recap-panel wellness-signals"[\s\S]*?(?=<section class="recap-measurements")/g,'')
+  .replace(/<section class="panel garmin-cycle" id="wellness-cycle"[\s\S]*?<\/section>(?=<section class="panel wellness-summary")/g,'');
+// A plan's measurement grid on its own: Recap's period model, drawn by metricPeriodView.
+const grid=(data,{period='week',anchor='',now=SIGNALS_NOW}={})=>metricPeriodView(data,recap(withEffectiveWeights(data),{period,anchor,now}).period).html;
+export function convertedPages3(i18n) {
+  const language=data=>({...data,i18n,settings:{...data.settings,...(i18n?{locale:i18n.locale}:{})}});
+  const now=FIXTURE_NOW,DAY=86400000,logs=language(logsFixture()),oral=language(oralFixture()),coach=data=>({...data,view_context:{id:'coach:x',role:'watch',shared_name:'Κάπα'}});
+  const plan=logs.plans[0],two={...logs,plans:[plan,{...plan,id:'second-plan',local_time:'08:00'}]},away={...logs,plans:[{...plan,timezone:'UTC'}]};
+  const ahead=occurrences(logs,now,now+30*DAY).find(o=>o.status==='planned'),earlier=occurrences(logs,now-30*DAY,now-DAY)[0];
+  const byMouth=oral.choices.find(m=>m.route==='By mouth').id,injected=logs.choices.find(m=>(m.route??'Injection')==='Injection').id;
+  const near=ahead.at-30*60000,sameDay={date:localDate(ahead.at,ahead.timezone),time:'00:01',timezone:ahead.timezone},otherDay={...sameDay,date:'2029-01-01'};
+  const many={...logs,jabs:Array.from({length:7},(_,i)=>({...logs.jabs[i%logs.jabs.length],id:'dose-'+i}))},empty={...logs,jabs:[],plans:[]};
+  const wellness=kind=>language({...signalsFixture(kind),settings:{...signalsFixture(kind).settings,...(i18n?{locale:i18n.locale}:{})}});
+  const manualType={...wellness('body'),metric_sources:[{id:'manual',hrv_type:'SDNN'}]},noType={...wellness('body'),metric_sources:[],wellness_values:[],daily_metric_values:[]};
+  const item=metric=>wellness('body').daily_metric_values?.find(row=>row.metric===metric&&row.source_kind==='manual')??{id:'m-'+metric,metric,value:metric==='sleep_hours'?7.5:50,local_date:'2026-11-10',source_kind:'manual',source_id:'manual',timezone:'Europe/Copenhagen'};
+  const periodState=(status,reload)=>({...wellness('body'),metric_summary:{has_manual_wellness:true},metric_period:{status,reload,from:'2000-01-01',to:'2000-01-07'}});
+  return withoutPartnerLines({
+    'Log dose dialog':renderJabForm(logs,{now})+renderJabForm(logs,{now,jab:logs.jabs[0]})+renderJabForm(logs,{now,occurrence:ahead})+renderJabForm(logs,{now,occurrence:earlier})
+      +[two,away,logs].map(d=>renderJabForm(d,{now,repeatDays:7})).join('')+renderJabForm(oral,{now})
+      +renderJabSite(oral,byMouth)+renderJabPain(oral,byMouth)+renderJabSite({...logs,sites:[]},injected)+renderJabPain(logs,injected,null,true)
+      +plannedDoseHTML(logs,{o:ahead,checked:true,key:'k'},now)+plannedTimeLine(logs,ahead,sameDay,near)+plannedTimeLine(logs,ahead,otherDay,now),
+    'Doses tab':[many,coach(logs),empty,{...logs,plans:[]},coach(empty),{...logs,plans:[{...plan,start_date:'2033-01-01'}]}].map(d=>renderJabs(d,{now})).join(''),
+    'Wellness tab':laterParts3(['body','run','pending','recap-week'].map(kind=>renderWellness(wellness(kind),{now:SIGNALS_NOW,periodNow:SIGNALS_NOW})).join('')+renderWellness(coach(wellness('body')),{now:SIGNALS_NOW,periodNow:SIGNALS_NOW})
+      // Nothing logged yet, and the automatic-sync hint while the API switch is on without a source.
+      +renderWellness(logs,{now})+renderWellness({...logs,api_enabled:true},{now})),
+    // Rolling and calendar periods (a calendar week in progress has future days), each state of the grid,
+    // SDNN values (the rule line), and each spoken signal sentence, with and without the value it came from.
+    'Measurement grids':['body','run','pending','pending-only','recap-week'].map(kind=>grid(wellness(kind))+grid(wellness(kind),{period:'month'})+grid(wellness(kind),{anchor:localDate(SIGNALS_NOW,'Europe/Copenhagen')})).join('')
+      +['loading','error'].map(status=>grid(periodState(status,false))).join('')+grid(periodState('error',true))
+      +grid({...wellness('body'),daily_metric_values:wellness('body').daily_metric_values.map(row=>row.metric==='hrv'?{...row,hrv_type:'SDNN'}:row),metric_sources:(wellness('body').metric_sources??[]).map(source=>({...source,hrv_type:'SDNN'}))})
+      +p([MIN_REASON,null].flatMap(reason=>[false,true].flatMap(run=>['ΔΕΚΑ','',null].map(from=>gridSignalText('hrv',{status:'amber',reason,baseline_values:2,persists_over_2_days:run,persistence_days:4},from||null,i18n))))),
+    'Wellness form':['sleep_hours','hrv','resting_hr'].map(metric=>renderWellnessForm(noType,{metric,now:SIGNALS_NOW})+renderWellnessForm(manualType,{metric,item:item(metric),now:SIGNALS_NOW})).join(''),
+  });
+}
+// The run-time words of these areas: the leave questions, the dialogs' refusals and the saved message.
+export async function runtimeTexts3(i18n) {
+  const said=[],old={FormData:globalThis.FormData},refused=async run=>{try{await run();}catch(error){said.push(error.message);}};
+  const data={...logsFixture(),i18n},body={...signalsFixture('body'),i18n};
+  // A dialog whose form was touched, then a click on its manage link: the question asked.
+  const ask=bind=>{const listeners={};const form={addEventListener:(type,run)=>{listeners[type]=run;}},dialog={querySelector:()=>form,addEventListener:(type,run)=>{listeners['dialog-'+type]=run;},close(){}};
+    bind(dialog,{navigate(){},confirmLeave:text=>{said.push(text);return false;},i18n});listeners.input();listeners['dialog-click']({target:{closest:()=>true},preventDefault(){}});};
+  try {
+    for(const bind of [bindSiteManagement,bindSupplyManagement,bindEffectManagement])ask(bind);
+    await refused(()=>addition({date:'',time:'',medication_id:data.choices[0].id,dose:'1'},data,FIXTURE_NOW));
+    const pay=(metric,fields,item)=>refused(()=>wellnessPayload(body,metric,fields,item,SIGNALS_NOW));
+    await pay('weight',{});await pay('sleep_hours',{date:'1999-02-30'});await pay('sleep_hours',{date:'2026-11-10',hours:'x',minutes:'0'});await pay('sleep_hours',{date:'2026-11-10',hours:'24',minutes:'30'});
+    await pay('resting_hr',{date:'2026-11-10',value:''});await pay('resting_hr',{date:'2026-11-10',value:'60.5'});await pay('hrv',{date:'2026-11-10',value:'40',type:''},null);
+    await refused(()=>renderWellnessForm(body,{metric:'weight'}));
+    const pages=[{metric_version:body.metric_version,wellness_values:[],wellness_cursor:'a'},{metric_version:'other',wellness_values:[],wellness_cursor:null}];let call=0,live=true;
+    await refused(()=>loadWellness({...body,wellness_cursor:'a'},async()=>pages[0],()=>true));
+    await refused(()=>loadWellness({...body,wellness_cursor:'a'},async()=>pages[1],()=>true));
+    await refused(()=>loadWellness({...body,wellness_cursor:'a'},async()=>{live=false;return pages[0];},()=>live||call++<0));
+    // Saving a value: the message after the dialog closes.
+    let submit;const form={addEventListener:(type,run)=>{if(type==='submit')submit=run;},querySelector:selector=>selector==='[role="alert"]'?{textContent:''}:{disabled:false}};
+    const dialog={querySelector:selector=>selector==='form'?form:{onclick:null},addEventListener(){},showModal(){},close(){}};
+    globalThis.FormData=class{constructor(){this.entries=Object.entries({date:'2026-11-10',value:'55'});}[Symbol.iterator](){return this.entries[Symbol.iterator]();}};
+    openWellness('resting_hr',{data:body,dialogRoot:{innerHTML:'',contains:()=>true,querySelector:()=>dialog},api:async()=>({}),load:async()=>{},message:text=>said.push(text)});
+    await submit({preventDefault(){}});
   } finally {Object.assign(globalThis,old);}
   return said.map(text=>`<p>${e(text)}</p>`).join('');
 }

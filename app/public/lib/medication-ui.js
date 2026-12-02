@@ -24,10 +24,10 @@ export function updateDoseLabels(form,unit,i18n=english) {
 export function medicationOptions(choices,id='',i18n=english) {
   const ordered=orderedMedications(choices),routes=ROUTES.filter(route=>ordered.some(m=>(m.route??'Injection')===route));
   const options=list=>list.map(m=>`<option value="${e(m.id)}"${m.id===id?' selected':''}>${e(keepMg(m.name))}</option>`).join('');
-  return '<option value="">Choose medication</option>'+(routes.length>1?routes.map(route=>`<optgroup label="${e(routeLabel(route,i18n))}">${options(ordered.filter(m=>(m.route??'Injection')===route))}</optgroup>`).join(''):options(ordered));
+  return `<option value="">${i18n.th('medicines.select.choose')}</option>`+(routes.length>1?routes.map(route=>`<optgroup label="${e(routeLabel(route,i18n))}">${options(ordered.filter(m=>(m.route??'Injection')===route))}</optgroup>`).join(''):options(ordered));
 }
 export function medicationSelect(choices,id='',i18n=english) {
-  return `<label>Medication<select name="medication_id" required>${medicationOptions(choices,id,i18n)}</select></label><p class="fine"><a href="#add-medication" data-add-medication>Add your own medication</a></p>`;
+  return `<label>${i18n.th('medicines.select.label')}<select name="medication_id" required>${medicationOptions(choices,id,i18n)}</select></label><p class="fine"><a href="#add-medication" data-add-medication>${i18n.th('medicines.select.addOwn')}</a></p>`;
 }
 export function routeField(route='Injection',i18n=english) {
   return `<label>${i18n.th('medicines.form.route')}<select name="route" required>${ROUTES.map(r=>codeOption(r,routeLabel(r,i18n),r===route)).join('')}</select></label>`;

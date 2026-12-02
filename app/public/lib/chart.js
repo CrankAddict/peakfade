@@ -2,6 +2,26 @@ import { doseUnit, levelText } from './catalog.js';
 import { sampleSeries, levelAt, sevenDayAverage, DAY } from './engine.js';
 import { formatClock, formatTime } from './time.js';
 export const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// The level graph's words (i18n-3-2). The website and the AI chart use this module, which reaches no
+// catalog: the app passes `say` (its translator's t), and without one these English texts are used,
+// which test/i18n.test.mjs holds equal to the catalog's.
+export const LEVEL_TEXT = Object.freeze({
+  'overview.graph.average': '7-day average',
+  'overview.graph.averageLine': 'A thinner line shows the 7-day average for each medicine.',
+  'overview.graph.averageShort': '7-day avg.',
+  'overview.graph.curveLabel': 'Estimated drug amount in {unit} over time. Solid history and faded projection.',
+  'overview.graph.logged': 'Logged',
+  'overview.graph.now': 'Now',
+  'overview.graph.off': 'Off',
+  'overview.graph.on': 'On',
+  'overview.graph.planned': 'Planned',
+  'overview.graph.plannedEstimate': 'Planned estimate',
+  'overview.graph.plannedMarker': 'Planned: {name}, {dose}, {time}',
+  'overview.graph.projection': 'Dashed projection',
+  'overview.graph.unitIU': 'international units',
+  'overview.graph.unitMg': 'milligrams',
+});
+const englishLevel = (key, values = {}) => LEVEL_TEXT[key].replace(/\{([a-z][A-Za-z]*)\}/g, (all, name) => Object.hasOwn(values, name) ? String(values[name]) : all);
 // Presentation only. Keep the original numeric precision and the normal space width.
 export const amountWithUnit = (amount, unit) => `${amount}\u00a0${unit}`;
 export const mg = (amount, unit = 'mg') => amountWithUnit(amount, unit);
@@ -153,13 +173,13 @@ function iuAxisMax(peak) {
   const step = [1, 2, 5, 10].find(n => n * scale >= target);
   return 4 * step * scale;
 }
-export function renderChart({ jabs, planned = [], substances, now, start, end, width = 700, settings, crosshair = null, colors = COLORS, notes = {} }) {
+export function renderChart({ jabs, planned = [], substances, now, start, end, width = 700, settings, crosshair = null, colors = COLORS, notes = {}, say = englishLevel }) {
   const groups = ['mg','IU'].map(unit => substances.filter(s=>doseUnit(s)===unit));
   if (groups.every(group=>group.length)) {
-    return groups.map(group=>renderChart({jabs,planned,substances:group,now,start,end,width,settings,crosshair,notes,
+    return groups.map(group=>renderChart({jabs,planned,substances:group,now,start,end,width,settings,crosshair,notes,say,
       colors:group.map(s=>colors[substances.indexOf(s)%colors.length])})).join('');
   }
-  const axis=doseUnit(substances[0]),spokenUnit=axis==='IU'?'international units':'milligrams';
+  const axis=doseUnit(substances[0]),spokenUnit=say(axis==='IU'?'overview.graph.unitIU':'overview.graph.unitMg');
   jabs = [...jabs, ...planned.filter(j => j.at >= now)];
   const average = settings?.level_average === 'on';
   const b = chartBounds(width), rows = sampleSeries(jabs, substances, start, end, 241, average);
@@ -174,7 +194,7 @@ export function renderChart({ jabs, planned = [], substances, now, start, end, w
   const x = t => b.left + (t - start) / (end - start) * (b.right - b.left);
   const y = level => b.bottom - level / ymax * (b.bottom - b.top);
   const path = (r, id, field = 'levels') => r.map((p, i) => `${i ? 'L' : 'M'}${x(p.time).toFixed(2)},${y(p[field][id]).toFixed(2)}`).join(' ');
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} 270" role="img" aria-label="Estimated drug amount in ${spokenUnit} over time. Solid history and faded projection.${substances.map(s => notes[s.id] ? ' ' + escapeHTML(notes[s.id]) : '').join('')}${average ? ' A thinner line shows the 7-day average for each medicine.' : ''}"><text x="0" y="16" class="axis">${axis}</text>`;
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} 270" role="img" aria-label="${escapeHTML(say('overview.graph.curveLabel',{unit:spokenUnit}))}${substances.map(s => notes[s.id] ? ' ' + escapeHTML(notes[s.id]) : '').join('')}${average ? ' ' + escapeHTML(say('overview.graph.averageLine')) : ''}"><text x="0" y="16" class="axis">${axis}</text>`;
   if (now < end) svg += `<rect x="${x(Math.max(now, start))}" y="${b.top}" width="${b.right - x(Math.max(now, start))}" height="${b.bottom - b.top}" fill="var(--future)"/>`;
   for (let i = 0; i <= 4; i++) {
     const value = ymax * i / 4;
@@ -194,7 +214,7 @@ export function renderChart({ jabs, planned = [], substances, now, start, end, w
     if (past.length) svg += `<path class="history" data-substance="${escapeHTML(s.id)}" d="${path(past, s.id)}" fill="none" stroke="${color}" stroke-width="2.5"/>`;
     if (future.length) svg += `<path class="projection" data-substance="${escapeHTML(s.id)}" d="${path(future, s.id)}" fill="none" stroke="${color}" stroke-width="2.5" stroke-dasharray="5 3"/>`;
   });
-  if (now >= start && now <= end) svg += `<line x1="${x(now)}" x2="${x(now)}" y1="${b.top}" y2="${b.bottom}" stroke="var(--now)" stroke-dasharray="3 4"/><text x="${Math.min(b.right - 25, Math.max(b.left, x(now) + 5))}" y="20" class="axis">Now</text>`;
+  if (now >= start && now <= end) svg += `<line x1="${x(now)}" x2="${x(now)}" y1="${b.top}" y2="${b.bottom}" stroke="var(--now)" stroke-dasharray="3 4"/><text x="${Math.min(b.right - 25, Math.max(b.left, x(now) + 5))}" y="20" class="axis">${escapeHTML(say('overview.graph.now'))}</text>`;
   if (crosshair != null) {
     const t = Math.min(end, Math.max(start, crosshair));
     svg += `<line x1="${x(t)}" x2="${x(t)}" y1="${b.top}" y2="${b.bottom}" stroke="var(--crosshair)"/>`;
@@ -207,24 +227,25 @@ export function renderChart({ jabs, planned = [], substances, now, start, end, w
       svg += `<circle data-jab-marker="${escapeHTML(s.id)}" cx="${x(j.at)}" cy="${b.bottom}" r="4" fill="${color}"><title>${escapeHTML(s.name)}: ${j.dose} ${doseUnit(s)}, ${escapeHTML(formatTime(j.at, settings))}</title></circle>`;
     }
     for (const j of planned.filter(j => j.substance === s.id && j.at >= Math.max(start,now) && j.at <= end)) {
-      svg += `<rect data-planned-marker="${escapeHTML(s.id)}" x="${x(j.at)-4}" y="${b.bottom-4}" width="8" height="8" fill="var(--paper)" stroke="${color}" stroke-width="2"><title>Planned: ${escapeHTML(s.name)}, ${j.dose} ${doseUnit(s)}, ${escapeHTML(formatTime(j.at,settings))}</title></rect>`;
+      svg += `<rect data-planned-marker="${escapeHTML(s.id)}" x="${x(j.at)-4}" y="${b.bottom-4}" width="8" height="8" fill="var(--paper)" stroke="${color}" stroke-width="2"><title>${escapeHTML(say('overview.graph.plannedMarker',{name:s.name,dose:`${j.dose} ${doseUnit(s)}`,time:formatTime(j.at,settings)}))}</title></rect>`;
     }
   });
   return svg + '</svg>';
 }
-export function renderReadout(time, jabs, substances, settings, planned = []) {
+export function renderReadout(time, jabs, substances, settings, planned = [], say = englishLevel) {
   const doses = [...jabs, ...planned];
   return `<span>${escapeHTML(formatTime(time, settings))}</span><div class="readout-values">${substances.map((s, i) => {
     const projected=planned.some(j=>j.substance===s.id&&j.at<=time);
-    const average = `<small class="readout-average"><span aria-hidden="true">· 7-day avg.</span><span class="visually-hidden">7-day average</span> ${mg(levelText(sevenDayAverage(doses, s.id, time, s),s),doseUnit(s))}</small>`;
-    return `<strong class="series-${i % COLORS.length}"><span>${escapeHTML(keepMg(s.name))}</span><b>${mg(levelText(levelAt(doses, s.id, time, s),s),doseUnit(s))}</b>${average}<small class="readout-note${projected?'':' readout-spacer'}"${projected?'':' aria-hidden="true"'}>${projected?'Planned estimate':''}</small></strong>`;
+    const average = `<small class="readout-average"><span aria-hidden="true">· ${escapeHTML(say('overview.graph.averageShort'))}</span><span class="visually-hidden">${escapeHTML(say('overview.graph.average'))}</span> ${mg(levelText(sevenDayAverage(doses, s.id, time, s),s),doseUnit(s))}</small>`;
+    return `<strong class="series-${i % COLORS.length}"><span>${escapeHTML(keepMg(s.name))}</span><b>${mg(levelText(levelAt(doses, s.id, time, s),s),doseUnit(s))}</b>${average}<small class="readout-note${projected?'':' readout-spacer'}"${projected?'':' aria-hidden="true"'}>${projected?escapeHTML(say('overview.graph.plannedEstimate')):''}</small></strong>`;
   }).join('')}</div>`;
 }
-export function renderKey(substances, settings, { plannedOnly = false } = {}) {
+export function renderKey(substances, settings, { plannedOnly = false, say = englishLevel } = {}) {
   const symbol=(kind,color)=>`<svg class="key-symbol" viewBox="0 0 28 12" aria-hidden="true">${kind==='series'||kind==='projection'?`<line x1="1" x2="27" y1="6" y2="6" stroke="${color}" stroke-width="2.5"${kind==='projection'?' class="projection" stroke-dasharray="5 3"':''}/>`:''}${kind==='series'||kind==='logged'?`<circle cx="14" cy="6" r="4" fill="${color}"/>`:kind==='planned'?`<rect x="10" y="2" width="8" height="8" fill="var(--paper)" stroke="${color}" stroke-width="2"/>`:''}</svg>`;
   const on = settings?.level_average === 'on';
   const mixed = new Set(substances.map(doseUnit)).size > 1;
-  const kinds = [...(plannedOnly ? [] : [['logged','Logged']]), ['planned','Planned'], ['projection','Dashed projection']];
-  const toggle = `<button type="button" data-level-average aria-label="7-day average" aria-pressed="${on}"><svg class="key-symbol" viewBox="0 0 19 12" aria-hidden="true"><path d="${plannedOnly?'M3 6h13':'M1 6h17'}" stroke="var(--muted)" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="${plannedOnly?'5 3':'1 3'}"/></svg>7-day average <span aria-hidden="true">${on?'On':'Off'}</span></button>`;
+  const kinds = [...(plannedOnly ? [] : [['logged','overview.graph.logged']]), ['planned','overview.graph.planned'], ['projection','overview.graph.projection']].map(([kind,key])=>[kind,escapeHTML(say(key))]);
+  const averageName = escapeHTML(say('overview.graph.average'));
+  const toggle = `<button type="button" data-level-average aria-label="${averageName}" aria-pressed="${on}"><svg class="key-symbol" viewBox="0 0 19 12" aria-hidden="true"><path d="${plannedOnly?'M3 6h13':'M1 6h17'}" stroke="var(--muted)" stroke-width="1.8" stroke-linecap="round" stroke-dasharray="${plannedOnly?'5 3':'1 3'}"/></svg>${averageName} <span aria-hidden="true">${escapeHTML(say(on?'overview.graph.on':'overview.graph.off'))}</span></button>`;
   return `<div class="legend">${substances.map((s,i)=>`<span class="series-${i%COLORS.length}">${symbol(plannedOnly?'projection':'series',COLORS[i%COLORS.length])}${escapeHTML(keepMg(s.name))}${mixed?' ('+doseUnit(s)+')':''}</span>`).join('')}${kinds.map(([kind,name])=>`<span class="muted">${symbol(kind,'var(--muted)')}${name}</span>`).join('')}${toggle}</div>`;
 }

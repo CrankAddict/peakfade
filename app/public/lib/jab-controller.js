@@ -6,23 +6,25 @@ import { planCarry, carryKey, showSaveNotice, clearSaveNotice, renderSaveNotice,
 import { calendarLabel, formVialUnits } from './logs-ui.js';
 import { medicationOf } from './logs.js';
 import { mg, escapeHTML as e } from './chart.js';
-import { medicationRoute, customDoseUnit, medicationUnit, SUPPLIES_NAME } from './catalog.js';
+import { medicationRoute, customDoseUnit, medicationUnit } from './catalog.js';
 import { parseDecimal, fillAmount } from './decimal.js';
 import { amountText } from './amount-field.js';
 import { dueOccurrences, matchLimit } from './due.js';
 import { formatDay, formatClock } from './time.js';
 import { english } from './i18n/translator.js';
+import { i18nOf } from './i18n/labels.js';
 
-export function bindSiteManagement(dialog,{navigate,confirmLeave=message=>confirm(message)}={}) {
-  bindManagement(dialog,'[data-manage-sites]','sites',navigate,confirmLeave);
+// i18n-3-3: each question is one whole sentence (logbook.leave.*); the caller passes its translator.
+export function bindSiteManagement(dialog,{navigate,confirmLeave=message=>confirm(message),i18n=english}={}) {
+  bindManagement(dialog,'[data-manage-sites]',i18n.t('logbook.leave.sites'),navigate,confirmLeave);
 }
-export function bindSupplyManagement(dialog,{navigate,confirmLeave=message=>confirm(message)}={}) {
-  bindManagement(dialog,'[data-manage-supplies]',SUPPLIES_NAME.toLowerCase(),navigate,confirmLeave);
+export function bindSupplyManagement(dialog,{navigate,confirmLeave=message=>confirm(message),i18n=english}={}) {
+  bindManagement(dialog,'[data-manage-supplies]',i18n.t('logbook.leave.supplies'),navigate,confirmLeave);
 }
-export function bindEffectManagement(dialog,{navigate,confirmLeave=message=>confirm(message)}={}) {
-  bindManagement(dialog,'[data-manage-effects]','custom effects',navigate,confirmLeave,'side effect');
+export function bindEffectManagement(dialog,{navigate,confirmLeave=message=>confirm(message),i18n=english}={}) {
+  bindManagement(dialog,'[data-manage-effects]',i18n.t('logbook.leave.effects'),navigate,confirmLeave);
 }
-function bindManagement(dialog,selector,name,navigate,confirmLeave,entry='dose') {
+function bindManagement(dialog,selector,question,navigate,confirmLeave) {
   const form=dialog.querySelector('form');let entered=false;
   // Initial saved/default values do not count as new entry in this dialog.
   // Keep the flag after a change is reverted, including incomplete native input.
@@ -30,13 +32,13 @@ function bindManagement(dialog,selector,name,navigate,confirmLeave,entry='dose')
   dialog.addEventListener('click',event=>{
     if(!event.target.closest(selector))return;
     event.preventDefault();
-    if(entered&&!confirmLeave(`Leave this unsaved ${entry} to manage ${name}?`))return;
+    if(entered&&!confirmLeave(question))return;
     dialog.close();navigate();
   });
 }
 
 export function addition(fields,data,now) {
-  const settings={...data.settings,timezone:fields.timezone??data.settings.timezone},occurred_at=entryInstant(undefined,fields,settings);
+  const settings={...data.settings,timezone:fields.timezone??data.settings.timezone},occurred_at=entryInstant(undefined,fields,settings,settings.timezone,i18nOf(data).t);
   const repeat_days=fields.repeat_days===''||fields.repeat_days==null?null:Number(fields.repeat_days);
   // 438a: Log dose only logs; a time more than an hour ahead throws FUTURE_LOG_ERROR.
   const timing=jabTiming({occurred_at},repeat_days,data.settings,now);
@@ -119,7 +121,8 @@ export function plannedDose(data,fields,now) {
   let at=null;
   try{
     // The same entered instant and time rule as addition(), without needing a dose.
-    at=jabTiming({occurred_at:entryInstant(undefined,fields,{...data.settings,timezone:fields.timezone??data.settings.timezone})},null,data.settings,now).at;
+    const zone=fields.timezone??data.settings.timezone;
+    at=jabTiming({occurred_at:entryInstant(undefined,fields,{...data.settings,timezone:zone},zone,i18nOf(data).t)},null,data.settings,now).at;
   }catch(error){
     if(timeErrorCode(error)==='future_log')return null;
     /* Incomplete date or time: shown unticked. */
@@ -129,7 +132,7 @@ export function plannedDose(data,fields,now) {
 }
 export function plannedDoseHTML(data,dose,now) {
   const {o}=dose,settings={...data.settings,timezone:o.timezone};
-  return `<label class="supply-jab-choice" id="planned-dose-field" data-planned-key="${e(dose.key)}"><input type="checkbox" name="planned_dose" value="${e(o.id)}" data-scheduled-at="${e(o.scheduled_at)}"${dose.checked?' checked':''}><span>This is my planned dose for ${e(formatDay(o.at,settings,now,true))} · ${e(formatClock(o.at,settings))}</span></label>`;
+  return `<label class="supply-jab-choice" id="planned-dose-field" data-planned-key="${e(dose.key)}"><input type="checkbox" name="planned_dose" value="${e(o.id)}" data-scheduled-at="${e(o.scheduled_at)}"${dose.checked?' checked':''}><span>${i18nOf(data).th('logbook.dose.plannedDose',{},{day:formatDay(o.at,settings,now,true),time:formatClock(o.at,settings)})}</span></label>`;
 }
 // Added before Repeat (where the planned-dose note was until 438a) and removed again
 // as the state changes. A new medicine, time or slot sets the default again;
@@ -183,22 +186,22 @@ export function showTimeError(form,error=FUTURE_LOG_ERROR,i18n=english) {
 // a later day: now. Planned for an earlier day (catching up): the planned time.
 export const plannedFill=(o,zone,now)=>o.at!=null&&localDate(o.at,zone)<localDate(now,zone)?o.at:now;
 // edit-dose-1 (451a item 2): the dialog's first line says which time plannedFill filled in.
-export const plannedFillLine=(filled,now)=>`Mark as taken. Filled from your plan, with the ${filled===now?'current':'planned'} time; edit any field before saving.`;
+export const plannedFillLine=(filled,now,{th}=english)=>th(filled===now?'logbook.dose.filledNow':'logbook.dose.filledPlanned');
 // Whenever the entered date and time differ from the planned time, one line names
 // it ("Planned for 17:00" on the entered day, "Planned for Fri 27 Nov at 17:00"
 // otherwise), with "Use planned time" while that time is not more than an hour ahead.
 export function plannedTime(data,o,fields,now) {
   if(o.at==null)return null; // A clock-gap slot has no planned instant (and offers no Log as done).
-  const original=o.timezone??data.settings.timezone,zone=fields.timezone??original,settings={...data.settings,timezone:zone};
+  const original=o.timezone??data.settings.timezone,zone=fields.timezone??original,settings={...data.settings,timezone:zone},{t}=i18nOf(data);
   let at=null;
-  try{at=Date.parse(entryInstant(o.scheduled_at,fields,settings,original));}catch{/* Incomplete: it differs. */}
+  try{at=Date.parse(entryInstant(o.scheduled_at,fields,settings,original,t));}catch{/* Incomplete: it differs. */}
   if(at===o.at)return null;
-  const day=localDate(o.at,zone)===fields.date?'':`${formatDay(o.at,settings,now,true)} at `;
-  return {text:`Planned for ${day}${formatClock(o.at,settings)}`,use:!tooFarAhead(o.at,now)};
+  const time=formatClock(o.at,settings);
+  return {text:localDate(o.at,zone)===fields.date?t('logbook.dose.plannedAt',{time}):t('logbook.dose.plannedOn',{day:formatDay(o.at,settings,now,true),time}),use:!tooFarAhead(o.at,now)};
 }
 export function plannedTimeLine(data,o,fields,now) {
   const line=plannedTime(data,o,fields,now);
-  return line?`${e(line.text)}${line.use?' · <button type="button" class="text-action" data-use-planned>Use planned time</button>':''}`:'';
+  return line?`${e(line.text)}${line.use?` · <button type="button" class="text-action" data-use-planned>${i18nOf(data).th('logbook.dose.usePlanned')}</button>`:''}`:'';
 }
 export const plannedTimeHTML=(data,o,fields,now)=>{
   const line=plannedTimeLine(data,o,fields,now);
@@ -222,6 +225,6 @@ export function usePlannedTime(form,data,o) {
 }
 export function repeatPlanHTML(data,fields,timing,now) {
   const plans=currentPlans(data.plans??[],fields.medication_id),old=plans.find(p=>p.id===fields.replace_plan_id)??plans[0];
-  const from=timing.repeat&&old?repeatReplacementDate(timing,data.settings,old):null;
-  return timing.repeat&&plans.length?`${plans.length>1?`<label>Current plan to replace<select name="replace_plan_id" required><option value="">Choose a plan</option>${plans.map(p=>`<option value="${e(p.id)}"${p.id===fields.replace_plan_id?' selected':''}>${e(calendarLabel(p.start_date,data.settings,now))} · ${e(p.local_time)} · ${mg(p.dose,medicationUnit(data,p))}</option>`).join('')}</select></label>`:''}<p class="fine">Replaces your current plan for this medication from ${e(calendarLabel(from,data.settings,now))}${old.timezone!==data.settings.timezone?` in ${e(readableZone(old.timezone))}`:''}</p>`:'';
+  const from=timing.repeat&&old?repeatReplacementDate(timing,data.settings,old):null,{th}=i18nOf(data);
+  return timing.repeat&&plans.length?`${plans.length>1?`<label>${th('logbook.dose.replacePlan')}<select name="replace_plan_id" required><option value="">${th('logbook.dose.choosePlan')}</option>${plans.map(p=>`<option value="${e(p.id)}"${p.id===fields.replace_plan_id?' selected':''}>${e(calendarLabel(p.start_date,data.settings,now))} · ${e(p.local_time)} · ${mg(p.dose,medicationUnit(data,p))}</option>`).join('')}</select></label>`:''}<p class="fine">${old.timezone!==data.settings.timezone?th('logbook.dose.replacesIn',{},{date:calendarLabel(from,data.settings,now),zone:readableZone(old.timezone)}):th('logbook.dose.replaces',{},{date:calendarLabel(from,data.settings,now)})}</p>`:'';
 }

@@ -397,7 +397,7 @@ const PAGES=[
   ['Check-ins',i18n=>renderCheckIns(rated(i18n),{now,history:true}),[w=>`aria-pressed="true">${w.t('values.rating.good')}</button>`,w=>`>${w.t('values.rating.low')}</button>`]],
   ['Check-ins, coach',i18n=>renderCheckIns(seen(rated)(i18n),{now}),[w=>`<span class="readonly-rating">${w.t('values.rating.good')}</span>`]],
   ['Day',i18n=>renderDayView(rated(i18n),'2030-03-10',{now}),[w=>w.t('values.rating.poor')]],
-  ['Day, body values',i18n=>renderDayView(partialSleep(i18n),'2026-11-17',{now:SIGNALS_NOW}),[w=>w.tn('counts.nightWithoutValue',1),w=>`from ${w.tn('counts.value',7)}; `]],
+  ['Day, body values',i18n=>renderDayView(partialSleep(i18n),'2026-11-17',{now:SIGNALS_NOW}),[w=>w.tn('counts.nightWithoutValue',1),w=>` ${w.tn('counts.value',7)}; `]],
   ['Entry details, dose',i18n=>detail({...seen(oral)(i18n),jabs:[{...oralFixture().jabs.at(-1),...fixture().jabs[0],pain:'Severe',vial_id:null,source:'manual'}]},'jab',fixture().jabs[0].id),[w=>`<dd class="notes">${w.t('values.pain.severe')}</dd>`,w=>`<dd class="notes">${w.t('values.site.abdomenMidRight')}</dd>`,w=>`<dd class="notes">${w.t('values.source.manual')}</dd>`]],
   ['Entry details, side effect',i18n=>detail(seen(oral)(i18n),'effect',oralFixture().side_effects[0].id),[w=>`<dd class="notes">${w.t('values.effect.nausea')}</dd>`]],
   ['Entry details, supply',i18n=>detail(seen(oral)(i18n),'vial','synthetic-pen'),[w=>`<dd class="notes">${w.t('values.supply.pen')}</dd>`]],
@@ -412,7 +412,7 @@ const PAGES=[
   ['Facts and sources',i18n=>renderSources({...oral(i18n),phase_text_overrides:[{substance_key:'semaglutide',phase:'Low',now_text:'x',watch_text:'',tip_text:''}]}),[w=>` · ${w.t('values.route.byMouth')}</h3>`,w=>` · ${w.t('values.phase.low')}</h3>`]],
   ['Report',i18n=>report(reportFixture('two'),i18n),[w=>`<div>${w.t('values.route.injection')}</div>`,w=>`<div>${w.t('values.route.byMouth')}</div>`,w=>w.t('values.effect.nausea'),w=>`<div>${w.t('values.severity.severe')}</div>`,w=>w.t('values.site.abdomenUpperLeft'),w=>`<dt>Weigh-ins</dt><dd>${w.tn('counts.day',WEIGHED)}</dd>`]],
   ['Reminders',i18n=>renderReminders({...reminderFixture('devices-off-several'),i18n},{now}),[w=>w.tn('counts.otherDevice',4)]],
-  ['Wellness',i18n=>renderWellness({...signalsFixture('recap-week'),i18n},{now:SIGNALS_NOW,periodNow:SIGNALS_NOW,period:'week'}),[w=>`of ${w.tn('counts.day',7)}</p>`]],
+  ['Wellness',i18n=>renderWellness({...signalsFixture('recap-week'),i18n},{now:SIGNALS_NOW,periodNow:SIGNALS_NOW,period:'week'}),[w=>`>${w.th('wellness.grid.recorded',{},{recorded:7,days:w.tn('counts.day',7)})}</p>`]],
 ];
 test('Every page shows a code\'s catalog text: English as stored, another language by label',()=>{
   const problems=[];

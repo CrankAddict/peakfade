@@ -65,14 +65,15 @@ export function formatClock(at, settings) {
     hourCycle: settings.time_format === '12' ? 'h12' : 'h23' }, settings.locale).format(new Date(at));
 }
 export const formatPhaseTime = (at, settings, now) => `${formatDay(at, settings, now, true)}, ${formatClock(at, settings)}`;
-export function formatCurveTime(at, settings, now) {
+export function formatCurveTime(at, settings, now, around = (day, clock) => `${day}, around ${clock}`) {
   // Find adjacent actual whole local hours, including half-hour clock changes.
   const candidates = [-1,0,1,2].map(hours => {
     const sample = Math.trunc(at) + hours * 3600000, p = localParts(sample, settings.timezone);
     return sample - Number(p.minute) * 60000 - Number(p.second) * 1000 - new Date(sample).getUTCMilliseconds();
   }).filter(candidate => localParts(candidate, settings.timezone).minute === '00');
   const rounded = candidates.sort((a,b) => Math.abs(a-at)-Math.abs(b-at) || b-a)[0];
-  return `${formatDay(rounded, settings, now, true)}, around ${formatClock(rounded, settings)}`;
+  // `around` words the pair; the app passes its catalog's (the website copies this module: English by default).
+  return around(formatDay(rounded, settings, now, true), formatClock(rounded, settings));
 }
 export function editedInstant(original, date, time, settings, fold = 'reject') {
   // A notes/dose-only edit must not round seconds or change which repeated

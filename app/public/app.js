@@ -763,8 +763,8 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
   dialog.querySelector('[data-action="close"]').onclick=()=>dialog.close();
   const timeSettings=entryTime.entrySettings(original??occurrence,data.settings);
   entryTime.bindTimeFields(dialog.querySelector('form'),{settings:timeSettings,original:original?.occurred_at??occurrence?.scheduled_at});
-  jabController.bindSiteManagement(dialog,{confirmLeave:message=>current()&&confirm(message),navigate:()=>{if(!current())return;if(location.hash==='#settings/sites')draw();else location.hash='#settings/sites';}});
-  jabController.bindSupplyManagement(dialog,{confirmLeave:message=>current()&&confirm(message),navigate:()=>{if(!current())return;if(location.hash==='#supplies')draw();else location.hash='#supplies';}});
+  jabController.bindSiteManagement(dialog,{i18n:data.i18n,confirmLeave:message=>current()&&confirm(message),navigate:()=>{if(!current())return;if(location.hash==='#settings/sites')draw();else location.hash='#settings/sites';}});
+  jabController.bindSupplyManagement(dialog,{i18n:data.i18n,confirmLeave:message=>current()&&confirm(message),navigate:()=>{if(!current())return;if(location.hash==='#supplies')draw();else location.hash='#supplies';}});
   // 438a: "Plan" in the time error opens the Plan page; Log dose cannot save that time.
   dialog.addEventListener('click',event=>{
     if(!current()||!event.target.closest('[data-plan-link]'))return;

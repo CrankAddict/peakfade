@@ -6,16 +6,18 @@ import { mg, keepMg, escapeHTML as e } from './chart.js';
 import { formatDay, formatClock, localInput } from './time.js';
 import { shortZone } from './entry-time.js';
 import { wallInstant } from './planner.js';
+import { toggleText } from './list-disclosure.js';
+import { i18nOf, occurrenceLabel } from './i18n/labels.js';
 
 const name=(data,o)=>data.choices.find(m=>m.id===o.medication_id)?.name??o.medication_id;
 export function renderDueCard(data,{now=Date.now(),expanded=false,busy=false,receipts=[],error=''}={}) {
   const rows=dueOccurrences(data,now).filter(o=>!receipts.some(r=>r.o.id===o.id)),shown=expanded?rows:rows.slice(0,3);
   if(!rows.length&&!receipts.length&&!error)return '';
-  const disabled=busy?' disabled':'';
-  return `<section class="panel due-card" aria-labelledby="due-title"><h2 id="due-title">Did you take it?</h2><div class="due-rows" id="due-rows">${shown.map(o=>{
+  const disabled=busy?' disabled':'',i18n=i18nOf(data),{th}=i18n;
+  return `<section class="panel due-card" aria-labelledby="due-title"><h2 id="due-title">${th('overview.due.title')}</h2><div class="due-rows" id="due-rows">${shown.map(o=>{
     const settings={...data.settings,timezone:o.timezone},match=matchingJab(data,o,now),at=match&&Date.parse(match.occurred_at);
-    return `<article class="due-row"><div><h3>${e(keepMg(name(data,o)))} <span class="muted">· ${mg(e(o.dose),medicationUnit(data,o))}</span></h3><p class="entry-date">${e(formatDay(o.at,settings,now,true))} · ${e(formatClock(o.at,settings))} · ${e(shortZone(o.at,o.timezone))}</p>${match?`<p class="due-match">You logged one ${e(formatDay(at,settings,now,true))} · ${e(formatClock(at,settings))}. Was that it?</p>`:''}${renderDoseNotes(data,o,{add:false})}</div><div class="row-actions"><button type="button" class="primary" data-due-id="${e(o.id)}" data-due-action="${match?'link':'taken'}"${match?` data-due-jab="${e(match.id)}"`:''}${disabled}>${match?'Yes, that was it':'Taken'}</button><button type="button" data-due-id="${e(o.id)}" data-due-action="skip"${disabled}>Not taken</button><button type="button" data-due-id="${e(o.id)}" data-due-action="other"${disabled}>Other time</button></div></article>`;
-  }).join('')}</div>${rows.length>3?`<button type="button" class="disclosure-toggle" data-due-more aria-controls="due-rows" aria-expanded="${expanded}"${disabled}>${expanded?'Show fewer':`Show all ${rows.length}`}</button>`:''}${receipts.map(r=>`<div class="due-confirmation"><p role="status">${e(keepMg(name(data,r.o)))} · ${r.kind==='skipped'?'Not taken':'Logged'} · ${e(formatClock(r.loggedAt??r.o.at,{...data.settings,timezone:r.o.timezone}))}</p><button type="button" data-due-undo="${e(r.o.id)}"${disabled}>Undo</button></div>`).join('')}${error?`<p class="form-error" role="alert">${e(error)}</p>`:''}</section>`;
+    return `<article class="due-row"><div><h3>${e(keepMg(name(data,o)))} <span class="muted">· ${mg(e(o.dose),medicationUnit(data,o))}</span></h3><p class="entry-date">${e(formatDay(o.at,settings,now,true))} · ${e(formatClock(o.at,settings))} · ${e(shortZone(o.at,o.timezone))}</p>${match?`<p class="due-match">${th('overview.due.match',{},{day:formatDay(at,settings,now,true),time:formatClock(at,settings)})}</p>`:''}${renderDoseNotes(data,o,{add:false})}</div><div class="row-actions"><button type="button" class="primary" data-due-id="${e(o.id)}" data-due-action="${match?'link':'taken'}"${match?` data-due-jab="${e(match.id)}"`:''}${disabled}>${th(match?'overview.due.yes':'overview.due.taken')}</button><button type="button" data-due-id="${e(o.id)}" data-due-action="skip"${disabled}>${th('overview.due.notTaken')}</button><button type="button" data-due-id="${e(o.id)}" data-due-action="other"${disabled}>${th('overview.due.otherTime')}</button></div></article>`;
+  }).join('')}</div>${rows.length>3?`<button type="button" class="disclosure-toggle" data-due-more aria-controls="due-rows" aria-expanded="${expanded}"${disabled}>${toggleText(expanded,rows.length,i18n)}</button>`:''}${receipts.map(r=>`<div class="due-confirmation"><p role="status">${e(keepMg(name(data,r.o)))} · ${e(r.kind==='skipped'?i18n.t('overview.due.notTaken'):occurrenceLabel('Logged',i18n))} · ${e(formatClock(r.loggedAt??r.o.at,{...data.settings,timezone:r.o.timezone}))}</p><button type="button" data-due-undo="${e(r.o.id)}"${disabled}>${th('overview.due.undo')}</button></div>`).join('')}${error?`<p class="form-error" role="alert">${e(error)}</p>`:''}</section>`;
 }
 
 // These are the same shared defaults used by the existing Mark as taken form.
@@ -50,7 +52,7 @@ export function createDueController({getData,api,refresh,openJab,changed,canSubm
       const expected=dueOccurrences(getData(),now()).find(o=>o.id===id);if(!expected)return;
       const o=await api(`occurrences/${id}`);
       if(!isDue(o,now())||['scheduled_at','dose','medication_id'].some(k=>o[k]!==expected[k])){
-        await refresh();state.error='Plan changed. Review it before answering.';return;
+        await refresh();state.error=i18nOf(getData()).t('overview.due.planChanged');return;
       }
       if(action==='other'||action==='taken'&&medicationRoute(getData(),o.medication_id)!=='By mouth'){openJab(null,o);return;}
       if(action==='link'){
@@ -70,7 +72,7 @@ export function createDueController({getData,api,refresh,openJab,changed,canSubm
       if(r.kind==='linked'&&current.status==='done'&&current.logged_jab_id===r.jabId&&current.scheduled_at===r.o.scheduled_at)await api(`occurrences/${id}`,'PUT',{action:'unlink',jab_id:r.jabId,scheduled_at:r.o.scheduled_at});
       else if(r.kind==='logged'&&current.status==='done'&&current.logged_jab_id===r.jabId)await api(`jabs/${r.jabId}`,'DELETE');
       else if(r.kind==='skipped'&&current.status==='skipped'&&current.scheduled_at===r.o.scheduled_at)await api(`occurrences/${id}`,'PUT',restoreSkipped(r.o));
-      else{await refresh();state.error='This entry changed. Review it before answering.';return;}
+      else{await refresh();state.error=i18nOf(getData()).t('overview.due.entryChanged');return;}
       state.receipts=state.receipts.filter(item=>item!==r);await refresh();
     });},
   };

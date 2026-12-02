@@ -48,9 +48,9 @@ export function renderNext(data, now) {
   return `<div class="next-plans">${active.map(p => {
     const own=ownRevisions(data,p,now),o=upcoming.find(o=>own.has(o.plan_id));
     const days=o?.at==null?null:dateDistance(localDate(now,o.timezone),localDate(o.at,o.timezone));
-    const settings={...data.settings,timezone:p.timezone},title=`Next dose: ${o?`${mg(o.dose,medicationUnit(data,o))} `:''}${e(keepMg(medName(data,p.medication_id)))}`;
+    const name=keepMg(medName(data,p.medication_id)),settings={...data.settings,timezone:p.timezone},title=o?i18n.th('overview.next.title',{},{dose:mg(o.dose,medicationUnit(data,o)),name}):i18n.th('overview.next.titleName',{},{name});
     const stamp=o?.at==null?e(o?shownTime(data,o):''): `${e(formatDay(o.at,settings,now,true))} ${e(formatClock(o.at,settings))} ${e(shortZone(o.at,p.timezone))}`;
-    return `<p><span class="jab-summary-unit"><strong>${o?`<a href="${planHref(data,o)}">${title}</a>`:title}</strong></span><span class="jab-summary-break"> · </span><span class="jab-summary-details">${o ? `<span class="jab-summary-unit">${stamp}</span><span class="jab-summary-unit"><span class="jab-summary-separator" aria-hidden="true"> · </span>${days==null ? e(occurrenceLabel('Clock-change time unavailable',i18n)) : `in ${e(i18n.tn('counts.day',days))}`}</span>` : '<span class="jab-summary-unit">No dose planned.</span>'}</span></p>${o?renderDoseNotes(data,o,{add:false}):renderCoachNote(data,'plan',p.id,{add:false})}`;
+    return `<p><span class="jab-summary-unit"><strong>${o?`<a href="${planHref(data,o)}">${title}</a>`:title}</strong></span><span class="jab-summary-break"> · </span><span class="jab-summary-details">${o ? `<span class="jab-summary-unit">${stamp}</span><span class="jab-summary-unit"><span class="jab-summary-separator" aria-hidden="true"> · </span>${days==null ? e(occurrenceLabel('Clock-change time unavailable',i18n)) : e(i18n.tn('overview.next.inDays',days))}</span>` : `<span class="jab-summary-unit">${i18n.th('overview.next.none')}</span>`}</span></p>${o?renderDoseNotes(data,o,{add:false}):renderCoachNote(data,'plan',p.id,{add:false})}`;
   }).join('')}</div>`;
 }
 // Daniel 58542 (322a): Plan stays in the top menu, and the Doses page names the
@@ -58,15 +58,16 @@ export function renderNext(data, now) {
 // Without an active plan the owner gets the same "Plan your doses" link as Overview (326a);
 // someone viewing another person's data gets nothing extra.
 export function renderPlanLine(data, now) {
-  const active = activePlans(data, now);
-  if (!active.length) return data.view_context ? '' : '<p class="plan-line"><a href="#plan/new">Plan your doses</a></p>';
-  const open = '<a href="#plan">Open plan</a>';
+  const active = activePlans(data, now), {th} = i18nOf(data);
+  // i18n-3-3: the Doses tab's plan line through the catalog.
+  if (!active.length) return data.view_context ? '' : `<p class="plan-line"><a href="#plan/new">${th('overview.plan.new')}</a></p>`;
+  const open = `<a href="#plan">${th('overview.plan.open')}</a>`;
   const own = new Map(active.map(p => [p, ownRevisions(data, p, now)]));
   const o = occurrences(data, now, now + UPCOMING_DAYS * DAY).find(o => o.status === 'planned' && active.some(p => own.get(p).has(o.plan_id)));
   if (!o) return `<p class="plan-line">${open}</p>`;
   const plan = active.find(p => own.get(p).has(o.plan_id)), settings = { ...data.settings, timezone: plan.timezone };
-  const stamp = o.at == null ? e(shownTime(data, o)) : `${e(formatDay(o.at, settings, now, true))} ${e(formatClock(o.at, settings))} ${e(shortZone(o.at, plan.timezone))}`;
-  return `<p class="plan-line">Next planned dose: <strong>${mg(o.dose,medicationUnit(data,o))} ${e(keepMg(medName(data, plan.medication_id)))}</strong>, ${stamp} · ${open}</p>`;
+  const time = o.at == null ? shownTime(data, o) : `${formatDay(o.at, settings, now, true)} ${formatClock(o.at, settings)} ${shortZone(o.at, plan.timezone)}`;
+  return `<p class="plan-line">${th('logbook.doses.nextPlanned',{b:text=>`<strong>${text}</strong>`,open:text=>`<a href="#plan">${text}</a>`},{dose:mg(o.dose,medicationUnit(data,o)),name:keepMg(medName(data, plan.medication_id)),time})}</p>`;
 }
 // 405c: Watch and Tip appear only when personal (phases.js phaseTexts).
 // 432a (all widths): heading, day line and progress, Next, Now, All phases, Watch with
@@ -77,28 +78,46 @@ export function renderPlanLine(data, now) {
 // unfold for this page load (app.js), and other cards follow the rule.
 // 431a: a Tip from a side effect logged today or yesterday says why, in the "Your text" style.
 export const phasesOpenByRule=t=>!(t.watch_text||t.tips.length);
+// i18n-3-2: the card's own sentences. phases.js and logs.js (the Worker and the website use them) give
+// the facts; the words are the catalog's. Saved texts and the sourced tips are shown as they are.
+const DURATION_KEYS={d:'overview.phases.days',h:'overview.phases.hours',min:'overview.phases.minutes'};
+export const durationText=(ms,approximate,{tn}=i18nOf())=>phaseDuration(ms,approximate,(unit,count)=>tn(DURATION_KEYS[unit],count));
+const NOW_KEYS={Rising:'overview.phases.nowRising',Peak:'overview.phases.nowPeak',Falling:'overview.phases.nowFalling',Low:'overview.phases.nowLow'};
+export function nowText(phase,state,{t}=i18nOf()) {
+  if(state.peakAt==null)return t('overview.phases.nowCurve');
+  return t(NOW_KEYS[phase]??NOW_KEYS.Low,{percent:phase==='Rising'?state.latestJabPercent.toFixed(0):Math.round(state.percent)});
+}
+// The person's day pattern (phases.js ownDayPattern) and the "Your logs" line (logs.js yourLogs); label is the shown name.
+export const patternText=(pattern,{tn}=i18nOf())=>tn('overview.phases.pattern',pattern.total,{name:pattern.label,day:pattern.day,hits:pattern.count});
+export const yourLogsLine=(log,{tn}=i18nOf())=>tn(log.count===log.total?'overview.phases.yourLogsEach':'overview.phases.yourLogsSome',log.total,{name:log.label,day:log.day,hits:log.count});
 export function renderPhases(data, now, {phasesOpen=null}={}) {
-  const g=graphData(data,now,now+UPCOMING_DAYS*DAY),days=sideEffectDays(data,{now}),i18n=i18nOf(data),shown=effectNames(data,i18n);
-  return `<section class="phase-list" aria-label="Phases">${g.substances.map(s=>{
+  const g=graphData(data,now,now+UPCOMING_DAYS*DAY),days=sideEffectDays(data,{now}),i18n=i18nOf(data),{th}=i18n,shown=effectNames(data,i18n);
+  return `<section class="phase-list" aria-label="${th('overview.phases.label')}">${g.substances.map(s=>{
     const state=phaseAt(g.jabs,g.planned,s,now,data.settings); if(!state)return '';
-    const t=phaseTexts(data,s.id,state,now,days,shown),own=key=>t.customizedFields[key]?'<small>Your text</small>':'';
+    const t=phaseTexts(data,s.id,state,now,days,shown),own=key=>t.customizedFields[key]?`<small>${th('overview.phases.yourText')}</small>`:'';
     const plan=state.next?.planned?activePlans(data,now).find(p=>ownRevisions(data,p,now).has(state.next.plan_id)):null;
     const interval=plan?Math.max(1,dateDistance(localDate(state.last.at,data.settings.timezone),localDate(state.next.at,data.settings.timezone))):null;
     const change=nextPhaseChange(g.jabs,g.planned,s,state,now,data.settings);
-    return `<article class="phase-row"><h2>${e(keepMg(s.name))} · ${e(phaseLabel(state.phase,i18n))}</h2><p>Day ${state.day} since dose · ${phaseDuration(now-state.last.at)}</p>
-      ${interval?`<div class="phase-progress"><span>Day ${state.day} of ${interval}</span><progress max="${interval}" value="${Math.min(interval,state.day)}" aria-label="Day ${state.day} of ${interval}"></progress></div>`:''}
-      ${change?`<p class="next-phase">Next: ${e(phaseLabel(change.phase,i18n))} in about ${phaseDuration(change.at-now,true)}</p>`:''}
-      <dl class="phase-texts phase-now"><dt>Now</dt><dd>${e(keepMg(t.now_text))}${own('now_text')}</dd></dl>
+    // A Watch that is the person's own day pattern, the Now line and the Tip's reason are said here.
+    const watch=t.customizedFields.watch_text||!t.pattern?t.watch_text:patternText(t.pattern,i18n);
+    const now_text=t.customizedFields.now_text?t.now_text:nowText(state.phase,state,i18n);
+    const reason=t.tip_recent?i18n.t(t.tip_recent.when==='today'?'overview.phases.reasonToday':'overview.phases.reasonYesterday',{name:t.tip_recent.name}):t.tip_reason;
+    const dayOf=interval?th('overview.phases.dayOf',{},{day:state.day,total:interval}):'';
+    return `<article class="phase-row"><h2>${e(keepMg(s.name))} · ${e(phaseLabel(state.phase,i18n))}</h2><p>${th('overview.phases.sinceDose',{},{day:state.day,duration:durationText(now-state.last.at,false,i18n)})}</p>
+      ${interval?`<div class="phase-progress"><span>${dayOf}</span><progress max="${interval}" value="${Math.min(interval,state.day)}" aria-label="${dayOf}"></progress></div>`:''}
+      ${change?`<p class="next-phase">${th('overview.phases.next',{},{phase:phaseLabel(change.phase,i18n),duration:durationText(change.at-now,true,i18n)})}</p>`:''}
+      <dl class="phase-texts phase-now"><dt>${th('overview.phases.nowLabel')}</dt><dd>${e(keepMg(now_text))}${own('now_text')}</dd></dl>
       ${renderAllPhases(state,data.settings,now,{open:typeof phasesOpen==='boolean'?phasesOpen:phasesOpen?.[s.id]??phasesOpenByRule(t),id:s.id,i18n})}
-      ${t.watch_text?`<dl class="phase-texts phase-watch"><dt>Watch</dt><dd class="watch-lines">${t.watch_text.split('\n').map(line=>`<p>${e(keepMg(line))}</p>`).join('')}${own('watch_text')}</dd></dl>`:''}
-      ${yourLogs(data,s.id,state.day,now,8,shown).slice(0,1).filter(log=>t.watch_text!==t.pattern?.text||log.effect!==t.pattern?.name).map(log=>`<p class="your-logs">${e(keepMg(log.text))}</p>`).join('')}
-      ${t.tips.length?`<dl class="phase-texts phase-tip"><dt>${TIP_LABEL}</dt><dd class="tip-lines">${t.tips.map(tip=>`<p>${e(keepMg(tip.text))}</p>`).join('')}${own('tip_text')}${t.tip_reason?`<small class="tip-reason">${e(t.tip_reason)}</small>`:''}</dd></dl>`:''}
-      <div class="phase-notes"><p class="fine">Day 0 is the dose day. Phases describe the curve, not how you feel.</p>${phaseSourceLink(s.id)}</div></article>`;
+      ${t.watch_text?`<dl class="phase-texts phase-watch"><dt>${th('overview.phases.watch')}</dt><dd class="watch-lines">${watch.split('\n').map(line=>`<p>${e(keepMg(line))}</p>`).join('')}${own('watch_text')}</dd></dl>`:''}
+      ${yourLogs(data,s.id,state.day,now,8,shown).slice(0,1).filter(log=>t.watch_text!==t.pattern?.text||log.effect!==t.pattern?.name).map(log=>`<p class="your-logs">${e(keepMg(yourLogsLine(log,i18n)))}</p>`).join('')}
+      ${t.tips.length?`<dl class="phase-texts phase-tip"><dt>${th('overview.phases.tip')}</dt><dd class="tip-lines">${t.tips.map(tip=>`<p>${e(keepMg(tip.text))}</p>`).join('')}${own('tip_text')}${reason?`<small class="tip-reason">${e(reason)}</small>`:''}</dd></dl>`:''}
+      <div class="phase-notes"><p class="fine">${th('overview.phases.dayZero')}</p>${phaseSourceLink(s.id,i18n)}</div></article>`;
   }).join('')}</section>`;
 }
 export function renderAllPhases(state,settings,now,{open=false,id='',i18n=i18nOf()}={}) {
-  const time=(at,curve=false)=>`<time datetime="${new Date(at).toISOString()}">${e((curve?formatCurveTime:formatPhaseTime)(at,settings,now))}</time>`;
-  return `<details class="all-phases"${id?` data-phases="${e(id)}"`:''}${open?' open':''}><summary class="disclosure-toggle">All phases (${state.phaseStarts.length})</summary><ol>${state.phaseStarts.map(p=>`<li${p.phase===state.phase?' aria-current="step"':''}><span class="phase-name"><strong>${e(phaseLabel(p.phase,i18n))}</strong>${p.phase===state.phase?' <span>Current</span>':''}</span>${time(p.at,true)}</li>`).join('')}${state.next?`<li><span class="phase-name">Next ${state.next.planned?'planned':'logged'} dose</span>${time(state.next.at)}</li>`:''}</ol></details>`;
+  const {t,th}=i18n,around=(day,clock)=>t('overview.phases.around',{day,time:clock});
+  const time=(at,curve=false)=>`<time datetime="${new Date(at).toISOString()}">${e(curve?formatCurveTime(at,settings,now,around):formatPhaseTime(at,settings,now))}</time>`;
+  return `<details class="all-phases"${id?` data-phases="${e(id)}"`:''}${open?' open':''}><summary class="disclosure-toggle">${th('overview.phases.all',{},{count:state.phaseStarts.length})}</summary><ol>${state.phaseStarts.map(p=>`<li${p.phase===state.phase?' aria-current="step"':''}><span class="phase-name"><strong>${e(phaseLabel(p.phase,i18n))}</strong>${p.phase===state.phase?` <span>${th('overview.phases.current')}</span>`:''}</span>${time(p.at,true)}</li>`).join('')}${state.next?`<li><span class="phase-name">${th(state.next.planned?'overview.phases.nextPlanned':'overview.phases.nextLogged')}</span>${time(state.next.at)}</li>`:''}</ol></details>`;
 }
 // By the status codes of planner.js occurrenceStatus.
 export const STATUS_MARKERS={'Logged':'●','Planned':'□','Moved':'↗','Skipped':'×','Not logged':'·','Clock-change time unavailable':'◇'};
@@ -127,17 +146,17 @@ export function renderLastDays(data,now) {
   const showUnits=entries.some(o=>o.status!=='done'&&medicationUnit(data,o)==='IU'),logDays=calendarLogDays(data,{now});
   const i18n=i18nOf(data),weekday=date=>dateFormat({weekday:'short',timeZone:'UTC'},data.settings.locale).format(new Date(date+'T12:00:00Z'));
   const long=date=>dateFormat({weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'},data.settings.locale).format(new Date(date+'T12:00:00Z'));
-  return `<section class="last-days" aria-labelledby="last-days-title"><h2 id="last-days-title">Last 7 days</h2><div class="month-grid last-days-grid">${days.map(date=>`<span class="weekday" aria-hidden="true">${weekday(date)}</span>`).join('')}${days.map(date=>{
+  return `<section class="last-days" aria-labelledby="last-days-title"><h2 id="last-days-title">${i18n.th('overview.lastDays.title')}</h2><div class="month-grid last-days-grid">${days.map(date=>`<span class="weekday" aria-hidden="true">${weekday(date)}</span>`).join('')}${days.map(date=>{
     const cell=planDayCell(data,date,{now,entries,logDays,showUnits});
     return `<button type="button" data-day-view="${date}" class="month-day${date===today?' today':''}" aria-haspopup="dialog" aria-label="${e(long(date))}${e(cell.label)}${date===today?`, ${e(i18n.t('values.today'))}`:''}"${date===today?' aria-current="date"':''}><span>${Number(date.slice(-2))}</span>${cell.content}</button>`;
-  }).join('')}</div>${calendarLogKey()}${planLegend(entries,i18n)}<p class="fine">${showUnits?'':'Doses in mg. '}Tap a day for details and entries.</p></section>`;
+  }).join('')}</div>${calendarLogKey(i18n)}${planLegend(entries,i18n)}<p class="fine">${showUnits?'':i18n.th('overview.lastDays.mg')+' '}${i18n.th('overview.lastDays.tap')}</p></section>`;
 }
 // The day view says "Log as done"; a coach's view opens a logged dose to read it.
 export function occurrenceRow(data,o,now,{showPlan=true,dayView=false}={}) {
-  const i18n=i18nOf(data);
-  const controls=o.status==='done' ? `<button data-edit="${e(o.logged_jab_id)}">${data.view_context?'View logged dose':'Edit logged dose'}</button>` : `<button data-occurrence="${e(o.id)}" data-occ-action="move">Move</button>${o.status==='skipped'||o.moved?`<button data-occurrence="${e(o.id)}" data-occ-action="reset">${o.status==='skipped'?'Restore':'Reset'}</button>`:''}${o.status!=='skipped'?`<button data-occurrence="${e(o.id)}" data-occ-action="skip">Skip</button>${!o.clock_gap?`<button data-occurrence="${e(o.id)}" data-occ-action="taken">${dayView?'Log as done':'Mark as taken'}</button>`:''}`:''}`;
+  const i18n=i18nOf(data),{th}=i18n;
+  const controls=o.status==='done' ? `<button data-edit="${e(o.logged_jab_id)}">${th(data.view_context?'overview.occurrence.viewLogged':'overview.occurrence.editLogged')}</button>` : `<button data-occurrence="${e(o.id)}" data-occ-action="move">${th('overview.occurrence.move')}</button>${o.status==='skipped'||o.moved?`<button data-occurrence="${e(o.id)}" data-occ-action="reset">${th(o.status==='skipped'?'overview.occurrence.restore':'overview.occurrence.reset')}</button>`:''}${o.status!=='skipped'?`<button data-occurrence="${e(o.id)}" data-occ-action="skip">${th('overview.occurrence.skip')}</button>${!o.clock_gap?`<button data-occurrence="${e(o.id)}" data-occ-action="taken">${th(dayView?'overview.occurrence.logDone':'overview.occurrence.markTaken')}</button>`:''}`:''}`;
   const status=occurrenceStatus(o,now),original=o.moved?formatDay(wallInstant(o.original_date,'12:00',o.timezone),{...data.settings,timezone:o.timezone},now,true):'';
-  const labels=o.moved?[status==='Moved'?'':occurrenceLabel(status,i18n),`Moved from ${original}`].filter(Boolean):[occurrenceLabel(status,i18n)];
+  const labels=o.moved?[status==='Moved'?'':occurrenceLabel(status,i18n),i18n.t('logbook.row.movedFrom',{date:original})].filter(Boolean):[occurrenceLabel(status,i18n)];
   return `<article class="occurrence-row" data-compact-entry><div class="entry-content"><div class="entry-heading"><strong class="entry-subject">${e(keepMg(medName(data,o.medication_id)))} · <span class="entry-unit">${mg(o.dose,medicationUnit(data,o))}</span></strong><span class="entry-date">${e(shownTime(data,o))}</span>${labels.map(label=>`<span class="entry-status muted">${e(label)}</span>`).join('')}</div>${attribution(data,'occurrence',o.id)}${renderDoseNotes(data,o,{showPlan})}</div><div class="button-row">${controls}</div></article>`;
 }
 export function orderedPlans(data,now) {

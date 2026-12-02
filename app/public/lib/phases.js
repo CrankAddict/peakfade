@@ -68,10 +68,13 @@ export const WATCH = {
   tirzepatide: 'The most common side effects include nausea, diarrhoea, vomiting, constipation, stomach pain, indigestion and tiredness.',
   retatrutide: 'From clinical trials: the most common side effects were stomach and bowel problems, such as nausea, diarrhoea, vomiting and constipation. They were mostly mild to moderate and more common at higher doses.',
 };
-export function phaseDuration(ms, approximate = false) {
+// The units are written by `unit` (the app passes its catalog's; the Worker bundles this module and
+// reaches no catalog, so the default is English).
+const ENGLISH_UNIT = (unit, count) => `${count} ${unit}`;
+export function phaseDuration(ms, approximate = false, unit = ENGLISH_UNIT) {
   const minutes = Math.max(0, approximate ? Math.max(1,Math.round(ms/HOUR))*60 : Math.floor(ms/60000));
   const days=Math.floor(minutes/1440),hours=Math.floor(minutes%1440/60),rest=minutes%60;
-  return [days?`${days} d`:'',hours?`${hours} h`:'',rest?`${rest} min`:''].filter(Boolean).join(' ') || '0 min';
+  return [days?unit('d',days):'',hours?unit('h',hours):'',rest?unit('min',rest):''].filter(Boolean).join(' ') || unit('min',0);
 }
 export function nextPhaseChange(logged,planned,substance,state,now,settings) {
   if(state.nextChange)return state.nextChange;
@@ -110,6 +113,9 @@ export function overridePhaseTexts(override) {
   return { ...override, watch_text:watch.length>WATCH_LINES?[watch[0],watch.slice(1).join(' ')].join('\n'):watch.join('\n'),
     tips: tips.filter(Boolean).map(text=>({text,source:'Your text',url:null})), customized: true };
 }
+// 59a: the day-pattern sentence. This module reaches no catalog (the Worker uses it), so the English form
+// is chosen here: "time" for one. ownDayPattern needs 3 or more doses, so no screen shows one yet.
+export const dayPatternText = (name, day, count, total) => `After your recent doses you logged ${name} on day ${day}, ${count} of ${total} ${total === 1 ? 'time' : 'times'}.`;
 // The stored name is checked and compared; shown gives the name a person reads.
 const storedName = row => row.name;
 export function ownDayPattern(days, substance, day, shown = storedName) {
@@ -120,7 +126,7 @@ export function ownDayPattern(days, substance, day, shown = storedName) {
     .map(effect=>({...effect,count:cells.find(cell=>cell.id===effect.id)?.count??0}))
     .filter(effect=>effect.count>=2).sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
   const effect=eligible[0];
-  return effect?{...effect,total:row.count,day,text:`After your recent doses you logged ${shown(effect).toLocaleLowerCase('en')} on day ${day}, ${effect.count} of ${row.count} times.`}:null;
+  return effect?{...effect,total:row.count,day,label:shown(effect).toLocaleLowerCase('en'),text:dayPatternText(shown(effect).toLocaleLowerCase('en'),day,effect.count,row.count)}:null;
 }
 // The tip of a built-in side effect, by its place in logs.js EFFECTS. A name someone typed
 // (their own effect, a renamed one or an older entry) has one only when it is the English name.
@@ -157,14 +163,15 @@ export function phaseTexts(data, substance, state, now = Date.now(), days, shown
   const defaults=defaultPhaseTexts(substance,state.phase,{...state,now,settings:data.settings});
   const pattern=ownDayPattern(days??sideEffectDays({...data,jabs:data.jabs??[],substances:data.substances??[]},{now}),substance,state.day,shown);
   const recent=recentEffect(data,substance,now,shown),tip=recent?.tip??null;
-  const result={...defaults,watch_text:pattern?.text??'',tip_text:tip?.text??'',tips:tip?[tip]:[],tip_reason:recent?.reason??'',pattern,customizedFields:{}};
+  // tip_recent carries the reason's facts (name, today or yesterday), so the app can say it in the reader's language.
+  const result={...defaults,watch_text:pattern?.text??'',tip_text:tip?.text??'',tips:tip?[tip]:[],tip_reason:recent?.reason??'',tip_recent:recent?{name:recent.name,when:recent.when}:null,pattern,customizedFields:{}};
   const override = (data.phase_text_overrides ?? []).find(o => o.substance_key === substance && o.phase === state.phase);
   if(override) {
     const saved=overridePhaseTexts(override);
     for(const key of ['now_text','watch_text','tip_text'])if(override[key]) {
       result[key]=saved[key];result.customizedFields[key]=true;result.customized=true;
       // 431a: a saved Tip keeps its "Your text" marking and gets no reason line.
-      if(key==='tip_text'){result.tips=saved.tips;result.tip_reason='';}
+      if(key==='tip_text'){result.tips=saved.tips;result.tip_reason='';result.tip_recent=null;}
     }
   }
   return result;

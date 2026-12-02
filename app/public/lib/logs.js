@@ -168,12 +168,15 @@ export function cycleGrid(data, substance, {now=Date.now(),count=8}={}) {
   }
   return {cycles,rows:[...rows.values()].sort((a,b)=>a.name.localeCompare(b.name)),count:cycles.length};
 }
+// 59a: the "Your logs" sentence. This module reaches no catalog (the Worker and the website use it), so
+// the English form is chosen here: "dose" for one. yourLogs needs 3 or more doses, so no screen shows one yet.
+export const yourLogsText=(name,day,count,total)=>`Your logs: ${name} on day ${day} after ${count===total?'each':count} of your last ${total} ${total===1?'dose':'doses'}.`;
 // The stored name is checked; shown gives the name a person reads.
 export function yourLogs(data, substance, day, now, count=8, shown=row=>row.name) {
   const grid=cycleGrid(data,substance,{now,count});if(grid.count<3)return [];
   return grid.rows.filter(r=>(r.exact.get(day)?.cycles.size??0)>=Math.ceil(grid.count/2) && /^[\p{L} '\-]+$/u.test(r.name) && !/\b(dose|mg|iu|ml|take|skip|stop|start|inject|increase|decrease|should|must|urgent)\b/i.test(r.name)).map(r=>({
-    effect:r.name,count:r.exact.get(day).cycles.size,total:grid.count,day,
-    text:`Your logs: ${shown(r).toLocaleLowerCase('en')} on day ${day} after ${r.exact.get(day).cycles.size===grid.count?'each':r.exact.get(day).cycles.size} of your last ${grid.count} doses.`,
+    effect:r.name,count:r.exact.get(day).cycles.size,total:grid.count,day,label:shown(r).toLocaleLowerCase('en'),
+    text:yourLogsText(shown(r).toLocaleLowerCase('en'),day,r.exact.get(day).cycles.size,grid.count),
   }));
 }
 // Exact-day history retained for Overview's Watch and Your logs.

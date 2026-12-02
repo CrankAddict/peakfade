@@ -159,5 +159,5 @@ test('16a: Recap can be turned back to the first imported week, whose values are
 test('16a: app.js leaves the paging rule to loadMetricWeights, and the shell version',()=>{
   const read=path=>readFileSync(new URL(path,import.meta.url),'utf8'),app=read('../public/app.js');
   assert.equal((app.match(/loadMetricWeights\(/g)??[]).length,2);assert.doesNotMatch(app,/api_enabled&&next\.metric_weights_cursor/);
-  assert.equal(SHELL_VERSION,'i18n-3-1');
+  assert.equal(SHELL_VERSION,'i18n-3-3');
 });

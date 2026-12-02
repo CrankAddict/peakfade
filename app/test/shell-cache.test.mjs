@@ -178,7 +178,7 @@ test('classic worker loads one same-origin policy source and shares the ES-modul
   assert.doesNotMatch(source, /^\s*(?:import\s|export\s)/m);
   assert.throws(() => new Script(source + '\nexport {};'), SyntaxError, 'A module-only regression must fail classic parsing');
   const policy = context.PeakfadeShellCache;
-  assert.equal(policy.SHELL_VERSION, 'i18n-3-1'); assert.equal(policy.SHELL_VERSION, SHELL_VERSION);
+  assert.equal(policy.SHELL_VERSION, 'i18n-3-3'); assert.equal(policy.SHELL_VERSION, SHELL_VERSION);
   assert.deepEqual(Array.from(policy.SHELL_PATHS), SHELL_PATHS);
   assert.equal(policy.CACHE_NAME, CACHE_NAME); assert.equal(policy.CACHE_PREFIX, CACHE_PREFIX);
   assert.equal(policy.cacheable.toString(), cacheable.toString());
@@ -196,7 +196,7 @@ test('classic service-worker install, activation and fetch listeners retain shel
   loadClassic({ self });
   assert.deepEqual(Object.keys(listeners), ['install','activate','fetch','push','notificationclick']);
   let pending; listeners.install({ waitUntil(value) { pending = value; } }); await pending;
-  assert.equal(h.puts.length, 84);
+  assert.equal(h.puts.length, 85);
   h.stores.set(CACHE_PREFIX + '4a-1', new Map());
   listeners.activate({ waitUntil(value) { pending = value; } }); await pending;
   assert.deepEqual(h.deleted, [CACHE_PREFIX + '4a-1']);

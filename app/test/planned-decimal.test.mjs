@@ -16,6 +16,7 @@ import { occurrence as planOccurrence } from '../public/lib/planner.js';
 import { dueOccurrences } from '../public/lib/due.js';
 import { createDueController, renderDueCard, oralLogPayload } from '../public/lib/due-ui.js';
 import { SHELL_VERSION, SHELL_PATHS } from '../public/lib/shell-cache.js';
+import { english } from '../public/lib/i18n/translator.js';
 import { dueFixture, FIXTURE_NOW } from '../scripts/fixtures.mjs';
 import { iuFixture } from '../scripts/iu-previews.mjs';
 import { plannedOccurrence } from '../scripts/log-dose-previews.mjs';
@@ -166,7 +167,9 @@ test('462a every way into a planned dose\'s form gets the mark; the one-tap Take
   assert.ok(app.includes('openJab:(id,o)=>openJab(id,o,null,false,true)'));
   assert.ok(app.includes('dialogRoot.innerHTML=renderJabForm(data,{jab:original,occurrence,date,now:Date.now()});'));
   assert.match(read('../public/lib/day-view.js'),/occurrenceRow\(data,o,now,\{dayView:true\}\)/);
-  assert.match(read('../public/lib/planner-ui.js'),/data-occ-action="taken">\$\{dayView\?'Log as done':'Mark as taken'\}<\/button>/);
+  // i18n-3-2: the two words are catalog texts, chosen the same way.
+  assert.match(read('../public/lib/planner-ui.js'),/data-occ-action="taken">\$\{th\(dayView\?'overview\.occurrence\.logDone':'overview\.occurrence\.markTaken'\)\}<\/button>/);
+  assert.deepEqual([english.t('overview.occurrence.logDone'),english.t('overview.occurrence.markTaken')],['Log as done','Mark as taken']);
   // A tablet's one-tap Taken writes the plan's number itself, without a form.
   const pill=dueFixture();pill.plans[0]={...pill.plans[0],dose:1.5};pill.jabs=[];
   const [tablet]=dueOccurrences(pill,FIXTURE_NOW),posts=[],opened=[];
@@ -195,7 +198,7 @@ test('462a no dose field is filled from the person\'s own amount with "." on a c
 });
 
 test('planned-decimal-1: the shell version',()=>{
-  assert.equal(SHELL_VERSION,'i18n-3-1');assert.equal(SHELL_PATHS.length,84);
+  assert.equal(SHELL_VERSION,'i18n-3-3');assert.equal(SHELL_PATHS.length,85);
   assert.ok(SHELL_PATHS.includes('/lib/render.js')&&SHELL_PATHS.includes('/lib/planner-ui.js'));
 });
 

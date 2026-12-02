@@ -36,7 +36,7 @@ export function focusAddedRows(root,selector,previous) {
 }
 export function zonePayload(kind,item,fields,data) {
   const settings=entrySettings(item,data.settings);
-  if(kind==='jab')return {occurred_at:entryInstant(item.occurred_at,fields,settings),timezone:fields.timezone,medication_id:medicationOf(item),...(medicationUnit(data,item)==='IU'?{dose_unit:'IU'}:{}),dose:item.dose,site_id:item.site_id,...(jabRoute(data,item)==='By mouth'?{}:{pain:item.pain}),notes:item.notes,vial_id:item.vial_id};
+  if(kind==='jab')return {occurred_at:entryInstant(item.occurred_at,fields,settings,settings.timezone,i18nOf(data).t),timezone:fields.timezone,medication_id:medicationOf(item),...(medicationUnit(data,item)==='IU'?{dose_unit:'IU'}:{}),dose:item.dose,site_id:item.site_id,...(jabRoute(data,item)==='By mouth'?{}:{pain:item.pain}),notes:item.notes,vial_id:item.vial_id};
   return logPayload(kind,{...fields,weight:String(kgToUnit(item.kg??0,data.settings.weight_unit??'kg')),effect_id:item.effect_id,severity:String(item.severity),notes:item.notes},data,item);
 }
 export function openEntryZone(kind,id,{data,dialogRoot,api,load,message}) {
@@ -45,7 +45,7 @@ export function openEntryZone(kind,id,{data,dialogRoot,api,load,message}) {
   const dialog=document.querySelector('#entry-zone-dialog'),form=dialog.querySelector('form');dialog.showModal();
   dialog.addEventListener('close',()=>{if(dialogRoot.contains(dialog))dialogRoot.innerHTML='';});
   dialog.querySelector('[data-action="close"]').onclick=()=>dialog.close();
-  bindTimeFields(form,{settings:entrySettings(item,data.settings),original:item.date_only?null:item.occurred_at});
+  bindTimeFields(form,{settings:entrySettings(item,data.settings),original:item.date_only?null:item.occurred_at,say:i18nOf(data).t});
   form.querySelector('[data-zone-picker]').hidden=false;form.querySelector('[data-zone-toggle]').setAttribute('aria-expanded','true');form.querySelector('[name="timezone"]').focus();
   form.addEventListener('submit',async event=>{
     event.preventDefault();const button=form.querySelector('[type="submit"]');button.disabled=true;
@@ -60,14 +60,14 @@ export function vialBody(v) {
 export function logPayload(kind,f,data,item,initialAt=null) {
   if(kind==='checkin'){
     const settings=entrySettings(item,data.settings),timezone=f.timezone??settings.timezone;
-    return {mode:'manual',date:f.date,timezone,occurred_at:item?.time_not_set&&!f.time.trim()?null:entryInstant(item?.occurred_at,{...f,timezone},settings),...Object.fromEntries(CHECK_IN_ROWS.map(({key})=>[key,f[key]||null]))};
+    return {mode:'manual',date:f.date,timezone,occurred_at:item?.time_not_set&&!f.time.trim()?null:entryInstant(item?.occurred_at,{...f,timezone},settings,settings.timezone,i18nOf(data).t),...Object.fromEntries(CHECK_IN_ROWS.map(({key})=>[key,f[key]||null]))};
   }
   const count=kind==='vial'&&!item&&f.how_many!==undefined?{how_many:parseDecimal(f.how_many)}:{};
   if(kind==='vial'&&f.type==='Other')return {...count,type:f.type,name:f.name,pieces:parseDecimal(f.pieces),first_used_override:f.first_used_override||null,active:item?.active??1};
   if(kind==='vial')return {...count,...(f.price!==undefined||f.currency!==undefined?supplyPrice(f.price,f.currency):{}),type:f.type,name:f.name,medication_id:f.medication_id,...(f.type==='Pack'?{tablets_per_pack:parseDecimal(f.tablets_per_pack),mg_per_tablet:parseDecimal(f.mg_per_tablet,{min:.000001})}:{[medicationUnit(data,f.medication_id)==='IU'?'total_iu':'total_mg']:parseDecimal(f.total_iu??f.total_mg,{min:.000001}),total_ml:parseDecimal(f.total_ml,{min:.000001})}),first_used_override:f.first_used_override||null,active:item?.active??1};
   const settings=entrySettings(item,data.settings),timezone=f.timezone??settings.timezone;
   const original=item?.date_only?null:item?.occurred_at;
-  const occurred_at=kind==='weight'&&!f.time.trim()?null:entryInstant(original,{...f,timezone},settings);
+  const occurred_at=kind==='weight'&&!f.time.trim()?null:entryInstant(original,{...f,timezone},settings,settings.timezone,i18nOf(data).t);
   if(kind==='weight') {
     const unit=data.settings.weight_unit??'kg',value=parseDecimal(f.weight);
     return {date:f.date,occurred_at,timezone,kg:item && value===kgToUnit(item.kg,unit)?item.kg:unitToKg(value,unit),notes:f.notes,source:'manual'};
@@ -139,9 +139,9 @@ export function openLog(kind,id,{data,dialogRoot,api,load,message,onEffectSaved,
     try{await api(`check-ins/${encodeURIComponent(id)}`,'DELETE');dialog.close();await load();message(t('logbook.message.checkInDeleted'));}
     catch(error){form.querySelector('[role="alert"]').textContent=error.message;deleteCheckIn.disabled=false;}
   };
-  if(kind!=='vial')bindTimeFields(form,{settings:entrySettings(item,data.settings),original:item?.date_only?null:item?.occurred_at});
+  if(kind!=='vial')bindTimeFields(form,{settings:entrySettings(item,data.settings),original:item?.date_only?null:item?.occurred_at,say:i18nOf(data).t});
   const addingEffect=kind==='effect'?bindEffectPicker(form,{data,api,onEffectSaved}):()=>false;
-  if(kind==='effect'&&!data.view_context&&manageEffects)bindEffectManagement(dialog,manageEffects);
+  if(kind==='effect'&&!data.view_context&&manageEffects)bindEffectManagement(dialog,{...manageEffects,i18n:i18nOf(data)});
   if(showZone){form.querySelector('[data-zone-picker]').hidden=false;form.querySelector('[data-zone-toggle]').setAttribute('aria-expanded','true');form.querySelector('[name="timezone"]').focus();}
   if(kind==='vial'){
     const medicine=form.querySelector('[name="medication_id"]');

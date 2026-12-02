@@ -339,7 +339,7 @@ export function weightEntryList(data,{now=Date.now(),id='weight-entries-more',su
   const row=w=>{
     const details=w.notes?`<span class="notes">${e(keepMg(w.notes))}</span>`:'';
     const actions=w.daily_metric?`<div class="row-actions"><button data-log-edit="weight" data-id="${e(w.id)}">${editWord(data,'logbook.weight.manualCorrection')}</button><button data-metric-delete="${e(w.id)}">${th('common.delete')}</button></div>`:rowActions('weight',w.id,data);
-    return `<article class="jab-row" data-compact-entry><div class="entry-content"><div class="entry-heading">${subject?`<p class="entry-subject">${entryUnits(amountWithUnit(number(kgToUnit(w.kg,unit),locale),unit))}</p>`:`<h3 class="log-value">${entryUnits(amountWithUnit(number(kgToUnit(w.kg,unit),locale),unit))}</h3>`}<p class="entry-date">${w.date_only?e(calendarLabel(w.entry_date,data.settings,now)):entryStamp(w,data.settings,'weight')}</p></div>${details?`<p class="entry-details muted">${details}</p>`:''}</div>${actions}</article>`;
+    return `<article class="jab-row" data-compact-entry><div class="entry-content"><div class="entry-heading">${subject?`<p class="entry-subject">${entryUnits(amountWithUnit(number(kgToUnit(w.kg,unit),locale),unit))}</p>`:`<h3 class="log-value">${entryUnits(amountWithUnit(number(kgToUnit(w.kg,unit),locale),unit))}</h3>`}<p class="entry-date">${w.date_only?e(calendarLabel(w.entry_date,data.settings,now)):entryStamp(w,data.settings,'weight',i18n.t)}</p></div>${details?`<p class="entry-details muted">${details}</p>`:''}</div>${actions}</article>`;
   };
   const more=weights.length>3?listRemainder(id,weights.length,weights.slice(3).map(row).join(''),{i18n}):'';
   return `<div class="entry-list-container"><div class="entry-list">${weights.slice(0,3).map(row).join('')||`<p>${th('logbook.weight.none')}</p>`}${more}</div></div>`;
@@ -364,7 +364,7 @@ export function renderOwnEffectRow(t,{renaming=false,data={},i18n=i18nOf(data)}=
 export function renderEffects(data,{now=Date.now()}={}) {
   const entries=[...(data.side_effects??[])].sort((a,b)=>b.occurred_at.localeCompare(a.occurred_at)||a.id.localeCompare(b.id));
   const i18n=i18nOf(data),{th}=i18n;
-  const row=s=>`<article class="jab-row" data-compact-entry><div class="entry-content"><div class="entry-heading"><h3>${e(entryEffect(data,s,i18n))} <span class="pill">${e(severityLabel(s.severity,i18n))}</span></h3><p class="entry-date">${entryStamp(s,data.settings,'effect')}</p></div>${s.notes?`<p class="entry-details muted"><span class="notes">${e(keepMg(s.notes))}</span></p>`:''}</div>${rowActions('effect',s.id,data)}</article>`;
+  const row=s=>`<article class="jab-row" data-compact-entry><div class="entry-content"><div class="entry-heading"><h3>${e(entryEffect(data,s,i18n))} <span class="pill">${e(severityLabel(s.severity,i18n))}</span></h3><p class="entry-date">${entryStamp(s,data.settings,'effect',i18n.t)}</p></div>${s.notes?`<p class="entry-details muted"><span class="notes">${e(keepMg(s.notes))}</span></p>`:''}</div>${rowActions('effect',s.id,data)}</article>`;
   return `<section class="panel jabs-effects"><div class="section-heading"><h2>${th('logbook.effects.title')}</h2>${data.view_context?'':`<button type="button" class="primary" data-log-new="effect">${th('logbook.effects.log')}</button>`}</div>${entries.slice(0,3).map(row).join('')||`<p>${th('logbook.effects.none')}</p>`}${entries.length>3?listRemainder('side-effects-more',entries.length,entries.slice(3).map(row).join(''),{i18n}):''}<p class="fine"><a href="#sources/side-effects">${th('logbook.effects.tips')}</a></p>${data.view_context?'':`<p class="fine"><a href="#settings/effects" data-manage-effects>${th('logbook.effects.manage')}</a></p>`}</section>`;
 }
 export function renderOwnEffects(data,{renamingEffect=null,effectsOpen=false,i18n=i18nOf(data)}={}) {
@@ -453,7 +453,7 @@ export function renderFeelings(data,{now=Date.now(),date=localDate(now,data.sett
 }
 function dateFields(data,item,now,optional=false) {
   const settings=entrySettings(item,data.settings),at=item&&Number.isFinite(Date.parse(item.occurred_at))?Date.parse(item.occurred_at):now,input=nativeInput(at,settings.timezone);
-  return timeFields({zone:settings.timezone,date:item?.date_only?item.entry_date:input.date,time:item&&!item.date_only?input.time:'',optional,now:at,timeFormat:settings.time_format,hintId:'log-time-example'});
+  return timeFields({zone:settings.timezone,date:item?.date_only?item.entry_date:input.date,time:item&&!item.date_only?input.time:'',optional,now:at,timeFormat:settings.time_format,hintId:'log-time-example',say:i18nOf(data).t});
 }
 export function renderEntryZoneForm(kind,data,item,now=Date.now()) {
   const {th}=i18nOf(data);
