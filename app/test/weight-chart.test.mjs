@@ -180,6 +180,6 @@ test('173a: "Not enough entries" uses the small style at every width; no break i
 });
 
 test('tidy: the automatic-sync hint comment states the decided words',()=>{
-  const source=readFileSync(new URL('../public/lib/metric-ui.js',import.meta.url),'utf8').split('\n')[11];
+  const source=readFileSync(new URL('../public/lib/metric-ui.js',import.meta.url),'utf8').split('\n')[13];
   assert.equal(source,'// The whole hint is one link; its decided words ("Set up automatic sync") live here only.');
 });

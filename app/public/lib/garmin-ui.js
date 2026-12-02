@@ -3,7 +3,7 @@
 // the 1a3 mockups sent with Garmin's 30-day notice. Shown only while the
 // server says garmin_enabled; nothing here renders otherwise.
 import { escapeHTML as e } from './chart.js';
-import { formatClock } from './time.js';
+import { formatClock, dateFormat } from './time.js';
 import { localDate } from './planner.js';
 import { recapGridHeadings,recapGridOffset,recapDayNumber } from './recap.js';
 
@@ -22,9 +22,9 @@ export const garminConnected=data=>garminOn(data)&&CONNECTED_STATES.includes(dat
 export const garminValue=(data,row)=>garminOn(data)&&isGarmin(row);
 export const hasCycle=data=>garminOn(data)&&(!!data.garmin_pregnancy||(data.garmin_cycle_days??[]).length>0||(data.garmin_cycles??[]).length>0);
 const PRIVACY='https://peakfade.com/privacy#garmin';
-const dateText=(d,year=true)=>new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',...(year?{year:'numeric'}:{}),timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
+const dateText=(d,year=true)=>dateFormat({day:'numeric',month:'short',...(year?{year:'numeric'}:{}),timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
 const addDays=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
-const dayOf=(at,zone)=>new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:zone}).format(new Date(at));
+const dayOf=(at,zone)=>dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:zone}).format(new Date(at));
 
 // Garmin's phase value as Garmin's own label (70a): known values mapped,
 // any other value shown in readable form, never hidden or guessed.

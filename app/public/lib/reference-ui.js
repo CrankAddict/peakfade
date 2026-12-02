@@ -2,24 +2,28 @@ import { escapeHTML as e } from './chart.js';
 import { canSearch, matchingName, searchReference } from './reference.js';
 import { decimalMark, decimalText, fillAmount } from './decimal.js';
 import { english } from './i18n/translator.js';
+import { routeLabel, statusLabel } from './i18n/labels.js';
+import { dateFormat } from './time.js';
 
 const builtInMessage = (entry, {t}) => t('medicines.reference.builtIn', {name: entry.name});
 const matchMessage = (query, matches, {t, tn}) => !canSearch(query) ? '' : matches.length
   ? tn('medicines.reference.matches', matches.length) : t('medicines.reference.none');
 
-export function referenceRows(matches, query = '', {th} = english) {
+export function referenceRows(matches, query = '', i18n = english) {
+  const {th} = i18n;
   return matches.map(entry => {
     const term = matchingName(entry, query);
     const alias = term && term !== entry.name ? ` (${e(term)})` : '';
-    return `<li><button type="button" data-reference-id="${e(entry.id)}">${e(entry.name)}${alias} · ${e(entry.route)}${entry.builtIn ? ` · ${th('medicines.reference.inList')}` : ''}</button></li>`;
+    return `<li><button type="button" data-reference-id="${e(entry.id)}">${e(entry.name)}${alias} · ${e(routeLabel(entry.route, i18n))}${entry.builtIn ? ` · ${th('medicines.reference.inList')}` : ''}</button></li>`;
   }).join('');
 }
-export function referenceSource(entry, {th} = english) {
+export function referenceSource(entry, i18n = english) {
+  const {th} = i18n;
   if (!entry || entry.builtIn) return '';
   const links = entry.sources.map(({name, url}) => `<li><a href="${e(url)}" target="_blank" rel="noopener noreferrer">${e(name)}</a></li>`).join('');
-  const date = new Intl.DateTimeFormat('en-GB', { dateStyle: 'medium', timeZone: 'UTC' }).format(new Date(entry.checked));
+  const date = dateFormat({ dateStyle: 'medium', timeZone: 'UTC' }, i18n.locale).format(new Date(entry.checked));
   const tags = { b: text => `<strong>${text}</strong>`, time: text => `<time datetime="${e(entry.checked)}">${text}</time>` };
-  return `<p class="fine">${th('medicines.reference.checked', tags, {name: entry.name, status: entry.status, date})}</p><p class="fine">${e(entry.sourceText)}</p>${entry.warning ? `<p class="fine"><strong>${th('medicines.reference.note')}</strong> ${e(entry.warning)}</p>` : ''}<ul class="source-links">${links}</ul>`;
+  return `<p class="fine">${th('medicines.reference.checked', tags, {name: entry.name, status: statusLabel(entry.status, i18n), date})}</p><p class="fine">${e(entry.sourceText)}</p>${entry.warning ? `<p class="fine"><strong>${th('medicines.reference.note')}</strong> ${e(entry.warning)}</p>` : ''}<ul class="source-links">${links}</ul>`;
 }
 export function renderReferenceSearch({query = '', picked = null, i18n = english} = {}) {
   const {t, th} = i18n, filled = picked && !picked.builtIn;

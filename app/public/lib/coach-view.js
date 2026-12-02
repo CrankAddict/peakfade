@@ -2,8 +2,9 @@ import { amountWithUnit, mg, keepMg, escapeHTML as e } from './chart.js';
 import { modeBar, roleLine } from './view-mode.js';
 import { entryStamp, readableZone } from './entry-time.js';
 import { formatTime } from './time.js';
-import { kgToUnit, APPETITE_RATINGS } from './logs.js';
-import { CHECK_IN_ROWS, ratingLabel } from './check-ins.js';
+import { kgToUnit } from './logs.js';
+import { CHECK_IN_ROWS } from './check-ins.js';
+import { i18nOf, entryEffect, painLabel, ratingText, siteName, sourceLabel, supplyLabel } from './i18n/labels.js';
 import { checkInStamp } from './check-ins-ui.js';
 import { BRAND } from './brand.js';
 import { medicationUnit } from './catalog.js';
@@ -33,26 +34,27 @@ export function switchConfirmation(current,next){
 // A presentation allowlist for trusted, escaped renderer output. Only view
 // navigation/chart controls survive. New owner controls are absent by default;
 // the server independently enforces the operation inventory on every request.
+// Markup is matched by attributes and structure only. A page's renderer chooses the words of
+// its controls by data.view_context (View details, End plan and so on), in any language.
 const viewAttributes=['data-level-average','data-view-entry','data-recap-period','data-recap-step','data-recap-current','data-recap-picker','data-recap-picker-month','data-recap-pick-day','data-recap-day','data-range','data-month','data-plans-all','data-list-toggle','data-calendar-day','data-log-day','data-logs-day','data-day-view','data-month-picker','data-picker-years','data-picker-year','data-picker-month','data-logs-month','data-logs-more','data-logs-newest','data-logs-clear','data-history-more'];
 export const viewAction=button=>viewAttributes.some(name=>button.hasAttribute(name))||['close','pan-left','pan-right','zoom-in','zoom-out'].includes(button.dataset.action);
 export const planningAction=button=>['data-note-action','data-plan-edit','data-plan-replace','data-plan-end','data-day-plan','data-editor-add','data-editor-remove','data-plan-save','data-coach-medication','data-coach-taxonomy'].some(name=>button.hasAttribute(name))||['plan-new','plan-cancel'].includes(button.dataset.action)||['move','skip','reset'].includes(button.dataset.occAction);
 export function readOnlyMarkup(html,planning=false){
-  return html.replace('<span><a href="#support">Support</a></span>','')
+  return html.replace(/<span><a href="#support">[^<]*<\/a><\/span>/,'')
     .replace('<div id="due-card-slot"></div>','')
-    .replace('Log a check-in to see your daily range here.','No check-ins in this range.')
     .replace(/<form\b[^>]*>[\s\S]*?<\/form>/g,'')
     
     .replace(/ aria-describedby="appetite-clear-hint"/g,'')
     .replace(/<p\b[^>]*id="appetite-clear-hint"[^>]*>[\s\S]*?<\/p>/g,'')
     .replace(/<button\b([^>]*)>([\s\S]*?)<\/button>/g,(whole,attrs,body)=>{
-      if(planning&&/data-plan-delete="/.test(attrs))return whole.replace('data-plan-delete','data-plan-end').replace('Delete plan','End plan');
+      if(planning&&/data-plan-delete="/.test(attrs))return whole.replace('data-plan-delete','data-plan-end');
       if(planning&&(/data-(?:note-action|plan-edit|plan-replace|day-plan|coach-medication|coach-taxonomy)=/.test(attrs)||/data-action="plan-new"/.test(attrs)||/data-occ-action="(?:move|skip|reset)"/.test(attrs)))return whole;
       if(viewAttributes.some(name=>new RegExp('\\b'+name+'(?:=|\\s|$)').test(attrs))||/data-action="(?:close|pan-left|pan-right|zoom-in|zoom-out)"/.test(attrs))return whole;
       if(/data-plan-edit=/.test(attrs)&&/plan-laptop-zone/.test(attrs))return `<span class="plan-laptop-zone">${body}</span>`;
       if(/data-entry-zone/.test(attrs))return `<span>${body}</span>`;
       if(/data-quick-weight="true"/.test(attrs))return '<span class="home-weight-label fine">Weight</span>';
       const jab=/data-edit="([^"]+)"/.exec(attrs),log=/data-log-edit="([^"]+)"/.exec(attrs),id=/data-id="([^"]+)"/.exec(attrs),day=/data-feeling-edit="([^"]+)"/.exec(attrs);
-      if(jab||log||day)return `<button type="button"${/class="log-entry"/.test(attrs)?' class="log-entry"':''}${/data-compact-entry/.test(attrs)?' data-compact-entry':''} data-view-entry="${jab?'jab':day?'day':log[1]}" data-id="${jab?.[1]??day?.[1]??id?.[1]??''}">${['Edit','Manual correction'].includes(body)?'View details':body==='Edit logged dose'?'View logged dose':body}</button>`;
+      if(jab||log||day)return `<button type="button"${/class="log-entry"/.test(attrs)?' class="log-entry"':''}${/data-compact-entry/.test(attrs)?' data-compact-entry':''} data-view-entry="${jab?'jab':day?'day':log[1]}" data-id="${jab?.[1]??day?.[1]??id?.[1]??''}">${body}</button>`;
       if(/data-(feeling|appetite)=/.test(attrs))return /aria-pressed="true"/.test(attrs)?`<span class="readonly-rating">${body}</span>`:'';
       return '';
     })
@@ -73,9 +75,7 @@ export function planningDialog(data,content,{id='coach-edit-dialog',staticOpen=f
 }
 export function planDialog(data,editor={},options={}){
   const content=renderPlanEditor(data,{plan:data.plans.find(p=>p.id===editor.id),replace:editor.replace,date:editor.date,rule:editor.rule,...options})
-    .replace('Enter your own schedule and every dose.','Enter the schedule and every dose.')
-    .replace('Plans use the time zone in Settings.',"Plans use this person's time zone.")
-    .replaceAll('<h1>','<h2>').replaceAll('</h1>','</h2>').replace('data-action="plan-cancel"','data-action="close"').replace('Back to plan','Cancel')
+    .replaceAll('<h1>','<h2>').replaceAll('</h1>','</h2>').replace('data-action="plan-cancel"','data-action="close"')
     .replace(/<p class="fine"><a href="#add-medication"[\s\S]*?<\/p>/,'');
   return planningDialog(data,content,{id:'coach-plan-dialog',...options});
 }
@@ -84,32 +84,32 @@ export function moveDialog(data,occurrence,{staticOpen=false}={}){
     .replace('<form>',`<form>${banner(data.view_context)}`).replace('</form>',`<p class="fine">Saving for ${e(viewedName(data.view_context))} · Planning coach</p></form>`);
 }
 export function medicationDialog(data,id='',options={}){
-  const medication=data.substances.find(s=>s.custom&&s.id===id);
-  const heading=`<div class="dialog-heading"><h2>${id?'Edit':'Add'} custom medication</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div>`;
+  const medication=data.substances.find(s=>s.custom&&s.id===id),i18n=i18nOf(data);
+  const heading=`<div class="dialog-heading"><h2>${id?'Edit custom medication':'Add custom medication'}</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div>`;
   const form=`<form data-coach-form="medication" data-id="${e(id)}">`;
-  return planningDialog(data,`${id ? form+heading+customMedicationFields(medication,options.locale) : heading+renderReferenceSearch(options)+form+referenceMedicationFields(options.picked,options.locale)}<p class="fine">Level fields recalculate the entire history for that medicine.</p><p role="alert"></p><div class="button-row"><button class="primary" type="submit">Save medication</button><button type="button" data-action="close">Cancel</button></div></form>`,options);
+  return planningDialog(data,`${id ? form+heading+customMedicationFields(medication,options.locale,i18n) : heading+renderReferenceSearch({i18n,...options})+form+referenceMedicationFields(options.picked,options.locale,i18n)}<p class="fine">Level fields recalculate the entire history for that medicine.</p><p role="alert"></p><div class="button-row"><button class="primary" type="submit">Save medication</button><button type="button" data-action="close">Cancel</button></div></form>`,options);
 }
 export function taxonomyDialog(data,resource,options={}){
-  return planningDialog(data,`<form data-coach-form="${resource}"><div class="dialog-heading"><h2>Add ${resource==='sites'?'injection site':'side-effect type'}</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div><label>Name<input name="name" maxlength="80" required></label><p role="alert"></p><div class="button-row"><button class="primary" type="submit">Add name</button><button type="button" data-action="close">Cancel</button></div></form>`,options);
+  return planningDialog(data,`<form data-coach-form="${resource}"><div class="dialog-heading"><h2>${resource==='sites'?'Add injection site':'Add side-effect type'}</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div><label>Name<input name="name" maxlength="80" required></label><p role="alert"></p><div class="button-row"><button class="primary" type="submit">Add name</button><button type="button" data-action="close">Cancel</button></div></form>`,options);
 }
 export { renderPlanDetails as planDetails } from './planner-ui.js';
 export function detail(data,kind,id,{staticOpen=false}={}){
   const item=kind==='jab'?data.jabs.find(r=>r.id===id):kind==='weight'?weightEntries(data).find(r=>r.id===id):kind==='effect'?data.side_effects.find(r=>r.id===id):kind==='vial'?data.vials.find(r=>r.id===id):kind==='checkin'?data.check_ins.find(r=>r.id===id):null;
-  const pair=(label,value)=>value==null||value===''?'':`<dt>${e(label)}</dt><dd class="notes">${e(keepMg(value))}</dd>`;
+  const i18n=i18nOf(data),pair=(label,value)=>value==null||value===''?'':`<dt>${e(label)}</dt><dd class="notes">${e(keepMg(value))}</dd>`;
   let body='',title={jab:'Dose',weight:'Weight',effect:'Side effect',vial:'Supply',day:'Daily check-in',checkin:'Check-in'}[kind]??'Entry';
   if(kind==='checkin'&&item){
-    body=pair('Date',checkInStamp(item,data.settings))+pair('Time zone',item.timezone)+CHECK_IN_ROWS.map(row=>pair(row.label,item[row.key]==null?null:ratingLabel(item[row.key]))).join('');
+    body=pair('Date',checkInStamp(item,data.settings))+pair('Time zone',item.timezone)+CHECK_IN_ROWS.map(row=>pair(row.label,item[row.key]==null?null:ratingText(item[row.key],i18n))).join('');
   }else if(kind==='day'){
     const feeling=data.feelings.find(r=>r.local_date===id),appetite=data.daily_appetite.find(r=>r.local_date===id);
-    body=pair('Date',id)+pair('Feel',feeling?.feeling)+pair('Feel time zone',feeling?.timezone)+pair('Hunger',APPETITE_RATINGS[appetite?.hunger])+pair('Cravings',APPETITE_RATINGS[appetite?.cravings])+pair('Hunger and cravings time zone',appetite?.timezone)+pair('Source',feeling||appetite?'Manual':null);
+    body=pair('Date',id)+pair('Feel',ratingText(feeling?.feeling,i18n))+pair('Feel time zone',feeling?.timezone)+pair('Hunger',ratingText(appetite?.hunger,i18n))+pair('Cravings',ratingText(appetite?.cravings,i18n))+pair('Hunger and cravings time zone',appetite?.timezone)+pair('Source',feeling||appetite?i18n.t('values.source.manual'):null);
   }else if(item){
     if(kind!=='vial')body+=kind==='weight'&&item.date_only?pair('Date',item.entry_date):`<dt>Date</dt><dd>${readOnlyMarkup(entryStamp(item,data.settings,kind))}</dd>`;
-    if(kind==='jab')body+=pair('Medication',data.choices.find(m=>m.id===(item.brand_id??item.custom_id))?.name)+pair('Dose',`${mg(item.dose,medicationUnit(data,item))}`)+pair('Site',data.sites.find(s=>s.id===item.site_id)?.name)+pair('Pain',item.pain)+pair('Supply',data.vials.find(v=>v.id===item.vial_id)?.name)+pair('Other supplies',(data.jab_supply_uses??[]).filter(u=>u.jab_id===id).map(u=>data.vials.find(v=>v.id===u.supply_id)?.name).filter(Boolean).join(', '));
+    if(kind==='jab')body+=pair('Medication',data.choices.find(m=>m.id===(item.brand_id??item.custom_id))?.name)+pair('Dose',`${mg(item.dose,medicationUnit(data,item))}`)+pair('Site',siteName(data.sites.find(s=>s.id===item.site_id),i18n))+pair('Pain',painLabel(item.pain,i18n))+pair('Supply',data.vials.find(v=>v.id===item.vial_id)?.name)+pair('Other supplies',(data.jab_supply_uses??[]).filter(u=>u.jab_id===id).map(u=>data.vials.find(v=>v.id===u.supply_id)?.name).filter(Boolean).join(', '));
     if(kind==='weight')body+=pair('Weight',amountWithUnit(kgToUnit(item.kg,data.settings.weight_unit).toFixed(1),data.settings.weight_unit));
-    if(kind==='effect')body+=pair('Effect',data.effect_types.find(t=>t.id===item.effect_id)?.name??item.type)+pair('Severity',item.severity);
-    if(kind==='vial')body+=pair('Name',item.name)+pair('Type',item.type)+pair('First used override',item.first_used_override);
+    if(kind==='effect')body+=pair('Effect',entryEffect(data,item,i18n))+pair('Severity',item.severity);
+    if(kind==='vial')body+=pair('Name',item.name)+pair('Type',supplyLabel(item.type,i18n))+pair('First used override',item.first_used_override);
     body+=pair('Notes',item.notes);
   }
-  if(item)body+=pair('Source',entrySource(item));
+  if(item)body+=pair('Source',sourceLabel(entrySource(item),item,i18n));
   return `<dialog id="view-detail-dialog"${staticOpen?' open class="static-dialog"':''} aria-labelledby="view-detail-title">${banner(data.view_context)}<div class="dialog-heading"><h2 id="view-detail-title">${title}</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div>${titleLines(data,valueSources(data,[item]))}<dl class="view-details">${body}</dl></dialog>`;
 }

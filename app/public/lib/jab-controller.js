@@ -11,6 +11,7 @@ import { parseDecimal, fillAmount } from './decimal.js';
 import { amountText } from './amount-field.js';
 import { dueOccurrences, matchLimit } from './due.js';
 import { formatDay, formatClock } from './time.js';
+import { english } from './i18n/translator.js';
 
 export function bindSiteManagement(dialog,{navigate,confirmLeave=message=>confirm(message)}={}) {
   bindManagement(dialog,'[data-manage-sites]','sites',navigate,confirmLeave);
@@ -120,7 +121,7 @@ export function plannedDose(data,fields,now) {
     // The same entered instant and time rule as addition(), without needing a dose.
     at=jabTiming({occurred_at:entryInstant(undefined,fields,{...data.settings,timezone:fields.timezone??data.settings.timezone})},null,data.settings,now).at;
   }catch(error){
-    if(error.message===FUTURE_LOG_ERROR)return null;
+    if(timeErrorCode(error)==='future_log')return null;
     /* Incomplete date or time: shown unticked. */
   }
   const o=due[0];
@@ -149,10 +150,16 @@ export function plannedDoseLink(form,fields,next) {
 // 438a: the inline error on the time field when a dose is more than an hour
 // ahead. "Plan" opens the Plan page (app.js closes the dialog first).
 export const TIME_ERROR_ID='jab-time-error';
-export const futureErrorHTML=()=>`<p class="form-error" id="${TIME_ERROR_ID}" role="alert">${e(FUTURE_LOG_ERROR).replace(/Plan\.$/,'<a href="#plan" data-plan-link>Plan</a>.')}</p>`;
+// Two refusals belong on the time field. What is shown comes from the catalog by code. The
+// server's answer has no code yet (round 4): it is one of the two sentences in jab-flow.js,
+// which it sends as they are, and this is the one place that reads them.
+const TIME_ERRORS={[FUTURE_LOG_ERROR]:'future_log',[EDIT_TIME_ERROR]:'edit_time'};
+export const timeErrorCode=error=>error?.code&&Object.values(TIME_ERRORS).includes(error.code)?error.code:TIME_ERRORS[typeof error==='string'?error:error?.message]??null;
+// The catalog's apostrophes are written as this message always was.
+export const futureErrorHTML=(i18n=english)=>`<p class="form-error" id="${TIME_ERROR_ID}" role="alert">${i18n.th('errors.futureLog',{plan:text=>`<a href="#plan" data-plan-link>${text}</a>`}).replaceAll("'",'&#39;')}</p>`;
 // 451a: Edit dose's own time error, in the same place, without the Plan link.
-export const editTimeErrorHTML=()=>`<p class="form-error" id="${TIME_ERROR_ID}" role="alert">${e(EDIT_TIME_ERROR)}</p>`;
-export const isTimeError=message=>message===FUTURE_LOG_ERROR||message===EDIT_TIME_ERROR;
+export const editTimeErrorHTML=({t}=english)=>`<p class="form-error" id="${TIME_ERROR_ID}" role="alert">${e(t('errors.editTime'))}</p>`;
+export const isTimeError=error=>timeErrorCode(error)!==null;
 const visibleTime=form=>form.querySelector('.time-input input');
 // Nothing to do unless the error is shown (an element with remove()).
 export function clearTimeError(form) {
@@ -164,9 +171,9 @@ export function clearTimeError(form) {
   if(ids.length)input.setAttribute('aria-describedby',ids.join(' '));else input.removeAttribute('aria-describedby');
 }
 // Shown under the date and time, before the planned-time line, and announced.
-export function showTimeError(form,message=FUTURE_LOG_ERROR) {
+export function showTimeError(form,error=FUTURE_LOG_ERROR,i18n=english) {
   clearTimeError(form);
-  form.querySelector('[data-clock-question]').insertAdjacentHTML('afterend',message===EDIT_TIME_ERROR?editTimeErrorHTML():futureErrorHTML());
+  form.querySelector('[data-clock-question]').insertAdjacentHTML('afterend',timeErrorCode(error)==='edit_time'?editTimeErrorHTML(i18n):futureErrorHTML(i18n));
   const input=visibleTime(form);if(!input)return;
   input.setAttribute('aria-invalid','true');
   input.setAttribute('aria-describedby',[...(input.getAttribute('aria-describedby')??'').split(' ').filter(Boolean),TIME_ERROR_ID].join(' '));

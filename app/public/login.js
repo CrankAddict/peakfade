@@ -21,7 +21,7 @@ function show(step) {
   if (widget !== null) window.turnstile?.remove(widget);
   widget = null; token = '';
   root.innerHTML = renderLogin({ step, email, siteKey });
-  document.title = pageTitle(root.querySelector('h1')?.textContent);
+  document.title = pageTitle(root.querySelector('h1')?.textContent, step === 'email' ? 'login' : '');
   if (step === 'email') mountCheck();
   root.querySelector('input').focus();
 }

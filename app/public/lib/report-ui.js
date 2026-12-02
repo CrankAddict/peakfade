@@ -5,9 +5,11 @@ import { mg, keepMg, escapeHTML as e, amountWithUnit } from './chart.js';
 import { levelText } from './catalog.js';
 import { BRAND } from './brand.js';
 import { DAY } from './engine.js';
-import { formatClock, countText, localParts } from './time.js';
+import { formatClock, localParts, dateFormat, numberFormat, listFormat } from './time.js';
+import { english } from './i18n/translator.js';
+import { routeLabel, severityLabel } from './i18n/labels.js';
 import { addDays, dateDistance, localDate, validDate } from './planner.js';
-import { kgToUnit, SEVERITIES } from './logs.js';
+import { kgToUnit } from './logs.js';
 import { formatWeightChange } from './logs-ui.js';
 import { recapDate } from './recap.js';
 import { readableZone, shortZone } from './entry-time.js';
@@ -33,15 +35,16 @@ export const BODY_NOTE="HRV and resting heart rate are compared with the person'
 // The timeline is drawn at two widths and CSS shows one: print and wide screens, or phones.
 export const WIDE=700,NARROW=320;
 
-const number=value=>Number(value.toFixed(3)).toLocaleString('en-GB',{maximumFractionDigits:3});
+const number=value=>numberFormat({maximumFractionDigits:3}).format(Number(value.toFixed(3)));
 const doseText=(amount,unit)=>mg(number(amount),unit);
-const shortDay=day=>new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'numeric',month:'short'}).format(new Date(day+'T12:00:00Z'));
-const shortYear=day=>new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'2-digit'}).format(new Date(day+'T12:00:00Z'));
-const weekday=day=>new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',weekday:'long'}).format(new Date(day+'T12:00:00Z'));
+const shortDay=day=>dateFormat({timeZone:'UTC',day:'numeric',month:'short'}).format(new Date(day+'T12:00:00Z'));
+const shortYear=day=>dateFormat({timeZone:'UTC',day:'numeric',month:'short',year:'2-digit'}).format(new Date(day+'T12:00:00Z'));
+const weekday=day=>dateFormat({timeZone:'UTC',weekday:'long'}).format(new Date(day+'T12:00:00Z'));
 export const rangeText=(from,to)=>from===to?recapDate(from):`${from.slice(0,4)===to.slice(0,4)?shortDay(from):recapDate(from)} to ${recapDate(to)}`;
 const weightText=(kg,unit)=>amountWithUnit(kgToUnit(kg,unit).toFixed(1),unit);
 const percentText=value=>`${value>0?'+':''}${Number(value.toFixed(1))===0?'0.0':value.toFixed(1)}%`;
-const spanText=days=>days<14?countText(days,'day'):countText(Math.floor(days/7),'week');
+const i18nFor=model=>model.i18n??english;
+const spanText=(days,{tn})=>days<14?tn('counts.day',days):tn('counts.week',Math.floor(days/7));
 // Every time in the report uses formatClock, as Overview, Plan and All entries do ("7:30 am").
 const stamp=(at,settings)=>`${recapDate(localDate(at,settings.timezone))}, ${formatClock(at,settings)}`;
 const clockText=(time,settings)=>formatClock(Date.parse(`2000-01-01T${time}:00Z`),{timezone:'UTC',time_format:settings.time_format});
@@ -237,7 +240,7 @@ const KEY=[['taken','Taken',symbol(dot(8,6,2.6))],['missed','Not logged',symbol(
 export function renderKeyFor(used,model,settings,{group=false}={}){
   const items=KEY.filter(([key])=>used.has(key)).map(([,text,shape])=>`<span>${shape}${e(text)}</span>`).join('');
   const notes=[used.has('level')?LEVEL_NOTE:'',used.has('weekly')?(group?'Each mark is one week.':'Side effects and body data: each mark is one week.'):'',used.has('dense')?'Daily doses are not marked one by one.':'',
-    used.has('more')?`${countText(model.effects.rows.length-EFFECT_ROWS,'more side effect')} in the table below.`:''].filter(Boolean).join(' ');
+    used.has('more')?`${i18nFor(model).tn('counts.moreSideEffect',model.effects.rows.length-EFFECT_ROWS)} in the table below.`:''].filter(Boolean).join(' ');
   return `<div class="report-key">${items}</div>${notes?`<p class="fine">${e(notes)}</p>`:''}`;
 }
 // A phone's timeline: one graph per row group, each with its own dates and its part of the key.
@@ -308,12 +311,12 @@ function table(heads,rows){
 }
 const section=(id,title,content)=>content?`<section class="report-section" data-report-section="${id}"><h3>${e(title)}</h3>${content}</section>`:'';
 const fact=(title,value,...fine)=>`<div><dt>${e(title)}</dt><dd>${value}</dd>${fine.filter(Boolean).map(text=>`<dd class="fine">${text}</dd>`).join('')}</div>`;
-export function scheduleText(plan,settings){
+export function scheduleText(plan,settings,{tn}=english){
   const time=clockText(plan.local_time,settings),zone=plan.timezone&&plan.timezone!==settings.timezone?` (${readableZone(plan.timezone)})`:'';
   const names=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-  const rule=plan.rule==='interval'?(plan.interval_days===1?'Every day':`Every ${plan.interval_days} days${plan.interval_days%7===0?` (${weekday(plan.start_date)})`:''}`):
-    plan.rule==='weekdays'?`Every ${new Intl.ListFormat('en-GB',{style:'long',type:'conjunction'}).format([...plan.weekdays].sort((a,b)=>(a+6)%7-(b+6)%7).map(i=>names[i]))}`:
-    `On ${countText(plan.dates.length,'chosen date')}`;
+  const rule=plan.rule==='interval'?`${tn('counts.everyDays',plan.interval_days)}${plan.interval_days%7===0?` (${weekday(plan.start_date)})`:''}`:
+    plan.rule==='weekdays'?`Every ${listFormat({style:'long',type:'conjunction'},settings.locale).format([...plan.weekdays].sort((a,b)=>(a+6)%7-(b+6)%7).map(i=>names[i]))}`:
+    `On ${tn('counts.chosenDate',plan.dates.length)}`;
   return `${rule} at ${time}${zone}`;
 }
 // What the plan itself says about the dose: the amount now and every later step.
@@ -321,19 +324,19 @@ function planDose(plan,today,unit){
   const steps=plan.steps??[],now=[...steps].reverse().find(s=>s.from_date<=today)?.dose??plan.dose;
   return {now:doseText(now,unit),later:steps.filter(s=>s.from_date>today).map(s=>`${doseText(s.dose,unit)} from ${recapDate(s.from_date)}`)};
 }
-const untilText=(plan,settings,now)=>[plan.valid_from_at&&Date.parse(plan.valid_from_at)>now?`from ${recapDate(localDate(Date.parse(plan.valid_from_at),plan.timezone))}`:'',
-  plan.valid_until_at?`until ${recapDate(localDate(Date.parse(plan.valid_until_at),plan.timezone))}`:'',plan.end_date?`until ${recapDate(plan.end_date)}`:'',plan.max_count?`${countText(plan.max_count,'dose')} in all`:''].filter(Boolean).join(', ');
+const untilText=(plan,settings,now,{tn})=>[plan.valid_from_at&&Date.parse(plan.valid_from_at)>now?`from ${recapDate(localDate(Date.parse(plan.valid_from_at),plan.timezone))}`:'',
+  plan.valid_until_at?`until ${recapDate(localDate(Date.parse(plan.valid_until_at),plan.timezone))}`:'',plan.end_date?`until ${recapDate(plan.end_date)}`:'',plan.max_count?`${tn('counts.dose',plan.max_count)} in all`:''].filter(Boolean).join(', ');
 const medicineName=(med,dose='')=>{const substance=med.substance?.name;return `<strong>${e(keepMg(med.label))}${dose}</strong>${substance&&substance!==med.label?`<span class="fine">${e(keepMg(substance))}</span>`:''}`;};
 
 function medicinesTable(model,settings){
-  const {period}=model;
+  const {period}=model,i18n=i18nFor(model);
   if(!model.meds.length)return '';
   const heads=period.current?['Medicine and dose','Schedule','On this dose','Last dose','Next planned']:['Medicine and dose','On this dose','Last dose'];
   return `<div class="report-medicines">${table(heads,model.meds.map(med=>{
     const dose=med.last?` ${doseText(med.last.jab.dose,med.unit)}`:'',step=med.step;
-    const on=step?`${spanText(dateDistance(step.from,period.to)+1)}<span class="fine">Since ${recapDate(step.from)}, ${countText(step.doses.length,'dose')}</span>`:'No dose logged';
+    const on=step?`${e(spanText(dateDistance(step.from,period.to)+1,i18n))}<span class="fine">Since ${recapDate(step.from)}, ${e(i18n.tn('counts.dose',step.doses.length))}</span>`:'No dose logged';
     const last=med.last?e(stamp(med.last.at,settings)):'None logged';
-    const schedule=med.plans.length?med.plans.map(plan=>e(scheduleText(plan,settings))).join('<br>'):'No plan in Peakfade';
+    const schedule=med.plans.length?med.plans.map(plan=>e(scheduleText(plan,settings,i18n))).join('<br>'):'No plan in Peakfade';
     const next=med.next?`${doseText(med.next.dose,med.unit)}<span class="fine">${e(stamp(med.next.at,settings))}</span>`:'None planned';
     return period.current?[medicineName(med,dose),schedule,on,last,next]:[medicineName(med,dose),on,last];
   }))}</div>`;
@@ -346,7 +349,8 @@ function summaryTiles(model,settings){
   }
   if(effects){
     const weeks=period.days.length<=28?'in this period':'in the last 4 weeks of the period';
-    tiles.push(effects.recentDays?fact('Side effects',countText(effects.recentDays,'day'),weeks,e(effects.recent.slice(0,3).map(row=>`${row.label} ${row.days}`).join(', '))):fact('Side effects','0 days',weeks,`${countText(effects.days.size,'day')} in the whole period`));
+    const days=n=>e(i18nFor(model).tn('counts.day',n));
+    tiles.push(effects.recentDays?fact('Side effects',days(effects.recentDays),weeks,e(effects.recent.slice(0,3).map(row=>`${row.label} ${row.days}`).join(', '))):fact('Side effects',days(0),weeks,`${days(effects.days.size)} in the whole period`));
   }
   if(weight){
     const f=weight.facts,rule={first_dose:'first dose',first_weigh_in:'first weigh-in',chosen_date:'the chosen start'}[f.start_rule];
@@ -367,9 +371,10 @@ function summaryTiles(model,settings){
 function planSection(model,settings){
   const {period}=model;if(!period.current||!model.meds.some(med=>med.plans.length))return '';
   const rows=model.meds.flatMap(med=>(med.plans.length?med.plans:[null]).map(plan=>{
-    if(!plan)return [medicineName(med),e(med.route),'No plan in Peakfade','',''];
-    const dose=planDose(plan,period.today,med.unit),until=untilText(plan,settings,period.now);
-    return [medicineName(med),e(med.route),e(scheduleText(plan,settings))+(until?`<span class="fine">${e(until)}</span>`:''),dose.now,dose.later.map(e).join('<br>')];
+    const route=e(routeLabel(med.route,i18nFor(model)));
+    if(!plan)return [medicineName(med),route,'No plan in Peakfade','',''];
+    const dose=planDose(plan,period.today,med.unit),until=untilText(plan,settings,period.now,i18nFor(model));
+    return [medicineName(med),route,e(scheduleText(plan,settings,i18nFor(model)))+(until?`<span class="fine">${e(until)}</span>`:''),dose.now,dose.later.map(e).join('<br>')];
   }));
   if(!rows.length)return '';
   const heads=['Medicine','Route','Schedule','Planned dose','Planned changes'],drop=rows.every(row=>!row[4])?4:5;
@@ -397,39 +402,39 @@ export function clockSpan(rows,settings){
   }
   return span(times);
 }
-const everyText=days=>days===1?'Daily':days===7?'Weekly':`Every ${days} days`;
+const everyText=(days,{tn})=>days===1?'Daily':days===7?'Weekly':tn('counts.everyDays',days);
 // The usual interval of one line, with its range when the gaps differ, and the doses a day when not one.
-export function intervalText({rows,days,gaps}){
+export function intervalText({rows,days,gaps},i18n=english){
   const perDay=days.map(day=>rows.filter(row=>row.day===day).length),low=Math.min(...perDay),high=Math.max(...perDay);
   const daily=high===1?'':low===high?`${high} a day`:`${low} to ${high} a day`;
   if(!gaps.length)return daily;
   const least=Math.min(...gaps),most=Math.max(...gaps),sorted=[...gaps].sort((a,b)=>a-b),middle=sorted[Math.floor((sorted.length-1)/2)];
-  const every=least===most?(daily&&least===1?'':everyText(least)):`${everyText(middle)}, ${least} to ${most} days apart`;
+  const every=least===most?(daily&&least===1?'':everyText(least,i18n)):`${everyText(middle,i18n)}, ${least} to ${most} days apart`;
   return [every,daily].filter(Boolean).join(', ');
 }
 // Every site of one line in the order first used, with its number of doses where one came back.
-function siteText(rows){
-  const counts=new Map();for(const row of rows){const site=row.site||'Not recorded';counts.set(site,(counts.get(site)??0)+1);}
-  if(counts.size===1){const [site]=counts.keys();return site==='Not recorded'?'':site;}
+function siteText(rows,i18n){
+  const counts=new Map();for(const row of rows){const site=row.oral?routeLabel('By mouth',i18n):row.site;counts.set(site,(counts.get(site)??0)+1);}
+  if(counts.size===1){const [site]=counts.keys();return site;}
   const once=[...counts.values()].every(n=>n===1);
-  return [...counts].map(([site,n])=>once?site:`${site} ${n}`).join(', ');
+  return [...counts].map(([site,n])=>{const name=site||'Not recorded';return once?name:`${name} ${n}`;}).join(', ');
 }
-function doseStatus(group,period,settings){
+function doseStatus(group,period,settings,{tn}){
   const [first]=group.rows,single=group.rows.length===1;
   if(group.kind==='moved')return e(`Moved to ${stamp(first.movedTo,settings)}`);
   const parts=[STATUS[group.kind]];
-  if(group.after!=null)parts.push(`${countText(group.after,'day')} after the previous dose`);
+  if(group.after!=null)parts.push(`${tn('counts.day',group.after)} after the previous dose`);
   for(const row of group.rows)if(row.movedFrom)parts.push(single?`moved from ${recapDate(row.movedFrom)}`:`${recapDate(row.day)} moved from ${recapDate(row.movedFrom)}`);
-  const noted=group.rows.filter(row=>row.noted).length,fine=[group.open==null?'':`No dose in the ${countText(group.open,'day')} to ${recapDate(period.to)}`,noted?`${noted} with a note (see Notes)`:''].filter(Boolean);
+  const noted=group.rows.filter(row=>row.noted).length,fine=[group.open==null?'':`No dose in the ${tn('counts.day',group.open)} to ${recapDate(period.to)}`,noted?`${noted} with a note (see Notes)`:''].filter(Boolean);
   return e(parts.join(', '))+fine.map(text=>`<span class="fine">${e(text)}</span>`).join('');
 }
 function doseRows(model,settings,names){
   if(!model.groups.length)return '';
-  const heads=['Dates','Medicine','Amount','Doses','Interval','Injection sites','Status'],site=model.groups.some(group=>group.rows.some(row=>row.site));
+  const heads=['Dates','Medicine','Amount','Doses','Interval','Injection sites','Status'],site=model.groups.some(group=>group.rows.some(row=>row.site||row.oral)),i18n=i18nFor(model);
   const rows=model.groups.map(group=>{
     const {rows,from,to}=group,name=names(group)??group.label;
     const dates=rows.length===1?e(stamp(rows[0].at,settings)):`${rangeText(from,to)}<span class="fine">${e(clockSpan(rows,settings))}</span>`;
-    return [dates,e(keepMg(name)),doseText(group.dose,group.unit),String(rows.length),e(intervalText(group)),group.kind==='taken'?e(keepMg(siteText(rows))):'',doseStatus(group,model.period,settings)];
+    return [dates,e(keepMg(name)),doseText(group.dose,group.unit),String(rows.length),e(intervalText(group,i18n)),group.kind==='taken'?e(keepMg(siteText(rows,i18n))):'',doseStatus(group,model.period,settings,i18n)];
   });
   const keep=row=>site?row:row.filter((_,i)=>i!==5);
   return table(keep(heads),rows.map(keep))+(model.groups.some(group=>group.rows.length>1)?`<p class="fine">${GROUPS_NOTE}</p>`:'');
@@ -456,7 +461,7 @@ function weightSection(model,settings){
     w.days.length>1?fact('End of period',weightText(w.last.kg,unit),recapDate(w.last.day)):'',
     w.change==null?'':fact('Change',e(formatWeightChange(w.change,unit)),percentText(w.percent)),
     w.average.kg==null?'':fact('7-day average',weightText(w.average.kg,unit),`Weigh-ins on ${w.average.count} of the last 7 days`),
-    fact('Weigh-ins',countText(w.days.length,'day')),
+    fact('Weigh-ins',e(i18nFor(model).tn('counts.day',w.days.length))),
   ].join('')}</dl>`;
 }
 function afterText(row){
@@ -469,23 +474,23 @@ function afterText(row){
 function effectsSection(model){
   if(!model.effects)return '';
   const after=model.effects.rows.map(afterText),any=after.some(Boolean),heads=['Side effect','Days logged','Strongest',...(any?['Days after a dose (times)']:[])];
-  return table(heads,model.effects.rows.map((row,i)=>[e(keepMg(row.label)),String(row.days.size),row.strongest?SEVERITIES[row.strongest-1]:'Not recorded',...(any?[e(after[i])]:[])]));
+  return table(heads,model.effects.rows.map((row,i)=>[e(keepMg(row.label)),String(row.days.size),row.strongest?e(severityLabel(row.strongest,i18nFor(model))):'Not recorded',...(any?[e(after[i])]:[])]));
 }
 const lower=text=>text.charAt(0).toLowerCase()+text.slice(1);
 function feelingsSection(model){
   return model.feelings.length?table(['Rating','Days recorded','Answers'],model.feelings.map(row=>[e(row.label),String(row.recorded),
-    e(row.counts.filter(c=>c.days).map((c,i)=>`${i?lower(c.phrase):c.phrase} on ${countText(c.days,'day')}`).join(', '))])):'';
+    e(row.counts.filter(c=>c.days).map((c,i)=>`${i?lower(c.phrase):c.phrase} on ${i18nFor(model).tn('counts.day',c.days)}`).join(', '))])):'';
 }
 function bodySection(model){
   const b=model.body;if(!b)return '';
   const off=m=>!(m.off+m.far)?'None':m.metric==='sleep_hours'?`${m.off+m.far} under 7 h${m.far?`, ${m.far} of them under 5 h`:''}`:[m.off?`${m.off} ${m.metric==='hrv'?'low':'high'}`:'',m.far?`${m.far} very ${m.metric==='hrv'?'low':'high'}`:''].filter(Boolean).join(', ');
   const normal=m=>{if(m.metric==='sleep_hours')return '';const p=m.points.findLast(p=>p.normal!=null);return p?metricValue(m.metric,p.normal,1):'Needs 3 values';};
   const rows=b.metrics.map(m=>[e(metricLabel(m)),`${m.count} of ${model.period.days.length}`,metricValue(m.metric,m.mean,1),`${metricValue(m.metric,m.min)} to ${metricValue(m.metric,m.max)}`,normal(m),off(m)]);
-  const total=b.counts.good+b.counts.watch+b.counts.strain,status=total?`<p><strong>${BODY_STATUS_NAME}:</strong> ${[['Good',b.counts.good],['Watch',b.counts.watch],['Strain',b.counts.strain]].filter(([,n])=>n).map(([word,n])=>`${word} on ${countText(n,'day')}`).join(', ')}.</p>`:'';
+  const total=b.counts.good+b.counts.watch+b.counts.strain,status=total?`<p><strong>${BODY_STATUS_NAME}:</strong> ${[['Good',b.counts.good],['Watch',b.counts.watch],['Strain',b.counts.strain]].filter(([,n])=>n).map(([word,n])=>`${word} on ${e(i18nFor(model).tn('counts.day',n))}`).join(', ')}.</p>`:'';
   return table(['Measurement','Days','Average','Lowest to highest','Own 7-day normal, latest','Days off normal'],rows)+status+`<p class="fine">${BODY_NOTE}${b.sdnn?' '+SDNN_SIGNAL_NOTE:''}</p>`;
 }
 function notesSection(model,settings){
-  return model.notes.length?`<dl class="report-notes">${model.notes.map(n=>`<div><dt>${e(n.at==null?recapDate(n.day):stamp(n.at,settings))} · ${e(keepMg(n.title))}${n.dose==null?'':` ${doseText(n.dose,n.unit)}${n.site&&n.site!=='By mouth'?` · ${e(keepMg(n.site))}`:''}`}</dt><dd class="notes">${e(keepMg(n.text.trim()))}</dd></div>`).join('')}</dl>`:'';
+  return model.notes.length?`<dl class="report-notes">${model.notes.map(n=>`<div><dt>${e(n.at==null?recapDate(n.day):stamp(n.at,settings))} · ${e(keepMg(n.title))}${n.dose==null?'':` ${doseText(n.dose,n.unit)}${n.site?` · ${e(keepMg(n.site))}`:''}`}</dt><dd class="notes">${e(keepMg(n.text.trim()))}</dd></div>`).join('')}</dl>`:'';
 }
 // The space between the two lines counts in print, where report.css sets them on one line.
 const reportFooter=()=>`<div class="report-footer"><p>${REPORT_FOOTER}</p> <p>${REPORT_MADE}</p></div>`;

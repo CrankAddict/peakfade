@@ -1,4 +1,5 @@
-// The string catalog's checks (i18n-1), shared by test/i18n.test.mjs and later rounds.
+// The string catalog's checks (i18n-1, i18n-2), shared by test/i18n.test.mjs, test/i18n-codes.test.mjs
+// and later rounds.
 // Each returns its problems as text; an empty list means the check passes.
 import { EN } from '../public/lib/i18n/en/index.js';
 const isPlural=entry=>entry!==null&&typeof entry==='object';
@@ -76,6 +77,28 @@ const LETTERS=Object.fromEntries([...'abcdefghijklmnopqrstuvwxyz'].map((c,i)=>[c
 const accent=c=>LETTERS[c]??(LETTERS[c.toLowerCase()]?.toUpperCase()??c);
 export const pseudoText=text=>text.split(/(<\/?[a-z][A-Za-z]*>|\{[a-z][A-Za-z]*\})/).map((part,i)=>i%2?part:[...part].map(accent).join('')).join('')+'ō'.repeat(Math.ceil(text.length*.35));
 export const pseudoCatalog=(catalog=EN)=>Object.fromEntries(Object.entries(catalog).map(([key,entry])=>[key,isPlural(entry)?Object.fromEntries(Object.entries(entry).map(([form,text])=>[form,pseudoText(text)])):pseudoText(entry)]));
+// The places in the code that act on a text instead of a code (i18n-2): an error's or a server's
+// sentence, the text of an element, a word inside markup. An allowed place is named with the line's
+// own start, so it cannot grow unseen.
+const ACTS=[
+  ['an error text is compared',/\w(?:\?\.|\.)message\s*(?:===|!==)/],
+  ['an error text is compared',/(?:===|!==)\s*\w+(?:\?\.|\.)message\b/],
+  ['an error text is searched',/\.(?:test|exec)\(\s*\w+(?:\?\.|\.)message\b|\w(?:\?\.|\.)message(?:\?\.|\.)(?:includes|startsWith|endsWith|match|search|indexOf)\(/],
+  ['an element\'s text is compared',/\b(?:textContent|innerText|nodeValue)\s*(?:===|!==)/],
+  ['an element\'s text is searched',/\.(?:test|exec)\(\s*[\w.?]+\.(?:textContent|innerText|nodeValue)\)|\b(?:textContent|innerText|nodeValue)(?:\?\.|\.)(?:includes|startsWith|endsWith|match|search|indexOf)\(/],
+  ['words in markup are replaced',/\.replace(?:All)?\(\s*(['"`])(?:(?!\1).)*>[A-Z][a-z]+(?:(?!\1).)*\1/],
+  ['words in markup are replaced',/\.replace(?:All)?\(\s*(['"])[A-Z][a-z]+[^'"<=]*\1/],
+  ['words in a text are replaced',/\.replace(?:All)?\(\/(?:[^/\\]|\\.)*\b[A-Z][a-z]{3,}\b(?:[^/\\]|\\.)*\/[a-z]*\s*,/],
+  ['a word list is compared with a text',/\[\s*'[A-Z][a-z]+(?: [a-z]+)*'(?:\s*,\s*'[A-Z][a-z]+(?: [a-z]+)*')*\s*\]\.includes\((?:body|text|label|title|heading)\)/],
+];
+export function textLogic(sources,allowed=[]) {
+  const problems=[];
+  for(const [file,source] of Object.entries(sources))for(const line of source.split('\n')) {
+    if(/^\s*\/\//.test(line)||allowed.some(([name,start])=>name===file&&line.trim().startsWith(start)))continue;
+    for(const [what,pattern] of ACTS)if(pattern.test(line))problems.push(`${what} in ${file}: ${pattern.exec(line)[0].slice(0,60)}`);
+  }
+  return [...new Set(problems)];
+}
 // The English words a reader or a screen reader still meets on a page: text and the text
 // attributes, without `data` (what people typed, medicine facts, stored words, units, addresses).
 const ATTRIBUTES=/\s(?:aria-label|aria-description|placeholder|title|alt)="([^"]*)"/g;

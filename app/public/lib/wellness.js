@@ -1,5 +1,6 @@
 import { escapeHTML as e } from './chart.js';
 import { localDate, validDate } from './planner.js';
+import { dateFormat } from './time.js';
 import { parseDecimal, decimalMark, decimalText } from './decimal.js';
 import { renderCheckIns,renderCheckInHistory } from './check-ins-ui.js';
 import { renderWeight,weightEntryList } from './logs-ui.js';
@@ -10,12 +11,14 @@ import { metricText,sleepParts,automaticSourceHint } from './metric-ui.js';
 import { signalGridView } from './recap-ui.js';
 import { garminOn,isGarmin,hasCycle,renderCyclePanel } from './garmin-ui.js';
 import { detailSource,intervalsValue,valueSources,titleLines } from './intervals-ui.js';
+import { english } from './i18n/translator.js';
+import { i18nOf } from './i18n/labels.js';
 
 export const WELLNESS_METRICS=Object.freeze(['resting_hr','hrv','sleep_hours']);
 export const WELLNESS_BOUNDS=Object.freeze({resting_hr:{min:1,max:300,unit:'bpm'},hrv:{min:0,max:1000,unit:'ms'},sleep_hours:{min:0,max:24,unit:'h'}});
 export const HRV_HELP='Apple Health shows SDNN. Garmin, Oura, Whoop and Polar show RMSSD.';
 const metricName=metric=>metric==='hrv'?'HRV':METRIC_LABELS[metric].toLowerCase();
-const dateText=day=>new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
+const dateText=day=>dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
 export function wellnessValues(data){
   return [...new Map([...(data.wellness_values??[]),...(data.daily_metric_values??[])].filter(row=>WELLNESS_METRICS.includes(row.metric)&&(data.api_enabled!==false||row.source_kind==='manual'||garminOn(data)&&isGarmin(row)||intervalsValue(data,row))).map(row=>[row.id,row])).values()]
     .sort((a,b)=>b.local_date.localeCompare(a.local_date)||b.id.localeCompare(a.id));
@@ -80,7 +83,12 @@ export function wellnessPayload(data,metric,fields,item=null,now=Date.now()){
   if(metric==='hrv'&&!['SDNN','RMSSD'].includes(type))throw new Error('Choose SDNN or RMSSD.');
   return {metric,date,timezone,value,unit:bounds.unit,...(metric==='hrv'?{type}:{})};
 }
-const friendlyError=error=>({'manual metric exists':'A Manual value is already saved for this day. Edit it in Wellness.','hrv type conflict':'The Manual source uses a different HRV type. Keep that type or contact Support.','measurement identity changed':'The date or time zone changed. Reload Wellness before editing.','state changed':'Measurements changed. Reload Wellness before saving.'}[error.message]??error.message);
+// The server names these refusals by their code, written with spaces (worker.js, daily-metrics).
+const METRIC_ERRORS={manual_metric_exists:'errors.metric.manualExists',hrv_type_conflict:'errors.metric.hrvType',measurement_identity_changed:'errors.metric.identity',state_changed:'errors.metric.changed'};
+export function metricError(error,{t}=english) {
+  const code=[error.code,String(error.message).replaceAll(' ','_')].find(name=>Object.hasOwn(METRIC_ERRORS,name??''));
+  return code?t(METRIC_ERRORS[code]):error.message;
+}
 export function openWellness(metric,{data,dialogRoot,api,load,message,canSubmit=()=>true},item=null){
   if(data.view_context||!canSubmit())return;
   dialogRoot.innerHTML=renderWellnessForm(data,{metric,item});
@@ -94,7 +102,7 @@ export function openWellness(metric,{data,dialogRoot,api,load,message,canSubmit=
       const payload=wellnessPayload(data,metric,Object.fromEntries(new FormData(form)),item);
       await api('daily-metrics'+(item?'/'+encodeURIComponent(item.id):''),item?'PUT':'POST',payload);
       dialog.close();await load();message('Measurement saved.');
-    }catch(error){form.querySelector('[role="alert"]').textContent=friendlyError(error);busy=false;button.disabled=false;}
+    }catch(error){form.querySelector('[role="alert"]').textContent=metricError(error,i18nOf(data));busy=false;button.disabled=false;}
   });
   dialog.showModal();
 }

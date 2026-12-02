@@ -1,5 +1,7 @@
 // i18n-1: the string catalog. English is the only language; the checks run for every
 // language folder there is, and a test-only pseudo-language proves the converted areas.
+// i18n-2: the stored words, counts and error texts are catalog texts too; what the app does
+// with the codes behind them is in test/i18n-codes.test.mjs.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -15,10 +17,12 @@ import { profileSettings, weightRecency } from '../public/lib/logs-ui.js';
 import { REFERENCE } from '../public/lib/reference.js';
 import { settingsLayoutFixture } from '../scripts/settings-layout-fixtures.mjs';
 import { catalogProblems, leftoverEnglish, pluralForms, pseudoCatalog, pseudoText, usageProblems } from './i18n-check.mjs';
+import { codePages, mixedPages } from './i18n-pages.mjs';
 
 const at=path=>new URL(path,import.meta.url),read=path=>readFileSync(at(path),'utf8');
 const listJs=dir=>readdirSync(at(dir),{recursive:true}).map(name=>name.replaceAll('\\','/')).filter(name=>name.endsWith('.js')).sort();
-const sources=Object.fromEntries(listJs('../public/').filter(name=>!name.startsWith('lib/i18n/')).map(name=>[name,read('../public/'+name)]));
+// The labels of the stored words name their keys, as the app's other code does.
+const sources=Object.fromEntries(listJs('../public/').filter(name=>!name.startsWith('lib/i18n/')||name==='lib/i18n/labels.js').map(name=>[name,read('../public/'+name)]));
 const languages=readdirSync(at('../public/lib/i18n/'),{withFileTypes:true}).filter(entry=>entry.isDirectory()).map(entry=>entry.name);
 const has=(problems,pattern)=>assert.ok(problems.some(problem=>pattern.test(problem)),`${pattern} in ${JSON.stringify(problems)}`);
 
@@ -52,6 +56,8 @@ test('No language is kept anywhere: translators are separate and frozen, and sha
   // The server names no catalog, and the modules the website copies import none.
   for(const name of listJs('../server/'))assert.doesNotMatch(read('../server/'+name),/i18n/,name);
   for(const name of ['engine','chart','time','catalog','planner','logs','check-ins','entry-time','decimal','reference'])assert.doesNotMatch(read(`../public/lib/${name}.js`),/from '[^']*i18n/,name);
+  // The locale of dates and numbers comes with the translator; English keeps British English.
+  assert.equal(english.locale,'en-GB');assert.equal(createTranslator('es',{}).locale,'es');assert.equal(createTranslator('es',{},'es-MX').locale,'es-MX');
 });
 
 test('The check passes: keys, placeholders, tags and plural forms of every language, and the code against English',async()=>{
@@ -106,9 +112,10 @@ test('The check fails for each fault in the code: unknown, unused and computed k
   assert.notEqual(bare,sources[medication]);has(usageProblems({...sources,[medication]:bare}),/^no tags for medicines\.form\.unitFixed in lib\/medication-ui\.js$/);
 });
 
-// What is not text on these pages: brand and address, unit symbols, the stored words of
-// round 2, and dates, which are formatting. Fixture names are Greek, so they are not English.
-const DATA=['Peakfade','support@peakfade.com','Injection','By mouth','mg','IU','kg','lb','Nov'];
+// What is not text on these pages: brand and address, and unit symbols. Since round 2 the stored
+// words (Injection, By mouth) are catalog texts and dates follow the translator's locale. Fixture
+// names are Greek, so they are not English; so is the pseudo-language's locale.
+const DATA=['Peakfade','support@peakfade.com','mg','IU','kg','lb'],LOCALE='el';
 const NOW=Date.parse('2026-12-01T12:00:00Z');
 const entry={id:'x',builtIn:false,name:'Ψι',route:'Injection',halfLife:5,tmax:1,F:.5,status:'Ωμ',checked:'2026-11-25',sourceText:'Πηγή.',warning:'Προσοχή.',sources:[{name:'Φι',url:'https://example.test/'}]};
 const substances=[
@@ -166,19 +173,26 @@ function pages(i18n) {
     'Medicine search':['','anastrozole','testosterone','semaglutide','zzzz'].map(query=>renderReferenceAdd({query,i18n})).join(''),
     'Medicine search, picked':renderReferenceSearch({picked:entry,i18n})+renderReferenceSearch({picked:{...entry,builtIn:true},i18n})+referenceSource(entry,i18n),
     'Medicine search, live':searchMessages(i18n),
+    ...codePages(i18n),
   };
 }
-// Medicine facts, allowed on the search pages alone: names, aliases, status and source texts.
-const FACTS=REFERENCE.flatMap(item=>[item.name,...item.terms,item.status,item.sourceText,item.warning,...item.sources.map(source=>source.name)]).filter(Boolean);
+// Medicine facts, allowed on the search pages alone: names, aliases and source texts. The status is a label since round 2.
+const FACTS=REFERENCE.flatMap(item=>[item.name,...item.terms,item.sourceText,item.warning,...item.sources.map(source=>source.name)]).filter(Boolean);
 const left=(html,name='')=>leftoverEnglish(html,name.startsWith('Medicine search')?[...DATA,...FACTS]:DATA);
 
 test('Pseudo-language: the converted areas hold no literal English, and every key is drawn',()=>{
-  const pseudo=createTranslator('xx',pseudoCatalog()),drawn=new Set();
-  const recording=Object.freeze({lang:'xx',...Object.fromEntries(['t','th','tn'].map(name=>[name,(key,...rest)=>{drawn.add(key);return pseudo[name](key,...rest);}]))});
+  const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=new Set();
+  const recording=Object.freeze({lang:'xx',locale:LOCALE,...Object.fromEntries(['t','th','tn'].map(name=>[name,(key,...rest)=>{drawn.add(key);return pseudo[name](key,...rest);}]))});
   for(const [name,html] of Object.entries(pages(recording))) {
     assert.deepEqual(left(html,name),[],name);
     assert.doesNotMatch(html,/\{[a-z][A-Za-z]*\}|undefined|\[object|NaN/,name+': every placeholder is filled');
     assert.ok(html.includes('ō'),name+' is drawn from the catalog');
+  }
+  // Pages whose other text waits for its own round: the stored words and counts on them come from
+  // the catalog already. Which words, and where, is checked in test/i18n-codes.test.mjs.
+  for(const [name,html] of Object.entries(mixedPages(recording))) {
+    assert.doesNotMatch(html,/>[^<]*\{(?:count|unit|what)\}|undefined|\[object|NaN/,name+': every placeholder is filled');
+    assert.ok(html.includes('ō'),name+' draws its codes from the catalog');
   }
   assert.deepEqual(Object.keys(EN).filter(key=>!drawn.has(key)),[],'every catalog text is on one of these pages');
   // About 35% longer.
@@ -187,18 +201,24 @@ test('Pseudo-language: the converted areas hold no literal English, and every ke
 });
 test('Pseudo-language controls: a removed key, a leftover literal, an attribute and an English part are all found',()=>{
   const {['settings.profile.save']:gone,...missing}=pseudoCatalog();assert.ok(gone);
-  assert.deepEqual(left(pages(createTranslator('xx',missing))['General']),['Save','profile'],'the fallback is English, so a removed key shows');
-  const pseudo=createTranslator('xx',pseudoCatalog()),drawn=pages(pseudo);
+  assert.deepEqual(left(pages(createTranslator('xx',missing,LOCALE))['General']),['Save','profile'],'the fallback is English, so a removed key shows');
+  const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=pages(pseudo);
   const put=(page,key,literal)=>{const text=pseudo.th(key);assert.ok(drawn[page].includes(text),key);return drawn[page].replace(text,literal);};
   assert.deepEqual(left(put('Medicines','medicines.sites.add','Add site')),['Add','site']);
   assert.deepEqual(left(put('shell, signed in','shell.menu.label','Main navigation')),['Main','navigation'],'a text attribute counts');
   assert.deepEqual(left(drawn['Custom medicine form'].replace('placeholder','title').replace('<input','<input placeholder="Name it"')),['Name','it']);
+  // i18n-2: a removed label, a stored word shown as it is stored, and a date in British English are found.
+  const {['values.route.byMouth']:oral,...unlabelled}=pseudoCatalog();assert.ok(oral);
+  assert.deepEqual([...new Set(left(pages(createTranslator('xx',unlabelled,LOCALE))['Medicines']))],['By','mouth']);
+  assert.deepEqual(left(put('Stored words','values.phase.rising','Rising')),['Rising']);
+  assert.ok(left(pages(createTranslator('xx',pseudoCatalog(),'en-GB'))['Medicine search, picked'],'Medicine search').includes('Nov'));
+  assert.deepEqual(left(drawn['Medicine search, picked'],'Medicine search'),[]);
   // A part drawn without the translator is English throughout.
   assert.ok(left(profileSettings(fixture(),NOW)).length>20);assert.ok(left(shell('','home')).includes('Logbook'));
   // And English drawn through the catalog is English, so the check does not pass by accident.
   for(const [name,html] of Object.entries(pages(english)))assert.ok(left(html,name).length>0,name);
   // An allowed word does not hide a longer one, and medicine facts are allowed on the search pages alone.
-  assert.deepEqual(leftoverEnglish('<p>kgs 5 kg Injections Injection</p>',DATA),['kgs','Injections']);
+  assert.deepEqual(leftoverEnglish('<p>kgs 5 kg Injections Injection</p>',[...DATA,'Injection']),['kgs','Injections']);
   assert.deepEqual(left('<p>Testosterone cypionate</p>'),['Testosterone','cypionate']);assert.deepEqual(left('<p>Testosterone cypionate</p>','Medicine search'),[]);
 });
 test('English is the default everywhere, byte for byte, and the tab pairs keep their shape',()=>{
@@ -210,7 +230,7 @@ test('English is the default everywhere, byte for byte, and the tab pairs keep t
 });
 test('The shell caches and preloads every catalog file under the new version',()=>{
   const files=listJs('../public/lib/i18n/').map(name=>'/lib/i18n/'+name),html=read('../public/index.html');
-  assert.equal(files.length,6);assert.equal(SHELL_PATHS.filter(path=>path.startsWith('/lib/i18n/')).length,6);
+  assert.equal(files.length,10);assert.equal(SHELL_PATHS.filter(path=>path.startsWith('/lib/i18n/')).length,10);
   for(const path of files){assert.ok(SHELL_PATHS.includes(path),path);assert.ok(html.includes(`<link rel="modulepreload" href="${path}">`),path);assert.ok(existsSync(at('../public'+path)));}
   // Test-only: the pseudo-language is not shipped.
   for(const path of files)assert.doesNotMatch(read('../public'+path),/pseudo/i,path);

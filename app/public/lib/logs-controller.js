@@ -10,6 +10,7 @@ import { amountDraft, restoreAmounts } from './amount-field.js';
 import { wellnessClick } from './wellness.js';
 import { activeCheckIn, CHECK_IN_ROWS, saveCheckIn } from './check-ins.js';
 import { bindEffectManagement } from './jab-controller.js';
+import { i18nOf, supplyLabel } from './i18n/labels.js';
 export function profilePayload(fields,settings) {
   const unit=settings.weight_unit??'kg',old=cmToFeetInches(settings.height_cm,2);
   let height_cm=null;
@@ -160,7 +161,7 @@ export function openLog(kind,id,{data,dialogRoot,api,load,message,onEffectSaved,
         unit=nextUnit;amounts={};
         const pack=[...typeSelect.options].find(o=>o.value==='Pack');
         if(unit==='IU'){if(typeSelect.value==='Pack')typeSelect.value='';pack?.remove();}
-        else if(!pack)typeSelect.add(new Option('Pack','Pack'),[...typeSelect.options].find(o=>o.value==='Other'));
+        else if(!pack)typeSelect.add(new Option(supplyLabel('Pack',i18nOf(data)),'Pack'),[...typeSelect.options].find(o=>o.value==='Other'));
       }
       previousType=typeSelect.value;
       const host=form.querySelector('#supply-amounts');

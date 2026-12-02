@@ -11,6 +11,7 @@ import { checkInDay } from './check-ins.js';
 import { RECAP_ROWS, effectKey } from './recap.js';
 import { signalContext, localDater, MIN_REASON, SDNN_RULE } from './wellness-signals.js';
 import { activePlans } from './planner-ui.js';
+import { i18nOf, entryEffect, siteName } from './i18n/labels.js';
 
 export const REPORT_PERIODS=Object.freeze([['4w','Last 4 weeks'],['12w','Last 12 weeks'],['first','Since first dose'],['custom','Custom dates']]);
 const PERIOD_DAYS=Object.freeze({'4w':28,'12w':84});
@@ -57,7 +58,8 @@ export function doseGap(days){
   return dates.length<2?null:median(dates.slice(1).map((day,i)=>dateDistance(dates[i],day)));
 }
 const choiceName=(data,id)=>data.choices?.find(m=>m.id===id)?.name;
-const doseSite=(data,jab)=>jabRoute(data,jab)==='By mouth'?'By mouth':data.sites?.find(s=>s.id===jab.site_id)?.name??'';
+// A dose taken by mouth has no site.
+const doseSite=(data,jab)=>{const oral=jabRoute(data,jab)==='By mouth';return {oral,site:oral?'':siteName(data.sites?.find(s=>s.id===jab.site_id),i18nOf(data))??''};};
 
 // Planned doses of the period that were skipped, moved or not logged. A slot that an unlinked
 // dose matches under the app's own rule (due-match-1) counts as taken, whatever its age.
@@ -175,7 +177,7 @@ function effectsModel(data,period,meds,dateOf){
     const at=Date.parse(entry.occurred_at);if(!Number.isFinite(at)||at>period.asOf)continue;
     const day=dateOf(at);if(day<period.from||day>period.to)continue;
     const key=effectKey(entry);
-    if(!list.has(key))list.set(key,{key,label:(data.effect_types??[]).find(t=>t.id===entry.effect_id)?.name??entry.type??'Side effect',days:new Map(),after:new Map()});
+    if(!list.has(key))list.set(key,{key,label:entryEffect(data,entry)??'Side effect',days:new Map(),after:new Map()});
     const row=list.get(key),severity=[1,2,3].includes(entry.severity)?entry.severity:0;
     row.days.set(day,Math.max(row.days.get(day)??0,severity));
     for(const a of attributeEffect(entry,jabs,period.zone)){
@@ -244,9 +246,9 @@ function weightModel(data,period){
 function notesModel(data,period,meds,dateOf){
   const keys=new Set(meds.map(m=>m.key)),rows=[],add=(day,at,title,text,dose={})=>{if(text?.trim()&&day>=period.from&&day<=period.to&&(at==null||at<=period.asOf))rows.push({day,at,title,text,...dose});};
   // A dose's note names its amount and site, which its grouped line only counts.
-  for(const jab of data.jabs??[]){const at=Date.parse(jab.occurred_at);if(Number.isFinite(at)&&keys.has(substanceOf(jab)))add(dateOf(at),at,choiceName(data,medicationOf(jab))??'Dose',jab.notes,{dose:jab.dose,unit:medicationUnit(data,jab),site:doseSite(data,jab)});}
+  for(const jab of data.jabs??[]){const at=Date.parse(jab.occurred_at);if(Number.isFinite(at)&&keys.has(substanceOf(jab)))add(dateOf(at),at,choiceName(data,medicationOf(jab))??'Dose',jab.notes,{dose:jab.dose,unit:medicationUnit(data,jab),...doseSite(data,jab)});}
   for(const w of data.weights??[])add(weightDate(w,period.zone),w.date_only?null:Date.parse(w.occurred_at),'Weight',w.notes);
-  for(const entry of data.side_effects??[]){const at=Date.parse(entry.occurred_at);if(Number.isFinite(at))add(dateOf(at),at,(data.effect_types??[]).find(t=>t.id===entry.effect_id)?.name??entry.type??'Side effect',entry.notes);}
+  for(const entry of data.side_effects??[]){const at=Date.parse(entry.occurred_at);if(Number.isFinite(at))add(dateOf(at),at,entryEffect(data,entry)??'Side effect',entry.notes);}
   return rows.sort((a,b)=>a.day.localeCompare(b.day)||(a.at??0)-(b.at??0)||a.title.localeCompare(b.title));
 }
 // Everything one report shows. A part without data in the period is null or empty.
@@ -259,7 +261,7 @@ export function reportModel(data,options={},now=Date.now()){
     .map(d=>({...d,day:dateOf(d.at),unit:medicationUnit(data,d.jab)})).sort((a,b)=>a.at-b.at||String(a.jab.id).localeCompare(String(b.jab.id)));
   const planned=plannedRows(data,period,dateOf),moved=new Map((data.occurrence_overrides??[]).filter(o=>o.status==='done'&&o.logged_jab_id&&o.scheduled_at).map(o=>[o.logged_jab_id,o.original_date]));
   const taken=doses.filter(d=>inPeriod(d.day)).map(d=>({kind:'taken',key:d.key,medication_id:medicationOf(d.jab),dose:d.jab.dose,unit:d.unit,at:d.at,day:d.day,
-    site:doseSite(data,d.jab),movedFrom:moved.get(d.jab.id)??null,noted:options.notes===true&&!!d.jab.notes?.trim()}));
+    ...doseSite(data,d.jab),movedFrom:moved.get(d.jab.id)??null,noted:options.notes===true&&!!d.jab.notes?.trim()}));
   const keys=[...new Set([...taken,...planned].map(row=>row.key))].filter(Boolean);
   const label=key=>{
     const names=[...new Set([...taken,...planned].filter(row=>row.key===key).map(row=>choiceName(data,row.medication_id)).filter(Boolean))];
@@ -279,7 +281,7 @@ export function reportModel(data,options={},now=Date.now()){
   const count=kind=>rows.filter(row=>row.kind===kind).length;
   const weight=weightModel(data,period),body=bodyModel(data,period),effects=effectsModel(data,period,meds,dateOf),feelings=feelingsModel(data,period);
   const levels=meds.map(med=>levelModel(med,period)).filter(Boolean),notes=options.notes?notesModel(data,period,meds,dateOf):[];
-  return {period,error:'',choices,meds,rows,groups:doseGroups(data,period,meds,rows),counts:{taken:count('taken'),skipped:count('skipped'),missed:count('missed'),moved:rows.filter(row=>row.kind==='moved'||row.kind==='taken'&&row.movedFrom).length},
+  return {period,error:'',i18n:i18nOf(data),choices,meds,rows,groups:doseGroups(data,period,meds,rows),counts:{taken:count('taken'),skipped:count('skipped'),missed:count('missed'),moved:rows.filter(row=>row.kind==='moved'||row.kind==='taken'&&row.movedFrom).length},
     steps:meds.flatMap(m=>m.steps.filter(step=>step.inPeriod)),levels,weight,effects,feelings,body,notes,
     sources:[...(weight?.sources??[]),...(body?.sources??[])],empty:!rows.length&&!weight&&!effects&&!feelings.length&&!body};
 }

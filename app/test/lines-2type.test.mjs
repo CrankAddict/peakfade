@@ -100,7 +100,7 @@ test('Lines 2type: the thick line sits on the footer, the submenu and the menu-a
   for(const rule of ['.reminders-panel .reminder-other{min-width:0;padding:8px 0;border-top:1px solid var(--border)}','.page-settings .panel details{border-top:1px solid var(--border);padding:4px 0}','.mode-coach{background:var(--accent);color:var(--on-accent)}'])assert.ok(css.includes(rule),rule);
   assert.match(css,/\.wellness-tile\{[^}]*;border:1px solid var\(--border\);/);
   assert.doesNotMatch(css,/\.log-day>\.log-entry\{|\.page-settings :is\(\.coach-row,\.key-row,\.reminder-plan\)\{|\.page-settings :is\(\.site-form,\.list-name,\.own-effect-row\)\{/,'rules that only set the hairline are gone');
-  assert.equal(SHELL_VERSION,'i18n-1');
+  assert.equal(SHELL_VERSION,'i18n-2');
 });
 
 test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages cover tablet and 130% text at 360 px',()=>{
@@ -160,6 +160,8 @@ test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages
       .replace(/(<label>Injection site) <span class="muted">optional<\/span><select name="site_id">(<option value=""(?: selected)?>)No site<\/option>/g,'$1<select name="site_id" required>$2Choose site</option>')
       .replace(/<div class="log-search">[\s\S]*?<\/div>/g,'')
       .replace(/<span class="entry-details muted">Abdomen [^<]*<\/span>/g,'').replace(/(<span class="entry-details muted">)Abdomen [^<]* · (?=<span class="notes">)/g,'$1')
+      // 45a (i18n-2): the coach's view of the tablets says "1 hour". Restoring "1 hours" there reproduces both digests.
+      .replaceAll('<dt>Time to peak</dt><dd>1 hour</dd>','<dt>Time to peak</dt><dd>1 hours</dd>')
       // 391a (plan-next-doses-1): remove only the Next doses section under the Doses list.
       .replace(/\n\s*<section class="next-doses" aria-labelledby="plan-next-doses-title">[\s\S]*?<\/section>/g,'')
       .replace(/<h2 id="plan-doses-title">Doses<\/h2><p class="fine">Each dose applies from its date until the next one, for example when your dose goes up every 4 weeks\.<\/p>\s*<ol id="plan-doses" class="dose-list" aria-labelledby="plan-doses-title"><li class="dose-row" data-dose-row="start"><p class="dose-date">[\s\S]*?<\/p>(<label class="dose-amount">[\s\S]*?<\/label>)<\/li>([\s\S]*?)<\/ol><button type="button" data-editor-add="step">New dose from a date<\/button>([\s\S]*?)(?=<p class="fine">Plans use)/g,

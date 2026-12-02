@@ -23,7 +23,7 @@ test('connection edit uses existing CAS and uncertain-outcome readback',async()=
 test('80 OAuth phone/laptop light/dark previews are inert and preserve switch-off visibility',()=>{
   assert.equal(OAUTH_VARIANTS.length,80);const root=new URL('../../preview/',import.meta.url);assert.equal(readdirSync(root).length,2430);
   for(const v of OAUTH_VARIANTS){const html=readFileSync(new URL(v.name+'.html',root),'utf8');assert.match(html,new RegExp('--preview-width:'+v.width+'px'));assert.match(html,new RegExp('data-theme="'+v.theme+'"'));assert.doesNotMatch(html,/<script\b|<form\b|undefined|NaN|\[object Object\]/);if(v.kind==='settings-off')assert.doesNotMatch(html,/id="api-keys"|api-connect-guide/);}
-  assert.equal(SHELL_VERSION,'i18n-1');assert.equal(SHELL_PATHS.length,75);for(const p of ['/lib/oauth-consent.js','/lib/login-return.js'])assert.ok(SHELL_PATHS.includes(p));assert.ok(!SHELL_PATHS.includes('/connect/authorize'));
+  assert.equal(SHELL_VERSION,'i18n-2');assert.equal(SHELL_PATHS.length,79);for(const p of ['/lib/oauth-consent.js','/lib/login-return.js'])assert.ok(SHELL_PATHS.includes(p));assert.ok(!SHELL_PATHS.includes('/connect/authorize'));
   const history=renderOAuthPreview({kind:'security-history'});assert.match(history,/<details open><summary>Recent access changes/);assert.match(history,/Claude · removed/);assert.match(history,/ChatGPT · created/);
 });
 test('Mistral and Grok previews identify the service, synthetic redirect and coach selection at both widths',()=>{

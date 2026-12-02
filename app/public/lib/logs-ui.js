@@ -3,7 +3,7 @@ import { consentLine } from './consent.js';
 import { parseDecimal, decimalMark, decimalText } from './decimal.js';
 import { amountWithUnit, mg, keepMg, endpointDatesFit, escapeHTML as e } from './chart.js';
 import { attribution, historyPanel } from './coach-history.js';
-import { formatTime, formatDay, formatClock, localInput, countText } from './time.js';
+import { formatTime, formatDay, formatClock, localInput, dateFormat, numberFormat } from './time.js';
 import { localDate, wallInstant, addDays, dateDistance, occurrenceStatus } from './planner.js';
 import { supplyTotal, firstDoseDate, weightFacts, weightTrend, dayWeights, sevenDayAverage, dailyAverages, weightDate, compareWeights, kgToUnit, cmToFeetInches, allLogEntries, logPage, logMatcher, SEARCH_LENGTH, LOG_FILTERS, LOG_BATCH_SIZE, SEVERITIES, FEELINGS, APPETITE_RATINGS, QUICK_EFFECT_IDS, vialFacts, vialUnits, loggedVialUnits, medicationOf, preferredVial, compatibleSupplies, otherSupplyFacts, otherSupplyChoices, usedSupplyIds, preferredOtherSupplies } from './logs.js';
 import { weightFactLink, DELETED_DATA } from './sources.js';
@@ -17,32 +17,36 @@ import { medicationSelect } from './medication-ui.js';
 import { matchesLogFilter } from './logs.js';
 import { renderCheckIns, renderCheckInForm, checkInText, checkInStamp } from './check-ins-ui.js';
 import { english } from './i18n/translator.js';
+import { i18nOf, codeOption, effectName, entryEffect, occurrenceLabel, routeLabel, severityLabel, siteName, sourceLabel, supplyLabel, unitAttribute } from './i18n/labels.js';
 // 140a: your own entry counts for its day; the imported value is kept.
 export const MANUAL_CORRECTION_TEXT='Your own entry counts for this day. The imported value is kept.';
 const selected=(a,b)=>a===b?' selected':'';
-const number=v=>Number(v.toFixed(3)).toLocaleString('en-GB',{maximumFractionDigits:3});
+const number=v=>numberFormat({maximumFractionDigits:3}).format(Number(v.toFixed(3)));
+// The words vialUnits shows; the search folds the space before them (logs.js searchText).
+const unitWord=i18n=>count=>i18n.tn('counts.unit',count);
+const unitWords=i18n=>[1,2].map(unitWord(i18n));
 const signed=v=>`${v>0?'+':''}${Number(v.toFixed(1))===0?'0.0':v.toFixed(1)}`;
 export const formatWeightChange=(kg,unit)=>kg==null?'':amountWithUnit(signed(kgToUnit(kg,unit)),unit);
 export function weightRecency(weight,zone,now=Date.now(),{t,tn}=english) {
   const days=dateDistance(weightDate(weight,zone),localDate(now,zone));
   return days===0?t('common.today'):days===1?t('common.yesterday'):tn('common.daysAgo',days);
 }
-const fullDate=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
+const fullDate=dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:'UTC'});
 function weightStartFields(setting,{th}){
   const chosen=Boolean(setting&&setting!=='first_weigh_in');
   const rule=chosen?'chosen_date':setting??'first_dose';
   return `<label>${th('settings.profile.fromLabel')}<select name="weight_start_rule"><option value="first_dose"${selected(rule,'first_dose')}>${th('settings.profile.fromFirstDose')}</option><option value="first_weigh_in"${selected(rule,'first_weigh_in')}>${th('settings.profile.fromFirstWeighIn')}</option><option value="chosen_date"${selected(rule,'chosen_date')}>${th('settings.profile.fromDate')}</option></select></label><label data-weight-start-date${chosen?'':' hidden'}>${th('settings.profile.startDate')}<input name="weight_start_date" type="date" min="1900-01-01" max="2199-12-31" value="${chosen?e(setting):''}"${chosen?' required':' disabled'}></label>`;
 }
 const medName=(data,id)=>data.choices.find(m=>m.id===id)?.name??id;
-export const calendarLabel=(date,settings={timezone:'UTC'},now=Date.now())=>new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',...(date.slice(0,4)!==localDate(now,settings.timezone).slice(0,4)?{year:'numeric'}:{}),timeZone:'UTC'}).format(new Date(date));
+export const calendarLabel=(date,settings={timezone:'UTC'},now=Date.now())=>dateFormat({day:'numeric',month:'short',...(date.slice(0,4)!==localDate(now,settings.timezone).slice(0,4)?{year:'numeric'}:{}),timeZone:'UTC'},settings.locale).format(new Date(date));
 export const logStamp=(at,settings,now)=>`${formatDay(at,settings,now)}, ${formatClock(at,settings)}`;
-export const strengthText=(value,unit='mg')=>Number(value.toFixed(2)).toLocaleString('en-GB',{maximumFractionDigits:2,useGrouping:unit!=='IU'});
+export const strengthText=(value,unit='mg')=>numberFormat({maximumFractionDigits:2,useGrouping:unit!=='IU'}).format(Number(value.toFixed(2)));
 // Shared per-type marks in fixed order. Shapes remain distinct without colour.
 export const LOG_MARKS = Object.freeze([
-  {kind:'jab',label:'Doses',singular:'logged dose',countLabel:'logged doses',shape:'<circle cx="4" cy="4" r="3"/>'},
-  {kind:'weight',label:'Weight',singular:'weight entry',countLabel:'weight entries',shape:'<path d="M4 0L8 8H0Z"/>'},
-  {kind:'effect',label:'Side effects',singular:'side effect',countLabel:'side effects',shape:'<path d="M3 0H5V3H8V5H5V8H3V5H0V3H3Z"/>'},
-  {kind:'checkin',label:'Check-ins',singular:'check-in',countLabel:'check-ins',shape:'<path d="M4 0L8 4L4 8L0 4Z"/>'},
+  {kind:'jab',label:'Doses',count:'counts.loggedDose',shape:'<circle cx="4" cy="4" r="3"/>'},
+  {kind:'weight',label:'Weight',count:'counts.weightEntry',shape:'<path d="M4 0L8 8H0Z"/>'},
+  {kind:'effect',label:'Side effects',count:'counts.sideEffect',shape:'<path d="M3 0H5V3H8V5H5V8H3V5H0V3H3Z"/>'},
+  {kind:'checkin',label:'Check-ins',count:'counts.checkIn',shape:'<path d="M4 0L8 4L4 8L0 4Z"/>'},
 ]);
 const logMark=mark=>`<svg class="log-mark" data-log-mark="${mark.kind}" viewBox="0 0 8 8" aria-hidden="true">${mark.shape}</svg>`;
 export function calendarLogDays(data,{now=Date.now(),filter='all',match=null}={}) {
@@ -54,12 +58,12 @@ export function calendarLogDays(data,{now=Date.now(),filter='all',match=null}={}
   }
   return days;
 }
-export const calendarLogLabel=counts=>LOG_MARKS.filter(mark=>counts?.[mark.kind]).map(mark=>`, ${counts[mark.kind]} ${counts[mark.kind]===1?mark.singular:mark.countLabel}`).join('');
+export const calendarLogLabel=(counts,{tn}=english)=>LOG_MARKS.filter(mark=>counts?.[mark.kind]).map(mark=>`, ${tn(mark.count,counts[mark.kind])}`).join('');
 export const calendarLogMarks=counts=>counts?`<span class="calendar-log-marks" aria-hidden="true">${LOG_MARKS.filter(mark=>counts[mark.kind]).map(logMark).join('')}</span>`:'';
 export const calendarLogKey=()=>`<p class="calendar-log-key" aria-label="Entry types">${LOG_MARKS.map(mark=>`<span>${logMark(mark)} ${mark.label}</span>`).join('')}</p>`;
 // Shared month shell; each page keeps its separate navigation and day actions.
 const MONTH_SHORT=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
-export function monthLabel(month){return new Intl.DateTimeFormat('en',{month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(`${month}-01`));}
+export function monthLabel(month){return dateFormat({month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(`${month}-01`));}
 // Quick month and year choice. The title button opens it in place of the day grid.
 export function renderMonthPicker(shown,year,today,kind='month',{min='1900-01',max='2199-12'}={}){
   const f=` data-picker-for="${e(kind)}"`;
@@ -74,11 +78,12 @@ export function renderYearPicker(shownYear,start,today,kind='month',{min='1900-0
   const years=Array.from({length:12},(_,i)=>s+i).map(y=>`<button type="button" data-picker-year="${y}"${f}${y<Number(min.slice(0,4))||y>Number(max.slice(0,4))?' disabled':''}${y===shownYear?' aria-current="true"':''}${y===thisYear?' class="picker-today"':''}>${y}</button>`).join('');
   return `<div class="month-picker"${f} role="group" aria-label="Choose year"><div class="picker-year"><button type="button" data-picker-years="${s-12}"${f} aria-label="Earlier years"${s<=Number(min.slice(0,4))?' disabled':''}>←</button><strong>${s}–${s+11}</strong><button type="button" data-picker-years="${s+12}"${f} aria-label="Later years"${s+12>Number(max.slice(0,4))?' disabled':''}>→</button></div><div class="picker-months picker-years">${years}</div>${today?`<button type="button" class="text-action" data-picker-month="${e(today)}"${f}>This month</button>`:''}</div>`;
 }
-export function renderMonthCalendar(month,day,{monthAttribute='month',dayAttribute='calendar-day',today='',selected=()=>false}={}) {
+const todaySuffix=({t})=>`, ${t('values.today')}`;
+export function renderMonthCalendar(month,day,{monthAttribute='month',dayAttribute='calendar-day',today='',selected=()=>false,i18n=english}={}) {
   const first=`${month}-01`,gridFirst=addDays(first,-((new Date(first).getUTCDay()+6)%7));
   return `<div class="month-heading"><button data-${monthAttribute}="-1" aria-label="Previous month">←</button><h2><button type="button" class="month-title" data-month-picker="${monthAttribute}" data-shown-month="${e(month)}" aria-expanded="false">${e(monthLabel(month))}<span class="visually-hidden">, choose month and year</span><span class="month-title-caret" aria-hidden="true">▾</span></button></h2><button data-${monthAttribute}="1" aria-label="Next month">→</button></div><div class="month-grid">${['Mon','Tue','Wed','Thu','Fri','Sat','Sun'].map(d=>`<span class="weekday">${d}</span>`).join('')}${Array.from({length:42},(_,i)=>{
     const date=addDays(gridFirst,i),cell=day(date);
-    return `<button type="button" data-${dayAttribute}="${date}" class="month-day${date.slice(0,7)===month?'':' outside'}${date===today?' today':''}${selected(date)?' selected':''}" aria-label="${date}${e(cell.label??'')}${date===today?', Today':''}" aria-pressed="${selected(date)}"${date===today?' aria-current="date"':''}${cell.attributes??''}><span>${Number(date.slice(-2))}</span>${cell.content??''}</button>`;
+    return `<button type="button" data-${dayAttribute}="${date}" class="month-day${date.slice(0,7)===month?'':' outside'}${date===today?' today':''}${selected(date)?' selected':''}" aria-label="${date}${e(cell.label??'')}${date===today?e(todaySuffix(i18n)):''}" aria-pressed="${selected(date)}"${date===today?' aria-current="date"':''}${cell.attributes??''}><span>${Number(date.slice(-2))}</span>${cell.content??''}</button>`;
   }).join('')}</div>`;
 }
 export function scrollRow(content,{start=false,end=false}={}) {
@@ -130,52 +135,52 @@ export function logDayLabel(day,settings,now) {
   const today=localDate(now,settings.timezone);
   if(day===today)return 'Today';
   if(day===addDays(today,-1))return 'Yesterday';
-  return new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',weekday:'short',day:'numeric',month:'short',...(day.slice(0,4)!==today.slice(0,4)?{year:'numeric'}:{})}).format(new Date(day)).replace(',','');
+  return dateFormat({timeZone:'UTC',weekday:'short',day:'numeric',month:'short',...(day.slice(0,4)!==today.slice(0,4)?{year:'numeric'}:{})},settings.locale).format(new Date(day)).replace(',','');
 }
 export function loggedDoseAmount(data,jab,amount,withoutUnits) {
-  const units=loggedVialUnits(data,jab),text=mg(amount,medicationUnit(data,jab));
+  const units=loggedVialUnits(data,jab,unitWord(i18nOf(data))),text=mg(amount,medicationUnit(data,jab));
   if(!units && withoutUnits)return withoutUnits(text);
   return `<span class="pill">${e(text+units)}</span>`;
 }
 
 // dose-options-1 (488): the site of an injected dose, in the rows of All entries (showSite).
-const rowSite=(data,item)=>jabRoute(data,item)==='By mouth'?'':data.sites?.find(s=>s.id===item.site_id)?.name??'';
+const rowSite=(data,item)=>jabRoute(data,item)==='By mouth'?'':siteName(data.sites?.find(s=>s.id===item.site_id),i18nOf(data))??'';
 // The imported source a searched row shows (Garmin, Intervals.icu, a connection); your own entries show none.
 const rowSource=item=>{const source=entrySource(item);return source==='Manual'?'':source;};
 // The text of a row in All entries while searching, never more than renderLogRow shows there:
 // its title and value, the site, the notes and an imported source. Not the date or time, which
 // the calendar finds. An amount is also matched without its thousands mark ("1250" for 1,250 IU).
 export function logRowText(data,row) {
-  const {kind,item}=row,unit=data.settings.weight_unit??'kg',words=[];
-  if(kind==='jab')words.push(medName(data,medicationOf(item)),mg(number(item.dose),medicationUnit(data,item))+loggedVialUnits(data,item),mg(Number(item.dose.toFixed(3)),medicationUnit(data,item)),jabRoute(data,item)==='By mouth'?'By mouth':rowSite(data,item));
+  const {kind,item}=row,i18n=i18nOf(data),unit=data.settings.weight_unit??'kg',words=[];
+  if(kind==='jab')words.push(medName(data,medicationOf(item)),mg(number(item.dose),medicationUnit(data,item))+loggedVialUnits(data,item,unitWord(i18n)),mg(Number(item.dose.toFixed(3)),medicationUnit(data,item)),jabRoute(data,item)==='By mouth'?routeLabel('By mouth',i18n):rowSite(data,item));
   if(kind==='weight')words.push('Weight',amountWithUnit(number(kgToUnit(item.kg,unit)),unit));
-  if(kind==='effect')words.push(data.effect_types?.find(t=>t.id===item.effect_id)?.name??item.type,SEVERITIES[item.severity-1]??'Recorded');
-  if(kind==='checkin')words.push('Check-in',checkInText(item));
-  if(kind==='vial')words.push('Started using',item.name||item.type);
+  if(kind==='effect')words.push(entryEffect(data,item,i18n),severityLabel(item.severity,i18n,'values.severity.recorded'));
+  if(kind==='checkin')words.push('Check-in',checkInText(item,i18n));
+  if(kind==='vial')words.push('Started using',item.name||supplyLabel(item.type,i18n));
   return [...words,rowSource(item),item.notes].filter(Boolean).join(' · ');
 }
-export const searchRows=(data,search)=>{const matches=logMatcher(search);return matches&&(row=>matches(logRowText(data,row)));};
+export const searchRows=(data,search)=>{const matches=logMatcher(search,unitWords(i18nOf(data)));return matches&&(row=>matches(logRowText(data,row)));};
 export function renderLogRow(data,row,{now=Date.now(),showSource=false,showSite=false}={}) {
-  const {kind,item,id}=row,settings=entrySettings(item,data.settings),unit=data.settings.weight_unit??'kg';
+  const {kind,item,id}=row,i18n=i18nOf(data),settings=entrySettings(item,data.settings),unit=data.settings.weight_unit??'kg';
   let label,value,action,valueHTML;
   if(kind==='jab'){
     label=medName(data,medicationOf(item));
     const amount=loggedDoseAmount(data,item,number(item.dose),entryUnits);
-    valueHTML=` · ${amount}${jabRoute(data,item)==='By mouth'?' · '+entryUnits('By mouth'):''}`;
+    valueHTML=` · ${amount}${jabRoute(data,item)==='By mouth'?' · '+entryUnits(routeLabel('By mouth',i18n)):''}`;
     action=`data-edit="${e(id)}"`;
   }
   if(kind==='weight'){label='Weight';value=` · ${amountWithUnit(number(kgToUnit(item.kg,unit)),unit)}`;action=`data-log-edit="weight" data-id="${e(id)}"`;}
-  if(kind==='effect'){label=data.effect_types?.find(t=>t.id===item.effect_id)?.name??item.type;value=` · ${SEVERITIES[item.severity-1]??'Recorded'}`;action=`data-log-edit="effect" data-id="${e(id)}"`;}
-  if(kind==='checkin'){label='Check-in';value=` · ${checkInText(item)}`;action=`data-log-edit="checkin" data-id="${e(id)}"`;}
-  if(kind==='vial'){label='Started using';value=` ${item.name||item.type}`;action=`data-log-edit="vial" data-id="${e(id)}"`;}
+  if(kind==='effect'){label=entryEffect(data,item,i18n);value=` · ${severityLabel(item.severity,i18n,'values.severity.recorded')}`;action=`data-log-edit="effect" data-id="${e(id)}"`;}
+  if(kind==='checkin'){label='Check-in';value=` · ${checkInText(item,i18n)}`;action=`data-log-edit="checkin" data-id="${e(id)}"`;}
+  if(kind==='vial'){label='Started using';value=` ${item.name||supplyLabel(item.type,i18n)}`;action=`data-log-edit="vial" data-id="${e(id)}"`;}
   if(kind==='occurrence'){label=medName(data,item.medication_id);value=` · ${mg(number(item.dose),medicationUnit(data,item))}`;action=`data-log-day="${e(row.day)}"`;}
   // Untimed entries show their date too, so every row has the same date line (Daniel 55003).
   const stamp=kind==='checkin'&&item.time_not_set?checkInStamp(item,data.settings,now):row.at==null?calendarLabel(row.day,data.settings,now):`${logStamp(row.at,settings,now)} ${shortZone(row.at,settings.timezone)}`;
   const state=kind==='occurrence'?occurrenceStatus(item,now):'';
-  const status=kind==='occurrence'&&item.moved?`${state==='Moved'?'':`${state} · `}Moved from ${calendarLabel(item.original_date,data.settings,now)}`:state;
+  const status=kind==='occurrence'&&item.moved?`${state==='Moved'?'':`${occurrenceLabel(state,i18n)} · `}Moved from ${calendarLabel(item.original_date,data.settings,now)}`:occurrenceLabel(state,i18n);
   valueHTML??=kind==='vial'?e(value):value.startsWith(' · ')?` · ${entryUnits(value.slice(3))}`:entryUnits(value);
   const details=[showSite&&kind==='jab'?e(keepMg(rowSite(data,item))):'',item.notes?`<span class="notes">${e(keepMg(item.notes))}</span>`:''].filter(Boolean).join(' · ');
-  return `<button type="button" class="log-entry" data-compact-entry data-log-kind="${kind}" ${action}><span class="entry-heading"><span class="log-entry-title"><strong>${e(keepMg(label))}</strong>${valueHTML}${showSource?' · '+e(entrySource(item)):''}</span>${stamp?`<span class="entry-date fine">${e(stamp)}</span>`:''}${status?`<span class="entry-status fine log-state">${entryUnits(status)}</span>`:''}</span>${details?`<span class="entry-details muted">${details}</span>`:''}</button>`;
+  return `<button type="button" class="log-entry" data-compact-entry data-log-kind="${kind}" ${action}><span class="entry-heading"><span class="log-entry-title"><strong>${e(keepMg(label))}</strong>${valueHTML}${showSource?' · '+e(sourceLabel(entrySource(item),item,i18n)):''}</span>${stamp?`<span class="entry-date fine">${e(stamp)}</span>`:''}${status?`<span class="entry-status fine log-state">${entryUnits(status)}</span>`:''}</span>${details?`<span class="entry-details muted">${details}</span>`:''}</button>`;
 }
 // {html, garmin, intervals}: garmin (intervals) when the day's rows include a Garmin
 // (Intervals.icu) weight; the dialog showing them then carries the line under its title.
@@ -187,9 +192,9 @@ export function dayLogsView(data,date,{now=Date.now()}={}) {
 export const renderDayLogs=(data,date,options)=>dayLogsView(data,date,options).html;
 // 488: the search field, its clear button and the result count. They stay on the page while a
 // search redraws the results around them (app.js paintLogs), so typing never loses the field.
-export const logSearchCount=(search,total)=>!logMatcher(search)?'':total?countText(total,'matching entry','matching entries'):'No matching entries.';
-export function logSearchField(search='',total=0) {
-  return `<div class="log-search"><label for="log-search">Search entries</label><span class="log-search-field"><input id="log-search" name="log_search" type="search" value="${e(search)}" maxlength="${SEARCH_LENGTH}" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" aria-controls="logs-list" aria-describedby="log-search-count"><button type="button" data-logs-clear aria-label="Clear search"${search?'':' hidden'}>×</button></span><p class="fine" id="log-search-count" role="status">${e(logSearchCount(search,total))}</p></div>`;
+export const logSearchCount=(search,total,{tn}=english)=>!logMatcher(search)?'':total?tn('counts.matchingEntry',total):'No matching entries.';
+export function logSearchField(search='',total=0,i18n=english) {
+  return `<div class="log-search"><label for="log-search">Search entries</label><span class="log-search-field"><input id="log-search" name="log_search" type="search" value="${e(search)}" maxlength="${SEARCH_LENGTH}" autocomplete="off" autocapitalize="none" spellcheck="false" enterkeyhint="search" aria-controls="logs-list" aria-describedby="log-search-count"><button type="button" data-logs-clear aria-label="Clear search"${search?'':' hidden'}>×</button></span><p class="fine" id="log-search-count" role="status">${e(logSearchCount(search,total,i18n))}</p></div>`;
 }
 // The month the calendar shows: the one chosen, the jumped-to day's, the newest match's while
 // searching, or this month.
@@ -200,41 +205,42 @@ export function shownLogsMonth(data,{now=Date.now(),filter='all',date='',search=
 }
 export function renderAllLogs(data,{now=Date.now(),filter='all',date='',limit=LOG_BATCH_SIZE,month=null,search=''}={}) {
   data={...data,weights:weightEntries(data)};
-  const match=searchRows(data,search),page=logPage(data,{now,filter,date,limit,match});
+  const i18n=i18nOf(data),match=searchRows(data,search),page=logPage(data,{now,filter,date,limit,match});
   month=(month||date||match&&page.newest||localDate(now,data.settings.timezone)).slice(0,7);
   const missing=filter==='all'&&!match?'Nothing logged':'No matching entries';
   const notice=page.missing?(page.target?`${missing} on ${calendarLabel(date,data.settings,now)}. Showing ${calendarLabel(page.target,data.settings,now)}.`:`${missing} on or before ${calendarLabel(date,data.settings,now)}.`):'';
   // While searching the calendar marks only matching entries, as it does for the filter.
   const counts=calendarLogDays(data,{now,filter,match}),today=localDate(now,data.settings.timezone);
   const calendar=renderMonthCalendar(month,day=>({
-    label:calendarLogLabel(counts.get(day)),
+    label:calendarLogLabel(counts.get(day),i18n),
     attributes:day<'1900-01-01'||day>'2199-12-31'?' disabled':'',
     content:calendarLogMarks(counts.get(day)),
-  }),{monthAttribute:'logs-month',dayAttribute:'logs-day',today,selected:day=>day===date});
+  }),{monthAttribute:'logs-month',dayAttribute:'logs-day',today,selected:day=>day===date,i18n});
   // Garmin: the line under the title while the list and calendar can show Garmin weights.
   const garmin=garminOn(data)&&['all','weight'].includes(filter)&&data.weights.some(isGarmin);
   const listed=page.groups.flatMap(group=>group.entries.map(row=>row.item));
   const calendarWeights=['all','weight'].includes(filter)?data.weights.filter(w=>weightDate(w,data.settings.timezone).startsWith(month)):[];
   const lines=titleLines(data,{garmin},valueSources(data,[...listed,...calendarWeights]));
-  return `${lines?`<header class="page-heading"><div class="heading-title"><h1>All entries</h1>${lines}</div></header>`:'<header class="page-heading"><h1>All entries</h1></header>'}<div class="all-logs-layout"${match?' data-searching':''}>${logSearchField(search,page.total)}${logFilters(filter)}<section class="panel logs-calendar" id="logs-calendar" aria-label="Entry calendar">${calendar}${calendarLogKey()}</section><div class="logs-list" id="logs-list">${date?'<button class="text-action" data-logs-newest>Show newest</button>':''}<p role="status" class="fine">${e(notice)}</p>${page.groups.map(group=>`<section class="log-day" id="logs-${group.day}" tabindex="-1"><h2>${e(logDayLabel(group.day,data.settings,now))}</h2>${group.entries.map(row=>renderLogRow(data,row,{now,showSite:true,showSource:group.day===date||!!match&&!!rowSource(row.item)})).join('')}</section>`).join('')||(!notice&&!match?'<p>No entries logged.</p>':'')}${page.more?`<button type="button" class="disclosure-toggle" data-logs-more aria-controls="logs-list" aria-expanded="${limit>LOG_BATCH_SIZE}">Show more</button>`:''}</div></div>${data.view_context||data.change_history?historyPanel(data):''}`;
+  return `${lines?`<header class="page-heading"><div class="heading-title"><h1>All entries</h1>${lines}</div></header>`:'<header class="page-heading"><h1>All entries</h1></header>'}<div class="all-logs-layout"${match?' data-searching':''}>${logSearchField(search,page.total,i18n)}${logFilters(filter)}<section class="panel logs-calendar" id="logs-calendar" aria-label="Entry calendar">${calendar}${calendarLogKey()}</section><div class="logs-list" id="logs-list">${date?'<button class="text-action" data-logs-newest>Show newest</button>':''}<p role="status" class="fine">${e(notice)}</p>${page.groups.map(group=>`<section class="log-day" id="logs-${group.day}" tabindex="-1"><h2>${e(logDayLabel(group.day,data.settings,now))}</h2>${group.entries.map(row=>renderLogRow(data,row,{now,showSite:true,showSource:group.day===date||!!match&&!!rowSource(row.item)})).join('')}</section>`).join('')||(!notice&&!match?'<p>No entries logged.</p>':'')}${page.more?`<button type="button" class="disclosure-toggle" data-logs-more aria-controls="logs-list" aria-expanded="${limit>LOG_BATCH_SIZE}">Show more</button>`:''}</div></div>${data.view_context||data.change_history?historyPanel(data):''}`;
 }
-export function refreshLogHeadings(root,settings,now=Date.now()) {
+export function refreshLogHeadings(root,settings,now=Date.now(),i18n=english) {
   for(const section of root.querySelectorAll('.log-day'))section.querySelector('h2').textContent=logDayLabel(section.id.slice(5),settings,now);
   const today=localDate(now,settings.timezone);
   for(const button of root.querySelectorAll('[data-logs-day]')){
     const current=button.dataset.logsDay===today;
     if(current)button.setAttribute('aria-current','date');else button.removeAttribute('aria-current');
     button.classList?.toggle('today',current);
-    button.setAttribute('aria-label',button.getAttribute('aria-label').replace(/, Today$/,'')+(current?', Today':''));
+    const suffix=todaySuffix(i18n),label=button.getAttribute('aria-label');
+    button.setAttribute('aria-label',(label.endsWith(suffix)?label.slice(0,-suffix.length):label)+(current?suffix:''));
   }
 }
-export function weightSettings(data,{th}=english) {
+export function weightSettings(data,{th}=i18nOf(data)) {
   const unit=data.settings.weight_unit??'kg';
   return `<label>${th('settings.display.weightUnit')}<select name="weight_unit"><option value="kg"${selected(unit,'kg')}>kg</option><option value="lb"${selected(unit,'lb')}>lb</option></select></label>`;
 }
-export function profileSettings(data,now=Date.now(),locale,i18n=english) {
-  const {th}=i18n,s=data.settings,unit=s.weight_unit??'kg',height=cmToFeetInches(s.height_cm,2),mark=decimalMark(locale);
-  return `<section class="panel profile-panel"><h2>${th('settings.profile.title')}</h2><form data-form="profile"><p class="fine">${th('settings.profile.note')}</p>${unit==='kg'?`<label>${th('settings.profile.heightCm')}<input name="height_cm" type="text" inputmode="decimal" value="${decimalText(s.height_cm,mark)}"></label>`:`<div class="form-grid"><label>${th('settings.profile.heightFt')}<input name="height_feet" type="number" min="0" max="8" step="1" value="${height.feet}"></label><label>${th('settings.profile.heightIn')}<input name="height_inches" type="text" inputmode="decimal" value="${height.inches===''?'':decimalText(Number(height.inches.toFixed(2)),mark)}"></label></div>`}<label>${th('settings.profile.goal',{},{unit})}<input name="goal_weight" type="text" inputmode="decimal" value="${s.goal_weight_kg==null?'':decimalText(Number(kgToUnit(s.goal_weight_kg,unit).toFixed(1)),mark)}"></label><p class="fine">${th('settings.profile.goalNote')}</p>${weightStartFields(s.weight_change_start,i18n)}<button>${th('settings.profile.save')}</button></form>${settingsWeight(data,now,i18n)}</section>`;
+export function profileSettings(data,now=Date.now(),locale,i18n=i18nOf(data)) {
+  const {t,th}=i18n,s=data.settings,unit=s.weight_unit??'kg',height=cmToFeetInches(s.height_cm,2),mark=decimalMark(locale);
+  return `<section class="panel profile-panel"><h2>${th('settings.profile.title')}</h2><form data-form="profile"><p class="fine">${th('settings.profile.note')}</p>${unit==='kg'?`<label>${th('settings.profile.heightCm')}<input name="height_cm" type="text" inputmode="decimal" value="${decimalText(s.height_cm,mark)}"></label>`:`<div class="form-grid"><label>${th('settings.profile.heightFt')}<input name="height_feet" type="number" min="0" max="8" step="1" value="${height.feet}"></label><label>${th('settings.profile.heightIn')}<input name="height_inches" type="text" inputmode="decimal" value="${height.inches===''?'':decimalText(Number(height.inches.toFixed(2)),mark)}"></label></div>`}<label${unitAttribute(unit,t('settings.profile.goal',{unit}))}>${th('settings.profile.goal',{},{unit})}<input name="goal_weight" type="text" inputmode="decimal" value="${s.goal_weight_kg==null?'':decimalText(Number(kgToUnit(s.goal_weight_kg,unit).toFixed(1)),mark)}"></label><p class="fine">${th('settings.profile.goalNote')}</p>${weightStartFields(s.weight_change_start,i18n)}<button>${th('settings.profile.save')}</button></form>${settingsWeight(data,now,i18n)}</section>`;
 }
 export function renderHomeWeight(data,{now=Date.now()}={}) {
   data=withEffectiveWeights(data);
@@ -249,7 +255,7 @@ export function homeWeightSources(data,{now=Date.now()}={}) {
 }
 export const homeWeightGarmin=(data,options)=>homeWeightSources(data,options).garmin;
 export const homeWeightIntervals=(data,options)=>homeWeightSources(data,options).intervals;
-export function settingsWeight(data,now=Date.now(),i18n=english) {
+export function settingsWeight(data,now=Date.now(),i18n=i18nOf(data)) {
   data=withEffectiveWeights(data);
   const {th}=i18n,zone=data.settings.timezone,unit=data.settings.weight_unit??'kg',last=weightFacts(data.weights??[],now,zone).last;
   return `<div class="profile-weight"><p>${last?th('settings.profile.latestWeight',{},{weight:amountWithUnit(kgToUnit(last.kg,unit).toFixed(1),unit),when:weightRecency(last,zone,now,i18n)}):th('settings.profile.noWeight')}</p><button type="button" data-log-new="weight">${th('settings.profile.logWeight')}</button></div>`;
@@ -301,8 +307,8 @@ export function renderWeightReadout(data,id=null) {
   const {weights,unit}=weightChartGeometry(data),w=weights.find(w=>w.id===id)??weights.at(-1);
   if(!w)return 'No weights logged.';
   const settings=entrySettings(w,data.settings),at=Date.parse(w.occurred_at);
-  const weekday=new Intl.DateTimeFormat('en-GB',{weekday:'short',timeZone:w.date_only?'UTC':settings.timezone}).format(new Date(w.date_only?w.entry_date:at));
-  const stamp=w.date_only?`${weekday} ${new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(w.entry_date))}`:`${weekday} ${formatTime(at,settings)} ${shortZone(at,settings.timezone)}`;
+  const weekday=dateFormat({weekday:'short',timeZone:w.date_only?'UTC':settings.timezone},settings.locale).format(new Date(w.date_only?w.entry_date:at));
+  const stamp=w.date_only?`${weekday} ${dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:'UTC'},settings.locale).format(new Date(w.entry_date))}`:`${weekday} ${formatTime(at,settings)} ${shortZone(at,settings.timezone)}`;
   // 167a: that day's 7-day average, when the day meets its minimum.
   const zone=data.settings.timezone,average=sevenDayAverage(dayWeights(weights,zone),weightDate(w,zone)).kg;
   const averagePart=average==null?'':`<span><span class="weight-readout-sep"> · </span>7-day average ${e(amountWithUnit(kgToUnit(average,unit).toFixed(1),unit))}</span>`;
@@ -377,10 +383,10 @@ export function renderWeight(data,{now=Date.now(),chartWidth=350,chartHeight=202
   data=withEffectiveWeights(data);
   const unit=data.settings.weight_unit??'kg',facts=weightFacts(data.weights??[],now,data.settings.timezone,data.settings,firstDoseDate(data.jabs,data.settings.timezone));
   // 166a: the number and its unit ("kg", "lb", "kg/week", "lb/week") are passed apart; see weightFactLink.
-  const delta=kg=>kg==null?'':signed(kgToUnit(kg,unit)),perWeek=unit+'/week';
+  const delta=kg=>kg==null?'':signed(kgToUnit(kg,unit)),perWeek=unit+'/week',perWeekSpoken=unit+' per week';
   const date=w=>calendarLabel(weightDate(w,data.settings.timezone),data.settings,now);
   const span=(from,to)=>from&&to?`From ${date(from)} to ${date(to)}`:'';
-  const result=(title,key,value,text,dates,reason='',valueUnit='')=>`<div><dt>${title}</dt><dd${value==null?' class="no-value"':''}>${value==null?'Not enough entries':weightFactLink(key,text,title,valueUnit)}</dd>${value!=null&&dates?`<p class="fine">${e(dates)}</p>`:value==null&&reason?`<p class="fine">${e(reason)}</p>`:''}</div>`;
+  const result=(title,key,value,text,dates,reason='',valueUnit='',spokenUnit=valueUnit)=>`<div><dt>${title}</dt><dd${value==null?' class="no-value"':''}>${value==null?'Not enough entries':weightFactLink(key,text,title,valueUnit,spokenUnit)}</dd>${value!=null&&dates?`<p class="fine">${e(dates)}</p>`:value==null&&reason?`<p class="fine">${e(reason)}</p>`:''}</div>`;
   const startLabel=facts.start_date?fullDate.format(new Date(facts.start_date)):'';
   const allDates=startLabel&&facts.last?`From ${startLabel} to ${fullDate.format(new Date(weightDate(facts.last,data.settings.timezone)))}`:'';
   const setting=data.settings.weight_change_start;
@@ -393,8 +399,8 @@ export function renderWeight(data,{now=Date.now(),chartWidth=350,chartHeight=202
   const changeResults=[
     result('Since start','weight-since-first',facts.sinceFirst,delta(facts.sinceFirst),allDates,'',unit),
     result('Percent since start','weight-percent',facts.percent,facts.percent==null?'':`${signed(facts.percent)}%`,allDates),
-    result('Average per week','weight-weekly',facts.perWeek,delta(facts.perWeek),allDates,'',perWeek),
-    result('Trend (28 days)','weight-trend-28d',trend.kgPerWeek,delta(trend.kgPerWeek),coverage(trend),needs(trend),perWeek),
+    result('Average per week','weight-weekly',facts.perWeek,delta(facts.perWeek),allDates,'',perWeek,perWeekSpoken),
+    result('Trend (28 days)','weight-trend-28d',trend.kgPerWeek,delta(trend.kgPerWeek),coverage(trend),needs(trend),perWeek,perWeekSpoken),
     result('Over the last 4 weeks','weight-four-weeks',facts.fourWeeks,delta(facts.fourWeeks),facts.fourWeeks!=null?span(facts.anchor,facts.last):'',facts.last?(facts.anchor?`Needs an entry after ${calendarLabel(facts.cutoff,data.settings,now)}`:`Needs an entry from ${calendarLabel(facts.cutoff,data.settings,now)} or earlier`):'',unit),
     result('7-day average','weight-average-7d',average.kg,average.kg==null?'':kgToUnit(average.kg,unit).toFixed(1),coverage(average),needs(average),unit),
   ].join('');
@@ -406,14 +412,16 @@ export function renderWeight(data,{now=Date.now(),chartWidth=350,chartHeight=202
   // An empty section has no graph area: the History Weight list there says No weights logged.
   return garminWeight(data,section,`<header class="page-heading"><${section?'h2':'h1'}>Weight</${section?'h2':'h1'}>${section?'':'<button class="primary" data-log-new="weight">Log weight</button>'}</header><section class="panel"><div class="weight-summary"><div class="weight-results"><h2>Change</h2><dl class="weight-facts">${changeResults}${data.settings.height_cm==null?goal:''}</dl>${bmiResults}${coachStart}</div>${section&&!data.weights?.length?'':`<div class="weight-history">${facts.last?`<p class="weight-latest" aria-label="Latest weight">${amountWithUnit(number(kgToUnit(facts.last.kg,unit)),unit)}</p>`:''}<div id="weight-chart"${chartAccess}>${renderWeightChart(data,{now,width:chartWidth,height:chartHeight,crosshair})}</div>${renderWeightKey(data)}</div>`}</div>${inspection}</section>${section?'':renderWeightEntries(data,{now})}`);
 }
-const rowActions=(kind,id)=>`<div class="row-actions"><button data-log-edit="${kind}" data-id="${e(id)}">Edit</button><button data-log-delete="${kind}" data-id="${e(id)}">Delete</button></div>`;
+// In a coach's view the Edit button opens the entry's details (coach-view.js readOnlyMarkup).
+const editWord=(data,own='Edit')=>data.view_context?'View details':own;
+const rowActions=(kind,id,data)=>`<div class="row-actions"><button data-log-edit="${kind}" data-id="${e(id)}">${editWord(data)}</button><button data-log-delete="${kind}" data-id="${e(id)}">Delete</button></div>`;
 // The weight rows with their empty text and disclosure; Entries (Weight page) and Wellness History share them.
 // In a list under its own heading (Wellness History) the value is the row subject, like the other History rows.
 export function weightEntryList(data,{now=Date.now(),id='weight-entries-more',subject=false}={}) {
   const unit=data.settings.weight_unit??'kg',weights=weightEntries(data);
   const row=w=>{
     const details=w.notes?`<span class="notes">${e(keepMg(w.notes))}</span>`:'';
-    const actions=w.daily_metric?`<div class="row-actions"><button data-log-edit="weight" data-id="${e(w.id)}">Manual correction</button><button data-metric-delete="${e(w.id)}">Delete</button></div>`:rowActions('weight',w.id);
+    const actions=w.daily_metric?`<div class="row-actions"><button data-log-edit="weight" data-id="${e(w.id)}">${editWord(data,'Manual correction')}</button><button data-metric-delete="${e(w.id)}">Delete</button></div>`:rowActions('weight',w.id,data);
     return `<article class="jab-row" data-compact-entry><div class="entry-content"><div class="entry-heading">${subject?`<p class="entry-subject">${entryUnits(amountWithUnit(number(kgToUnit(w.kg,unit)),unit))}</p>`:`<h3 class="log-value">${entryUnits(amountWithUnit(number(kgToUnit(w.kg,unit)),unit))}</h3>`}<p class="entry-date">${w.date_only?e(calendarLabel(w.entry_date,data.settings,now)):entryStamp(w,data.settings,'weight')}</p></div>${details?`<p class="entry-details muted">${details}</p>`:''}</div>${actions}</article>`;
   };
   const more=weights.length>3?listRemainder(id,weights.length,weights.slice(3).map(row).join('')):'';
@@ -428,9 +436,9 @@ function garminWeight(data,section,html){
   // 179: Intervals.icu weights add their line under Garmin's.
   const lines=titleLines(data,valueSources(data,data.weights??[]));
   if(section||!lines)return html;
-  return html.replace('<header class="page-heading"><h1>Weight</h1>',()=>`<header class="page-heading"><div class="heading-title"><h1>Weight</h1>${lines}</div>`);
+  return html.replace(/<header class="page-heading">(<h1>[^<]*<\/h1>)/,(_,title)=>`<header class="page-heading"><div class="heading-title">${title}${lines}</div>`);
 }
-export function renderOwnEffectRow(t,{renaming=false,data={},i18n=english}={}) {
+export function renderOwnEffectRow(t,{renaming=false,data={},i18n=i18nOf(data)}={}) {
   const {th}=i18n,error='<p class="form-error" role="alert"></p>',stamp=attribution(data,'effect',t.id),archived=t.active?'':`<span class="pill">${th('common.archived')}</span>`;
   if(data.view_context)return `<article class="jab-row own-effect-row" data-compact-entry data-effect-type="${e(t.id)}"><div class="entry-content"><div class="entry-heading"><h3>${e(t.name)}</h3>${archived}</div>${stamp}</div></article>`;
   if(renaming)return `<form class="jab-row own-effect-row" data-compact-entry data-form="effect-rename" data-id="${e(t.id)}" data-effect-type="${e(t.id)}"><div class="entry-content"><label>${th('medicines.effects.name')}<input name="name" required maxlength="80" value="${e(t.name)}"></label>${stamp}${error}</div><div class="row-actions"><button type="submit">${th('common.save')}</button><button type="button" data-effect-cancel="${e(t.id)}">${th('common.cancel')}</button></div></form>`;
@@ -438,15 +446,16 @@ export function renderOwnEffectRow(t,{renaming=false,data={},i18n=english}={}) {
 }
 export function renderEffects(data,{now=Date.now()}={}) {
   const entries=[...(data.side_effects??[])].sort((a,b)=>b.occurred_at.localeCompare(a.occurred_at)||a.id.localeCompare(b.id));
-  const row=s=>`<article class="jab-row" data-compact-entry><div class="entry-content"><div class="entry-heading"><h3>${e(data.effect_types?.find(t=>t.id===s.effect_id)?.name??s.type)} <span class="pill">${e(SEVERITIES[s.severity-1]??'Severity not recorded')}</span></h3><p class="entry-date">${entryStamp(s,data.settings,'effect')}</p></div>${s.notes?`<p class="entry-details muted"><span class="notes">${e(keepMg(s.notes))}</span></p>`:''}</div>${rowActions('effect',s.id)}</article>`;
+  const i18n=i18nOf(data);
+  const row=s=>`<article class="jab-row" data-compact-entry><div class="entry-content"><div class="entry-heading"><h3>${e(entryEffect(data,s,i18n))} <span class="pill">${e(severityLabel(s.severity,i18n))}</span></h3><p class="entry-date">${entryStamp(s,data.settings,'effect')}</p></div>${s.notes?`<p class="entry-details muted"><span class="notes">${e(keepMg(s.notes))}</span></p>`:''}</div>${rowActions('effect',s.id,data)}</article>`;
   return `<section class="panel jabs-effects"><div class="section-heading"><h2>Side effects</h2>${data.view_context?'':'<button type="button" class="primary" data-log-new="effect">Log side effect</button>'}</div>${entries.slice(0,3).map(row).join('')||'<p>No side effects logged.</p>'}${entries.length>3?listRemainder('side-effects-more',entries.length,entries.slice(3).map(row).join('')):''}<p class="fine"><a href="#sources/side-effects">Common side effects and tips</a></p>${data.view_context?'':'<p class="fine"><a href="#settings/effects" data-manage-effects>Manage custom effects</a></p>'}</section>`;
 }
-export function renderOwnEffects(data,{renamingEffect=null,effectsOpen=false,i18n=english}={}) {
+export function renderOwnEffects(data,{renamingEffect=null,effectsOpen=false,i18n=i18nOf(data)}={}) {
   const {th}=i18n,owner=!data.view_context,planning=data.view_context?.role==='planning';
   const own=(data.effect_types??[]).filter(t=>!t.builtin);
   return `<section class="panel own-effects"><details id="custom-effects"${effectsOpen?' open':''}><summary class="disclosure-toggle">${th('medicines.effects.title',{},{count:own.length})}</summary>${owner?`<p class="fine">${th('medicines.effects.note')}</p><form class="new-effect" data-form="effect-type"><label>${th('medicines.effects.addLabel')}<input name="name" required maxlength="80"></label><button>${th('medicines.effects.add')}</button></form>`:planning?`<button type="button" data-coach-taxonomy="effects">${th('medicines.effects.addCoach')}</button>`:''}<div class="entry-list-container"><div class="entry-list">${own.map(t=>renderOwnEffectRow(t,{data,renaming:t.id===renamingEffect,i18n})).join('')}</div></div></details></section>`;
 }
-const money = new Intl.NumberFormat('en-GB', {minimumFractionDigits:2, maximumFractionDigits:2});
+const money = numberFormat({minimumFractionDigits:2, maximumFractionDigits:2});
 function dosePrice(v, basis, unit) {
   const total = v.type === 'Pack' ? v.tablets_per_pack * v.mg_per_tablet : supplyTotal(v);
   if (!(Number(v.price) > 0 && basis > 0 && total > 0) || !v.currency) return '';
@@ -454,23 +463,24 @@ function dosePrice(v, basis, unit) {
   return Number.isFinite(cost) ? `<p class="fine">≈ ${money.format(cost)} ${e(v.currency)} per ${mg(basis,unit)} dose</p>` : '';
 }
 export function renderVials(data,{now=Date.now()}={}) {
+  const i18n=i18nOf(data),{tn}=i18n,edit=editWord(data);
   const list=data.vials??[],item=v=>{
     if(v.type==='Other'){
       const f=otherSupplyFacts(v,data,now);
-      return `<article class="vial-row"><h2>${e(keepMg(v.name))}</h2><p class="muted">Other</p><p>${v.pieces} piece${v.pieces===1?'':'s'} total</p>${v.active?`<p class="vial-remaining">about ${f.piecesLeft} piece${f.piecesLeft===1?'':'s'} left (estimate)</p>`:''}<p>${f.firstUsed?`First used ${e(calendarLabel(f.firstUsed,data.settings,now))}, ${f.daysUsed} ${f.daysUsed===1?'day':'days'} ago`:'First used: no linked dose yet'}</p><div class="button-row"><button data-log-edit="vial" data-id="${e(v.id)}">Edit</button><button data-vial-status="${e(v.id)}">${v.active?'Mark empty':'Reopen'}</button></div></article>`;
+      return `<article class="vial-row"><h2>${e(keepMg(v.name))}</h2><p class="muted">${e(supplyLabel('Other',i18n))}</p><p>${e(tn('counts.piece',v.pieces))} total</p>${v.active?`<p class="vial-remaining">about ${e(tn('counts.piece',f.piecesLeft))} left (estimate)</p>`:''}<p>${f.firstUsed?`First used ${e(calendarLabel(f.firstUsed,data.settings,now))}, ${e(tn('counts.day',f.daysUsed))} ago`:'First used: no linked dose yet'}</p><div class="button-row"><button data-log-edit="vial" data-id="${e(v.id)}">${edit}</button><button data-vial-status="${e(v.id)}">${v.active?'Mark empty':'Reopen'}</button></div></article>`;
     }
     const f=vialFacts(v,data,now),unit=medicationUnit(data,v);
-    const amounts=v.type==='Pack'?`<p>${countText(number(v.tablets_per_pack),'tablet')} per pack · ${mg(number(v.mg_per_tablet))} per tablet</p>`:`<p>${mg(strengthText(f.strength,unit),unit)}/mL · ${mg(number(supplyTotal(v)),unit)} / ${number(v.total_ml)} mL total</p>`;
-    const remaining=v.active?(v.type==='Pack'?`<p class="vial-remaining">about ${countText(number(f.tablets),'tablet')} left (estimate)</p>`:`<p class="vial-remaining">about ${mg(number(f.mg),unit)} / ${f.ml.toFixed(2)} mL left (estimate)</p>`):'';
-    const doses=f.lastDose?(v.active?`<p>About ${countText(f.dosesLeft,'dose')} left at ${data.view_context?'the':'your'} last dose (${mg(number(f.lastDose),unit)})</p>`:''):'<p class="fine">No linked dose yet.</p>';
+    const amounts=v.type==='Pack'?`<p>${e(tn('counts.tablet',number(v.tablets_per_pack)))} per pack · ${mg(number(v.mg_per_tablet))} per tablet</p>`:`<p>${mg(strengthText(f.strength,unit),unit)}/mL · ${mg(number(supplyTotal(v)),unit)} / ${number(v.total_ml)} mL total</p>`;
+    const remaining=v.active?(v.type==='Pack'?`<p class="vial-remaining">about ${e(tn('counts.tablet',number(f.tablets)))} left (estimate)</p>`:`<p class="vial-remaining">about ${mg(number(f.mg),unit)} / ${f.ml.toFixed(2)} mL left (estimate)</p>`):'';
+    const doses=f.lastDose?(v.active?`<p>About ${e(tn('counts.dose',f.dosesLeft))} left at ${data.view_context?'the':'your'} last dose (${mg(number(f.lastDose),unit)})</p>`:''):'<p class="fine">No linked dose yet.</p>';
     const coverage=v.active?(f.until?`<p>Enough for planned doses until about ${e(formatDay(f.until,data.settings,now,true))}.</p>`:f.plannedCount?'<p>No full planned doses fit in the remaining estimate.</p>':''):'';
-    return `<article class="vial-row"><h2>${e(keepMg(v.name||v.type))}</h2><p class="muted">${e(v.type)} · ${e(keepMg(medName(data,medicationOf(v))))}</p>${amounts}${remaining}${v.type==='Pen'?'<p class="fine">Pens hold a little extra for priming.</p>':''}${doses}${data.view_context?'':dosePrice(v,f.priceBasis,unit)}${coverage}<p>${f.firstUsed?`First used ${e(calendarLabel(f.firstUsed,data.settings,now))}, ${f.daysUsed} ${f.daysUsed===1?'day':'days'} ago`:'First used: no linked dose yet'}</p><div class="button-row"><button data-log-edit="vial" data-id="${e(v.id)}">Edit</button><button data-link-jabs="${e(v.id)}">Link earlier doses</button><button data-vial-status="${e(v.id)}">${v.active?'Mark empty':'Reopen'}</button></div></article>`;
+    return `<article class="vial-row"><h2>${e(keepMg(v.name||supplyLabel(v.type,i18n)))}</h2><p class="muted">${e(supplyLabel(v.type,i18n))} · ${e(keepMg(medName(data,medicationOf(v))))}</p>${amounts}${remaining}${v.type==='Pen'?'<p class="fine">Pens hold a little extra for priming.</p>':''}${doses}${data.view_context?'':dosePrice(v,f.priceBasis,unit)}${coverage}<p>${f.firstUsed?`First used ${e(calendarLabel(f.firstUsed,data.settings,now))}, ${e(tn('counts.day',f.daysUsed))} ago`:'First used: no linked dose yet'}</p><div class="button-row"><button data-log-edit="vial" data-id="${e(v.id)}">${edit}</button><button data-link-jabs="${e(v.id)}">Link earlier doses</button><button data-vial-status="${e(v.id)}">${v.active?'Mark empty':'Reopen'}</button></div></article>`;
   };
   return `<header class="page-heading"><h1>${e(SUPPLIES_NAME)}</h1><button class="primary" data-log-new="vial">Add</button></header><section class="panel">${list.filter(v=>v.active).map(item).join('')||'<p>No active pens, vials or packs.</p>'}</section><details class="empty-vials"><summary class="disclosure-toggle">Empty (${list.filter(v=>!v.active).length})</summary>${list.filter(v=>!v.active).map(item).join('')||'<p>No empty items.</p>'}</details>`;
 }
 export function fromOptions(data,medication,original=null,now=Date.now()) {
-  const chosen=original?original.vial_id:preferredVial(data,medication,now);
-  return `<option value="">None</option>${compatibleSupplies(data,medication,original).map(v=>`<option value="${e(v.id)}"${selected(v.id,chosen)}>${e(keepMg(v.name||v.type))} · ${e(v.type)}${v.active?'':' · Empty'}</option>`).join('')}`;
+  const chosen=original?original.vial_id:preferredVial(data,medication,now),type=v=>supplyLabel(v.type,i18nOf(data));
+  return `<option value="">None</option>${compatibleSupplies(data,medication,original).map(v=>`<option value="${e(v.id)}"${selected(v.id,chosen)}>${e(keepMg(v.name||type(v)))} · ${e(type(v))}${v.active?'':' · Empty'}</option>`).join('')}`;
 }
 export function linkableJabs(data,supply,{now=Date.now()}={}) {
   const medication=medicationOf(supply);
@@ -486,16 +496,17 @@ export function supplyLinkTotal(supply,data,ids,{now=Date.now()}={}) {
   return `<p>Selected: ${mg(number(selected),unit)} · supply holds ${mg(number(supplyTotal(supply)),unit)}</p><p class="fine">${mg(number(used),unit)} already linked · ${mg(number(facts.mg),unit)} remaining before this selection.</p>${over?'<p class="notice">This is more than the remaining amount. Pens may hold extra. You can still save.</p>':''}`;
 }
 export function renderSupplyLinkDialog(data,supply,{now=Date.now(),selectedIds=[],staticOpen=false}={}) {
-  const jabs=linkableJabs(data,supply,{now});
+  const i18n=i18nOf(data),jabs=linkableJabs(data,supply,{now});
   const reason=!supply.active?'Reopen this supply before linking earlier doses. You can mark it empty again afterwards.':!compatibleSupplies(data,medicationOf(supply)).some(v=>v.id===supply.id)?'Choose a pack for a medicine taken by mouth, or a pen or vial for an injection.':'No unlinked doses for this medicine.';
-  return `<dialog id="supply-link-dialog"${staticOpen?' open class="static-dialog"':''} aria-labelledby="supply-link-title"><form><div class="dialog-heading"><h2 id="supply-link-title">Link earlier doses</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div><p>${e(keepMg(supply.name||supply.type))} · ${e(keepMg(medName(data,medicationOf(supply))))}</p>${jabs.length?`<fieldset><legend>Choose doses</legend>${jabs.map(j=>`<label class="supply-jab-choice"><input type="checkbox" name="jab_ids" value="${e(j.id)}"${selectedIds.includes(j.id)?' checked':''}><span>${e(logStamp(Date.parse(j.occurred_at),entrySettings(j,data.settings),now))} ${e(shortZone(Date.parse(j.occurred_at),entrySettings(j,data.settings).timezone))}<span>${mg(number(j.dose),medicationUnit(data,j))}</span>${jabRoute(data,j)==='By mouth'?'<span class="fine">By mouth</span>':`<span class="fine">${e(data.sites.find(s=>s.id===j.site_id)?.name??'')}</span>`}</span></label>`).join('')}</fieldset>`:`<p>${reason}</p>`}<div data-link-total aria-live="polite">${supplyLinkTotal(supply,data,selectedIds,{now})}</div><p class="fine">Link up to 50 doses at a time.</p><p role="alert"></p><div class="button-row"><button type="button" data-action="close">Cancel</button><button type="submit" class="primary"${selectedIds.length&&jabs.length?'':' disabled'}>Link selected doses</button></div></form></dialog>`;
+  return `<dialog id="supply-link-dialog"${staticOpen?' open class="static-dialog"':''} aria-labelledby="supply-link-title"><form><div class="dialog-heading"><h2 id="supply-link-title">Link earlier doses</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div><p>${e(keepMg(supply.name||supplyLabel(supply.type,i18n)))} · ${e(keepMg(medName(data,medicationOf(supply))))}</p>${jabs.length?`<fieldset><legend>Choose doses</legend>${jabs.map(j=>`<label class="supply-jab-choice"><input type="checkbox" name="jab_ids" value="${e(j.id)}"${selectedIds.includes(j.id)?' checked':''}><span>${e(logStamp(Date.parse(j.occurred_at),entrySettings(j,data.settings),now))} ${e(shortZone(Date.parse(j.occurred_at),entrySettings(j,data.settings).timezone))}<span>${mg(number(j.dose),medicationUnit(data,j))}</span>${jabRoute(data,j)==='By mouth'?`<span class="fine">${e(routeLabel('By mouth',i18n))}</span>`:`<span class="fine">${e(siteName(data.sites.find(s=>s.id===j.site_id),i18n)??'')}</span>`}</span></label>`).join('')}</fieldset>`:`<p>${reason}</p>`}<div data-link-total aria-live="polite">${supplyLinkTotal(supply,data,selectedIds,{now})}</div><p class="fine">Link up to 50 doses at a time.</p><p role="alert"></p><div class="button-row"><button type="button" data-action="close">Cancel</button><button type="submit" class="primary"${selectedIds.length&&jabs.length?'':' disabled'}>Link selected doses</button></div></form></dialog>`;
 }
 export function formVialUnits(data,dose,id,original) {
+  const word=unitWord(i18nOf(data));
   if (dose==='' && original && original.vial_id===id) {
-    const saved=vialUnits(data,original.dose,[id]);
+    const saved=vialUnits(data,original.dose,[id],word);
     return saved ? `Logged: ${mg(original.dose,medicationUnit(data,original))} ${saved}` : '';
   }
-  return vialUnits(data,dose,[id]);
+  return vialUnits(data,dose,[id],word);
 }
 export function penField(data,medication,original=null,planned=false,now=Date.now(),dose='') {
   const choices=compatibleSupplies(data,medication,original),available=choices.length;
@@ -513,7 +524,8 @@ const notes=value=>`<label>Note <span class="muted">optional · up to 500 charac
 export function effectPicker(data,item=null,{addOpen=false}={}) {
   const effects=(data.effect_types??[]).filter(t=>t.active||t.id===item?.effect_id);
   const ordered=[...QUICK_EFFECT_IDS.map(id=>effects.find(t=>t.id===id)).filter(Boolean),...effects.filter(t=>!QUICK_EFFECT_IDS.includes(t.id))],quick=ordered.slice(0,6),more=ordered.slice(6);
-  const option=t=>`<label><input type="radio" name="effect_id" value="${e(t.id)}" required${t.id===item?.effect_id?' checked':''}>${e(t.name)}${t.active?'':' · Archived'}</label>`;
+  const i18n=i18nOf(data);
+  const option=t=>`<label><input type="radio" name="effect_id" value="${e(t.id)}" required${t.id===item?.effect_id?' checked':''}>${e(effectName(t,i18n))}${t.active?'':' · Archived'}</label>`;
   return `<fieldset class="effect-picker"><legend>Effect</legend><div class="quick-effects">${quick.map(option).join('')}</div>${more.length?listRemainder('effect-options-more',effects.length,'<div class="quick-effects">'+more.map(option).join('')+'</div>',{expanded:more.some(t=>t.id===item?.effect_id)}):''}<button type="button" class="text-action" data-effect-add-toggle aria-expanded="${addOpen}" aria-controls="effect-add">Not in the list? Add it</button><div id="effect-add" data-effect-add${addOpen?'':' hidden'}><div class="effect-add-fields"><label>Add new effect<input name="new_effect_name" maxlength="80" aria-required="true" aria-describedby="effect-add-error"${addOpen?'':' disabled'}></label><button type="button" data-effect-add-save>Add</button></div><p id="effect-add-error" data-effect-add-error class="form-error" role="alert"></p></div>${data.view_context?'':'<p class="fine"><a href="#settings/effects" data-manage-effects>Manage custom effects</a></p>'}</fieldset>`;
 }
 export function renderFeelings(data,{now=Date.now(),date=localDate(now,data.settings.timezone),history=false,overview=false}={}) {
@@ -528,18 +540,18 @@ export function renderEntryZoneForm(kind,data,item,now=Date.now()) {
 }
 export function renderLogForm(kind,data,{item=null,now=Date.now(),quick=false,staticOpen=false,supplyType=null,effectAddOpen=false,effectId=null,locale}={}) {
   if(kind==='checkin')return renderCheckInForm(data,{item,now,staticOpen});
-  const unit=data.settings.weight_unit??'kg',mark=decimalMark(locale);let fields='',title='',lines=detailSource(data,item);
+  const i18n=i18nOf(data),unit=data.settings.weight_unit??'kg',mark=decimalMark(locale);let fields='',title='',lines=detailSource(data,item);
   if(kind==='weight') {
     title=item?.daily_metric?'Manual correction':item?'Edit weight':'Log weight';fields=(item?.daily_metric?`<p>${MANUAL_CORRECTION_TEXT}</p>`:'')+dateFields(data,item,now,true)+`<label>Weight (${unit})<input name="weight" type="text" inputmode="decimal" required value="${item?decimalText(kgToUnit(item.kg,unit),mark):''}"></label>`+notes(item?.notes);
     // The example weight can be a Garmin (Intervals.icu) value: the dialog then carries the one line (116c, 179).
     if(quick&&!item){const last=weightFacts(data.weights??[],now,data.settings.timezone).last;lines=titleLines(data,valueSources(data,[last]));fields=`<label>Weight (${unit})<input name="weight" type="text" inputmode="decimal" required value="" placeholder="e.g. ${last?kgToUnit(last.kg,unit).toFixed(1):unit==='kg'?'84.9':'187.2'}"></label>${dateFields(data,null,now)}`;}
   }
   if(kind==='effect') {
-    title=item?'Edit side effect':'Log side effect';fields=dateFields(data,item,now)+`${effectPicker(data,effectId?{effect_id:effectId}:item,{addOpen:effectAddOpen})}<label>Severity<select name="severity" required><option value="">Choose severity</option>${SEVERITIES.map((s,i)=>`<option value="${i+1}"${selected(i+1,item?.severity)}>${s}</option>`).join('')}</select></label>`+notes(item?.notes);
+    title=item?'Edit side effect':'Log side effect';fields=dateFields(data,item,now)+`${effectPicker(data,effectId?{effect_id:effectId}:item,{addOpen:effectAddOpen})}<label>Severity<select name="severity" required><option value="">Choose severity</option>${SEVERITIES.map((_,i)=>`<option value="${i+1}"${selected(i+1,item?.severity)}>${e(severityLabel(i+1,i18n))}</option>`).join('')}</select></label>`+notes(item?.notes);
   }
   if(kind==='vial') {
     const type=item?.type??supplyType,other=type==='Other',unit=medicationUnit(data,item??latestMedication(data,now));
-    title=item?'Edit supply':'Add supply';fields=`<label>Type<select name="type" required><option value="">Choose type</option>${['Vial','Pen','Pack','Other'].filter(t=>t!=='Pack'||unit!=='IU').map(t=>`<option${selected(t,type)}>${t}</option>`).join('')}</select></label><label><span id="supply-name-label">${other?'Name':'Name (optional)'}</span><input name="name" maxlength="80"${other?' required':''} value="${e(item?.name??'')}"></label><div id="supply-medicine"${other?' hidden':''}>${medicationSelect(data.choices,item?medicationOf(item):latestMedication(data,now)).replace('<select ',`<select ${other?'disabled ':''}`)}</div><div id="supply-amounts">${supplyFields(type,item,unit,mark)}${supplyPriceFields(data,type,item,mark)}</div><label>First used override (optional)<input name="first_used_override" type="date" value="${e(item?.first_used_override??'')}"></label><p class="fine">Leave blank to use the date of the first linked dose.</p>`;
+    title=item?'Edit supply':'Add supply';fields=`<label>Type<select name="type" required><option value="">Choose type</option>${['Vial','Pen','Pack','Other'].filter(t=>t!=='Pack'||unit!=='IU').map(t=>codeOption(t,supplyLabel(t,i18n),t===type)).join('')}</select></label><label><span id="supply-name-label">${other?'Name':'Name (optional)'}</span><input name="name" maxlength="80"${other?' required':''} value="${e(item?.name??'')}"></label><div id="supply-medicine"${other?' hidden':''}>${medicationSelect(data.choices,item?medicationOf(item):latestMedication(data,now),i18n).replace('<select ',`<select ${other?'disabled ':''}`)}</div><div id="supply-amounts">${supplyFields(type,item,unit,mark)}${supplyPriceFields(data,type,item,mark)}</div><label>First used override (optional)<input name="first_used_override" type="date" value="${e(item?.first_used_override??'')}"></label><p class="fine">Leave blank to use the date of the first linked dose.</p>`;
   }
   if(kind==='vial'&&!item)fields+='<label>How many<input name="how_many" type="number" inputmode="numeric" min="1" max="50" step="1" required value="1"></label><p class="fine">Identical supplies, each started and marked empty separately.</p>';
   return `<dialog id="log-dialog"${staticOpen?' open class="static-dialog"':''} aria-labelledby="log-title"><form><div class="dialog-heading"><h2 id="log-title">${title}</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div>${lines}${fields}<p role="alert" class="form-error"></p><button class="primary full" type="submit">Save</button></form></dialog>`;

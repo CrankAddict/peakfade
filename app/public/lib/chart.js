@@ -153,10 +153,10 @@ function iuAxisMax(peak) {
   const step = [1, 2, 5, 10].find(n => n * scale >= target);
   return 4 * step * scale;
 }
-export function renderChart({ jabs, planned = [], substances, now, start, end, width = 700, settings, crosshair = null, colors = COLORS }) {
+export function renderChart({ jabs, planned = [], substances, now, start, end, width = 700, settings, crosshair = null, colors = COLORS, notes = {} }) {
   const groups = ['mg','IU'].map(unit => substances.filter(s=>doseUnit(s)===unit));
   if (groups.every(group=>group.length)) {
-    return groups.map(group=>renderChart({jabs,planned,substances:group,now,start,end,width,settings,crosshair,
+    return groups.map(group=>renderChart({jabs,planned,substances:group,now,start,end,width,settings,crosshair,notes,
       colors:group.map(s=>colors[substances.indexOf(s)%colors.length])})).join('');
   }
   const axis=doseUnit(substances[0]),spokenUnit=axis==='IU'?'international units':'milligrams';
@@ -174,7 +174,7 @@ export function renderChart({ jabs, planned = [], substances, now, start, end, w
   const x = t => b.left + (t - start) / (end - start) * (b.right - b.left);
   const y = level => b.bottom - level / ymax * (b.bottom - b.top);
   const path = (r, id, field = 'levels') => r.map((p, i) => `${i ? 'L' : 'M'}${x(p.time).toFixed(2)},${y(p[field][id]).toFixed(2)}`).join(' ');
-  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} 270" role="img" aria-label="Estimated drug amount in ${spokenUnit} over time. Solid history and faded projection.${average ? ' A thinner line shows the 7-day average for each medicine.' : ''}"><text x="0" y="16" class="axis">${axis}</text>`;
+  let svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 ${width} 270" role="img" aria-label="Estimated drug amount in ${spokenUnit} over time. Solid history and faded projection.${substances.map(s => notes[s.id] ? ' ' + escapeHTML(notes[s.id]) : '').join('')}${average ? ' A thinner line shows the 7-day average for each medicine.' : ''}"><text x="0" y="16" class="axis">${axis}</text>`;
   if (now < end) svg += `<rect x="${x(Math.max(now, start))}" y="${b.top}" width="${b.right - x(Math.max(now, start))}" height="${b.bottom - b.top}" fill="var(--future)"/>`;
   for (let i = 0; i <= 4; i++) {
     const value = ymax * i / 4;

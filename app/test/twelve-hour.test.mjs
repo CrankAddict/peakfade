@@ -56,7 +56,7 @@ test('8b: no formatter pads a 12-hour hour: each one that can write 12-hour time
   let found=0;
   for(const file of files){
     const source=readFileSync(new URL(file,import.meta.url),'utf8');
-    for(const match of source.matchAll(/new Intl\.DateTimeFormat\([\s\S]*?\)\s*\.format/g))if(/'h12'|hour12/.test(match[0])){found++;assert.match(match[0],/\?\s*'numeric'\s*:\s*'2-digit'/,file+': '+match[0]);}
+    for(const match of source.matchAll(/(?:new Intl\.DateTimeFormat|dateFormat)\([\s\S]*?\)\s*\.format/g))if(/'h12'|hour12/.test(match[0])){found++;assert.match(match[0],/\?\s*'numeric'\s*:\s*'2-digit'/,file+': '+match[0]);}
   }
   assert.equal(found,3,'formatTime, formatClock and the MCP usage line');
 });

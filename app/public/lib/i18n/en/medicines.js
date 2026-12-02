@@ -67,6 +67,6 @@ export const MEDICINES=Object.freeze({
   'medicines.title':'Medicines and lists',
   'medicines.values.bioavailability':'Bioavailability',
   'medicines.values.halfLife':'Half-life',
-  'medicines.values.hours':Object.freeze({one:'{count} hours',other:'{count} hours'}),
+  'medicines.values.hours':Object.freeze({one:'{count} hour',other:'{count} hours'}),
   'medicines.values.peak':'Time to peak',
 });

@@ -390,7 +390,7 @@ test('the report modules make no request and touch no storage, and nothing on th
   for(const file of ['report.js','report-ui.js']){
     const source=read('../public/lib/'+file).replace(/^\s*\/\/.*$/gm,'');
     assert.doesNotMatch(source,/\bfetch\b|XMLHttpRequest|sendBeacon|WebSocket|EventSource|localStorage|sessionStorage|indexedDB|\bcaches\b|document\.cookie|BroadcastChannel|postMessage|\bapi\(|https?:(?!\/\/www\.w3\.org\/2000\/svg)|import\(/,file);
-    for(const match of source.matchAll(/from '([^']+)'/g))assert.match(match[1],/^\.\/[a-z-]+\.js$/,'same-origin modules only');
+    for(const match of source.matchAll(/from '([^']+)'/g))assert.match(match[1],/^\.\/(?:i18n\/)?[a-z-]+\.js$/,'same-origin modules only');
   }
   for(const kind of ['full','two','sparse','empty']){
     const html=renderReport(reportFixture(kind),state({notes:true,period:kind==='full'?'first':'4w'}),{now});
@@ -558,7 +558,7 @@ test('page 1 holds the summary with a filled timeline on A4 and US Letter, by a 
 
 // --- Shell, previews and wording ---
 test('shell: the report\'s files are cached and preloaded under the new version',()=>{
-  assert.equal(SHELL_VERSION,'i18n-1');assert.equal(SHELL_PATHS.length,75);for(const path of ['/report.css','/lib/report.js','/lib/report-ui.js'])assert.ok(SHELL_PATHS.includes(path),path);
+  assert.equal(SHELL_VERSION,'i18n-2');assert.equal(SHELL_PATHS.length,79);for(const path of ['/report.css','/lib/report.js','/lib/report-ui.js'])assert.ok(SHELL_PATHS.includes(path),path);
   assert.equal(shellType('/report.css','text/css; charset=utf-8'),true);const index=read('../public/index.html');assert.match(index,/<link rel="modulepreload" href="\/lib\/report\.js">/);assert.match(index,/<link rel="modulepreload" href="\/lib\/report-ui\.js">/);
   // No server file knows the report: no endpoint, no migration.
   const walk=dir=>readdirSync(new URL(dir,import.meta.url),{withFileTypes:true}).flatMap(f=>f.isDirectory()?walk(dir+f.name+'/'):[dir+f.name]);

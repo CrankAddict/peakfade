@@ -1,6 +1,6 @@
 import { levelAt, peakAfterLast, HOUR } from './engine.js';
 import { dateDistance, localDate } from './planner.js';
-import { sideEffectDays, attributeEffect } from './logs.js';
+import { sideEffectDays, attributeEffect, builtinEffect } from './logs.js';
 
 export const PHASES = ['Rising','Peak','Falling','Low'];
 export const TIP_LABEL = 'Tip';
@@ -110,7 +110,9 @@ export function overridePhaseTexts(override) {
   return { ...override, watch_text:watch.length>WATCH_LINES?[watch[0],watch.slice(1).join(' ')].join('\n'):watch.join('\n'),
     tips: tips.filter(Boolean).map(text=>({text,source:'Your text',url:null})), customized: true };
 }
-export function ownDayPattern(days, substance, day) {
+// The stored name is checked and compared; shown gives the name a person reads.
+const storedName = row => row.name;
+export function ownDayPattern(days, substance, day, shown = storedName) {
   const row=days.find(row=>row.substance===substance);
   if(!row || row.count<3)return null;
   const cells=row.exactDays.find(value=>value.day===day)?.effects??[];
@@ -118,25 +120,31 @@ export function ownDayPattern(days, substance, day) {
     .map(effect=>({...effect,count:cells.find(cell=>cell.id===effect.id)?.count??0}))
     .filter(effect=>effect.count>=2).sort((a,b)=>b.count-a.count||a.name.localeCompare(b.name)||a.id.localeCompare(b.id));
   const effect=eligible[0];
-  return effect?{...effect,total:row.count,day,text:`After your recent doses you logged ${effect.name.toLocaleLowerCase('en')} on day ${day}, ${effect.count} of ${row.count} times.`}:null;
+  return effect?{...effect,total:row.count,day,text:`After your recent doses you logged ${shown(effect).toLocaleLowerCase('en')} on day ${day}, ${effect.count} of ${row.count} times.`}:null;
 }
-const effectTip = name => ({nausea:0,constipation:1,vomiting:2,'diarrhoea':2,'less appetite':3})[name?.toLocaleLowerCase('en')];
+// The tip of a built-in side effect, by its place in logs.js EFFECTS. A name someone typed
+// (their own effect, a renamed one or an older entry) has one only when it is the English name.
+const TIP_OF = {0:0,1:2,2:2,3:1,6:3};
+const effectTip = (type, name) => {
+  const builtin = builtinEffect(type);
+  return builtin < 0 ? ({nausea:0,constipation:1,vomiting:2,'diarrhoea':2,'less appetite':3})[name?.toLocaleLowerCase('en')] : TIP_OF[builtin];
+};
 // 405c: Overview's Tip reacts only to a side effect logged today or yesterday (the
 // last 2 local days) for this medicine. The rotating tips, the fluid tip after a
 // dose increase and the tip picked from the day pattern are gone from Overview;
 // all five stay in Facts and sources.
 // 431a: the most recent triggering entry also names why the Tip is shown: its effect
 // name, lowercased as Watch does, and whether it was logged today or yesterday.
-export function recentEffect(data, substance, now) {
+export function recentEffect(data, substance, now, shown = storedName) {
   if(!Object.hasOwn(WATCH,substance))return null;
   const zone=data.settings.timezone,today=localDate(now,zone);
   const recent=(data.side_effects??[]).map(entry=>{
-    const at=Date.parse(entry.occurred_at),name=data.effect_types?.find(e=>e.id===entry.effect_id)?.name??entry.type;
-    return {...entry,name,age:dateDistance(localDate(at,zone),today),tip:effectTip(name)};
+    const at=Date.parse(entry.occurred_at),type=data.effect_types?.find(e=>e.id===entry.effect_id),name=type?.name??entry.type;
+    return {...entry,name,age:dateDistance(localDate(at,zone),today),tip:effectTip(type,name)};
   }).filter(entry=>Date.parse(entry.occurred_at)<=now && entry.age>=0 && entry.age<=1 && attributeEffect(entry,data.jabs??[],zone).some(a=>a.substance===substance))
     .filter(entry=>entry.tip!=null).sort((a,b)=>Date.parse(b.occurred_at)-Date.parse(a.occurred_at)||a.tip-b.tip||String(a.id).localeCompare(String(b.id)));
   if(!recent.length)return null;
-  const name=recent[0].name.toLocaleLowerCase('en'),when=recent[0].age===0?'today':'yesterday';
+  const name=shown({id:recent[0].effect_id,name:recent[0].name}).toLocaleLowerCase('en'),when=recent[0].age===0?'today':'yesterday';
   return {tip:DEFAULT_TIPS[recent[0].tip],name,when,reason:`Because you logged ${name} ${when}.`};
 }
 export function recentEffectTip(data, substance, now) {
@@ -144,11 +152,11 @@ export function recentEffectTip(data, substance, now) {
 }
 // 405c: Watch is personal only: your own day pattern, or a saved Watch text. The
 // default side-effect list and the settling line stay in Facts and sources.
-export function phaseTexts(data, substance, state, now = Date.now(), days) {
+export function phaseTexts(data, substance, state, now = Date.now(), days, shown) {
   data={...data,settings:data.settings??{timezone:'UTC',time_format:'24'}};
   const defaults=defaultPhaseTexts(substance,state.phase,{...state,now,settings:data.settings});
-  const pattern=ownDayPattern(days??sideEffectDays({...data,jabs:data.jabs??[],substances:data.substances??[]},{now}),substance,state.day);
-  const recent=recentEffect(data,substance,now),tip=recent?.tip??null;
+  const pattern=ownDayPattern(days??sideEffectDays({...data,jabs:data.jabs??[],substances:data.substances??[]},{now}),substance,state.day,shown);
+  const recent=recentEffect(data,substance,now,shown),tip=recent?.tip??null;
   const result={...defaults,watch_text:pattern?.text??'',tip_text:tip?.text??'',tips:tip?[tip]:[],tip_reason:recent?.reason??'',pattern,customizedFields:{}};
   const override = (data.phase_text_overrides ?? []).find(o => o.substance_key === substance && o.phase === state.phase);
   if(override) {

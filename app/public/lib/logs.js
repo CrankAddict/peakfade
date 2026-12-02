@@ -1,12 +1,18 @@
 import { parseDecimal } from './decimal.js';
 import { DAY } from './engine.js';
 import { medicationUnit, medicationRoute } from './catalog.js';
+import { numberFormat } from './time.js';
 import { CHECK_IN_ROWS, checkInDay } from './check-ins.js';
 import { localDate, dateDistance, addDays, occurrences, nextPlannedOccurrence, UPCOMING_DAYS, wallInstant, validDate } from './planner.js';
 
 export const EFFECTS = ['Nausea','Vomiting','Diarrhoea','Constipation','Stomach pain','Indigestion','Less appetite','Burping','Heartburn','Tiredness','Headache','Injection site reaction'];
 export const defaultEffects = () => EFFECTS.map((name,i) => ({id:`effect-${i+1}`,name,active:1,builtin:1}));
-export const SEVERITIES = ['Mild','Moderate','Severe'];
+// A built-in side effect's place in that list, by its id and only while it has its own name, or -1.
+export function builtinEffect(type) {
+  const index = type?.builtin ? Number(/^effect-([1-9]\d*)$/.exec(type.id)?.[1] ?? 0) - 1 : -1;
+  return EFFECTS[index] !== undefined && EFFECTS[index] === type.name ? index : -1;
+}
+export const SEVERITIES =['Mild','Moderate','Severe'];
 export const FEELINGS = ['Good','OK','Poor'];
 export const APPETITE_RATINGS = Object.freeze({none:'None',some:'Some',strong:'Strong'});
 export const QUICK_EFFECT_IDS = ['effect-4','effect-1','effect-3','effect-2','effect-5','effect-10'];
@@ -162,11 +168,12 @@ export function cycleGrid(data, substance, {now=Date.now(),count=8}={}) {
   }
   return {cycles,rows:[...rows.values()].sort((a,b)=>a.name.localeCompare(b.name)),count:cycles.length};
 }
-export function yourLogs(data, substance, day, now, count=8) {
+// The stored name is checked; shown gives the name a person reads.
+export function yourLogs(data, substance, day, now, count=8, shown=row=>row.name) {
   const grid=cycleGrid(data,substance,{now,count});if(grid.count<3)return [];
   return grid.rows.filter(r=>(r.exact.get(day)?.cycles.size??0)>=Math.ceil(grid.count/2) && /^[\p{L} '\-]+$/u.test(r.name) && !/\b(dose|mg|iu|ml|take|skip|stop|start|inject|increase|decrease|should|must|urgent)\b/i.test(r.name)).map(r=>({
     effect:r.name,count:r.exact.get(day).cycles.size,total:grid.count,day,
-    text:`Your logs: ${r.name.toLocaleLowerCase('en')} on day ${day} after ${r.exact.get(day).cycles.size===grid.count?'each':r.exact.get(day).cycles.size} of your last ${grid.count} doses.`,
+    text:`Your logs: ${shown(r).toLocaleLowerCase('en')} on day ${day} after ${r.exact.get(day).cycles.size===grid.count?'each':r.exact.get(day).cycles.size} of your last ${grid.count} doses.`,
   }));
 }
 // Exact-day history retained for Overview's Watch and Your logs.
@@ -206,16 +213,23 @@ export function allLogEntries(data,{now=Date.now()}={}) {
 // any order. A word that starts with a decimal amount does not match inside a longer number
 // ("2.5" is not in 12.5 mg); any other word matches anywhere ("2417" is in "L-2417").
 export const SEARCH_LENGTH=100;
-export const searchText=text=>String(text??'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/\s+/g,' ').replace(/(\d),(?=\d)/g,'$1.').replace(/(\d) (?=(?:mg|iu|kg|lb|ml|units?)\b)/g,'$1').trim();
-export function logMatcher(query) {
-  const words=searchText(query).split(' ').filter(Boolean);
+// The words vialUnits shows after a number; a page in another language passes its own.
+export const UNIT_WORDS=Object.freeze(['unit','units']);
+const foldWords=text=>String(text??'').normalize('NFKD').replace(/\p{M}/gu,'').toLowerCase().replace(/\s+/g,' ');
+const unitSpace=words=>new RegExp(`(\\d) (?=(?:${['mg','iu','kg','lb','ml',...words.map(word=>foldWords(word).trim().replace(/[.*+?^${}()|[\]\\]/g,'\\$&'))].join('|')})\\b)`,'g');
+const defaultUnitSpace=unitSpace(UNIT_WORDS);
+const fold=(text,space)=>foldWords(text).replace(/(\d),(?=\d)/g,'$1.').replace(space,'$1').trim();
+export const searchText=(text,words=UNIT_WORDS)=>fold(text,words===UNIT_WORDS?defaultUnitSpace:unitSpace(words));
+export function logMatcher(query,unitWords=UNIT_WORDS) {
+  const space=unitWords===UNIT_WORDS?defaultUnitSpace:unitSpace(unitWords);
+  const words=fold(query,space).split(' ').filter(Boolean);
   if(!words.length)return null;
   const tests=words.map(word=>{
     if(!/^\d+\.\d/.test(word))return text=>text.includes(word);
     const amount=new RegExp('(?:^|[^\\d])'+word.replace(/[.*+?^${}()|[\]\\]/g,'\\$&'));
     return text=>amount.test(text);
   });
-  return text=>{const folded=searchText(text);return tests.every(test=>test(folded));};
+  return text=>{const folded=fold(text,space);return tests.every(test=>test(folded));};
 }
 export function logPage(data,{now=Date.now(),filter='all',date='',limit=LOG_BATCH_SIZE,match=null}={}) {
   if(!LOG_FILTERS.some(([value])=>value===filter))throw new RangeError('Choose a log filter.');
@@ -240,8 +254,8 @@ export function monthLogEntries(data,month,{now=Date.now()}={}) {
 }
 // The medicine selector stores one vial_id. The separate Used links consume accessories.
 export const supplyTotal = supply => supply?.total_iu ?? supply?.total_mg;
-const mlFormats = [2, 3].map(maximumFractionDigits => new Intl.NumberFormat('en', {useGrouping:false, maximumFractionDigits}));
-export function vialUnits(data, dose, ids) {
+const mlFormats = [2, 3].map(maximumFractionDigits => numberFormat({useGrouping:false, maximumFractionDigits}));
+export function vialUnits(data, dose, ids, word=count=>UNIT_WORDS[count===1?0:1]) {
   if (ids.length !== 1 || !ids[0]) return '';
   const vial = data.vials?.find(v => v.id === ids[0]);
   if (vial?.type !== 'Vial' || !(supplyTotal(vial) > 0 && vial.total_ml > 0)) return '';
@@ -250,10 +264,10 @@ export function vialUnits(data, dose, ids) {
   if (!(units > 0) || !Number.isFinite(units)) return '';
   const whole = Number.isInteger(units), count = whole ? units : Number(units.toPrecision(12));
   const volume = mlFormats[ml < 0.1 ? 1 : 0].format(Number(ml.toPrecision(15)));
-  return `${whole ? '=' : '≈'} ${count} ${units===1?'unit':'units'} (${volume === '0' ? 'less than 0.001' : volume} mL)`;
+  return `${whole ? '=' : '≈'} ${count} ${word(units)} (${volume === '0' ? 'less than 0.001' : volume} mL)`;
 }
-export function loggedVialUnits(data,jab) {
-  const units = vialUnits(data,jab.dose,[jab.vial_id]);
+export function loggedVialUnits(data,jab,word) {
+  const units = vialUnits(data,jab.dose,[jab.vial_id],word);
   return units ? ' ' + units : '';
 }
 

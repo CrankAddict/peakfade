@@ -1,5 +1,6 @@
 import { BRAND } from './brand.js';
 import { escapeHTML as e } from './chart.js';
+import { dateFormat } from './time.js';
 
 // Change either version when its new text takes effect. The server checks both.
 export const CONSENT_VERSIONS=Object.freeze({policy_version:'2026-11-18',terms_version:'2026-11-18'});
@@ -15,7 +16,7 @@ export function consentCurrent(record,versions=CONSENT_VERSIONS) {
 }
 export function consentLine(record) {
   if(!record)return `<p class="fine">${policyLinks()}</p>`;
-  const date=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(record.accepted_at));
+  const date=dateFormat({day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(record.accepted_at));
   return `<p class="fine">You agreed to the <a href="${PRIVACY_URL}" target="_blank" rel="noreferrer">privacy policy</a> and <a href="${TERMS_URL}" target="_blank" rel="noreferrer">terms</a> on ${e(date)}.</p>`;
 }
 export function renderConsent({consent=null,error=''}={}) {

@@ -194,7 +194,7 @@ test('386a: row names follow the dates while editing', () => {
   assert.doesNotThrow(() => syncDoseRows({}, {settings})); assert.doesNotThrow(() => syncDoseRows(null));
   const app = read('../public/app.js');
   assert.match(app, /addEventListener\('input',event=>\{const form=event\.target\.closest\('#plan-form'\);if\(form\)\{syncDoseRows\(form\);/);
-  assert.match(app, /updateDoseLabels\(event\.target\.form,medicationUnit\(data,event\.target\.value\)\);syncDoseRows\(event\.target\.form\);/);
+  assert.match(app, /updateDoseLabels\(event\.target\.form,medicationUnit\(data,event\.target\.value\),data\.i18n\);syncDoseRows\(event\.target\.form\);/);
 });
 
 // The real app.js controller with the owner's data (planner-ui test harness pattern).

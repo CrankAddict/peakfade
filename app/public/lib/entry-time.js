@@ -1,11 +1,11 @@
 import { escapeHTML as e } from './chart.js';
-import { localInput, localParts, parseLocal, formatTime } from './time.js';
+import { localInput, localParts, parseLocal, formatTime, dateFormat } from './time.js';
 
 export const nativeInput=(at,zone)=>localInput(at,{timezone:zone,time_format:'24'});
 export const entrySettings=(item,settings)=>({...settings,timezone:item?.timezone??item?.entry_timezone??settings.timezone});
 export function shortZone(at,zone) {
   // British English supplies CET/CEST where available and GMT offsets elsewhere.
-  return new Intl.DateTimeFormat('en-GB',{timeZone:zone,timeZoneName:'short'}).formatToParts(new Date(at)).find(p=>p.type==='timeZoneName').value;
+  return dateFormat({timeZone:zone,timeZoneName:'short'}).formatToParts(new Date(at)).find(p=>p.type==='timeZoneName').value;
 }
 export function readableZone(zone) {
   const [region,...parts]=zone.split('/');
@@ -51,7 +51,7 @@ export function clockState(date,time,zone) {
     const later=parseLocal(date,time,{timezone:zone,time_format:'24'},'later');
     return {kind:earlier===later?'single':'repeated',earlier,later};
   }catch(error){
-    if(error.message.includes('does not exist'))return {kind:'skipped',message:`${time} did not exist that night because the clocks went forward. Pick another time. ${readableZone(zone)}.`};
+    if(error.code==='clock_gap')return {kind:'skipped',message:`${time} did not exist that night because the clocks went forward. Pick another time. ${readableZone(zone)}.`};
     return {kind:'invalid',message:error.message};
   }
 }
@@ -84,11 +84,11 @@ export function entryStamp(item,settings,kind) {
 export function entryUnits(text) {
   return String(text).split(' · ').map(part=>`<span class="entry-unit">${e(part)}</span>`).join(' · ');
 }
-export function timeFields({zone,date,time='',optional=false,timeName='time',dateName='date',editableZone=true,now=Date.now(),fold='reject',timeFormat='24',hintId=`${timeName}-example`}) {
+export function timeFields({zone,date,time='',optional=false,timeName='time',dateName='date',editableZone=true,now=Date.now(),fold='reject',timeFormat='24',hintId=`${timeName}-example`,dateLabel='Date'}) {
   const state=clockState(date,time||'12:00',zone),original=nativeInput(now,zone);
   const at=original.date===date&&original.time===time?now:state[fold==='later'?'later':'earlier']??now,label=formZoneLabel(at,zone);
   const example=timeFormat==='12'?'e.g. 2:30 PM':'e.g. 14:30';
-  return `<div class="form-grid date-time-grid"><label>Date<input name="${dateName}" type="date" required value="${e(date)}"></label><div><label>Time${optional?' (optional)':''}<span class="time-input" data-time-empty="${!time}"><input name="${timeName}" type="time"${optional?'':' required'} value="${e(time)}" aria-describedby="${e(hintId)}"><span class="time-example" aria-hidden="true">${example}</span></span></label><span class="visually-hidden" id="${e(hintId)}">${example}</span><div class="time-actions"><button type="button" data-time-now>Now</button>${editableZone?`<button type="button" class="text-action zone-button" data-zone-toggle aria-expanded="false" aria-label="Change entry time zone: ${e(readableZone(zone))}">${e(label)}</button>`:`<span class="fine" data-zone-label>${e(label)}</span>`}</div></div></div>${editableZone?zoneSelect(zone,{hidden:true,at}):''}<input type="hidden" name="fold" value="${e(fold)}"><div data-clock-question aria-live="polite"></div>`;
+  return `<div class="form-grid date-time-grid"><label>${dateLabel}<input name="${dateName}" type="date" required value="${e(date)}"></label><div><label>Time${optional?' (optional)':''}<span class="time-input" data-time-empty="${!time}"><input name="${timeName}" type="time"${optional?'':' required'} value="${e(time)}" aria-describedby="${e(hintId)}"><span class="time-example" aria-hidden="true">${example}</span></span></label><span class="visually-hidden" id="${e(hintId)}">${example}</span><div class="time-actions"><button type="button" data-time-now>Now</button>${editableZone?`<button type="button" class="text-action zone-button" data-zone-toggle aria-expanded="false" aria-label="Change entry time zone: ${e(readableZone(zone))}">${e(label)}</button>`:`<span class="fine" data-zone-label>${e(label)}</span>`}</div></div></div>${editableZone?zoneSelect(zone,{hidden:true,at}):''}<input type="hidden" name="fold" value="${e(fold)}"><div data-clock-question aria-live="polite"></div>`;
 }
 export function parseTypedTime(text) {
   const s=String(text??'').trim().toLowerCase().replace(/\s+/g,'').replace(/([ap])\.?m?\.?$/,'$1');

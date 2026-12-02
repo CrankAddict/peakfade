@@ -183,7 +183,7 @@ test('polish3 title exceptions and Plan editor headings use the same visible tit
   const h=controller({...calendarLogsFixture(),settings:{...calendarLogsFixture().settings,setup_completed_at:null}});await new Promise(setImmediate);
   assert.equal(h.root.querySelector('h1').textContent,'Set up Peakfade');assert.equal(h.document.title,'Set up · Peakfade');
   assert.match(loginDocument('synthetic'),/<title>Sign in · Peakfade<\/title>/);
-  assert.equal(pageTitle(renderLogin().match(/<h1>([^<]+)<\/h1>/)[1]),'Sign in · Peakfade');
+  assert.equal(pageTitle(renderLogin().match(/<h1>([^<]+)<\/h1>/)[1],'login'),'Sign in · Peakfade');
   for(const [options,title] of [[{},'New plan'],[{plan:calendarLogsFixture().plans[0]},'Edit plan'],[{plan:calendarLogsFixture().plans[0],replace:true},'Replace plan']]){
     const html=plannerUI.renderPlanEditor(calendarLogsFixture(),{now,...options}),heading=html.match(/<h1>([^<]+)<\/h1>/)[1];assert.equal(heading,title);assert.equal(pageTitle(heading),title+' · Peakfade');
   }

@@ -2,7 +2,7 @@ import { listRemainder } from './list-disclosure.js';
 import { DAY } from './engine.js';
 import { parseDecimal, decimalMark, decimalText, isOpenAmount } from './decimal.js';
 import { mg, keepMg, escapeHTML as e, renderChart, renderReadout, renderKey, chartBounds, COLORS } from './chart.js';
-import { formatTime, localInput, formatDay, formatClock, formatPhaseTime, formatCurveTime, countText } from './time.js';
+import { formatTime, localInput, formatDay, formatClock, formatPhaseTime, formatCurveTime, dateFormat } from './time.js';
 import { UPCOMING_DAYS, PROJECTION_DAYS, localDate, validDate, addDays, dateDistance, occurrence, occurrences, withLinkedHistory, occurrenceStatus, projectedJabs, validatePlan, wallInstant, carryOverrides } from './planner.js';
 import { phaseAt, phaseTexts, phaseDuration, nextPhaseChange, defaultPhaseTexts, overridePhaseTexts, PHASES, TIP_LABEL, WATCH_LIMIT, WATCH_LINES, TIP_LINES } from './phases.js';
 import { yourLogs, sideEffectDays, monthLogEntries } from './logs.js';
@@ -10,10 +10,11 @@ import { renderLogRow, renderMonthCalendar, calendarLogDays, calendarLogLabel, c
 import { valueSources, titleLines } from './intervals-ui.js';
 import { phaseSourceLink } from './sources.js';
 import { hasLevel, customDoseUnit, medicationUnit } from './catalog.js';
-import { medicationSelect } from './medication-ui.js';
+import { medicationSelect, doseLabel } from './medication-ui.js';
 import { renderCoachNote, renderDoseNotes, noteField, savedDoseNotes } from './coach-notes.js';
 import { attribution } from './coach-history.js';
 import { nativeInput, timeFields, clockInstant, entryStamp, shortZone, readableZone } from './entry-time.js';
+import { i18nOf, effectNames, occurrenceLabel, phaseLabel, siteName } from './i18n/labels.js';
 
 export function graphData(data, now, end) {
   const jabs = data.jabs.map(j => ({ ...j, at: Date.parse(j.occurred_at), substance: j.substance_id ?? j.custom_id })).filter(j => j.at <= now);
@@ -39,6 +40,7 @@ export function planRoute(hash) {
   return validDate(date)?{date,month:date.slice(0,7)}:{};
 }
 export function renderNext(data, now) {
+  const i18n = i18nOf(data);
   const upcoming = occurrences(data,now,now+UPCOMING_DAYS*DAY).filter(o => o.status === 'planned');
   const active = activePlans(data,now);
   // No active plan: render nothing, so Overview shows no empty bordered block.
@@ -48,7 +50,7 @@ export function renderNext(data, now) {
     const days=o?.at==null?null:dateDistance(localDate(now,o.timezone),localDate(o.at,o.timezone));
     const settings={...data.settings,timezone:p.timezone},title=`Next dose: ${o?`${mg(o.dose,medicationUnit(data,o))} `:''}${e(keepMg(medName(data,p.medication_id)))}`;
     const stamp=o?.at==null?e(o?shownTime(data,o):''): `${e(formatDay(o.at,settings,now,true))} ${e(formatClock(o.at,settings))} ${e(shortZone(o.at,p.timezone))}`;
-    return `<p><span class="jab-summary-unit"><strong>${o?`<a href="${planHref(data,o)}">${title}</a>`:title}</strong></span><span class="jab-summary-break"> · </span><span class="jab-summary-details">${o ? `<span class="jab-summary-unit">${stamp}</span><span class="jab-summary-unit"><span class="jab-summary-separator" aria-hidden="true"> · </span>${days==null ? 'Clock-change time unavailable' : `in ${days} ${days===1?'day':'days'}`}</span>` : '<span class="jab-summary-unit">No dose planned.</span>'}</span></p>${o?renderDoseNotes(data,o,{add:false}):renderCoachNote(data,'plan',p.id,{add:false})}`;
+    return `<p><span class="jab-summary-unit"><strong>${o?`<a href="${planHref(data,o)}">${title}</a>`:title}</strong></span><span class="jab-summary-break"> · </span><span class="jab-summary-details">${o ? `<span class="jab-summary-unit">${stamp}</span><span class="jab-summary-unit"><span class="jab-summary-separator" aria-hidden="true"> · </span>${days==null ? e(occurrenceLabel('Clock-change time unavailable',i18n)) : `in ${e(i18n.tn('counts.day',days))}`}</span>` : '<span class="jab-summary-unit">No dose planned.</span>'}</span></p>${o?renderDoseNotes(data,o,{add:false}):renderCoachNote(data,'plan',p.id,{add:false})}`;
   }).join('')}</div>`;
 }
 // Daniel 58542 (322a): Plan stays in the top menu, and the Doses page names the
@@ -76,38 +78,39 @@ export function renderPlanLine(data, now) {
 // 431a: a Tip from a side effect logged today or yesterday says why, in the "Your text" style.
 export const phasesOpenByRule=t=>!(t.watch_text||t.tips.length);
 export function renderPhases(data, now, {phasesOpen=null}={}) {
-  const g=graphData(data,now,now+UPCOMING_DAYS*DAY),days=sideEffectDays(data,{now});
+  const g=graphData(data,now,now+UPCOMING_DAYS*DAY),days=sideEffectDays(data,{now}),i18n=i18nOf(data),shown=effectNames(data,i18n);
   return `<section class="phase-list" aria-label="Phases">${g.substances.map(s=>{
     const state=phaseAt(g.jabs,g.planned,s,now,data.settings); if(!state)return '';
-    const t=phaseTexts(data,s.id,state,now,days),own=key=>t.customizedFields[key]?'<small>Your text</small>':'';
+    const t=phaseTexts(data,s.id,state,now,days,shown),own=key=>t.customizedFields[key]?'<small>Your text</small>':'';
     const plan=state.next?.planned?activePlans(data,now).find(p=>ownRevisions(data,p,now).has(state.next.plan_id)):null;
     const interval=plan?Math.max(1,dateDistance(localDate(state.last.at,data.settings.timezone),localDate(state.next.at,data.settings.timezone))):null;
     const change=nextPhaseChange(g.jabs,g.planned,s,state,now,data.settings);
-    return `<article class="phase-row"><h2>${e(keepMg(s.name))} · ${state.phase}</h2><p>Day ${state.day} since dose · ${phaseDuration(now-state.last.at)}</p>
+    return `<article class="phase-row"><h2>${e(keepMg(s.name))} · ${e(phaseLabel(state.phase,i18n))}</h2><p>Day ${state.day} since dose · ${phaseDuration(now-state.last.at)}</p>
       ${interval?`<div class="phase-progress"><span>Day ${state.day} of ${interval}</span><progress max="${interval}" value="${Math.min(interval,state.day)}" aria-label="Day ${state.day} of ${interval}"></progress></div>`:''}
-      ${change?`<p class="next-phase">Next: ${change.phase} in about ${phaseDuration(change.at-now,true)}</p>`:''}
+      ${change?`<p class="next-phase">Next: ${e(phaseLabel(change.phase,i18n))} in about ${phaseDuration(change.at-now,true)}</p>`:''}
       <dl class="phase-texts phase-now"><dt>Now</dt><dd>${e(keepMg(t.now_text))}${own('now_text')}</dd></dl>
-      ${renderAllPhases(state,data.settings,now,{open:typeof phasesOpen==='boolean'?phasesOpen:phasesOpen?.[s.id]??phasesOpenByRule(t),id:s.id})}
+      ${renderAllPhases(state,data.settings,now,{open:typeof phasesOpen==='boolean'?phasesOpen:phasesOpen?.[s.id]??phasesOpenByRule(t),id:s.id,i18n})}
       ${t.watch_text?`<dl class="phase-texts phase-watch"><dt>Watch</dt><dd class="watch-lines">${t.watch_text.split('\n').map(line=>`<p>${e(keepMg(line))}</p>`).join('')}${own('watch_text')}</dd></dl>`:''}
-      ${yourLogs(data,s.id,state.day,now).slice(0,1).filter(log=>t.watch_text!==t.pattern?.text||log.effect!==t.pattern?.name).map(log=>`<p class="your-logs">${e(keepMg(log.text))}</p>`).join('')}
+      ${yourLogs(data,s.id,state.day,now,8,shown).slice(0,1).filter(log=>t.watch_text!==t.pattern?.text||log.effect!==t.pattern?.name).map(log=>`<p class="your-logs">${e(keepMg(log.text))}</p>`).join('')}
       ${t.tips.length?`<dl class="phase-texts phase-tip"><dt>${TIP_LABEL}</dt><dd class="tip-lines">${t.tips.map(tip=>`<p>${e(keepMg(tip.text))}</p>`).join('')}${own('tip_text')}${t.tip_reason?`<small class="tip-reason">${e(t.tip_reason)}</small>`:''}</dd></dl>`:''}
       <div class="phase-notes"><p class="fine">Day 0 is the dose day. Phases describe the curve, not how you feel.</p>${phaseSourceLink(s.id)}</div></article>`;
   }).join('')}</section>`;
 }
-export function renderAllPhases(state,settings,now,{open=false,id=''}={}) {
+export function renderAllPhases(state,settings,now,{open=false,id='',i18n=i18nOf()}={}) {
   const time=(at,curve=false)=>`<time datetime="${new Date(at).toISOString()}">${e((curve?formatCurveTime:formatPhaseTime)(at,settings,now))}</time>`;
-  return `<details class="all-phases"${id?` data-phases="${e(id)}"`:''}${open?' open':''}><summary class="disclosure-toggle">All phases (${state.phaseStarts.length})</summary><ol>${state.phaseStarts.map(p=>`<li${p.phase===state.phase?' aria-current="step"':''}><span class="phase-name"><strong>${p.phase}</strong>${p.phase===state.phase?' <span>Current</span>':''}</span>${time(p.at,true)}</li>`).join('')}${state.next?`<li><span class="phase-name">Next ${state.next.planned?'planned':'logged'} dose</span>${time(state.next.at)}</li>`:''}</ol></details>`;
+  return `<details class="all-phases"${id?` data-phases="${e(id)}"`:''}${open?' open':''}><summary class="disclosure-toggle">All phases (${state.phaseStarts.length})</summary><ol>${state.phaseStarts.map(p=>`<li${p.phase===state.phase?' aria-current="step"':''}><span class="phase-name"><strong>${e(phaseLabel(p.phase,i18n))}</strong>${p.phase===state.phase?' <span>Current</span>':''}</span>${time(p.at,true)}</li>`).join('')}${state.next?`<li><span class="phase-name">Next ${state.next.planned?'planned':'logged'} dose</span>${time(state.next.at)}</li>`:''}</ol></details>`;
 }
+// By the status codes of planner.js occurrenceStatus.
 export const STATUS_MARKERS={'Logged':'●','Planned':'□','Moved':'↗','Skipped':'×','Not logged':'·','Clock-change time unavailable':'◇'};
 // One Plan calendar day: the log marks and each planned entry with its dose and
 // status mark. The Plan month calendar and Overview's Last 7 days (411a) share it.
 export function planDayCell(data,date,{now,entries,logDays,showUnits}) {
-  const daily=entries.filter(o=>o.status!=='done'&&(o.at==null?o.original_date:localDate(o.at,data.settings.timezone))===date),counts=logDays.get(date);
-  return {attributes:date<'1900-01-01'||date>'2199-12-31'?' disabled':'',label:`${calendarLogLabel(counts)}${daily.length?`, ${countText(daily.length,'planned entry','planned entries')}: ${daily.map(o=>`${medName(data,o.medication_id)} ${mg(o.dose,medicationUnit(data,o))}, ${occurrenceStatus(o,now)}`).join('; ')}`:''}`,
-    content:`${calendarLogMarks(counts)}${daily.map(o=>{const status=occurrenceStatus(o,now);return `<span class="calendar-entry" title="${e(keepMg(medName(data,o.medication_id)))}: ${mg(o.dose,medicationUnit(data,o))}, ${status}"><span class="calendar-dose">${showUnits?mg(o.dose,medicationUnit(data,o)):o.dose}</span> <span class="calendar-status" role="img" aria-label="${status}">${STATUS_MARKERS[status]}</span></span>`;}).join('')}`};
+  const i18n=i18nOf(data),daily=entries.filter(o=>o.status!=='done'&&(o.at==null?o.original_date:localDate(o.at,data.settings.timezone))===date),counts=logDays.get(date);
+  return {attributes:date<'1900-01-01'||date>'2199-12-31'?' disabled':'',label:`${calendarLogLabel(counts,i18n)}${daily.length?`, ${i18n.tn('counts.plannedEntry',daily.length)}: ${daily.map(o=>`${medName(data,o.medication_id)} ${mg(o.dose,medicationUnit(data,o))}, ${occurrenceLabel(occurrenceStatus(o,now),i18n)}`).join('; ')}`:''}`,
+    content:`${calendarLogMarks(counts)}${daily.map(o=>{const code=occurrenceStatus(o,now),status=e(occurrenceLabel(code,i18n));return `<span class="calendar-entry" title="${e(keepMg(medName(data,o.medication_id)))}: ${mg(o.dose,medicationUnit(data,o))}, ${status}"><span class="calendar-dose">${showUnits?mg(o.dose,medicationUnit(data,o)):o.dose}</span> <span class="calendar-status" role="img" aria-label="${status}">${STATUS_MARKERS[code]}</span></span>`;}).join('')}`};
 }
 // The Plan calendar's status key: every mark but Logged (the log marks show doses).
-export const planLegend=entries=>`<p class="calendar-log-key calendar-legend">${Object.entries(STATUS_MARKERS).filter(([status])=>status!=='Logged'&&(status!=='Clock-change time unavailable'||entries.some(o=>o.clock_gap))).map(([status,mark])=>`<span><span class="calendar-status" aria-hidden="true">${mark}</span> ${status==='Clock-change time unavailable'?'Time unavailable':status}</span>`).join('')}</p>`;
+export const planLegend=(entries,i18n=i18nOf())=>`<p class="calendar-log-key calendar-legend">${Object.entries(STATUS_MARKERS).filter(([status])=>status!=='Logged'&&(status!=='Clock-change time unavailable'||entries.some(o=>o.clock_gap))).map(([status,mark])=>`<span><span class="calendar-status" aria-hidden="true">${mark}</span> ${e(status==='Clock-change time unavailable'?i18n.t('values.occurrence.gapShort'):occurrenceLabel(status,i18n))}</span>`).join('')}</p>`;
 // 411a: one Last 7 days row on Overview for every account with data: the 7 local
 // days ending today in the Settings zone, drawn like the Plan month calendar. A day
 // opens the shared day view in place (data-day-view, app.js).
@@ -122,17 +125,19 @@ export function renderLastDays(data,now) {
   // Padding covers every plan zone and midnight clock gaps; the date filter picks the exact days.
   const entries=occurrences(data,Date.parse(first)-2*DAY,Date.parse(today)+2*DAY).filter(o=>shown.has(o.at==null?o.original_date:localDate(o.at,zone)));
   const showUnits=entries.some(o=>o.status!=='done'&&medicationUnit(data,o)==='IU'),logDays=calendarLogDays(data,{now});
-  const weekday=date=>new Intl.DateTimeFormat('en-GB',{weekday:'short',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
-  const long=date=>new Intl.DateTimeFormat('en-GB',{weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z'));
+  const i18n=i18nOf(data),weekday=date=>dateFormat({weekday:'short',timeZone:'UTC'},data.settings.locale).format(new Date(date+'T12:00:00Z'));
+  const long=date=>dateFormat({weekday:'long',day:'numeric',month:'long',year:'numeric',timeZone:'UTC'},data.settings.locale).format(new Date(date+'T12:00:00Z'));
   return `<section class="last-days" aria-labelledby="last-days-title"><h2 id="last-days-title">Last 7 days</h2><div class="month-grid last-days-grid">${days.map(date=>`<span class="weekday" aria-hidden="true">${weekday(date)}</span>`).join('')}${days.map(date=>{
     const cell=planDayCell(data,date,{now,entries,logDays,showUnits});
-    return `<button type="button" data-day-view="${date}" class="month-day${date===today?' today':''}" aria-haspopup="dialog" aria-label="${e(long(date))}${e(cell.label)}${date===today?', Today':''}"${date===today?' aria-current="date"':''}><span>${Number(date.slice(-2))}</span>${cell.content}</button>`;
-  }).join('')}</div>${calendarLogKey()}${planLegend(entries)}<p class="fine">${showUnits?'':'Doses in mg. '}Tap a day for details and entries.</p></section>`;
+    return `<button type="button" data-day-view="${date}" class="month-day${date===today?' today':''}" aria-haspopup="dialog" aria-label="${e(long(date))}${e(cell.label)}${date===today?`, ${e(i18n.t('values.today'))}`:''}"${date===today?' aria-current="date"':''}><span>${Number(date.slice(-2))}</span>${cell.content}</button>`;
+  }).join('')}</div>${calendarLogKey()}${planLegend(entries,i18n)}<p class="fine">${showUnits?'':'Doses in mg. '}Tap a day for details and entries.</p></section>`;
 }
-export function occurrenceRow(data,o,now,{showPlan=true}={}) {
-  const controls=o.status==='done' ? `<button data-edit="${e(o.logged_jab_id)}">Edit logged dose</button>` : `<button data-occurrence="${e(o.id)}" data-occ-action="move">Move</button>${o.status==='skipped'||o.moved?`<button data-occurrence="${e(o.id)}" data-occ-action="reset">${o.status==='skipped'?'Restore':'Reset'}</button>`:''}${o.status!=='skipped'?`<button data-occurrence="${e(o.id)}" data-occ-action="skip">Skip</button>${!o.clock_gap?`<button data-occurrence="${e(o.id)}" data-occ-action="taken">Mark as taken</button>`:''}`:''}`;
+// The day view says "Log as done"; a coach's view opens a logged dose to read it.
+export function occurrenceRow(data,o,now,{showPlan=true,dayView=false}={}) {
+  const i18n=i18nOf(data);
+  const controls=o.status==='done' ? `<button data-edit="${e(o.logged_jab_id)}">${data.view_context?'View logged dose':'Edit logged dose'}</button>` : `<button data-occurrence="${e(o.id)}" data-occ-action="move">Move</button>${o.status==='skipped'||o.moved?`<button data-occurrence="${e(o.id)}" data-occ-action="reset">${o.status==='skipped'?'Restore':'Reset'}</button>`:''}${o.status!=='skipped'?`<button data-occurrence="${e(o.id)}" data-occ-action="skip">Skip</button>${!o.clock_gap?`<button data-occurrence="${e(o.id)}" data-occ-action="taken">${dayView?'Log as done':'Mark as taken'}</button>`:''}`:''}`;
   const status=occurrenceStatus(o,now),original=o.moved?formatDay(wallInstant(o.original_date,'12:00',o.timezone),{...data.settings,timezone:o.timezone},now,true):'';
-  const labels=o.moved?[status==='Moved'?'':status,`Moved from ${original}`].filter(Boolean):[status];
+  const labels=o.moved?[status==='Moved'?'':occurrenceLabel(status,i18n),`Moved from ${original}`].filter(Boolean):[occurrenceLabel(status,i18n)];
   return `<article class="occurrence-row" data-compact-entry><div class="entry-content"><div class="entry-heading"><strong class="entry-subject">${e(keepMg(medName(data,o.medication_id)))} · <span class="entry-unit">${mg(o.dose,medicationUnit(data,o))}</span></strong><span class="entry-date">${e(shownTime(data,o))}</span>${labels.map(label=>`<span class="entry-status muted">${e(label)}</span>`).join('')}</div>${attribution(data,'occurrence',o.id)}${renderDoseNotes(data,o,{showPlan})}</div><div class="button-row">${controls}</div></article>`;
 }
 export function orderedPlans(data,now) {
@@ -178,11 +183,11 @@ export function planLines(data,now) {
 export function renderPlanDetails(data){
   const time=(value,zone)=>value?formatTime(Date.parse(value),{...data.settings,timezone:zone}):'Not set';
   // Stored plan dates are calendar days in the plan's zone, not UTC instants.
-  const date=value=>new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(value+'T12:00:00Z'));
-  return `<section class="panel plan-history"><h2>Plan details and history</h2>${data.plans.map(p=>`<details><summary>${e(keepMg(data.choices.find(m=>m.id===p.medication_id)?.name??p.medication_id))} · ${e(date(p.start_date))}${p.valid_until_at?' · Earlier revision':''}</summary><p>${e(date(p.start_date))} to ${e(p.end_date?date(p.end_date):'No end date')} · ${e(p.local_time)} · ${e(readableZone(p.timezone))}</p><p>${p.rule==='interval'?`Every ${countText(p.interval_days,'day')}`:p.rule==='weekdays'?'Fixed weekdays':'Chosen dates'}${p.active?'':' · Ended'} · Repeated clock hour: ${e(p.fold??'earlier')}</p><p>${mg(p.dose,medicationUnit(data,p))}${p.max_count?` · Up to ${p.max_count} occurrences`:''}</p>${p.weekdays?.length?`<p>Weekdays: ${p.weekdays.map(n=>['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][n]).join(', ')}</p>`:''}${p.dates?.length?`<p>Dates: ${p.dates.map(d=>e(date(d))).join(', ')}</p>`:''}${p.steps?.length?`<ul>${p.steps.map(s=>`<li>${e(date(s.from_date))}: ${mg(s.dose,medicationUnit(data,p))}</li>`).join('')}</ul>`:''}<p>Revision starts: ${e(time(p.valid_from_at,p.timezone))}<br>Revision ends: ${e(time(p.valid_until_at,p.timezone))}</p>${p.jab_site_id?`<p>Site: ${e(data.sites.find(s=>s.id===p.jab_site_id)?.name??'')}</p>`:''}${p.jab_notes?`<p class="notes">${e(keepMg(p.jab_notes))}</p>`:''}${renderCoachNote(data,'plan',p.id,{controls:!p.active||!!p.valid_until_at})}${savedDoseNotes(data,p.id)}</details>`).join('')||'<p>No plans.</p>'}</section>`;
+  const i18n=i18nOf(data),date=value=>dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:'UTC'},data.settings.locale).format(new Date(value+'T12:00:00Z'));
+  return `<section class="panel plan-history"><h2>Plan details and history</h2>${data.plans.map(p=>`<details><summary>${e(keepMg(data.choices.find(m=>m.id===p.medication_id)?.name??p.medication_id))} · ${e(date(p.start_date))}${p.valid_until_at?' · Earlier revision':''}</summary><p>${e(date(p.start_date))} to ${e(p.end_date?date(p.end_date):'No end date')} · ${e(p.local_time)} · ${e(readableZone(p.timezone))}</p><p>${p.rule==='interval'?`Every ${e(i18n.tn('counts.day',p.interval_days))}`:p.rule==='weekdays'?'Fixed weekdays':'Chosen dates'}${p.active?'':' · Ended'} · Repeated clock hour: ${e(p.fold??'earlier')}</p><p>${mg(p.dose,medicationUnit(data,p))}${p.max_count?` · Up to ${p.max_count} occurrences`:''}</p>${p.weekdays?.length?`<p>Weekdays: ${p.weekdays.map(n=>['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'][n]).join(', ')}</p>`:''}${p.dates?.length?`<p>Dates: ${p.dates.map(d=>e(date(d))).join(', ')}</p>`:''}${p.steps?.length?`<ul>${p.steps.map(s=>`<li>${e(date(s.from_date))}: ${mg(s.dose,medicationUnit(data,p))}</li>`).join('')}</ul>`:''}<p>Revision starts: ${e(time(p.valid_from_at,p.timezone))}<br>Revision ends: ${e(time(p.valid_until_at,p.timezone))}</p>${p.jab_site_id?`<p>Site: ${e(siteName(data.sites.find(s=>s.id===p.jab_site_id),i18n)??'')}</p>`:''}${p.jab_notes?`<p class="notes">${e(keepMg(p.jab_notes))}</p>`:''}${renderCoachNote(data,'plan',p.id,{controls:!p.active||!!p.valid_until_at})}${savedDoseNotes(data,p.id)}</details>`).join('')||'<p>No plans.</p>'}</section>`;
 }
 export function renderPlan(data, { now = Date.now(), month = localDate(now,data.settings.timezone).slice(0,7), selectedDay = '' } = {}) {
-  const first=`${month}-01`;
+  const first=`${month}-01`,i18n=i18nOf(data);
   const monthStart=wallInstant(first,'00:00',data.settings.timezone), nextMonth=new Date(Date.parse(first));nextMonth.setUTCMonth(nextMonth.getUTCMonth()+1);
   const monthEnd=wallInstant(nextMonth.toISOString().slice(0,10),'00:00',data.settings.timezone)-1;
   const entries=occurrences(data,monthStart,monthEnd), upcoming=occurrences(data,now,now+UPCOMING_DAYS*DAY).filter(o=>o.status==='planned'||o.status==='skipped');
@@ -192,8 +197,8 @@ export function renderPlan(data, { now = Date.now(), month = localDate(now,data.
   // Garmin: one line under the title while Logged in shows a Garmin weight; the Intervals.icu line (179) likewise.
   const logged=monthEntriesView(data,month,{now}),lines=titleLines(data,logged);
   return `<header class="page-heading">${lines?`<div class="heading-title"><h1>Plan</h1>${lines}</div>`:'<h1>Plan</h1>'}<button class="primary" data-action="plan-new">Plan doses</button></header>
-    <section class="panel plan-plans"><h2>Plans</h2><div id="plans-list" class="plans-list${plans.length>3?' has-more-laptop':''}">${plans.map(p=>`<article class="occurrence-row plan-row"><div class="plan-content"><p class="plan-heading"><strong class="plan-name">${e(keepMg(medName(data,p.medication_id)))}</strong> · <span class="plan-recurrence">${e(p.rule==='interval'?`Every ${countText(p.interval_days,'day')}`:p.rule==='weekdays'?'Fixed weekdays':'Chosen dates')}</span><br class="plan-phone-break"><span class="plan-laptop-separator" aria-hidden="true"> · </span><span class="plan-time">${e(p.local_time)} <span class="plan-phone-zone">${e(shortZone(now,p.timezone))}</span>${p.active&&!p.valid_until_at?`<button type="button" class="text-action zone-button plan-laptop-zone" data-plan-edit="${e(p.id)}" aria-label="Edit plan time: ${e(p.local_time)} ${e(readableZone(p.timezone))}">${e(shortZone(now,p.timezone))}</button>`:`<span class="plan-laptop-zone">${e(shortZone(now,p.timezone))}</span>`}</span>${p.valid_until_at?'<br class="plan-phone-break"><span class="plan-revision">Earlier revision</span>':''}</p>${attribution(data,'plan',p.id)}${renderCoachNote(data,'plan',p.id)}</div>${p.active&&!p.valid_until_at?`<div class="button-row"><button data-plan-edit="${e(p.id)}">Edit plan</button><button data-plan-replace="${e(p.id)}">Replace from date</button><button data-plan-delete="${e(p.id)}">Delete plan</button></div>`:''}</article>`).join('')||'<p>No plans.</p>'}${plans.length>3?`<button class="disclosure-toggle" data-plans-all="${plans.length}" aria-controls="plans-list" aria-expanded="false">Show all ${plans.length}</button>`:''}</div>${data.view_context?'':'<p class="fine"><a href="#report/plan">Print a report for your doctor or coach</a></p>'}</section>
-    <section class="panel plan-calendar">${renderMonthCalendar(month,date=>planDayCell(data,date,{now,entries,logDays,showUnits}),{today:localDate(now,data.settings.timezone),selected:day=>day===selectedDay})}${calendarLogKey()}${planLegend(entries)}<p class="fine">${showUnits?'':'Doses in mg. '}Tap a day for details and entries. Calendar dates: ${e(readableZone(data.settings.timezone))}. Times use each plan’s zone.</p></section>
+    <section class="panel plan-plans"><h2>Plans</h2><div id="plans-list" class="plans-list${plans.length>3?' has-more-laptop':''}">${plans.map(p=>`<article class="occurrence-row plan-row"><div class="plan-content"><p class="plan-heading"><strong class="plan-name">${e(keepMg(medName(data,p.medication_id)))}</strong> · <span class="plan-recurrence">${e(p.rule==='interval'?`Every ${i18n.tn('counts.day',p.interval_days)}`:p.rule==='weekdays'?'Fixed weekdays':'Chosen dates')}</span><br class="plan-phone-break"><span class="plan-laptop-separator" aria-hidden="true"> · </span><span class="plan-time">${e(p.local_time)} <span class="plan-phone-zone">${e(shortZone(now,p.timezone))}</span>${p.active&&!p.valid_until_at?`<button type="button" class="text-action zone-button plan-laptop-zone" data-plan-edit="${e(p.id)}" aria-label="Edit plan time: ${e(p.local_time)} ${e(readableZone(p.timezone))}">${e(shortZone(now,p.timezone))}</button>`:`<span class="plan-laptop-zone">${e(shortZone(now,p.timezone))}</span>`}</span>${p.valid_until_at?'<br class="plan-phone-break"><span class="plan-revision">Earlier revision</span>':''}</p>${attribution(data,'plan',p.id)}${renderCoachNote(data,'plan',p.id)}</div>${p.active&&!p.valid_until_at?`<div class="button-row"><button data-plan-edit="${e(p.id)}">Edit plan</button><button data-plan-replace="${e(p.id)}">Replace from date</button><button data-plan-delete="${e(p.id)}">${data.view_context?'End plan':'Delete plan'}</button></div>`:''}</article>`).join('')||'<p>No plans.</p>'}${plans.length>3?`<button class="disclosure-toggle" data-plans-all="${plans.length}" aria-controls="plans-list" aria-expanded="false">Show all ${plans.length}</button>`:''}</div>${data.view_context?'':'<p class="fine"><a href="#report/plan">Print a report for your doctor or coach</a></p>'}</section>
+    <section class="panel plan-calendar">${renderMonthCalendar(month,date=>planDayCell(data,date,{now,entries,logDays,showUnits}),{today:localDate(now,data.settings.timezone),selected:day=>day===selectedDay,i18n})}${calendarLogKey()}${planLegend(entries,i18n)}<p class="fine">${showUnits?'':'Doses in mg. '}Tap a day for details and entries. Calendar dates: ${e(readableZone(data.settings.timezone))}. Times use each plan’s zone.</p></section>
     <div class="panel plan-logged">${logged.html}</div>
     <section class="panel plan-upcoming"><h2>Upcoming</h2>${upcoming.length?upcomingRows.slice(0,5).join(''):'<p>No dose planned.</p>'}${upcoming.length>5?listRemainder('upcoming-more',upcoming.length,upcomingRows.slice(5).join('')):''}</section>${renderPlanDetails(data)}`;
 }
@@ -205,7 +210,7 @@ export function monthEndDate(month) {
 // {html, garmin, intervals}: garmin (intervals) when a shown row is a Garmin (Intervals.icu) weight.
 function monthEntriesView(data,month,{now=Date.now()}={}) {
   const entries=monthLogEntries(data,month,{now}).filter(row=>row.kind!=='occurrence'),shown=entries.slice(0,3);
-  const label=new Intl.DateTimeFormat('en-GB',{month:'long',timeZone:'UTC'}).format(new Date(`${month}-01`));
+  const label=dateFormat({month:'long',timeZone:'UTC'},data.settings.locale).format(new Date(`${month}-01`));
   return {...valueSources(data,shown.map(row=>row.item)),html:`<section class="month-entries"><h2>Logged in ${e(label)}</h2>${shown.map(row=>renderLogRow(data,row,{now})).join('')||`<p>Nothing yet in ${e(label)}. See Upcoming and the calendar for planned doses.</p>`}${entries.length>3?`<a class="disclosure-link" href="#all-entries/${monthEndDate(month)}" data-see-logs="${monthEndDate(month)}">All ${e(label)} entries</a>`:''}</section>`};
 }
 export const renderMonthEntries=(data,month,options)=>monthEntriesView(data,month,options).html;
@@ -221,31 +226,31 @@ export function doseNames(date,unit='mg',{settings={timezone:'UTC'},now=Date.now
 }
 function startDoseRow(date,dose,unit,options) {
   const names=doseNames(date,unit,{...options,start:true});
-  return `<li class="dose-row" data-dose-row="start"><p class="dose-date"><span class="dose-date-label">From</span><span class="dose-start" data-dose-start>${e(names.date)}</span></p><label class="dose-amount">Dose (${unit})<input name="dose" type="text" inputmode="decimal" required autocomplete="off"${dose!==''?` value="${e(dose)}"`:''} aria-label="${e(names.dose)}"></label></li>`;
+  return `<li class="dose-row" data-dose-row="start"><p class="dose-date"><span class="dose-date-label">From</span><span class="dose-start" data-dose-start>${e(names.date)}</span></p>${doseLabel(unit,options.i18n,'dose-amount')}<input name="dose" type="text" inputmode="decimal" required autocomplete="off"${dose!==''?` value="${e(dose)}"`:''} aria-label="${e(names.dose)}"></label></li>`;
 }
 export function renderPlanEditor(data,{ plan = null, draft = false, replace = false, now = Date.now(), chartWidth = 700, date = null, rule = 'interval', locale }={}) {
   const p=plan??{start_date:date??localDate(now,data.settings.timezone),rule,dates:rule==='single'?[date??localDate(now,data.settings.timezone)]:[]},zone=data.settings.timezone;
-  const time=p.local_time??'',unit=medicationUnit(data,p.medication_id),mark=decimalMark(locale),names={settings:data.settings,now};
-  return `<header class="page-heading"><h1>${replace?'Replace plan':plan?'Edit plan':'New plan'}</h1><button data-action="plan-cancel">Back to plan</button></header>
-    <form id="plan-form" class="panel" data-plan-id="${e(p.id??'')}" data-replace="${replace}"><p class="fine">${plan?"Change what's different. Logged doses stay unchanged.":'Enter your own schedule and every dose. Changes leave logged doses unchanged.'}</p>${replace?'<label>Replace from date<input name="from_date" type="date" required></label>':''}
-    ${medicationSelect(data.choices,p.medication_id)}
+  const time=p.local_time??'',unit=medicationUnit(data,p.medication_id),mark=decimalMark(locale),coach=!!data.view_context,names={settings:data.settings,now,i18n:i18nOf(data)};
+  return `<header class="page-heading"><h1>${replace?'Replace plan':plan?'Edit plan':'New plan'}</h1><button data-action="plan-cancel">${coach?'Cancel':'Back to plan'}</button></header>
+    <form id="plan-form" class="panel" data-plan-id="${e(p.id??'')}" data-replace="${replace}"><p class="fine">${plan?"Change what's different. Logged doses stay unchanged.":coach?'Enter the schedule and every dose. Changes leave logged doses unchanged.':'Enter your own schedule and every dose. Changes leave logged doses unchanged.'}</p>${replace?'<label>Replace from date<input name="from_date" type="date" required></label>':''}
+    ${medicationSelect(data.choices,p.medication_id,names.i18n)}
     <label>Recurrence<select name="rule">${[['interval','Every N days'],['weekdays','Fixed weekdays'],['single','Chosen dates']].map(([v,t])=>`<option value="${v}"${selected(v,p.rule??'interval')}>${t}</option>`).join('')}</select></label>
     <div data-rule-section="interval"${p.rule&&p.rule!=='interval'?' hidden':''}><label>Days between doses<input name="interval_days" type="number" min="1" max="90" value="${e(p.interval_days??'')}"></label></div>
     <fieldset data-rule-section="weekdays"${p.rule!=='weekdays'?' hidden':''}><legend>Weekdays</legend><div class="weekday-choices">${['Sun','Mon','Tue','Wed','Thu','Fri','Sat'].map((d,i)=>`<label><input type="checkbox" name="weekdays" value="${i}"${p.weekdays?.includes(i)?' checked':''}>${d}</label>`).join('')}</div></fieldset>
     <div data-rule-section="single"${p.rule!=='single'?' hidden':''}><div id="plan-dates">${(p.dates?.length?p.dates:['']).map(d=>dateRow(d)).join('')}</div><button type="button" data-editor-add="date">Add date</button></div>
-    ${timeFields({zone,date:p.start_date??'',time,timeName:'local_time',dateName:'start_date',editableZone:false,now,fold:p.fold??'reject',timeFormat:data.settings.time_format}).replace('>Date<input','>Start date<input')}
+    ${timeFields({zone,date:p.start_date??'',time,timeName:'local_time',dateName:'start_date',dateLabel:'Start date',editableZone:false,now,fold:p.fold??'reject',timeFormat:data.settings.time_format})}
     <h2 id="plan-doses-title">Doses</h2><p class="fine">Each dose applies from its date until the next one, for example when your dose goes up every 4 weeks.</p>
     <ol id="plan-doses" class="dose-list" aria-labelledby="plan-doses-title">${startDoseRow(p.start_date??'',decimalText(p.dose,mark),unit,names)}${(p.steps??[]).map(s=>stepRow(s.from_date,decimalText(s.dose,mark),unit,names)).join('')}</ol><button type="button" data-editor-add="step">New dose from a date</button>
     <section class="next-doses" aria-labelledby="plan-next-doses-title"><h3 id="plan-next-doses-title">Next doses</h3><div id="plan-next-doses">${draft?renderNextDoses(data,p,{now,replace,locale}):NEXT_DOSES_PENDING}</div></section>
     <div class="form-grid date-time-grid"><label>End date (optional)<input name="end_date" type="date" value="${e(p.end_date??'')}"></label><div><label>Number of doses (optional)<input name="max_count" type="number" min="1" max="10000" value="${e(p.max_count??'')}" aria-describedby="plan-count-hint"></label><p id="plan-count-hint" class="fine">The plan stops after this many doses. Skipped and moved doses count too.</p></div></div>
-    <p class="fine">Plans use the time zone in Settings. Recurring clock-change gaps stay visible for you to move.</p>
+    <p class="fine">${coach?"Plans use this person's time zone.":'Plans use the time zone in Settings.'} Recurring clock-change gaps stay visible for you to move.</p>
     ${data.view_context?.role==='planning'?noteField():''}<p id="plan-error" role="alert"></p><button class="primary" type="submit">Save plan</button></form>
     <section class="panel"><h2>Preview curve</h2><p class="fine">Logged history plus your draft. Squares mark planned doses. No changes are saved here.</p><div id="plan-preview">${draft?renderDraftCurve(data,p,{now,chartWidth,replace}):'<p>Complete the schedule and dose to see the curve.</p>'}</div></section>`;
 }
 export const dateRow=(date='')=>`<div class="editor-row"><label>Date<input type="date" name="dates" value="${e(date)}"></label><button type="button" data-editor-remove>Remove</button></div>`;
 export const stepRow=(date='',dose='',unit='mg',options={})=>{
   const names=doseNames(date,unit,options);
-  return `<li class="dose-row" data-dose-row><label class="dose-date">From<input type="date" name="step_date" value="${e(date)}"></label><label class="dose-amount">Dose (${unit})<input type="text" inputmode="decimal" name="step_dose" autocomplete="off"${dose!==''?` value="${e(dose)}"`:''} aria-label="${e(names.dose)}"></label><button type="button" data-editor-remove aria-label="${e(names.remove)}">Remove</button></li>`;
+  return `<li class="dose-row" data-dose-row><label class="dose-date">From<input type="date" name="step_date" value="${e(date)}"></label>${doseLabel(unit,options.i18n,'dose-amount')}<input type="text" inputmode="decimal" name="step_dose" autocomplete="off"${dose!==''?` value="${e(dose)}"`:''} aria-label="${e(names.dose)}"></label><button type="button" data-editor-remove aria-label="${e(names.remove)}">Remove</button></li>`;
 };
 // Row names follow the dates while editing; the first row follows Start date.
 export function syncDoseRows(form,{settings={timezone:'UTC'},now=Date.now(),unit='mg'}={}) {
@@ -264,12 +269,12 @@ export function doseInputFor(form,date) {
   return null;
 }
 // The shared plan check names stored steps; the editor names the same rule for its later doses.
-function laterDoseError(steps,start) {
-  if(steps.length>100)return 'Use up to 100 later doses.';
-  if(steps.some(s=>!validDate(s.from_date)))return 'Choose a date for each later dose.';
-  if(steps.some(s=>s.from_date<start))return 'Choose dates on or after the start date for later doses.';
-  if(steps.some(s=>!(s.dose>0&&s.dose<=1e6)))return 'Enter a positive dose for each date.';
-  return 'Use a different date for each dose.';
+function laterDoseError(steps,start,{t}) {
+  if(steps.length>100)return t('errors.laterDoses.count');
+  if(steps.some(s=>!validDate(s.from_date)))return t('errors.laterDoses.date');
+  if(steps.some(s=>s.from_date<start))return t('errors.laterDoses.start');
+  if(steps.some(s=>!(s.dose>0&&s.dose<=1e6)))return t('errors.laterDoses.dose');
+  return t('errors.laterDoses.different');
 }
 export function readPlanFields(f, settings, data={}) {
   const value=k=>String(f.get(k)??''), time=value('local_time').trim();
@@ -282,7 +287,7 @@ export function readPlanFields(f, settings, data={}) {
   // The curve and Next doses wait until a typed amount with two readings is answered.
   if([value('dose'),...f.getAll('step_dose')].some(isOpenAmount))throw new RangeError('Choose which amount you meant.');
   try{return validatePlan(fields);}
-  catch(error){if(/dated steps/.test(error.message))throw new RangeError(laterDoseError(fields.steps,fields.start_date));throw error;}
+  catch(error){if(error.code==='plan_steps')throw new RangeError(laterDoseError(fields.steps,fields.start_date,i18nOf(data)));throw error;}
 }
 // 375a: saving an untouched Edit plan or Replace from date changes nothing. Every
 // field the editor shows is compared as validatePlan stores it (rule-specific fields
@@ -366,13 +371,13 @@ export function renderNextDoses(data,p,{now=Date.now(),oldId,fromDate=null,repla
   if(replaceDatePending(data,{now,oldId,fromDate,replace}))return NEXT_DOSES_PENDING;
   let list;try{list=nextDoses(data,p,{now,oldId,fromDate,replace});}catch{return NEXT_DOSES_PENDING;}
   if(!list.rows.length)return '<p>No dose planned.</p>';
-  const mark=decimalMark(locale);
+  const mark=decimalMark(locale),status=code=>`<span class="next-dose-status">${e(occurrenceLabel(code,i18nOf(data)))}</span>`;
   const row=({kind,o,change})=>{
     if(kind==='removed')return `<li class="next-dose-row" data-next-dose="removed"><p class="next-dose-text"><span>${e(removedItemText(data,o,now))}</span> <span class="next-dose-status">Will be removed</span></p></li>`;
     const settings={...data.settings,timezone:o.timezone},day=formatDay(wallInstant(o.original_date,'12:00',o.timezone),settings,now,true);
     const amount=mg(e(decimalText(o.dose,mark)),medicationUnit(data,o));
     const moved=kind==='moved'?`moved to ${localDate(o.at,o.timezone)===o.original_date?'':`${formatDay(o.at,settings,now,true)} `}${formatClock(o.at,settings)}`:'';
-    const text=kind==='skipped'?' <span class="next-dose-status">Skipped</span>':kind==='gap'?`, ${amount} <span class="next-dose-status">Clock-change time unavailable</span>`:`, ${e(moved||formatClock(o.at,settings))}, ${amount}`;
+    const text=kind==='skipped'?` ${status('Skipped')}`:kind==='gap'?`, ${amount} ${status('Clock-change time unavailable')}`:`, ${e(moved||formatClock(o.at,settings))}, ${amount}`;
     return `<li class="next-dose-row" data-next-dose="${kind}"><p class="next-dose-text"><strong>${e(day)}</strong>${text}</p>${change?`<button type="button" data-editor-add="step" data-step-date="${e(o.original_date)}" aria-label="Change dose from ${e(day)}">${CHANGE_FROM_HERE}</button>`:''}</li>`;
   };
   return `<ol class="next-dose-list" aria-labelledby="plan-next-doses-title">${list.rows.map(row).join('')}</ol>`;
@@ -389,14 +394,14 @@ export function removedItemText(data,o,now=Date.now(),{kind=true}={}) {
 export function saveNoticeText(data,removed,now=Date.now()) {
   const moved=removed.filter(o=>o.status!=='skipped').length,mixed=moved&&moved<removed.length,n=removed.length;
   const what=mixed?'moved or skipped':moved?'moved':'skipped';
-  return `${n} ${what} ${n===1?'dose no longer fits':'doses no longer fit'} the new schedule and will be removed: ${removed.map(o=>removedItemText(data,o,now,{kind:!!mixed})).join(', ')}. Save anyway?`;
+  return `${i18nOf(data).tn('counts.doseNoLongerFits',n,{what})} the new schedule and will be removed: ${removed.map(o=>removedItemText(data,o,now,{kind:!!mixed})).join(', ')}. Save anyway?`;
 }
 export function renderSaveNotice(data,removed,now=Date.now()) {
   return `<section class="notice plan-save-notice" role="region" aria-label="Confirm plan save" tabindex="-1" data-plan-save-notice><p id="plan-save-notice-text">${e(saveNoticeText(data,removed,now))}</p><div class="button-row"><button type="button" class="primary" data-plan-save="anyway" aria-describedby="plan-save-notice-text">Save anyway</button><button type="button" data-plan-save="cancel">Cancel</button></div></section>`;
 }
 // The notice takes the Save plan button's place in the form until Save anyway or Cancel.
 export const SAVE_BUTTON='<button class="primary" type="submit">Save plan</button>';
-export const withSaveNotice=(html,notice)=>html.replace(SAVE_BUTTON,()=>notice+SAVE_BUTTON.replace('type="submit"','type="submit" hidden'));
+export const withSaveNotice=(html,notice)=>html.replace(/<button class="primary" type="submit">/,()=>notice+'<button class="primary" type="submit" hidden>');
 export function showSaveNotice(form,notice,key) {
   clearSaveNotice(form);
   const button=form.querySelector('[type="submit"]');
@@ -456,7 +461,7 @@ export function draftChart(plot,crosshair=null) {
   if(!plot.compare)return renderChart({...plot,crosshair});
   const {compare,substances,start,end,now,width}=plot,{k,s,color}=compareParts(plot),twin={...s,id:TWIN+s.id},id=e(twin.id);
   const svg=renderChart({...plot,crosshair,jabs:[...compare.jabs,...compare.planned].map(j=>({...j,substance:twin.id,planned:true})).concat(plot.jabs),
-    substances:[twin,...substances],colors:[k,...substances.keys()].map(i=>COLORS[i%COLORS.length])});
+    substances:[twin,...substances],colors:[k,...substances.keys()].map(i=>COLORS[i%COLORS.length]),notes:{[twin.id]:'A fainter line shows the current plan.'}});
   const b=chartBounds(width),cut=b.left+(compare.from-start)/(end-start)*(b.right-b.left);
   const marked=crosshair!=null&&Math.min(end,Math.max(start,crosshair))>=compare.from;
   return svg.split(/(?<=<\/svg>)/).map(part=>!part.includes(`data-substance="${id}"`)?part:part
@@ -466,8 +471,7 @@ export function draftChart(plot,crosshair=null) {
       return shown?`<path class="projection plan-current" data-plan-current="${e(s.id)}" d="${shown}"${rest}/>`:'';
     })
     // The twin's crosshair point is the first (its series is first): hollow, and only from the cutoff.
-    .replace(/<circle cx="([^"]*)" cy="([^"]*)" r="4\.5" stroke="var\(--paper\)" stroke-width="2" fill="[^"]*"\/>/,(circle,cx,cy)=>marked?`<circle data-plan-current="${e(s.id)}" cx="${cx}" cy="${cy}" r="4.5" stroke="${color}" stroke-width="2" fill="var(--paper)"/>`:'')
-    .replace('Solid history and faded projection.','Solid history and faded projection. A fainter line shows the current plan.')).join('');
+    .replace(/<circle cx="([^"]*)" cy="([^"]*)" r="4\.5" stroke="var\(--paper\)" stroke-width="2" fill="[^"]*"\/>/,(circle,cx,cy)=>marked?`<circle data-plan-current="${e(s.id)}" cx="${cx}" cy="${cy}" r="4.5" stroke="${color}" stroke-width="2" fill="var(--paper)"/>`:'')).join('');
 }
 // Both values from the cutoff on, the current plan first; before it the one line has one value.
 export function draftReadout(plot,time) {
@@ -498,8 +502,9 @@ export function renderDraftCurve(data,p,options={}) {
 export function renderTextSettings(data) {
   return `<section class="panel phase-text-settings"><h2>Phase texts</h2>${data.view_context?'<p class="fine">Saved text replaces the default for that medicine and phase.</p>':'<p class="fine">Each line up to 120 characters. Your text replaces the default for that medicine and phase.</p>'}${data.substances.filter(hasLevel).map(s=>`<details><summary>${e(keepMg(s.name))}</summary>${PHASES.map(phase=>{
     const override=(data.phase_text_overrides??[]).find(o=>o.substance_key===s.id&&o.phase===phase),t=override?overridePhaseTexts(override):defaultPhaseTexts(s.id,phase);
-    if(data.view_context)return `<div class="phase-text-values"><h3>${phase}</h3>${[['now_text','Now'],['watch_text','Watch (up to 2 lines)'],['tip_text',TIP_LABEL]].map(([key,label])=>`<h4>${label}</h4><p class="notes">${e(keepMg(t[key]))}</p>`).join('')}<p class="fine">${override?'Saved text':'Default text'}</p></div>`;
-    return `<form data-form="phase-text" data-id="${e(s.id)}"><h3>${phase}</h3><input type="hidden" name="phase" value="${phase}">${[['now_text','Now'],['watch_text','Watch (up to 2 lines)'],['tip_text',`${TIP_LABEL} (up to 5 lines)`]].map(([k,label])=>`<label>${label}<textarea name="${k}" maxlength="${k==='tip_text'?TIP_LINES*120+TIP_LINES-1:k==='watch_text'?WATCH_LINES*WATCH_LIMIT+WATCH_LINES-1:120}" rows="${k==='tip_text'?10:k==='watch_text'?4:2}"${override?'':` placeholder="${e(t[k])}"`}>${override?e(t[k]):''}</textarea></label>`).join('')}${override?'<p class="fine">Your text</p>':'<p class="fine">Leave a field blank to keep its default text.</p>'}<div class="button-row"><button>Save texts</button><button type="button" data-text-reset="${e(s.id)}" data-phase="${phase}">Reset to default</button></div></form>`;
+    const heading=e(phaseLabel(phase,i18nOf(data)));
+    if(data.view_context)return `<div class="phase-text-values"><h3>${heading}</h3>${[['now_text','Now'],['watch_text','Watch (up to 2 lines)'],['tip_text',TIP_LABEL]].map(([key,label])=>`<h4>${label}</h4><p class="notes">${e(keepMg(t[key]))}</p>`).join('')}<p class="fine">${override?'Saved text':'Default text'}</p></div>`;
+    return `<form data-form="phase-text" data-id="${e(s.id)}"><h3>${heading}</h3><input type="hidden" name="phase" value="${phase}">${[['now_text','Now'],['watch_text','Watch (up to 2 lines)'],['tip_text',`${TIP_LABEL} (up to 5 lines)`]].map(([k,label])=>`<label>${label}<textarea name="${k}" maxlength="${k==='tip_text'?TIP_LINES*120+TIP_LINES-1:k==='watch_text'?WATCH_LINES*WATCH_LIMIT+WATCH_LINES-1:120}" rows="${k==='tip_text'?10:k==='watch_text'?4:2}"${override?'':` placeholder="${e(t[k])}"`}>${override?e(t[k]):''}</textarea></label>`).join('')}${override?'<p class="fine">Your text</p>':'<p class="fine">Leave a field blank to keep its default text.</p>'}<div class="button-row"><button>Save texts</button><button type="button" data-text-reset="${e(s.id)}" data-phase="${phase}">Reset to default</button></div></form>`;
   }).join('')}</details>`).join('')}</section>`;
 }
 export function phaseTextPayload(data,id,fields) {

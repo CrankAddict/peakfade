@@ -1,6 +1,7 @@
 import { keepMg, escapeHTML as e } from './chart.js';
 import { readableZone } from './entry-time.js';
-import { formatClock,formatDay } from './time.js';
+import { formatClock,formatDay,dateFormat } from './time.js';
+import { i18nOf } from './i18n/labels.js';
 import { occurrences } from './planner.js';
 import { BRAND } from './brand.js';
 import { medicationUnit } from './catalog.js';
@@ -25,15 +26,15 @@ const medicineName=(data,id)=>data.choices?.find(c=>c.id===id)?.name??id;
 function planRow(data,state,plan) {
   const settings=data.settings??{},zone=plan.timezone&&plan.timezone!==settings.timezone?` · ${e(readableZone(plan.timezone))}`:'';
   const time=formatClock(Date.parse('2000-01-01T'+plan.local_time+':00Z'),{timezone:'UTC',time_format:settings.time_format});
-  const from=new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(plan.start_date+'T12:00:00Z'));
+  const from=dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(plan.start_date+'T12:00:00Z'));
   return `<div class="reminder-plan" data-plan-id="${e(plan.id)}">${toggle('enabled',`${e(keepMg(medicineName(data,plan.medication_id)))}<small>${e(time)}${zone} · from ${e(from)}</small>`,planOn(state,plan.id))}<p class="reminder-saved" role="status" aria-live="polite"></p><p class="form-error" role="alert"></p></div>`;
 }
 // This device's push block, shown while Push is chosen. A warning (bold
 // problem, then what happens and what to do) appears only when something is on.
-function renderDevice(state,p,device) {
+function renderDevice(state,p,device,{tn}) {
   const warn=Boolean(p.enabled||p.coach_changes||p.supply_low),both=p.channel==='both';
   const others=Math.max(0,(state.devices?.length??0)-(device.state==='on'?1:0));
-  const other=others===1?'Your other device still gets push.':'Your other devices still get push.';
+  const other=e(tn('counts.otherDevice',others));
   const box=(warning,html)=>`<div class="reminder-device${warning?' reminder-warning':''}">${html}</div>`;
   const error='<p class="form-error" role="alert" data-reminder-error="device"></p>';
   const button=(label,primary=false)=>`<button${primary?' class="primary"':''} type="button" data-reminder-device="${device.state==='on'?'off':'on'}">${label}</button>`;
@@ -51,7 +52,7 @@ function renderDevice(state,p,device) {
 const otherDevices=(state,device)=>(state.device_list??[]).filter(d=>!(device.state==='on'&&d.id===device.id));
 const addedOn=(at,settings)=>{
   const time=typeof at==='number'?at:typeof at==='string'?Date.parse(at):NaN;
-  return Number.isFinite(time)?new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:settings.timezone}).format(new Date(time)):'';
+  return Number.isFinite(time)?dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:settings.timezone},settings.locale).format(new Date(time)):'';
 };
 function otherDeviceRow(d,settings) {
   const name=pushDeviceLabel(d.kind),date=addedOn(d.created_at,settings);
@@ -94,7 +95,7 @@ function renderPreview(data,p,now) {
   if(p.channel==='push')return `${lock}<p class="fine">${when}${n?' The words are exact; the look depends on your phone.':''}</p>`;
   return `<p class="preview-label">Push</p>${lock}<p class="preview-label">Email</p>${mail}<p class="fine">${when}${n?' The words are exact; the look depends on your phone or mail app.':''}</p>`;
 }
-const slotParts=(data,p,now)=>{const state=data.reminders??{},device=data.reminder_device??OFF;return {device:p.channel==='email'?'':renderDevice(state,p,device),
+const slotParts=(data,p,now)=>{const state=data.reminders??{},device=data.reminder_device??OFF;return {device:p.channel==='email'?'':renderDevice(state,p,device,i18nOf(data)),
   devices:p.channel==='email'?'':renderOthers(state,device,data.settings??{}),limit:limitNotice(state,p),preview:renderPreview(data,p,now)};};
 export function renderReminders(data,{now=Date.now()}={}) {
   if(data.view_context)return '';
@@ -178,6 +179,10 @@ const writes={queue:Promise.resolve(),paint:null};
 const enqueue=task=>(writes.queue=writes.queue.then(task).catch(()=>{}));
 // After an unknown outcome nothing more is sent until fresh state is loaded.
 const unconfirmed=new WeakMap();
+// A control's status line: "Saving…", "Saved" or nothing. Which lines say it was saved is kept
+// here, never read back from the word.
+const SAVE_WORDS={saving:'Saving…',saved:'Saved'},confirmed=new WeakSet();
+const say=(line,state='')=>{line.textContent=SAVE_WORDS[state]??'';if(state==='saved')confirmed.add(line);else confirmed.delete(line);};
 // A refusal from the server (4xx) means nothing was saved; anything else may have been.
 const refused=error=>Number.isInteger(error?.status)&&error.status>=400&&error.status<500;
 export function bindReminders(root,{data,api,reload,current=()=>true,scope=globalThis,now=()=>Date.now()}) {
@@ -188,9 +193,9 @@ export function bindReminders(root,{data,api,reload,current=()=>true,scope=globa
   if(!unconfirmed.has(state))unconfirmed.set(state,{preferences:false,plans:new Set(),devices:new Set()});
   const stop=unconfirmed.get(state),pending=new Map(),shown=new Map();
   const find=(attr,key)=>panel.querySelector(`[${attr}="${key}"]`);
-  const tell=(key,saved,error='')=>{const s=find('data-reminder-saved',key),a=find('data-reminder-error',key);if(s)s.textContent=saved;if(a)a.textContent=error;};
+  const tell=(key,state,error='')=>{const s=find('data-reminder-saved',key),a=find('data-reminder-error',key);if(s)say(s,state);if(a)a.textContent=error;};
   // One "Saved" at a time: a newer confirmation replaces the older ones.
-  const clearSaved=()=>{for(const s of panel.querySelectorAll('.reminder-saved'))if(s.textContent==='Saved')s.textContent='';};
+  const clearSaved=()=>{for(const s of panel.querySelectorAll('.reminder-saved'))if(confirmed.has(s))say(s);};
   const fields=[...panel.querySelectorAll('[data-reminder-field]')];
   const read=c=>c.type==='checkbox'?(c.checked?1:0):c.name==='lead_minutes'?Number(c.value):c.value;
   const write=(c,v)=>{if(c.type==='checkbox')c.checked=v===1;else if(c.value!==String(v))c.value=String(v);};
@@ -227,7 +232,7 @@ export function bindReminders(root,{data,api,reload,current=()=>true,scope=globa
   const removeOther=id=>{
     if(!current()||removing.has(id))return writes.queue;
     removing.add(id);
-    const shownNote=rowNote(deviceRow(id));if(shownNote.status)shownNote.status.textContent='Saving…';if(shownNote.error)shownNote.error.textContent='';
+    const shownNote=rowNote(deviceRow(id));if(shownNote.status)say(shownNote.status,'saving');if(shownNote.error)shownNote.error.textContent='';
     return enqueue(async()=>{
       let saved=false,message='';
       try{
@@ -243,8 +248,8 @@ export function bindReminders(root,{data,api,reload,current=()=>true,scope=globa
         removing.delete(id);
         if(current()){
           let moved=null;
-          if(saved){clearSaved();tell('devices','Saved');moved=dropRow(id);}
-          else{const n=rowNote(deviceRow(id));if(n.status)n.status.textContent='';if(n.error)n.error.textContent=message;}
+          if(saved){clearSaved();tell('devices','saved');moved=dropRow(id);}
+          else{const n=rowNote(deviceRow(id));if(n.status)say(n.status);if(n.error)n.error.textContent=message;}
           repaint();
           if(moved?.focused)(moved.next??panel.querySelector('[data-reminder-device]')??find('data-reminder-field','channel'))?.focus?.();
         }
@@ -278,7 +283,7 @@ export function bindReminders(root,{data,api,reload,current=()=>true,scope=globa
   for(const control of fields)control.addEventListener('change',()=>{
     const key=control.dataset.reminderField,value=read(control);
     if(!current())return writes.queue;
-    pending.set(key,(pending.get(key)??0)+1);tell(key,'Saving…');
+    pending.set(key,(pending.get(key)??0)+1);tell(key,'saving');
     return enqueue(async()=>{
       let saved='',error='';
       try{
@@ -288,7 +293,7 @@ export function bindReminders(root,{data,api,reload,current=()=>true,scope=globa
         const body={...reminderPreferences(state.preferences),[key]:value};
         const result=await api('reminders','PUT',body);
         if(!current())return;
-        Object.assign(state,result?.preferences?result:{preferences:body});saved='Saved';
+        Object.assign(state,result?.preferences?result:{preferences:body});saved='saved';
       }catch(failure){
         if(!current()||failure?.stale)return;
         if(refused(failure))error=failure.message;else{stop.preferences=true;error=REMINDER_UNCONFIRMED;}
@@ -307,19 +312,19 @@ export function bindReminders(root,{data,api,reload,current=()=>true,scope=globa
     let waiting=0;
     input.addEventListener('change',()=>{
       if(!current())return writes.queue;
-      const enabled=input.checked?1:0;waiting++;status.textContent='Saving…';error.textContent='';
+      const enabled=input.checked?1:0;waiting++;say(status,'saving');error.textContent='';
       return enqueue(async()=>{
         let saved=false;
         try{
           if(!current())return;
-          if(stop.plans.has(id)){status.textContent='';error.textContent=REMINDER_UNCONFIRMED;return;}
+          if(stop.plans.has(id)){say(status);error.textContent=REMINDER_UNCONFIRMED;return;}
           await api('plan-reminders/'+encodeURIComponent(id),'PUT',{enabled});
           if(!current())return;
           const setting=state.plans?.find(p=>p.plan_id===id);if(setting)setting.enabled=enabled;saved=true;
-        }catch{if(current()){stop.plans.add(id);status.textContent='';error.textContent=REMINDER_UNCONFIRMED;}}
+        }catch{if(current()){stop.plans.add(id);say(status);error.textContent=REMINDER_UNCONFIRMED;}}
         finally{
           waiting--;
-          if(current()&&saved){if(!waiting){clearSaved();status.textContent='Saved';}repaint();}
+          if(current()&&saved){if(!waiting){clearSaved();say(status,'saved');}repaint();}
         }
       });
     });

@@ -1,9 +1,8 @@
 import { addDays, localDate, validDate } from './planner.js';
 import { checkInDay } from './check-ins.js';
-import { amountWithUnit } from './chart.js';
-import { weightDate, compareWeights, kgToUnit } from './logs.js';
+import { weightDate, compareWeights } from './logs.js';
 import { providerShown } from './daily-metrics.js';
-import { formatClock, countText } from './time.js';
+import { dateFormat } from './time.js';
 
 export const RECAP_PERIODS=Object.freeze([['week','Week'],['month','Month']]);
 // Low-to-high strip priority. Sentences and cells use these same distinct sets.
@@ -16,10 +15,10 @@ export const RECAP_ROWS=Object.freeze([
 export const SEVERITY_WORDS=['mild','moderate','severe','Severity not recorded'];
 export const severityIndex=value=>[1,2,3].includes(value)?value-1:3;
 export const effectKey=entry=>entry.effect_id!=null?`id:${entry.effect_id}`:`legacy:${entry.type??''}`;
-export const recapDate=day=>new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',day:'numeric',month:'short',year:'numeric'}).format(new Date(day+'T12:00:00Z'));
+export const recapDate=day=>dateFormat({timeZone:'UTC',day:'numeric',month:'short',year:'numeric'}).format(new Date(day+'T12:00:00Z'));
 // Compact week range: 12–18 Oct 2026, 28 Sept – 4 Oct 2026, 29 Dec 2025 – 4 Jan 2026.
 // Built from fixed parts so every browser shows the same text.
-const recapPart=(day,options)=>new Intl.DateTimeFormat('en-GB',{timeZone:'UTC',...options}).format(new Date(day+'T12:00:00Z'));
+const recapPart=(day,options)=>dateFormat({timeZone:'UTC',...options}).format(new Date(day+'T12:00:00Z'));
 export function recapRange(start,end) {
   if(start.slice(0,7)===end.slice(0,7))return `${recapPart(start,{day:'numeric'})}–${recapDate(end)}`;
   if(start.slice(0,4)===end.slice(0,4))return `${recapPart(start,{day:'numeric',month:'short'})} – ${recapDate(end)}`;
@@ -49,8 +48,10 @@ export function recapPeriod(period='week',now=Date.now(),zone='UTC',anchor='') {
   const start=rolling?addDays(today,period==='week'?-6:-27):calendarStart(anchor,period);
   const end=rolling?today:addDays(shiftRecap(start,period,1),-1);
   const days=[];for(let day=start;day<=end;day=addDays(day,1))days.push(day);
+  // ranged: the label is the dates themselves, which are then not written twice.
+  const named=rolling||start===current||start===shiftRecap(current,period,-1)||period==='month';
   const label=rolling?rollingLabel(period):start===current?`This ${period}`:start===shiftRecap(current,period,-1)?`Previous ${period}`:period==='month'?recapPart(start,{month:'long',year:'numeric'}):recapRange(start,end);
-  return {key:period,label,rolling,today,start,end,current,days,reached:days.filter(day=>day<=today).length,partial:!rolling&&start===current,zone,now};
+  return {key:period,label,ranged:!named,rolling,today,start,end,current,days,reached:days.filter(day=>day<=today).length,partial:!rolling&&start===current,zone,now};
 }
 function inPeriod(day,at,dateOnly,period) {
   return validDate(day)&&day>=period.start&&day<=period.end&&day<=period.today&&(dateOnly||Number.isFinite(at)&&at<=period.now);
@@ -133,7 +134,7 @@ export function recap(data,{period='week',anchor='',now=Date.now()}={}) {
   const effects=new Map();
   for(const day of days)for(const entry of day.effects){
     const key=effectKey(entry),type=(data.effect_types??[]).find(t=>t.id===entry.effect_id);
-    if(!effects.has(key))effects.set(key,{key,label:type?.name??entry.type??'Side effect',own:!!type&&!type.builtin,values:SEVERITY_WORDS,valuesByDay:new Map()});
+    if(!effects.has(key))effects.set(key,{key,id:type?.id,label:type?.name??entry.type??'Side effect',own:!!type&&!type.builtin,values:SEVERITY_WORDS,valuesByDay:new Map()});
     const row=effects.get(key);if(!row.valuesByDay.has(day.day))row.valuesByDay.set(day.day,new Set());
     row.valuesByDay.get(day.day).add(severityIndex(entry.severity));
   }
@@ -142,19 +143,4 @@ export function recap(data,{period='week',anchor='',now=Date.now()}={}) {
   const medicines=[['Injection','Injections'],['By mouth','By mouth']].filter(([route])=>types.has(route)).map(([route,label])=>({route,label,cells:days.map(day=>({day:day.day,count:day.medicines.filter(entry=>recapMedicine(data,entry).route===route).length}))}));
   return {period:bounds,days,rows,effects:effectRows,medicines,checkinDays:days.filter(day=>RECAP_ROWS.some(def=>day.checkins.some(entry=>def.values.includes(entry[def.key])))).length,
     weights:days.flatMap(day=>day.weights).sort((a,b)=>compareWeights(a,b,bounds.zone))};
-}
-export const answerClauses=row=>row.counts.flatMap((count,i)=>count?[`${row.phrases[i]} on ${countText(count,'day')}`]:[]);
-export function effectSentence(row) {
-  const severities=row.counts.flatMap((count,i)=>count?[`${SEVERITY_WORDS[i]} on ${countText(count,'day')}`]:[]);
-  return `${row.label} on ${countText(row.recorded,'day')} (${severities.join(', ')}).`;
-}
-export function recapWeight(model,settings) {
-  const rows=model.weights;if(!rows.length)return '';
-  const first=rows[0],last=rows.at(-1),zone=settings.timezone,unit=settings.weight_unit??'kg';
-  const value=row=>amountWithUnit(kgToUnit(row.kg,unit).toFixed(1),unit);
-  const date=row=>recapDate(weightDate(row,zone));
-  const count=countText(rows.length,'weigh-in');
-  if(rows.length===1)return `${value(last)} on ${date(last)} · ${count}`;
-  if(weightDate(first,zone)===weightDate(last,zone))return `${value(last)} on ${date(last)}${last.date_only?' · Time not set':` at ${formatClock(Date.parse(last.occurred_at),settings)}`} · ${count}`;
-  return `${value(first)} (${date(first)}) to ${value(last)} (${date(last)}) · ${count}`;
 }

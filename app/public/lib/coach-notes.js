@@ -1,4 +1,5 @@
 import { keepMg, escapeHTML as e } from './chart.js';
+import { dateFormat } from './time.js';
 
 export function itemNote(data,kind,id){
   return (data.coach_notes??[]).find(n=>kind==='plan'?n.plan_id===id&&!n.original_date:`${n.plan_id}:${n.original_date}`===id);
@@ -13,7 +14,7 @@ export function renderCoachNote(data,kind,id,{controls=true,editable=true,add=tr
   const active=editable&&plan?.active&&!plan.valid_until_at;
   const subject=kind==='plan'?'plan note':'note on this dose';
   const button=(action,label)=>`<button type="button" class="text-action" data-note-action="${action}" data-note-kind="${kind}" data-note-id="${e(id)}" aria-label="${action==='remove'?'Remove':note?'Edit':'Add'} ${subject}">${label}</button>`;
-  const date=note?new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:data.settings.timezone}).format(new Date(note.occurred_at)):'';
+  const date=note?dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:data.settings.timezone},data.settings.locale).format(new Date(note.occurred_at)):'';
   const actions=controls?[planning&&active&&(note||add)?button('edit',note?'Edit':`Add ${subject}`):'',note&&(!data.view_context||planning)?button('remove','Remove'):''].filter(Boolean).join(' '):'';
   if(note)return `<p class="notes fine">${kind==='plan'?'Plan note':'Note on this dose'} from ${e(note.attribution)}, ${e(date)}: ${e(keepMg(note.text))}${actions?' '+actions:''}</p>`;
   return actions?`<div class="button-row">${actions}</div>`:'';

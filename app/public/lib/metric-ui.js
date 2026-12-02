@@ -1,12 +1,14 @@
 import { medicationUnit } from './catalog.js';
 import { amountWithUnit, mg, keepMg, escapeHTML as e } from './chart.js';
 import { kgToUnit } from './logs.js';
+import { dateFormat } from './time.js';
 import { localDate,addDays } from './planner.js';
 import { METRICS,METRIC_LABELS,metricIndex,selectMetric,hasImportedMeasurements,automaticSources,sourceOrder,providerShown } from './daily-metrics.js';
 import { signalContext,hasSignalData,bodyStatusSources,SIGNAL_NAME,SDNN_RULE,MIN_REASON,MIN_BASELINE_VALUES,BODY_STATUS_NAME,formatSeconds } from './wellness-signals.js';
 import { recapMedicine,recapDate,recapGridHeadings,recapGridOffset,recapDayNumber } from './recap.js';
 import { garminOn,garminConnected } from './garmin-ui.js';
 import { intervalsOn,intervalsValue,intervalsConnected,noteLine,INTERVALS_SOURCES,entrySource,valueSources,mergeSources } from './intervals-ui.js';
+import { i18nOf,sourceLabel } from './i18n/labels.js';
 // 127a: an automatic source is a connected Garmin or Intervals.icu, or a key or AI connection that has delivered values (shown only while the API switch is on).
 export const hasAutomaticSource=data=>garminConnected(data)||intervalsConnected(data)||data.api_enabled!==false&&[...(data.daily_metric_values??[]),...(data.wellness_values??[]),...(data.metric_summary?.latest??[])].some(row=>row.source_kind==='api_key');
 // The whole hint is one link; its decided words ("Set up automatic sync") live here only.
@@ -32,13 +34,14 @@ export function metricText(row,settings){
   if(row.metric==='sleep_hours')return sleepText(row.value);
   return `${row.value} ${row.unit}${row.hrv_type?' · '+row.hrv_type:''}`;
 }
-const dayText=day=>new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
+const dayText=day=>dateFormat({day:'numeric',month:'short',timeZone:'UTC'}).format(new Date(day+'T12:00:00Z'));
 export const APP_METRICS=METRICS;
 export const RECAP_METRICS=APP_METRICS.filter(metric=>metric!=='weight');
 export const hasAppMeasurements=data=>hasImportedMeasurements(data)||!!data.metric_summary?.has_manual_wellness||[...(data.wellness_values??[]),...(data.daily_metric_values??[])].some(row=>row.source_kind==='manual'&&RECAP_METRICS.includes(row.metric));
 const periodData=data=>({...data,daily_metric_values:[...(data.daily_metric_values??[]),...(data.recap_metric_values??[])].filter(row=>data.api_enabled!==false||row.source_kind==='manual'||data.garmin_enabled===true&&row.source_id==='garmin'||intervalsValue(data,row))});
+const shownSource=(row,data)=>sourceLabel(entrySource(row),row,i18nOf(data));
 function selectionText(selection,data){
-  if(selection.effective)return `<span>${e(metricText(selection.effective,data.settings))}</span><span class="measurement-source">${e(entrySource(selection.effective))}</span>`;
+  if(selection.effective)return `<span>${e(metricText(selection.effective,data.settings))}</span><span class="measurement-source">${e(shownSource(selection.effective,data))}</span>`;
   return '<span class="muted">Not recorded</span>';
 }
 // Wellness signals (Section 11 wellness rules). Colour is never the only cue:
@@ -144,7 +147,7 @@ export function metricPeriodView(data,p){
     // 143a: the grid's one statement of Peakfade's SDNN rule (the key help has none). selections
     // follow p.days one to one, so this holds whenever the period has a coloured SDNN HRV signal.
     const sdnnRow=metric==='hrv'&&selections.some(s=>signalOf(s.day,'hrv')?.rule===SDNN_RULE&&signalOf(s.day,'hrv').status!=='unavailable');
-    return `<section class="recap-metric measurement-metric"><h3>${e(METRIC_LABELS[metric])}${unit?` <span class="measurement-unit">${e(unit)}</span>`:''}</h3><p class="fine">Recorded on ${recorded} of ${p.reached} ${p.reached===1?'day':'days'}${p.partial?' so far':''}</p>${sdnnRow?`<p class="fine signal-rule">${e("Signals: Peakfade's SDNN rule, not Section 11's.")}</p>`:''}<div class="measurement-weekdays" aria-hidden="true">${weekdays.map(day=>'<span>'+day+'</span>').join('')}</div><div class="measurement-grid" role="group" aria-label="${e(METRIC_LABELS[metric]+' by day')}">${'<span aria-hidden="true"></span>'.repeat(offset)}${selections.map(s=>{
+    return `<section class="recap-metric measurement-metric"><h3>${e(METRIC_LABELS[metric])}${unit?` <span class="measurement-unit">${e(unit)}</span>`:''}</h3><p class="fine">Recorded on ${recorded} of ${e(i18nOf(data).tn('counts.day',p.reached))}${p.partial?' so far':''}</p>${sdnnRow?`<p class="fine signal-rule">${e("Signals: Peakfade's SDNN rule, not Section 11's.")}</p>`:''}<div class="measurement-weekdays" aria-hidden="true">${weekdays.map(day=>'<span>'+day+'</span>').join('')}</div><div class="measurement-grid" role="group" aria-label="${e(METRIC_LABELS[metric]+' by day')}">${'<span aria-hidden="true"></span>'.repeat(offset)}${selections.map(s=>{
       const future=s.day>p.today,row=future?null:s.effective;
       const status=future?'Not reached yet':row?metricText(row,data.settings):'Not recorded';
       const value=row?(metric==='sleep_hours'?sleepText(row.value):String(row.value)):'';
@@ -176,26 +179,27 @@ function unavailableText(signal,data,metric){
 export const minimumSourceText=(metric,signal)=>`${metric==='hrv'?'HRV':METRIC_LABELS[metric]}: not enough earlier ${metric==='hrv'&&signal.hrv_type==='SDNN'?'SDNN ':''}values to compare yet (${signal.baseline_values} of ${MIN_BASELINE_VALUES}, Peakfade's rule).`;
 function metricSignalText(metric,signal,data){
   const unit=metric==='hrv'?'ms':'bpm',value=metric==='sleep_hours'?sleepText(signal.value):metricText({metric,value:signal.value,unit,hrv_type:signal.hrv_type},data.settings);
-  if(signal.status==='unavailable'&&signal.reason===MIN_REASON)return `<span class="signal-badge signal-unavailable"><span aria-hidden="true">– </span>No signal</span> ${e(`${value} · ${entrySource(signal)}. ${minimumSourceText(metric,signal)}`)}`;
+  if(signal.status==='unavailable'&&signal.reason===MIN_REASON)return `<span class="signal-badge signal-unavailable"><span aria-hidden="true">– </span>No signal</span> ${e(`${value} · ${shownSource(signal,data)}. ${minimumSourceText(metric,signal)}`)}`;
   if(signal.status==='unavailable')return `<span class="signal-badge signal-unavailable"><span aria-hidden="true">– </span>No signal</span> ${e(unavailableText(signal,data,metric))}`;
-  let detail=`${value} · ${entrySource(signal)}.`;
+  let detail=`${value} · ${shownSource(signal,data)}.`;
+  const from=()=>i18nOf(data).tn('counts.value',signal.baseline_values);
   if(metric==='hrv'){
     const change=signal.delta_pct===0?'the same as it':`${one(Math.abs(signal.delta_pct))}% ${signal.delta_pct<0?'below':'above'}`;
-    detail+=` 7-day normal ${one(signal.baseline_7d)} ms from ${signal.baseline_values} ${signal.baseline_values===1?'value':'values'}; ${change}.`;
+    detail+=` 7-day normal ${one(signal.baseline_7d)} ms from ${from()}; ${change}.`;
     if(signal.rule===SDNN_RULE)detail+=` ${SDNN_SIGNAL_NOTE}`;
     if(signal.reason==='rmssd_used_over_sdnn')detail+=' This day also has SDNN; Section 11 uses RMSSD.';
   }
   if(metric==='resting_hr'){
     const change=signal.delta_bpm===0?'the same as it':`${one(Math.abs(signal.delta_bpm))} bpm ${signal.delta_bpm<0?'below':'above'}`;
-    detail+=` 7-day normal ${one(signal.baseline_7d)} bpm from ${signal.baseline_values} ${signal.baseline_values===1?'value':'values'}; ${change}.`;
+    detail+=` 7-day normal ${one(signal.baseline_7d)} bpm from ${from()}; ${change}.`;
   }
   if(signal.persists_over_2_days)detail+=' '+runText(metric,signal);
   return `${badge(metric,signal)} ${e(detail)}`;
 }
-function sleepPatternText(pattern){
+function sleepPatternText(pattern,{tn}){
   const usual=pattern.reference.median_formatted;
   if(pattern.status==='not_assessed')return pattern.reason==='incomplete_reference'?`Not assessed: needs a sleep value on all 28 earlier nights (${pattern.reference.observed_nights} of 28 recorded).`:'Not assessed: needs a sleep value on each of the last three nights.';
-  const partial=pattern.status==='partial_recent'?` ${7-pattern.recent.observed_nights} of the 7 recent nights ${7-pattern.recent.observed_nights===1?'has':'have'} no usable value.`:'';
+  const partial=pattern.status==='partial_recent'?` ${tn('counts.nightWithoutValue',7-pattern.recent.observed_nights)}`:'';
   if(pattern.repeat_context)return `The last three nights were each shorter than your usual ${usual} (the middle of 28 earlier nights), ${formatSeconds(pattern.recent.latest_three_difference_sum_seconds)} short together.${partial}`;
   return `Repeated short sleep was not seen in the last three nights (your usual: ${usual}, the middle of 28 earlier nights).${partial}`;
 }
@@ -217,7 +221,7 @@ function signalDetailsView(data,day,{now=Date.now()}={}){
   // 418a: the day view links to Facts and sources instead of repeating the help text.
   // The lines that show a value with its source are returned, so Measurements can leave that value out.
   const carries=Object.fromEntries(RECAP_METRICS.filter(metric=>signals[metric]&&(signals[metric].status!=='unavailable'||signals[metric].reason===MIN_REASON)).map(metric=>[metric,signals[metric]]));
-  return {...sources,carries,html:`<section class="signal-details"><h3>${e(SIGNAL_NAME)}</h3><dl>${status}${RECAP_METRICS.map(metric=>`<dt>${e(METRIC_LABELS[metric])}</dt><dd>${metricSignalText(metric,signals[metric],data)}</dd>`).join('')}<dt>Sleep pattern <span class="fine">(context, low confidence)</span></dt><dd>${e(sleepPatternText(signals.sleep_pattern))}</dd>${doses}</dl><p class="fine"><a href="#sources/${BODY_STATUS_SOURCE}">How Body status works</a></p></section>`};
+  return {...sources,carries,html:`<section class="signal-details"><h3>${e(SIGNAL_NAME)}</h3><dl>${status}${RECAP_METRICS.map(metric=>`<dt>${e(METRIC_LABELS[metric])}</dt><dd>${metricSignalText(metric,signals[metric],data)}</dd>`).join('')}<dt>Sleep pattern <span class="fine">(context, low confidence)</span></dt><dd>${e(sleepPatternText(signals.sleep_pattern,i18nOf(data)))}</dd>${doses}</dl><p class="fine"><a href="#sources/${BODY_STATUS_SOURCE}">How Body status works</a></p></section>`};
 }
 // 418a: Facts and sources explains Body status in its Wellness section (sources.js).
 export const BODY_STATUS_SOURCE='wellness';

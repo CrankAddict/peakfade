@@ -28,17 +28,19 @@ function html(text,tags,values) {
   levels.at(-1).html+=escapeText(text.slice(at));
   return levels.map(level=>level.html).join('');
 }
-export function createTranslator(lang,catalog=EN) {
+// The locale writes dates and numbers (time.js dateFormat); the text language need not name it.
+export function createTranslator(lang,catalog=EN,locale=lang==='en'?'en-GB':lang) {
   const rules=new Intl.PluralRules(lang),english=new Intl.PluralRules('en');
   // An entry comes with its own language's plural rules, so a fallback is whole English.
   const find=key=>Object.hasOwn(catalog,key)?[catalog[key],rules]:[EN[key],english];
   const text=key=>{const [entry]=find(key);return typeof entry==='string'?entry:'';};
-  return Object.freeze({lang,
+  return Object.freeze({lang,locale,
     t:(key,values={})=>plain(text(key),values),
     th:(key,tags={},values={})=>html(text(key),tags,values),
     tn(key,count,values={}) {
-      const [entry,plural]=find(key);
-      return entry&&typeof entry==='object'?plain(entry[plural.select(Number(count))]??entry.other,{count,...values}):'';
+      // "-1 pieces": a count below zero has the general form, where plural rules would say one.
+      const [entry,plural]=find(key),form=Number(count)<0?'other':plural.select(Number(count));
+      return entry&&typeof entry==='object'?plain(entry[form]??entry.other,{count,...values}):'';
     },
   });
 }

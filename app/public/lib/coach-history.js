@@ -1,7 +1,7 @@
 import { medicationUnit } from './catalog.js';
 import { mg, keepMg, escapeHTML as e } from './chart.js';
-import { formatTime, formatClock } from './time.js';
-import { ratingLabel } from './check-ins.js';
+import { formatTime, formatClock, dateFormat } from './time.js';
+import { i18nOf, effectName, entryEffect, painLabel, phaseLabel, ratingText, routeLabel, siteName, supplyLabel } from './i18n/labels.js';
 import { readableZone } from './entry-time.js';
 import { METRICS,METRIC_LABELS } from './daily-metrics.js';
 import { sleepText } from './metric-ui.js';
@@ -9,7 +9,7 @@ import { focusListToggle } from './list-disclosure.js';
 const verbs={note_added:'Added note to',note_changed:'Changed note on',note_removed:'Removed note from',created:'Created',edited:'Edited',ended:'Ended',deleted:'Deleted',moved:'Moved',skipped:'Skipped',reset:'Reset',added:'Added',archived:'Archived'};
 const kinds={plan:'Plan',occurrence:'Planned dose',custom_medication:'Custom medication',site:'Injection site',effect:'Side-effect type',doses:'Dose',weights:'Weight','side-effects':'Side effect','check-ins':'Check-in',supplies:'Supply',sites:'Injection site',effects:'Side-effect type',medications:'Medication','medication-model':'Medication model',plans:'Plan',occurrences:'Planned dose','phase-texts':'Phase text',settings:'Settings',reminders:'Reminders','plan-reminders':'Plan reminder'};
 const labels={coach_note:'Coach note',name:'Name',route:"How it's taken",half_life:'Half-life (hours)',tmax:'Time to peak (hours)',bioavailability:'Bioavailability',rule:'Schedule',interval_days:'Days between doses',local_time:'Time',timezone:'Time zone',start_date:'Start date',end_date:'End date',dose:'Dose',max_count:'Number of doses',fold:'Repeated clock hour',active:'Active',valid_from_at:'Revision starts',valid_until_at:'Revision ends',weekdays:'Weekdays',dates:'Chosen dates',steps:'Later doses',jab_notes:'Notes',original_date:'Original date',scheduled_at:'Planned time',status:'Status',moved:'Moved'};
-const calendarDate=value=>new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(value+'T12:00:00Z'));
+const calendarDate=value=>dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(value+'T12:00:00Z'));
 verbs.imported='Imported';Object.assign(kinds,{imports:'Daily measurements',metrics:'Measurement','metric-preferences':'Preferred source'});
 Object.assign(labels,{entry_timezone:'Time zone',metric:'Measurement',value:'Value',unit:'Unit',hrv_type:'HRV type',source_label:'Source',source_id:'Source',original_value:'Original value',original_unit:'Original unit',manual_override:'Manual correction',observed_at:'Observed time'});
 const aliases={plan:'plans',occurrence:'occurrences',custom_medication:'medications',site:'sites',effect:'effects'};
@@ -30,52 +30,58 @@ function doseIdentity(value,data){
   return [medicine(data,value)+(Number.isFinite(value.dose)?` ${mg(value.dose,medicationUnit(data,value))}`:''),recordTime(value,data.settings)].filter(Boolean).join(', ');
 }
 function planIdentity(value,data){
-  const weekdays=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
-  const schedule=value.rule==='interval'?`Every ${value.interval_days} ${value.interval_days===1?'day':'days'}`:value.rule==='weekdays'?(value.weekdays??[]).map(day=>weekdays[day]).join(', ')||'Fixed weekdays':value.rule==='single'?((value.dates??[]).length?calendarDate(value.dates[0])+((value.dates.length>1)?` and ${value.dates.length-1} more ${value.dates.length===2?'date':'dates'}`:''):'Chosen dates'):'';
+  const weekdays=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'],{tn}=i18nOf(data);
+  const schedule=value.rule==='interval'?`Every ${tn('counts.day',value.interval_days)}`:value.rule==='weekdays'?(value.weekdays??[]).map(day=>weekdays[day]).join(', ')||'Fixed weekdays':value.rule==='single'?((value.dates??[]).length?calendarDate(value.dates[0])+((value.dates.length>1)?` and ${tn('counts.moreDate',value.dates.length-1)}`:''):'Chosen dates'):'';
   const clock=value.local_time?formatClock(Date.parse('2000-01-01T'+value.local_time+':00Z'),{...data.settings,timezone:'UTC'}):'';
   return [medicine(data,value)+(Number.isFinite(value.dose)?` ${mg(value.dose,medicationUnit(data,value))}`:''),schedule+(clock?` at ${clock}`:''),value.start_date?`from ${calendarDate(value.start_date)}`:''].filter(Boolean).join(', ');
 }
 export function historyIdentity(event,data){
-  const kind=aliases[event.entity_kind]??event.entity_kind,label=kinds[event.entity_kind]??'Record';
+  const kind=aliases[event.entity_kind]??event.entity_kind,label=kinds[event.entity_kind]??'Record',i18n=i18nOf(data);
   if(event.purged)return `Deleted ${label.toLowerCase()}`;
   const table={doses:'jabs',weights:'weights','side-effects':'side_effects','check-ins':'check_ins',supplies:'vials',sites:'sites',effects:'effect_types',medications:'substances',plans:'plans','plan-reminders':'plans'}[kind];
   const current=table?find(data[table],event.entity_id):null,identity=parse(event.identity_json);
   const value=Object.keys(identity).length?identity:current??{...parse(event.before_json),...parse(event.after_json)};
-  if(kind==='imports')return `${(value.metrics??[]).filter(m=>METRICS.includes(m)).map(m=>METRIC_LABELS[m]).join(', ')} for ${value.days} ${value.days===1?'day':'days'}`;
+  if(kind==='imports')return `${(value.metrics??[]).filter(m=>METRICS.includes(m)).map(m=>METRIC_LABELS[m]).join(', ')} for ${i18n.tn('counts.day',value.days)}`;
   if(kind==='metrics')return [METRIC_LABELS[value.metric]??'Measurement',value.local_date?calendarDate(value.local_date):'',value.hrv_type].filter(Boolean).join(', ');
   if(kind==='metric-preferences')return event.entity_id==='main'?'All measurements':METRIC_LABELS[event.entity_id]??'Measurement';
   if(kind==='doses')return value.occurred_at?doseIdentity(value,data):'Deleted dose';
   if(['weights','check-ins'].includes(kind))return recordTime(value,data.settings)||`Deleted ${label.toLowerCase()}`;
-  if(kind==='side-effects')return [find(data.effect_types,value.effect_id)?.name??value.type??'Removed side-effect type',recordTime(value,data.settings)].filter(Boolean).join(', ');
+  if(kind==='side-effects')return [entryEffect(data,value,i18n)??'Removed side-effect type',recordTime(value,data.settings)].filter(Boolean).join(', ');
   if(['plans','plan-reminders'].includes(kind))return value.rule?planIdentity(value,data):'Deleted plan';
   if(kind==='occurrences'){
     const plan=find(data.plans,event.entity_id?.split(':')[0]);
     return [medicine(data,{...plan,...value}),recordTime(value,data.settings)].filter(Boolean).join(', ');
   }
-  if(kind==='phase-texts')return [medicine(data,value),value.phase].filter(Boolean).join(', ');
+  if(kind==='phase-texts')return [medicine(data,value),phaseLabel(value.phase,i18n)].filter(Boolean).join(', ');
   if(kind==='medication-model')return value.name??find(data.substances,event.entity_id)?.name??'Removed medication';
   if(['sites','effects','supplies','medications'].includes(kind))return value.name??`Removed ${label.toLowerCase()}`;
   return label;
 }
 function referenceName(key,value,data){
-  if(['site_id','jab_site_id'].includes(key))return find(data.sites,value)?.name??'Removed site';
+  if(['site_id','jab_site_id'].includes(key))return siteName(find(data.sites,value),i18nOf(data))??'Removed site';
   if(['supply_id','vial_id'].includes(key))return find(data.vials,value)?.name??'Removed supply';
-  if(key==='effect_id')return find(data.effect_types,value)?.name??'Removed side-effect type';
+  if(key==='effect_id')return effectName(find(data.effect_types,value),i18nOf(data))??'Removed side-effect type';
   if(key==='brand_id')return find(data.choices,value)?.name??'Removed product';
   if(['custom_id','medication_id','substance_id'].includes(key))return medicine(data,{medication_id:value});
   if(['jab_id','logged_jab_id'].includes(key)){const row=find(data.jabs,value);return row?doseIdentity(row,data):'Removed dose';}
   return null;
 }
-function factValue(key,value,settings,data,unit){
+function factValue(key,value,settings,data,unit,kind){
+  const i18n=i18nOf(data);
   if(key==='dose_unit')return value??'mg';
   if(key==='weight_change_start')return value==null?'First dose':value==='first_weigh_in'?'First weigh-in':calendarDate(value);
   if(value==null||value==='')return 'Not set';
   if(['timezone','entry_timezone'].includes(key))return readableZone(value);
   if(key==='metric')return METRIC_LABELS[value]??value;
-  if(key==='source_id')return value==='manual'?'Manual':find(data.metric_sources,value)?.label??'Removed source';
+  if(key==='source_id')return value==='manual'?i18n.t('values.source.manual'):find(data.metric_sources,value)?.label??'Removed source';
   if(key==='observed_at')return formatTime(Date.parse(value),settings);
   const reference=referenceName(key,value,data);if(reference!==null)return reference;
-  if(['feeling','hunger','cravings','readiness'].includes(key))return ratingLabel(value);
+  if(['feeling','hunger','cravings','readiness'].includes(key))return ratingText(value,i18n);
+  if(key==='route')return routeLabel(value,i18n);
+  if(key==='pain')return painLabel(value,i18n);
+  if(key==='phase')return phaseLabel(value,i18n);
+  // A supply's type is one of the app's words; a side effect's is the name it was saved with.
+  if(key==='type'&&kind==='supplies')return supplyLabel(value,i18n);
   if(['start_date','end_date','original_date'].includes(key))return calendarDate(value);
   if(['valid_from_at','valid_until_at','scheduled_at','occurred_at'].includes(key))return formatTime(Date.parse(value),settings);
   if(key==='dates')return value.map(calendarDate).join(', ');
@@ -101,7 +107,7 @@ function eventFacts(event,data){
     const unit=value?.dose_unit??sides.find(side=>side.dose_unit)?.dose_unit??medicationUnit(data,identity);
     const extra={dose_unit:'Dose unit',occurred_at:'Recorded time',kg:'Weight (kg)',notes:'Notes',local_date:'Date',feeling:'Feel',hunger:'Hunger',cravings:'Cravings',readiness:'Readiness',site_id:'Site',jab_site_id:'Site',pain:'Pain',severity:'Severity',type:'Type',pieces:'Pieces',total_mg:'Total medication (mg)',total_iu:'Total medicine (IU)',total_ml:'Total fluid (mL)',tablets_per_pack:'Tablets per pack',mg_per_tablet:'mg per tablet',enabled:'Enabled',channel:'Channel',lead_minutes:'Minutes before',again:'Repeat reminder',text_index:'Reminder text',full_details:'Full details',coach_changes:'Coach changes',supply_low:'Supply notice',time_format:'Time format',theme:'Theme',weight_unit:'Weight unit',height_cm:'Height (cm)',goal_weight_kg:'Goal weight (kg)',weight_change_start:'Count weight change from',now_text:'Now text',watch_text:'Watch text',tip_text:'Tip text',phase:'Phase',weekday:'Weekday',from_date:'From date',supply_id:'Supply',vial_id:'Supply',jab_id:'Dose',logged_jab_id:'Linked dose',brand_id:'Product',custom_id:'Medication',medication_id:'Medication',substance_id:'Substance',effect_id:'Side-effect type',first_used_override:'First used',position:'Order'};
     // 391a: a side without later doses shows no empty "Later doses" line.
-    return `<h4>${i?'After':'Before'}</h4>${value?`<dl>${Object.entries(value).filter(([key,item])=>(labels[key]||extra[key])&&!(sleep&&['unit','original_unit'].includes(key))&&!(key==='steps'&&Array.isArray(item)&&!item.length)).map(([key,item])=>`<dt>${e(key==='dose'?`Dose (${unit})`:key==='total_mg'&&unit==='IU'?'Total medicine (IU)':labels[key]??extra[key])}</dt><dd class="notes">${e(sleep&&['value','original_value'].includes(key)&&Number.isFinite(item)?sleepText(item):keepMg(factValue(key,item,{...settings,timezone:value.timezone??settings.timezone},data,unit)))}</dd>`).join('')}</dl>`:'<p>Not present</p>'}`;
+    return `<h4>${i?'After':'Before'}</h4>${value?`<dl>${Object.entries(value).filter(([key,item])=>(labels[key]||extra[key])&&!(sleep&&['unit','original_unit'].includes(key))&&!(key==='steps'&&Array.isArray(item)&&!item.length)).map(([key,item])=>`<dt>${e(key==='dose'?`Dose (${unit})`:key==='total_mg'&&unit==='IU'?'Total medicine (IU)':labels[key]??extra[key])}</dt><dd class="notes">${e(sleep&&['value','original_value'].includes(key)&&Number.isFinite(item)?sleepText(item):keepMg(factValue(key,item,{...settings,timezone:value.timezone??settings.timezone},data,unit,event.entity_kind)))}</dd>`).join('')}</dl>`:'<p>Not present</p>'}`;
   }).join('');
 }
 export function changeLabel(event,settings,{owner=false}={}){

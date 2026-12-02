@@ -7,7 +7,7 @@ import {renderWeightEntries,renderLogForm,renderVials,calendarLogLabel} from '..
 import {renderPlan} from '../public/lib/planner-ui.js';
 import {renderCheckIns,renderCheckInForm} from '../public/lib/check-ins-ui.js';
 import {CHECK_IN_ROWS} from '../public/lib/check-ins.js';
-import {countText} from '../public/lib/time.js';
+import {english} from '../public/lib/i18n/translator.js';
 import {round5Fixture,ROUND5_NOW as now,ROUND5_VARIANTS} from '../scripts/entries-round5-fixtures.mjs';
 import {LONGEST_MEDICINE} from '../scripts/compact-fixtures.mjs';
 const read=p=>readFileSync(new URL(previewName(p),import.meta.url),'utf8'),css=read('../public/styles.css'),opts={now};
@@ -96,11 +96,12 @@ test('C: new, timed-edit and unknown-time forms retain selected answers and acce
 });
 test('D: shared count helper handles zero, singular, plural and irregular entry wording',()=>{
   for(const [n,text]of [[0,'0 entries'],[1,'1 entry'],[2,'2 entries']]){
-    assert.equal(countText(n,'entry','entries'),text);
+    assert.equal(english.tn('counts.entry',n),text);
     const data=round5Fixture();data.jabs=Array.from({length:n},(_,i)=>({...data.jabs[0],id:'count-'+i}));
     assert.ok(renderJabs(data,opts).includes(`<p class="muted">${text}</p>`));
   }
-  assert.equal(countText(1,'tablet'),'1 tablet');assert.equal(countText(1.5,'tablet'),'1.5 tablets');
+  assert.equal(english.tn('counts.tablet',1),'1 tablet');assert.equal(english.tn('counts.tablet',1.5),'1.5 tablets');assert.equal(english.tn('counts.tablet','1'),'1 tablet');assert.equal(english.tn('counts.tablet','1,000'),'1,000 tablets');
+  assert.equal(english.tn('counts.piece',-1),'-1 pieces','below zero as before, where plural rules say one');
   assert.equal(calendarLogLabel({weight:1,jab:2}),', 2 logged doses, 1 weight entry');
   const data=round5Fixture();data.plans[0].interval_days=1;
   const plan=renderPlan(data,{...opts,month:'2026-11'});

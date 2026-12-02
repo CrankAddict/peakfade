@@ -375,7 +375,7 @@ function draw() {
   if (session.status !== 'ready') { sessionState(); return; }
   const restoreLogFocus=document.activeElement?.id==='overview-log-toggle',searching=document.activeElement?.id==='log-search'?document.activeElement:null,caret=searching?.selectionStart;
   chartObserver?.disconnect();clearScrollRows();clearOverviewMenu();clearWeightChart();weightCrosshair=null;
-  if(!viewer.followed&&setupUI.needsSetup(data.settings)&&!following.length&&!location.hash.startsWith('#invitations')){tab='setup';root.innerHTML=shell(setupUI.renderSetup(),'setup');document.title=pageTitle(root.querySelector?.('h1')?.textContent);ownPicker();return;}
+  if(!viewer.followed&&setupUI.needsSetup(data.settings)&&!following.length&&!location.hash.startsWith('#invitations')){tab='setup';root.innerHTML=shell(setupUI.renderSetup(),'setup');document.title=pageTitle(root.querySelector?.('h1')?.textContent,'setup');ownPicker();return;}
   let page=logsUI.logTab(canonical.slice(1).split('/')[0]);
   if(viewer.followed&&!coachView.readPage(page))page='home';
   if(page==='invitations'){
@@ -512,7 +512,7 @@ function bindSettings(generation,current,only=null) {
   const referenceAdd=!only&&root.querySelector('[data-reference-add]');
   if(referenceAdd)bindReferenceAdd(referenceAdd,live);
   if(has('coaching'))bindCoachView();
-  if(has('api-keys'))bindKeys(root,{state:data.api_keys,settings:data.settings,api:boundApi(generation),current:live,garmin:data.garmin_enabled===true});
+  if(has('api-keys'))bindKeys(root,{state:data.api_keys,settings:data.settings,api:boundApi(generation),current:live,garmin:data.garmin_enabled===true,i18n:data.i18n});
   if(!only&&data.garmin_enabled===true)bindGarmin(root,{data,state:data.garmin_ui,api:boundApi(generation),reload:load,current:live});
   if(!only&&data.intervals_enabled===true)bindIntervals(root,{data,state:data.intervals_ui,api:boundApi(generation),reload:load,current:live});
   if(has('account'))bindAccountEmail(root,{api:boundApi(generation),current:live,reload:async(note='',focus='#account h2',group='change')=>{
@@ -720,7 +720,7 @@ async function load({automatic=false}={}) {
       else if(stepFocus)root.querySelector(`[data-recap-step="${stepFocus}"]`)?.focus({preventScroll:true});
       else if(pickerFocus||currentFocus)root.querySelector(pickerFocus?'[data-recap-picker]':'[data-recap-current]')?.focus({preventScroll:true});
     }
-    if(tab==='all-entries')logsUI.refreshLogHeadings(root,data.settings,Date.now());
+    if(tab==='all-entries')logsUI.refreshLogHeadings(root,data.settings,Date.now(),data.i18n);
   },60000);
   if(location.hash==='#entries-deleted'){history.replaceState(null,'','#home');message('All entries deleted.');}
   // The other reads fill in their sections as they arrive; load() settles after them.
@@ -783,7 +783,7 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
   dialog.querySelector('[name="medication_id"]').addEventListener('change',event=>{
     if(!current())return;
     const med=data.choices.find(m=>m.id===event.target.value),s=data.substances.find(s=>s.id===med?.substance_id);
-    updateDoseLabels(dialog.querySelector('form'),medicationUnit(data,event.target.value));
+    updateDoseLabels(dialog.querySelector('form'),medicationUnit(data,event.target.value),data.i18n);
     dialog.querySelector('#med-warning').textContent=s?.warning??'';
     injectionSite=dialog.querySelector('[name="site_id"]')?.value??injectionSite;
     dialog.querySelector('#jab-site-field').innerHTML=renderJabSite(data,event.target.value,injectionSite,Date.now());
@@ -839,8 +839,8 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
     } catch(error){if(current()&&!error.stale){
       // 438a: a time more than an hour ahead (here or from the server) is shown on the time field;
       // 451a: so is a time Edit dose refuses, in its own words.
-      const timeError=jabController.isTimeError(error.message);
-      form.querySelector('#jab-error').textContent=timeError?'':error.message;if(timeError)jabController.showTimeError(form,error.message);
+      const timeError=jabController.isTimeError(error);
+      form.querySelector('#jab-error').textContent=timeError?'':error.message;if(timeError)jabController.showTimeError(form,error,data.i18n);
       button.disabled=false;}}
   });
 }
@@ -1113,7 +1113,7 @@ async function pageClick(event){
     if(button.dataset.editorAdd){const form=button.closest('form'),date=button.dataset.stepDate;plannerUI.clearSaveNotice(form);
       // 391a: Change dose from here presets that slot's date; a row already on that date is focused instead.
       const existing=date&&plannerUI.doseInputFor(form,date);if(existing){existing.focus();return;}
-      document.querySelector(button.dataset.editorAdd==='step'?'#plan-doses':'#plan-dates').insertAdjacentHTML('beforeend',button.dataset.editorAdd==='step'?plannerUI.stepRow(date??'','',medicationUnit(data,form.elements.medication_id.value),{settings:data.settings,now:Date.now()}):plannerUI.dateRow());previewPlan();
+      document.querySelector(button.dataset.editorAdd==='step'?'#plan-doses':'#plan-dates').insertAdjacentHTML('beforeend',button.dataset.editorAdd==='step'?plannerUI.stepRow(date??'','',medicationUnit(data,form.elements.medication_id.value),{settings:data.settings,now:Date.now(),i18n:data.i18n}):plannerUI.dateRow());previewPlan();
       if(date)document.querySelector('#plan-doses')?.lastElementChild?.querySelector('[name="step_dose"]')?.focus();return;}
     if(button.hasAttribute('data-editor-remove')){plannerUI.clearSaveNotice(button.closest('form'));button.closest('.editor-row,.dose-row').remove();previewPlan();return;}
     if(button.dataset.range){label=button.dataset.range;range=rangeFor(label,now,engineJabs(data));crosshair=null;draw();return;}
@@ -1202,7 +1202,7 @@ document.addEventListener('submit',event=>{
 root.addEventListener('focusout',()=>{if(heldFills.size)setTimeout(()=>{for(const held of [...heldFills]){heldFills.delete(held);if(held.token===dataRequest)fillRead(held.read,held.run);}},0);});
 const syncDoseRows=form=>plannerUI.syncDoseRows(form,{settings:data.settings,now:Date.now(),unit:medicationUnit(data,form.elements?.medication_id?.value)});
 for(const target of [root,dialogRoot])target.addEventListener('input',event=>{const form=event.target.closest('#plan-form');if(form){syncDoseRows(form);plannerUI.clearSaveNotice(form);clearTimeout(previewTimer);const generation=dataGeneration;previewTimer=setTimeout(()=>{if(generation===dataGeneration&&viewer.interactive)previewPlan();},180);}});
-for(const target of [root,dialogRoot])target.addEventListener('change',event=>{plannerUI.clearSaveNotice(event.target.closest?.('#plan-form'));if(event.target.name==='medication_id'&&event.target.closest('#plan-form')){updateDoseLabels(event.target.form,medicationUnit(data,event.target.value));syncDoseRows(event.target.form);}if(event.target.name==='rule'&&event.target.closest('#plan-form')){document.querySelectorAll('[data-rule-section]').forEach(el=>el.hidden=el.dataset.ruleSection!==event.target.value);previewPlan();}});
+for(const target of [root,dialogRoot])target.addEventListener('change',event=>{plannerUI.clearSaveNotice(event.target.closest?.('#plan-form'));if(event.target.name==='medication_id'&&event.target.closest('#plan-form')){updateDoseLabels(event.target.form,medicationUnit(data,event.target.value),data.i18n);syncDoseRows(event.target.form);}if(event.target.name==='rule'&&event.target.closest('#plan-form')){document.querySelectorAll('[data-rule-section]').forEach(el=>el.hidden=el.dataset.ruleSection!==event.target.value);previewPlan();}});
 root.addEventListener('change',event=>{
   if(event.target.name==='weight_start_rule'){
     const label=event.target.form.querySelector('[data-weight-start-date]'),input=label.querySelector('input');

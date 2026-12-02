@@ -165,7 +165,8 @@ test('462a every way into a planned dose\'s form gets the mark; the one-tap Take
   assert.ok(app.includes("if(action==='taken')openJab(null,o);"));
   assert.ok(app.includes('openJab:(id,o)=>openJab(id,o,null,false,true)'));
   assert.ok(app.includes('dialogRoot.innerHTML=renderJabForm(data,{jab:original,occurrence,date,now:Date.now()});'));
-  assert.match(read('../public/lib/day-view.js'),/replace\('Mark as taken','Log as done'\)/);
+  assert.match(read('../public/lib/day-view.js'),/occurrenceRow\(data,o,now,\{dayView:true\}\)/);
+  assert.match(read('../public/lib/planner-ui.js'),/data-occ-action="taken">\$\{dayView\?'Log as done':'Mark as taken'\}<\/button>/);
   // A tablet's one-tap Taken writes the plan's number itself, without a form.
   const pill=dueFixture();pill.plans[0]={...pill.plans[0],dose:1.5};pill.jabs=[];
   const [tablet]=dueOccurrences(pill,FIXTURE_NOW),posts=[],opened=[];
@@ -194,7 +195,7 @@ test('462a no dose field is filled from the person\'s own amount with "." on a c
 });
 
 test('planned-decimal-1: the shell version',()=>{
-  assert.equal(SHELL_VERSION,'i18n-1');assert.equal(SHELL_PATHS.length,75);
+  assert.equal(SHELL_VERSION,'i18n-2');assert.equal(SHELL_PATHS.length,79);
   assert.ok(SHELL_PATHS.includes('/lib/render.js')&&SHELL_PATHS.includes('/lib/planner-ui.js'));
 });
 

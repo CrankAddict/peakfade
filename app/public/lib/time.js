@@ -1,11 +1,16 @@
-export const countText=(count,singular,plural=singular+'s')=>`${count} ${Number(count)===1?singular:plural}`;
+// Every date, number and list the app shows is written by these. The locale is the viewer's (a
+// translator's locale, or settings.locale); without one it is British English, as it always was.
+export const LOCALE='en-GB';
+export const listFormat=(options,locale=LOCALE)=>new Intl.ListFormat(locale,options);
+export const dateFormat=(options,locale=LOCALE)=>new Intl.DateTimeFormat(locale,options);
+export const numberFormat=(options,locale=LOCALE)=>new Intl.NumberFormat(locale,options);
 
 // 8b: a 12-hour time has no leading zero ("7:30 am"), here as in formatClock; a 24-hour one keeps it ("07:30").
 export function formatTime(at, settings, short = false) {
   const twelve = settings.time_format === '12';
-  return new Intl.DateTimeFormat('en-GB', { timeZone: settings.timezone,
+  return dateFormat({ timeZone: settings.timezone,
     ...(short ? { day: 'numeric', month: 'short' } : { day: 'numeric', month: 'short', year: 'numeric', hour: twelve ? 'numeric' : '2-digit', minute: '2-digit', hourCycle: twelve ? 'h12' : 'h23' }),
-  }).format(new Date(at));
+  }, settings.locale).format(new Date(at));
 }
 export function localParts(at, zone) {
   const parts = new Intl.DateTimeFormat('en-CA', { timeZone: zone, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23' }).formatToParts(new Date(at));
@@ -39,8 +44,9 @@ export function parseLocal(date, time, settings, fold = 'reject') {
     const p = localParts(at, settings.timezone);
     return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}` === target;
   }).sort((a, b) => a - b);
-  if (!matches.length) throw new Error('This local time does not exist because the clocks change. Choose another time.');
-  if (matches.length > 1 && fold === 'reject') throw new Error('This time occurs twice. Choose first or second occurrence below.');
+  // Code that acts on one of these reads its code, never its text.
+  if (!matches.length) throw Object.assign(new Error('This local time does not exist because the clocks change. Choose another time.'), { code: 'clock_gap' });
+  if (matches.length > 1 && fold === 'reject') throw Object.assign(new Error('This time occurs twice. Choose first or second occurrence below.'), { code: 'clock_repeated' });
   return new Date(fold === 'later' ? matches.at(-1) : matches[0]).toISOString();
 }
 export function duration(ms) {
@@ -51,12 +57,12 @@ export function duration(ms) {
 }
 export function formatDay(at, settings, now = Date.now(), weekday = false) {
   const year = localParts(at, settings.timezone).year !== localParts(now, settings.timezone).year;
-  return new Intl.DateTimeFormat('en-GB', { timeZone: settings.timezone, day: 'numeric', month: 'short',
-    ...(weekday ? { weekday: 'short' } : {}), ...(year ? { year: 'numeric' } : {}) }).format(new Date(at)).replace(',', '');
+  return dateFormat({ timeZone: settings.timezone, day: 'numeric', month: 'short',
+    ...(weekday ? { weekday: 'short' } : {}), ...(year ? { year: 'numeric' } : {}) }, settings.locale).format(new Date(at)).replace(',', '');
 }
 export function formatClock(at, settings) {
-  return new Intl.DateTimeFormat('en-GB', { timeZone: settings.timezone, hour: settings.time_format === '12' ? 'numeric' : '2-digit', minute: '2-digit',
-    hourCycle: settings.time_format === '12' ? 'h12' : 'h23' }).format(new Date(at));
+  return dateFormat({ timeZone: settings.timezone, hour: settings.time_format === '12' ? 'numeric' : '2-digit', minute: '2-digit',
+    hourCycle: settings.time_format === '12' ? 'h12' : 'h23' }, settings.locale).format(new Date(at));
 }
 export const formatPhaseTime = (at, settings, now) => `${formatDay(at, settings, now, true)}, ${formatClock(at, settings)}`;
 export function formatCurveTime(at, settings, now) {

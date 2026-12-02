@@ -4,7 +4,8 @@
 // Garmin section's styles (garmin-settings, garmin-facts, garmin-state), so the
 // stylesheet is unchanged.
 import { escapeHTML as e } from './chart.js';
-import { formatClock } from './time.js';
+import { formatClock, dateFormat, listFormat } from './time.js';
+import { i18nOf, sourceLabel } from './i18n/labels.js';
 import { localDate } from './planner.js';
 import { attr, isGarmin, garminValue } from './garmin-ui.js';
 
@@ -38,11 +39,11 @@ export function valueSources(data,rows){
   return {garmin:rows.some(row=>garminValue(data,row)),intervals:rows.some(row=>intervalsValue(data,row)),labels:[...labels]};
 }
 // A saved entry opened on its own, including an editor prefilled from that entry.
-export const detailSource=(data,row)=>row?titleLines(data,valueSources(data,[row]))+`<p class="fine">Source: ${e(entrySource(row))}</p>`:'';
+export const detailSource=(data,row)=>row?titleLines(data,valueSources(data,[row]))+`<p class="fine">Source: ${e(sourceLabel(entrySource(row),row,i18nOf(data)))}</p>`:'';
 export function mergeSources(...groups){
   return {garmin:groups.some(g=>g.garmin),intervals:groups.some(g=>g.intervals),labels:[...new Set(groups.flatMap(g=>g.labels??[]))]};
 }
-const list=new Intl.ListFormat('en-GB',{style:'long',type:'conjunction'});
+const list=listFormat({style:'long',type:'conjunction'});
 export function titleLines(data,...groups){
   const {garmin,intervals,labels}=mergeSources(...groups);
   return (garmin?attr():'')+(intervals&&intervalsOn(data)?attr('Includes data from Intervals.icu')+(garmin?'':noteLine(data)):'')+(labels.length?attr(`Includes data from ${list.format(labels)}`):'');
@@ -50,8 +51,8 @@ export function titleLines(data,...groups){
 export const intervalsIn=(data,rows)=>rows.some(row=>intervalsValue(data,row));
 
 const PRIVACY='https://peakfade.com/privacy#intervals';
-const dateText=d=>new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
-const dayOf=(at,zone)=>new Intl.DateTimeFormat('en-GB',{day:'numeric',month:'short',year:'numeric',timeZone:zone}).format(new Date(at));
+const dateText=d=>dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
+const dayOf=(at,zone)=>dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:zone}).format(new Date(at));
 function when(at,settings,now){
   const zone=settings.timezone??'UTC';
   return `${localDate(at,zone)===localDate(now,zone)?'Today':dayOf(at,zone)}, ${formatClock(at,settings)}`;
@@ -96,7 +97,7 @@ export function renderIntervalsSettings(data,{now=Date.now(),ui={}}={}){
   // "not available yet": the name, a Coming soon tag and one line, with no consent box or
   // Connect button. A connection made earlier keeps its card, without Connect again.
   const soon=g.coming_soon===true,SOON_LINE='<p>Import weight, resting HR, HRV and sleep from Intervals.icu.</p>';
-  const soonHead=head.replace('Intervals.icu</h2>','Intervals.icu <span class="pill">Coming soon</span></h2>');
+  const soonHead=head.replace(/<\/h2>$/,' <span class="pill">Coming soon</span></h2>');
   if(g.state==='none'&&soon)return `${soonHead}${SOON_LINE}</section>`;
   if(g.state==='disconnected'&&soon)return `${soonHead}${SOON_LINE}${ui.notice?`<p role="status">${e(ui.notice)}</p>`:''}${facts([['Disconnected',e(g.disconnected_at?when(g.disconnected_at,settings,now):'Not recorded')+(g.disconnected_by==='delete_entries'?' · with Delete all entries':'')],['Kept in Peakfade',`${received}, all marked Intervals.icu`]])}<p class="fine">These values stay your data until you delete them.</p>${actions({disconnect:false})}${error}</section>`;
   if(g.state==='none'&&notYet)return `${head}${NOT_YET}</section>`;

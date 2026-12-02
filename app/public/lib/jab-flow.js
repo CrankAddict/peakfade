@@ -23,7 +23,7 @@ export function jabTiming(jab,repeatDays,settings,now,{plan=false}={}) {
   const repeat=repeatDays==null||repeatDays===''?null:repeatDays;
   if(repeat!==null&&(!Number.isInteger(repeat)||repeat<1||repeat>90))throw new RangeError('Repeat must be 1 to 90 days.');
   if(plan&&at<=now)throw new RangeError('A planned dose needs a time after now.');
-  if(!plan&&tooFarAhead(at,now))throw new RangeError(FUTURE_LOG_ERROR);
+  if(!plan&&tooFarAhead(at,now))throw Object.assign(new RangeError(FUTURE_LOG_ERROR),{code:'future_log'});
   const planned=plan===true,input=localInput(at,{...settings,time_format:'24'});
   const startDate=planned?input.date:repeat?addDays(input.date,repeat):null;
   if(startDate&&!validDate(startDate))throw new RangeError('The repeat start date is outside 1900 to 2199.');

@@ -1,6 +1,7 @@
 import { amountWithUnit, keepMg, escapeHTML as e } from './chart.js';
 import { WATCH, WATCH_SETTLING, DEFAULT_TIPS } from './phases.js';
 import { SIGNAL_HELP } from './metric-ui.js';
+import { i18nOf, phaseLabel, routeLabel } from './i18n/labels.js';
 
 export const CHECKED = 'Checked 11 Nov 2026';
 export const DELETED_DATA = "Deleting an entry removes it straight away. When you delete a single item, what it contained can stay in your own change history for up to 30 days, visible only to you; after that only a note that it was deleted remains. Delete all entries removes your entries and that history straight away. Delete account removes your account data, including that history, straight away. Cloudflare also keeps a recovery history of the database (D1 Time Travel) for up to 30 days, so deleted data can remain there until it expires. Copies you have downloaded or that another service has received cannot be recalled.";
@@ -44,7 +45,7 @@ const citations=(refs,checked=CHECKED)=>`${refs.length?`<ul class="source-links"
 const fact=(title,text,refs,checked)=>`<article class="source-fact"><h3>${e(keepMg(title))}</h3><p>${e(text)}</p>${citations(refs,checked)}</article>`;
 const medicineName=(data,id)=>data.substances.find(s=>s.id===id)?.name??id;
 function ownTexts(data,key) {
-  return (data.phase_text_overrides??[]).filter(o=>o[key]).map(o=>`<article class="source-fact"><h3>${e(keepMg(medicineName(data,o.substance_key)))} · ${e(o.phase)}</h3><p class="fine">${data.view_context?'Saved text':'Your text'}</p>${o[key].split('\n').map(line=>`<p>${e(keepMg(line))}</p>`).join('')}</article>`).join('');
+  return (data.phase_text_overrides??[]).filter(o=>o[key]).map(o=>`<article class="source-fact"><h3>${e(keepMg(medicineName(data,o.substance_key)))} · ${e(phaseLabel(o.phase,i18nOf(data)))}</h3><p class="fine">${data.view_context?'Saved text':'Your text'}</p>${o[key].split('\n').map(line=>`<p>${e(keepMg(line))}</p>`).join('')}</article>`).join('');
 }
 export function sourceTarget(hash) {
   const group=hash.split('/')[1];
@@ -67,10 +68,10 @@ export const WEIGHT_FACTS = {
   'weight-goal':{title:'Goal difference',text:'Latest weight minus your saved goal weight, converted to your display unit. At or below the goal, the difference is zero and the page says Goal reached. Clearing the goal removes the goal display.'},
 };
 // 166a: with a unit, the number keeps the value size and the unit follows in
-// smaller type; the two never split. The name says "per week" for "/week".
-export function weightFactLink(key,text,label,unit='') {
+// smaller type; the two never split. The name says the spoken unit ("kg per week" for "kg/week").
+export function weightFactLink(key,text,label,unit='',spoken=unit) {
   const shown=unit?`<span class="weight-value">${e(text)}<span class="weight-unit">${amountWithUnit('',e(unit))}</span></span>`:e(text);
-  return `<a class="weight-result" href="#sources/${key}" aria-label="${e(label)}: ${e(unit?`${text} ${unit.replace('/week',' per week')}`:text)}. Facts and sources">${shown}</a>`;
+  return `<a class="weight-result" href="#sources/${key}" aria-label="${e(label)}: ${e(unit?`${text} ${spoken}`:text)}. Facts and sources">${shown}</a>`;
 }
 export function renderSources(data) {
   return `<header class="page-heading"><h1 id="source-top" tabindex="-1">Facts and sources</h1></header>
@@ -84,7 +85,7 @@ export function renderSources(data) {
     ${fact('Tirzepatide · bioavailability','80%.',[['mounjaroEU','5.2'],['zepboundUS','12.3']])}
     ${fact('Retatrutide · half-life','Approximately 6 days; the model uses 144 hours.',[['urva','']])}
     <article class="source-fact"><h3>Retatrutide · time to peak and bioavailability</h3><p>Investigational. Peak 24 h and bioavailability 100% are unverified assumptions.</p><p class="fine">${CHECKED}</p></article>
-    ${data.substances.filter(s=>!s.custom&&s.route==='By mouth').map(s=>`<article class="source-fact"><h3>${e(keepMg(s.name))} · By mouth</h3><p>Default half-life ${s.defaults?.halfLife??s.halfLife} h · time to peak ${s.defaults?.tmax??s.tmax} h · bioavailability ${100*(s.defaults?.F??s.F)}%.</p><p>${e(keepMg(s.source))}</p>${citations((s.id==='semaglutide-oral'?['wegovyTabletsUS','rybelsusUS']:s.id==='semaglutide-oral-3-7-14'?['rybelsusUS']:['foundayoUS']).map(key=>[key,'12.3']),'Checked 12 Nov 2026')}<p>${e(s.warning)}</p></article>`).join('')}
+    ${data.substances.filter(s=>!s.custom&&s.route==='By mouth').map(s=>`<article class="source-fact"><h3>${e(keepMg(s.name))} · ${e(routeLabel('By mouth',i18nOf(data)))}</h3><p>Default half-life ${s.defaults?.halfLife??s.halfLife} h · time to peak ${s.defaults?.tmax??s.tmax} h · bioavailability ${100*(s.defaults?.F??s.F)}%.</p><p>${e(keepMg(s.source))}</p>${citations((s.id==='semaglutide-oral'?['wegovyTabletsUS','rybelsusUS']:s.id==='semaglutide-oral-3-7-14'?['rybelsusUS']:['foundayoUS']).map(key=>[key,'12.3']),'Checked 12 Nov 2026')}<p>${e(s.warning)}</p></article>`).join('')}
     <article class="source-fact"><h3>Related product information</h3>${citations([['mounjaroUS','']])}</article></section>
     <section class="panel sources-group"><h2 id="source-side-effects" tabindex="-1">Side effects</h2><p class="fine">Default Watch text applies to the substance, including every brand and generic name.</p>
     ${Object.entries(WATCH).map(([id,text])=>`<div id="source-side-effects-${id}" tabindex="-1">${fact(medicineName(data,id),text,WATCH_SOURCES[id],id==='retatrutide'?'Checked 12 Nov 2026':CHECKED)}</div>`).join('')}

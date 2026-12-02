@@ -1,4 +1,5 @@
 import { escapeHTML as e } from './chart.js';
+import { numberFormat } from './time.js';
 import { SHELL_VERSION } from './shell-cache.js';
 import { SUPPORT_TOPICS, SUPPORT_FAILED, SUPPORT_WAIT, SUPPORT_NOTE, appDetailsText, supportValidation, tipLink } from './support.js';
 
@@ -25,7 +26,7 @@ export function renderSupport(email,state=newSupportDraft()) {
     content=`<section class="panel"><p class="support-reply">Replies and a copy of your message are sent to ${e(email)}.</p><form id="support-form" novalidate>
       <label>What is it about?<select name="topic" required${locked?' disabled':''}><option value=""${!state.topic?' selected':''}>Choose a topic</option>${Object.entries(SUPPORT_TOPICS).map(([key,label])=>`<option value="${key}"${key===state.topic?' selected':''}>${e(label)}</option>`).join('')}</select></label>
       <label>Message <span class="muted">10 to 4,000 characters</span><textarea name="message" rows="8" required aria-describedby="support-count"${locked?' readonly':''}>${e(state.message)}</textarea></label>
-      <p id="support-count" class="fine support-count"${length<3500?' hidden':''}>${length.toLocaleString('en')} / 4,000 characters</p>
+      <p id="support-count" class="fine support-count"${length<3500?' hidden':''}>${numberFormat().format(length)} / 4,000 characters</p>
       <label class="support-check"><input type="checkbox" name="include_app_details" aria-describedby="support-details"${state.includeDetails?' checked':''}${locked?' disabled':''}>Include app details</label>
       <p id="support-details" class="fine">${state.details?e(appDetailsText(state.details)):''}</p>
       <p class="form-error" id="support-error" role="alert" tabindex="-1">${e(state.error)}</p>
@@ -42,7 +43,7 @@ export function bindSupport(host,{state,api,redraw,canSubmit=()=>true,uuid=()=>c
     if(state.uncertain||state.busy)return;
     state.topic=form.elements.topic.value;state.message=form.elements.message.value;state.includeDetails=form.elements.include_app_details.checked;
     const count=host.querySelector('#support-count'),length=Array.from(state.message.trim()).length;
-    count.hidden=length<3500;count.textContent=`${length.toLocaleString('en')} / 4,000 characters`;
+    count.hidden=length<3500;count.textContent=`${numberFormat().format(length)} / 4,000 characters`;
   };
   async function send(retry=false) {
     if(state.busy||!canSubmit())return;

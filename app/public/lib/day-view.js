@@ -1,5 +1,6 @@
 import { escapeHTML as e } from './chart.js';
 import { localDate, addDays, wallInstant, occurrences, validDate } from './planner.js';
+import { dateFormat } from './time.js';
 import { occurrenceRow } from './planner-ui.js';
 import { renderLogRow } from './logs-ui.js';
 import { allLogEntries } from './logs.js';
@@ -16,7 +17,7 @@ import { valueSources, titleLines } from './intervals-ui.js';
 // body values and cycle context; then the day's actions and See in All entries.
 export const DAY_VIEW_ID='day-view';
 const SECTIONS=[['jab','Doses taken'],['checkin','Check-ins'],['effect','Side effects'],['weight','Weight'],['vial','Supplies']];
-export const dayHeading=date=>new Intl.DateTimeFormat('en-GB',{weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(date+'T12:00:00Z')).replace(',','');
+export const dayHeading=(date,locale)=>dateFormat({weekday:'short',day:'numeric',month:'short',year:'numeric',timeZone:'UTC'},locale).format(new Date(date+'T12:00:00Z')).replace(',','');
 export function dayViewModel(data,date,{now=Date.now()}={}) {
   const zone=data.settings.timezone,today=localDate(now,zone);
   const start=wallInstant(date,'00:00',zone)??wallInstant(date,'12:00',zone),end=wallInstant(addDays(date,1),'00:00',zone)??(start+86400000);
@@ -30,7 +31,7 @@ export function dayViewBody(data,date,{now=Date.now()}={}) {
   data=withEffectiveWeights(data);
   const m=dayViewModel(data,date,{now}),logs=valueSources(data,m.rows.map(row=>row.item));
   const parts=[];
-  if(m.planned.length)parts.push(section('Planned',m.planned.map(o=>occurrenceRow(data,o,now).replace('Mark as taken','Log as done').replace(/(<div class="button-row">[\s\S]*?)<\/div><\/article>$/,(all,row)=>`${row}<button data-plan-edit="${e(o.plan_id)}">Edit plan</button></div></article>`)).join('')));
+  if(m.planned.length)parts.push(section('Planned',m.planned.map(o=>occurrenceRow(data,o,now,{dayView:true}).replace(/(<div class="button-row">[\s\S]*?)<\/div><\/article>$/,(all,row)=>`${row}<button data-plan-edit="${e(o.plan_id)}">Edit plan</button></div></article>`)).join('')));
   for(const [kind,title] of SECTIONS){
     const rows=m.rows.filter(row=>row.kind===kind);
     if(rows.length)parts.push(section(title,rows.map(row=>renderLogRow(data,row,{now,showSource:true})).join('')));
@@ -44,5 +45,5 @@ export function dayViewBody(data,date,{now=Date.now()}={}) {
 }
 export function renderDayView(data,date,{now=Date.now(),staticOpen=false,identity=''}={}) {
   const body=dayViewBody(data,date,{now});
-  return `<dialog id="${DAY_VIEW_ID}" class="day-view${staticOpen?' static-dialog':''}"${staticOpen?' open':''} aria-labelledby="day-view-title">${identity}<div class="dialog-heading"><h2 id="day-view-title">${e(dayHeading(date))}</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div>${body.lines}${body.html}</dialog>`;
+  return `<dialog id="${DAY_VIEW_ID}" class="day-view${staticOpen?' static-dialog':''}"${staticOpen?' open':''} aria-labelledby="day-view-title">${identity}<div class="dialog-heading"><h2 id="day-view-title">${e(dayHeading(date,data.settings.locale))}</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div>${body.lines}${body.html}</dialog>`;
 }

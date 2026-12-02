@@ -4,24 +4,33 @@ import { validatePK } from './engine.js';
 import { bindReferenceAdd, referenceSource, renderReferenceSearch } from './reference-ui.js';
 import { parseDecimal, decimalMark, decimalText } from './decimal.js';
 import { english } from './i18n/translator.js';
+import { i18nOf, routeLabel, codeOption, unitAttribute, labelUnit } from './i18n/labels.js';
 
-export function updateDoseLabels(form,unit) {
+// The label of a dose amount, up to its input; its unit is read back with labelUnit.
+export function doseLabel(unit,i18n=english,className='') {
+  const text=i18n.t('values.doseField',{unit});
+  return `<label${className?` class="${className}"`:''}${unitAttribute(unit,text)}>${e(text)}`;
+}
+// A medicine with another unit empties a typed amount. The unit is compared, never the label's text.
+export function updateDoseLabels(form,unit,i18n=english) {
   for(const input of form.querySelectorAll('[name="dose"],[name="step_dose"]')){
-    const label=input.closest('label').firstChild,text=`Dose (${unit})`;
-    if(label.nodeValue!==text){input.value='';label.nodeValue=text;}
+    const label=input.closest('label'),text=i18n.t('values.doseField',{unit});
+    if(labelUnit(label)===unit)continue;
+    input.value='';label.firstChild.nodeValue=text;
+    if(label.dataset){if(unitAttribute(unit,text))label.dataset.unit=unit;else delete label.dataset.unit;}
   }
 }
 
-export function medicationOptions(choices,id='') {
+export function medicationOptions(choices,id='',i18n=english) {
   const ordered=orderedMedications(choices),routes=ROUTES.filter(route=>ordered.some(m=>(m.route??'Injection')===route));
   const options=list=>list.map(m=>`<option value="${e(m.id)}"${m.id===id?' selected':''}>${e(keepMg(m.name))}</option>`).join('');
-  return '<option value="">Choose medication</option>'+(routes.length>1?routes.map(route=>`<optgroup label="${route}">${options(ordered.filter(m=>(m.route??'Injection')===route))}</optgroup>`).join(''):options(ordered));
+  return '<option value="">Choose medication</option>'+(routes.length>1?routes.map(route=>`<optgroup label="${e(routeLabel(route,i18n))}">${options(ordered.filter(m=>(m.route??'Injection')===route))}</optgroup>`).join(''):options(ordered));
 }
-export function medicationSelect(choices,id='') {
-  return `<label>Medication<select name="medication_id" required>${medicationOptions(choices,id)}</select></label><p class="fine"><a href="#add-medication" data-add-medication>Add your own medication</a></p>`;
+export function medicationSelect(choices,id='',i18n=english) {
+  return `<label>Medication<select name="medication_id" required>${medicationOptions(choices,id,i18n)}</select></label><p class="fine"><a href="#add-medication" data-add-medication>Add your own medication</a></p>`;
 }
-export function routeField(route='Injection',{th}=english) {
-  return `<label>${th('medicines.form.route')}<select name="route" required>${ROUTES.map(r=>`<option${r===route?' selected':''}>${r}</option>`).join('')}</select></label>`;
+export function routeField(route='Injection',i18n=english) {
+  return `<label>${i18n.th('medicines.form.route')}<select name="route" required>${ROUTES.map(r=>codeOption(r,routeLabel(r,i18n),r===route)).join('')}</select></label>`;
 }
 export function pkFields(s={},optional=false,locale,{th}=english) {
   const required=optional?'':' required',mark=decimalMark(locale);
@@ -37,12 +46,13 @@ export function customMedicationFields(s={},locale,i18n=english) {
 export function referenceMedicationFields(picked,locale,i18n=english) {
   return customMedicationFields(picked && !picked.builtIn ? picked : {},locale,i18n) + `<div data-reference-source>${referenceSource(picked,i18n)}</div>`;
 }
-export function medicationPayload(fields,{t}=english) {
+export function medicationPayload(fields,i18n=english) {
+  const {t}=i18n;
   const custom=fields.name!==undefined,values=['halfLife','tmax','F'].map(k=>fields[k]==null||String(fields[k]).trim()===''?null:parseDecimal(fields[k],{min:k==='halfLife'?.01:.000001}));
   if(custom&&values.some(v=>v===null)&&!values.every(v=>v===null))throw new Error(t('medicines.form.levelFields'));
   const pk={halfLife:values[0],tmax:values[1],F:custom?values[2]:values[2]??1};
   if(!custom||!values.every(v=>v===null))validatePK(pk);
-  if(custom&&!ROUTES.includes(fields.route??'Injection'))throw new Error(t('medicines.form.chooseRoute',{injection:ROUTES[0],byMouth:ROUTES[1]}));
+  if(custom&&!ROUTES.includes(fields.route??'Injection'))throw new Error(t('medicines.form.chooseRoute',{injection:routeLabel(ROUTES[0],i18n),byMouth:routeLabel(ROUTES[1],i18n)}));
   return {...(custom?{name:fields.name,route:fields.route??'Injection',...(fields.dose_unit===undefined?{}:{dose_unit:fields.dose_unit})}:{}),...pk};
 }
 export function renderMedicationDialog({staticOpen=false,query='',picked=null,locale}={}) {
@@ -62,7 +72,7 @@ export function openMedicationDialog({data,select,dialogRoot,api,current=()=>tru
     try{
       if(!savedId)savedId=(await api('medications','POST',medicationPayload(Object.fromEntries(new FormData(form))))).id;
       const catalog=await api('medications');Object.assign(data,catalog);
-      select.innerHTML=medicationOptions(data.choices,savedId);select.value=savedId;
+      select.innerHTML=medicationOptions(data.choices,savedId,i18nOf(data));select.value=savedId;
       select.dispatchEvent(new Event('change',{bubbles:true}));select.dispatchEvent(new Event('input',{bubbles:true}));
       onSelected(savedId);dialog.close();
     }catch(error){form.querySelector('[role="alert"]').textContent=error.message;button.textContent=savedId?'Load saved medication':'Add medication';button.disabled=false;}

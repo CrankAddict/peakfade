@@ -1,18 +1,22 @@
 import { escapeHTML as e } from './chart.js';
-import { formatDay,formatClock } from './time.js';
+import { formatDay,formatClock,dateFormat,numberFormat } from './time.js';
+import { english } from './i18n/translator.js';
 import { zoneOptionLabel } from './entry-time.js';
 import { DATA_LEAVES,WHOSE_DATA_LEAVES,UNVERIFIED_TAG,appTitle,appSentences } from './oauth-consent.js';
 import { garminKeyControl,garminKeyConfirm,GARMIN_CREATE,GARMIN_LEAVES } from './garmin-ui.js';
 const bits=['can_read','can_write','can_delete'];
 const names=['Read','Write','Delete'];
 const stamp=(at,settings,now)=>at==null?'Never':`${formatDay(at,settings,now)}, ${formatClock(at,settings)}`;
-const expiryDay=(row,settings)=>new Intl.DateTimeFormat('en-GB',{timeZone:row.expiry_date?'UTC':settings.timezone,day:'numeric',month:'short',year:'numeric'}).format(row.expiry_date?new Date(row.expiry_date+'T00:00Z'):new Date(new Date(row.expires_at).getTime()-1));
-const expiry=(row,settings)=>row.expires_at||row.expiry_date?`${row.expired?'Expired':'Expires'}: ${expiryDay(row,settings)}${row.expired?'':', end of day'}`:'No expiry';
-const noPermissions='Choose at least one permission.';
+const expiryDay=(row,settings)=>dateFormat({timeZone:row.expiry_date?'UTC':settings.timezone,day:'numeric',month:'short',year:'numeric'},settings.locale).format(row.expiry_date?new Date(row.expiry_date+'T00:00Z'):new Date(new Date(row.expires_at).getTime()-1));
+// "Expires: 5 Nov 2026, end of day", and beside its own "Expiry" heading without the first word.
+const expiry=(row,settings,{heading=true}={})=>!row.expires_at&&!row.expiry_date?'No expiry':row.expired?`Expired: ${expiryDay(row,settings)}`:`${heading?'Expires: ':''}${expiryDay(row,settings)}, end of day`;
+// A new key without a permission, by its code. The server's sentence stands in for the code
+// until its errors carry one; what a person reads is the app's own text.
+const keyErrorCode=error=>error.status===400&&error.message==='Choose at least one permission.'?'no_permission':'';
 // "People" means whose data a key can reach; the form, key rows and the one-time summary share these words.
 export const PEOPLE_LABEL='Whose data';
 export const PEOPLE_HELP='Your data, plus any coaching client who has allowed API/AI access for you as their coach. New clients are never added to a key automatically.';
-const count=n=>Number(n??0).toLocaleString('en-GB');
+const count=n=>numberFormat().format(Number(n??0));
 export function keyUIState(model={}) {return {model,mode:'list',once:null,onceDetails:null,onceReplaced:null,draft:null,createError:'',busy:false,error:'',notice:'',rowErrors:{},uncertain:false,remove:null,replace:null};}
 export function clearKeySecret(state) {if(state){state.once=null;state.onceDetails=null;state.onceReplaced=null;if(state.mode==='once')state.mode='list';}}
 // Replace is for API keys that can still be used and still reach someone; AI connections reconnect instead.
@@ -34,7 +38,7 @@ export function renderKeySettings(state=keyUIState(),settings={timezone:'UTC',ti
   const summary=state.onceDetails;
   let content='';
   if(mode==='create')content=`<form data-key-form><h3>New key</h3><p>For your own scripts, devices and Shortcuts.</p><label>Name<input name="name" maxlength="60" required autocomplete="off" value="${e(draft.name)}"></label>${rights(draft,{create:true,disabled})}${state.createError?`<p class="form-error" role="alert">${e(state.createError)}</p>`:''}${garmin?GARMIN_CREATE:''}<p class="fine">Read includes exports. Write saves records, plans and ordinary preferences. Delete removes individual items or resets overrides. Each permission is independent. Delete is off by default.</p><fieldset class="key-people" aria-describedby="key-people-help"><legend>${PEOPLE_LABEL} this key can reach</legend>${(model.available_people??[]).map(p=>`<label><input type="checkbox" name="people" value="${e(p.context)}"${draft.people?.includes(p.context)?' checked':''}> ${e(p.label)}</label>`).join('')}</fieldset><p class="fine" id="key-people-help">${PEOPLE_HELP}</p><label>Expiry date (optional)<input type="date" name="expiry_date" value="${e(draft.expiry_date??'')}"></label><p class="fine">Works through the chosen day in your current Settings time zone. Later time-zone changes do not move this expiry. Leave blank for no expiry.</p><div class="button-row"><button class="primary"${disabled?' disabled':''}>Create key</button>${button('cancel','Cancel')}</div></form>`;
-  else if(mode==='once')content=`<section class="key-once"><h3>Save your key now</h3><p>This is the only time Peakfade will show the full key.</p>${state.onceReplaced?`<p>The old key${state.onceReplaced.ending?` ending ${e(state.onceReplaced.ending)}`:''} has stopped working. Update anything that used it.</p>${state.onceReplaced.dropped?.length?`<p class="notice" role="status">Not carried over: ${e(andList(state.onceReplaced.dropped))}, who no longer allow${state.onceReplaced.dropped.length>1?'':'s'} API/AI access for you as their coach.</p>`:''}`:''}<pre class="key-secret">${e(state.once??'')}</pre>${summary?`<dl class="key-facts"><dt>Name</dt><dd>${e(summary.name)}</dd><dt>Permissions</dt><dd>${e(bits.filter(bit=>summary[bit]).map(bit=>names[bits.indexOf(bit)]).join(', ')||'None')}</dd><dt>${PEOPLE_LABEL}</dt><dd>${e(summary.people.map(p=>p.label).join(', '))}</dd><dt>Expiry</dt><dd>${e(expiry(summary,settings).replace(/^Expires: /,''))}</dd></dl>`:''}<div class="button-row">${button('copy','Copy key')}${button('done','Done')}</div><p class="notice">Keep this key in your Shortcut or device's secure settings. Anyone with the key can use its permissions.</p></section>`;
+  else if(mode==='once')content=`<section class="key-once"><h3>Save your key now</h3><p>This is the only time Peakfade will show the full key.</p>${state.onceReplaced?`<p>The old key${state.onceReplaced.ending?` ending ${e(state.onceReplaced.ending)}`:''} has stopped working. Update anything that used it.</p>${state.onceReplaced.dropped?.length?`<p class="notice" role="status">Not carried over: ${e(andList(state.onceReplaced.dropped))}, who no longer allow${state.onceReplaced.dropped.length>1?'':'s'} API/AI access for you as their coach.</p>`:''}`:''}<pre class="key-secret">${e(state.once??'')}</pre>${summary?`<dl class="key-facts"><dt>Name</dt><dd>${e(summary.name)}</dd><dt>Permissions</dt><dd>${e(bits.filter(bit=>summary[bit]).map(bit=>names[bits.indexOf(bit)]).join(', ')||'None')}</dd><dt>${PEOPLE_LABEL}</dt><dd>${e(summary.people.map(p=>p.label).join(', '))}</dd><dt>Expiry</dt><dd>${e(expiry(summary,settings,{heading:false}))}</dd></dl>`:''}<div class="button-row">${button('copy','Copy key')}${button('done','Done')}</div><p class="notice">Keep this key in your Shortcut or device's secure settings. Anyone with the key can use its permissions.</p></section>`;
   else content=`<div class="button-row key-create-actions">${button('create','New key')}</div>${model.grants?.length?model.grants.map(row=>`<article class="key-row" data-key-row="${e(row.id)}"><div><h3>${e(row.unverified?appTitle(row.name):row.name)}${row.unverified?UNVERIFIED_TAG:''}${row.expired?' <span class="pill">Expired</span>':''}</h3>${!bits.some(bit=>row[bit])?'<p class="fine">Paused: no permissions</p>':''}<p class="fine">${row.kind==='oauth'?`AI connection · ${e(row.client_host)}`:`API key${row.display_suffix?` · ending ${e(row.display_suffix)}`:''}`}<br>${PEOPLE_LABEL}: ${e(row.people.map(p=>p.label).join(', ')||'No selected people available')}</p></div><div>${rights(row,{disabled:disabled||row.expired})}${garmin?garminKeyControl(row,settings,{disabled:disabled||row.expired}):''}${state.rowErrors[row.id]?`<p class="form-error" role="alert">${e(state.rowErrors[row.id])}</p>`:''}</div><p>${count(row.used)} used<br><span class="fine">${count(row.limited)} refused at the limit</span></p><p class="fine">Last used: ${e(stamp(row.last_used_at,settings,now))}<br>${e(expiry(row,settings))}${row.kind==='oauth'?`<br>Created: ${e(stamp(row.created_at,settings,now))}`:''}</p><div class="button-row key-row-actions">${replaceable(row)?`<button type="button" data-key-replace="${e(row.id)}" aria-label="Replace ${e(row.name)}"${disabled?' disabled':''}>Replace key</button>`:''}<button type="button" data-key-remove="${e(row.id)}" aria-label="Remove ${e(row.name)}"${disabled?' disabled':''}>Remove</button></div>${state.remove?.id===row.id?`<section class="notice key-remove-confirm" role="region" aria-label="Confirm ${row.kind==='oauth'?'connection':'key'} removal"><p>Remove ${e(row.name)}? This stops future access. Existing copies held elsewhere are not removed.</p><div class="button-row">${button('confirm-remove',row.kind==='oauth'?'Remove connection':'Remove key','danger')}${button('cancel-remove','Go back')}</div></section>`:''}${state.replace?.id===row.id&&replaceable(row)?`<section class="notice key-replace-confirm" role="region" aria-label="Confirm key replacement"><p>Replace the key for ${e(row.name)}? Anything using the current key${row.display_suffix?`, ending ${e(row.display_suffix)},`:''} stops working now.</p><p>The new key keeps the same name, permissions, expiry and whose data it can reach, except coaching clients who have since withdrawn API/AI access. Peakfade shows the new key once.</p><div class="button-row">${button('confirm-replace','Replace key','danger')}${button('cancel-replace','Go back')}</div></section>`:''}${garmin&&state.garminConfirm?.id===row.id?appSentences(garminKeyConfirm(row.name)):''}</article>`).join(''):model.error?'<p class="muted">Access is unavailable until reloaded.</p>':'<p class="muted">No keys or AI connections yet. Create a key for your own script, device or Shortcut, or connect an AI service.</p>'}${model.removed_usage?.used||model.removed_usage?.limited?`<p class="fine">Removed keys and connections: ${count(model.removed_usage.used)} used · ${count(model.removed_usage.limited)} refused at the limit.</p>`:''}`;
   const last=model.last_limit,limitNames=last?['minute','hourly','daily'].filter((_,i)=>last.windows&(1<<i)):[];
   const limitLabel=limitNames.join(', ').replace(/, ([^,]*)$/,' and $1').replace(/^./,c=>c.toUpperCase());
@@ -46,7 +50,7 @@ export function renderKeySettings(state=keyUIState(),settings={timezone:'UTC',ti
     ${content}
     <p class="fine">Keys and AI connections cannot manage your account, coaches, keys or connections, delete all entries, or recover an account. Used includes requests within your allowance, even if they returned an error. Refused means a limit stopped the request; it did not use your allowance.</p><details><summary>What leaves Peakfade</summary><p>${DATA_LEAVES}</p><p>${WHOSE_DATA_LEAVES}</p>${garmin?GARMIN_LEAVES:''}</details>${model.events?.length?`<details><summary>Recent access changes</summary>${model.events.map(v=>`<p class="fine">${e(stamp(v.occurred_at,settings,now))} · ${e(v.label)} · ${e(eventAction(v))}</p>`).join('')}</details>`:''}</section>`;
 }
-export function keyController({state,api,redraw,current=()=>true,copy=key=>navigator.clipboard.writeText(key)}) {
+export function keyController({state,api,redraw,current=()=>true,copy=key=>navigator.clipboard.writeText(key),i18n=english}) {
   const refresh=async()=>{state.model=await api('access-grants');state.uncertain=false;};
   async function mutate(path,method,body,rowId=null) {
     if(state.busy||state.uncertain||state.model.error||!current())return;
@@ -75,7 +79,7 @@ export function keyController({state,api,redraw,current=()=>true,copy=key=>navig
       if(replacing)state.replace=null;
       if(!error.status||error.status===409){try{await refresh();}catch{state.uncertain=true;}}
       if(method==='POST'&&!replacing&&!state.once){
-        if(error.status===400&&error.message===noPermissions){state.mode='create';state.createError=noPermissions;state.error='';}
+        if(keyErrorCode(error)==='no_permission'){state.mode='create';state.createError=i18n.t('errors.keyPermission');state.error='';}
         else {state.mode='list';state.error='Key creation was not confirmed. Check the list, remove any uncertain new key, then create another.';}
       }
     }finally{state.busy=false;if(current())redraw();}
@@ -86,7 +90,7 @@ export function keyController({state,api,redraw,current=()=>true,copy=key=>navig
     create(values){
       if(state.busy||state.uncertain||state.model.error||!current())return;
       state.draft={...values,people:[...(values.people??[])]};state.createError='';
-      if(!bits.some(bit=>values[bit]===true)){state.mode='create';state.createError=noPermissions;redraw();return;}
+      if(!bits.some(bit=>values[bit]===true)){state.mode='create';state.createError=i18n.t('errors.keyPermission');redraw();return;}
       return mutate('access-grants','POST',values);
     },
     // Turning on asks first; turning off takes effect straight away.
@@ -128,11 +132,11 @@ export function keyController({state,api,redraw,current=()=>true,copy=key=>navig
     },
   };
 }
-export function bindKeys(root,{state,settings,api,current,garmin=false}) {
+export function bindKeys(root,{state,settings,api,current,garmin=false,i18n}) {
   let host=root.querySelector('#api-keys');if(!host)return;
   const active=()=>current()&&host.isConnected;
   const redraw=()=>{if(!active())return;host.outerHTML=renderKeySettings(state,settings,{garmin});host=root.querySelector('#api-keys');bind();};
-  const controller=keyController({state,api,redraw,current:active});
+  const controller=keyController({state,api,redraw,current:active,i18n});
   function bind(){
     for(const b of host.querySelectorAll('[data-key-action]'))b.onclick=()=>controller.action(b.dataset.keyAction);
     for(const b of host.querySelectorAll('[data-key-remove]'))b.onclick=()=>controller.remove(b.dataset.keyRemove);

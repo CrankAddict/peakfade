@@ -13,7 +13,7 @@ export function validDate(value) {
 }
 export const addDays = (date, count) => new Date(Date.parse(date) + count * DAY).toISOString().slice(0, 10);
 export const dateDistance = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
-const requireValue = (condition, message) => { if (!condition) throw new RangeError(message); };
+const requireValue = (condition, message, code) => { if (!condition) throw Object.assign(new RangeError(message), code ? { code } : {}); };
 const positive = value => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1e6;
 export function validatePlan(input) {
   const allowed = ['medication_id','dose_unit','rule','interval_days','local_time','timezone','start_date','end_date','max_count','dose','weekdays','dates','steps','fold'];
@@ -34,7 +34,7 @@ export function validatePlan(input) {
   requireValue(input.rule !== 'weekdays' || weekdays.length > 0, 'Choose at least one weekday.');
   requireValue(Array.isArray(dates) && dates.length <= 366 && dates.every(d => validDate(d) && d >= input.start_date && (!input.end_date || d <= input.end_date)) && new Set(dates).size === dates.length, 'Use up to 366 distinct dates within the plan.');
   requireValue(input.rule !== 'single' || dates.length > 0, 'Choose at least one date.');
-  requireValue(Array.isArray(steps) && steps.length <= 100 && steps.every(s => s && Object.keys(s).every(k => ['from_date','dose'].includes(k)) && validDate(s.from_date) && s.from_date >= input.start_date && positive(s.dose)) && new Set(steps.map(s => s.from_date)).size === steps.length, 'Use up to 100 dated steps with positive doses.');
+  requireValue(Array.isArray(steps) && steps.length <= 100 && steps.every(s => s && Object.keys(s).every(k => ['from_date','dose'].includes(k)) && validDate(s.from_date) && s.from_date >= input.start_date && positive(s.dose)) && new Set(steps.map(s => s.from_date)).size === steps.length, 'Use up to 100 dated steps with positive doses.', 'plan_steps');
   return { ...input, end_date: input.end_date || null, max_count: input.max_count ?? null, interval_days: input.rule === 'interval' ? input.interval_days : null,
     weekdays: input.rule === 'weekdays' ? [...weekdays].sort() : [], dates: input.rule === 'single' ? [...dates].sort() : [],
     steps: [...steps].sort((a,b) => a.from_date.localeCompare(b.from_date)), fold: input.fold ?? 'earlier' };
@@ -53,7 +53,7 @@ export function wallInstant(date, time, timezone, fold = 'earlier') {
     wallCache.set(key, instant); return instant;
   }
   catch (error) {
-    if (error.message.includes('does not exist')) return null;
+    if (error.code === 'clock_gap') return null;
     throw error;
   }
 }
