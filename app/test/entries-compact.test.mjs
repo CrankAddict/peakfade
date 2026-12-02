@@ -132,5 +132,5 @@ test('all 80 compact review pages declare their width/theme, full content and st
   const scoped=css.slice(css.indexOf('/* Compact entries:'),css.indexOf('.supply-jab-choice input'));
   assert.doesNotMatch(scoped,/text-overflow|line-clamp|overflow\s*:\s*hidden|font-size:1[0-3]px/);
 });
-test('compact shell retains the 79-path allowlist including recap modules',()=>{assert.equal(SHELL_VERSION,'i18n-2');assert.equal(SHELL_PATHS.length,79);});
+test('compact shell retains the 84-path allowlist including recap modules',()=>{assert.equal(SHELL_VERSION,'i18n-3-1');assert.equal(SHELL_PATHS.length,84);});
 import { previewName } from '../scripts/recap-fixtures.mjs';

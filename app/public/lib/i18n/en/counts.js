@@ -4,6 +4,7 @@ export const COUNTS=Object.freeze({
   'counts.chosenDate':Object.freeze({one:'{count} chosen date',other:'{count} chosen dates'}),
   'counts.date':Object.freeze({one:'{count} date',other:'{count} dates'}),
   'counts.day':Object.freeze({one:'{count} day',other:'{count} days'}),
+  'counts.dayOfValues':Object.freeze({one:'{count} day of sleep, HRV and resting heart rate',other:'{count} days of sleep, HRV and resting heart rate'}),
   'counts.dose':Object.freeze({one:'{count} dose',other:'{count} doses'}),
   'counts.doseNoLongerFits':Object.freeze({one:'{count} {what} dose no longer fits',other:'{count} {what} doses no longer fit'}),
   'counts.entry':Object.freeze({one:'{count} entry',other:'{count} entries'}),
@@ -14,6 +15,7 @@ export const COUNTS=Object.freeze({
   'counts.moreSideEffect':Object.freeze({one:'{count} more side effect',other:'{count} more side effects'}),
   'counts.nightWithoutValue':Object.freeze({one:'{count} of the 7 recent nights has no usable value.',other:'{count} of the 7 recent nights have no usable value.'}),
   'counts.otherDevice':Object.freeze({one:'Your other device still gets push.',other:'Your other devices still get push.'}),
+  'counts.periodDay':Object.freeze({one:'period {count} day',other:'period {count} days'}),
   'counts.piece':Object.freeze({one:'{count} piece',other:'{count} pieces'}),
   'counts.plannedEntry':Object.freeze({one:'{count} planned entry',other:'{count} planned entries'}),
   'counts.sideEffect':Object.freeze({one:'{count} side effect',other:'{count} side effects'}),
@@ -22,5 +24,6 @@ export const COUNTS=Object.freeze({
   'counts.value':Object.freeze({one:'{count} value',other:'{count} values'}),
   'counts.week':Object.freeze({one:'{count} week',other:'{count} weeks'}),
   'counts.weighIn':Object.freeze({one:'{count} weigh-in',other:'{count} weigh-ins'}),
+  'counts.weight':Object.freeze({one:'{count} weight',other:'{count} weights'}),
   'counts.weightEntry':Object.freeze({one:'{count} weight entry',other:'{count} weight entries'}),
 });

@@ -5,6 +5,7 @@ import { renderHome, renderJabForm, renderUsage, shell, footer } from '../public
 import { renderDraftCurve, renderPlanEditor, renderLastDays, STATUS_MARKERS } from '../public/lib/planner-ui.js';
 import { renderSources } from '../public/lib/sources.js';
 import { historyPanel } from '../public/lib/coach-history.js';
+import { exportSettings } from '../public/lib/logs-ui.js';
 import { localDate } from '../public/lib/planner.js';
 import { DAY } from '../public/lib/engine.js';
 import { SHELL_PATHS, SHELL_VERSION } from '../public/lib/shell-cache.js';
@@ -28,7 +29,8 @@ test('dose wording guard covers every preview, accessible labels and first-use L
   assert.doesNotMatch(home,/Level graph|aria-label="Phases"|measured blood level/);
   assert.match(form,/id="jab-form"/);assert.match(form,/Injection site/);
   assert.match(read('../public/app.js'),/confirm\('Delete this dose\?'\)/);
-  assert.match(read('../public/lib/logs-ui.js'),/href="\/api\/export\/jabs\.csv" download>Doses · CSV/);
+  // i18n-3-1: the link's words come from the catalog, so the drawn link is checked.
+  assert.match(exportSettings(null),/href="\/api\/export\/jabs\.csv" download>Doses · CSV/);
   const history=historyPanel({...data,change_history:{events:[{entity_kind:'occurrence',action:'moved',occurred_at:now,attribution:'you',after_json:JSON.stringify({interval_days:7,max_count:4})}]}});
   doseWording(history);assert.match(history,/Planned dose/);assert.match(history,/Days between doses/);assert.match(history,/Number of doses/);
   doseWording('<a href="#doses" class="jab-row">Doses</a>');
@@ -157,7 +159,7 @@ test('Facts and sources contains the exact owner purpose statement and preserves
   assert.match(html,/A confirmed backup can also sign you in; Support cannot restore accounts/);
 });
 test('80 added previews cover all four widths and both themes; shell identifiers and 50 assets remain stable',()=>{
-  assert.equal(OVERVIEW_ALL_VARIANTS.length,80);assert.equal(SHELL_VERSION,'i18n-2');assert.equal(SHELL_PATHS.length,79);
+  assert.equal(OVERVIEW_ALL_VARIANTS.length,80);assert.equal(SHELL_VERSION,'i18n-3-1');assert.equal(SHELL_PATHS.length,84);
   for(const {name,width,theme,kind} of OVERVIEW_ALL_VARIANTS) {
     const html=read('../../preview/'+name+'.html');assert.ok(html.includes(`--preview-width:${width}px`));assert.ok(html.includes(`data-theme="${theme}"`));
     assert.doesNotMatch(html,/<script\b|<form\b|href="[#/]/);

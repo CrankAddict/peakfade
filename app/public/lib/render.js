@@ -91,17 +91,18 @@ function lastJabLine(data,last,now) {
   if(!last)return '';
   const at=Date.parse(last.occurred_at),settings=entrySettings(last,data.settings);
   const site=doseSite(data,last)??'';
-  return `<p class="last-jab-line"><span class="jab-summary-unit">Last dose: ${mg(last.dose,medicationUnit(data,last))} ${e(keepMg(data.choices.find(m=>m.id===(last.brand_id??last.custom_id))?.name??''))}</span><span class="jab-summary-break"> · </span><span class="jab-summary-details"><span class="jab-summary-unit">${e(formatDay(at,settings,now,true))} ${e(formatClock(at,settings))} ${e(shortZone(at,settings.timezone))}</span>${site?`<span class="jab-summary-unit"><span class="jab-summary-separator" aria-hidden="true"> · </span>${e(site)}</span>`:''}</span></p>`;
+  return `<p class="last-jab-line"><span class="jab-summary-unit">${i18nOf(data).th('overview.level.lastDose',{},{dose:mg(last.dose,medicationUnit(data,last)),name:keepMg(data.choices.find(m=>m.id===(last.brand_id??last.custom_id))?.name??'')})}</span><span class="jab-summary-break"> · </span><span class="jab-summary-details"><span class="jab-summary-unit">${e(formatDay(at,settings,now,true))} ${e(formatClock(at,settings))} ${e(shortZone(at,settings.timezone))}</span>${site?`<span class="jab-summary-unit"><span class="jab-summary-separator" aria-hidden="true"> · </span>${e(site)}</span>`:''}</span></p>`;
 }
 // 411a: the per-medicine "This week · last 7 days" strips (usageWeek, renderUsageWeek)
 // are replaced by Overview's one Last 7 days row (planner-ui renderLastDays).
 export function renderUsage(data,now) {
   const next=occurrences(data,now,now+UPCOMING_DAYS*DAY).filter(o=>o.status==='planned');
   const medicines=data.substances.filter(s=>!hasLevel(s)&&(data.jabs.some(j=>(j.substance_id??j.custom_id)===s.id)||(data.plans??[]).some(p=>(p.substance_id??p.custom_id)===s.id)));
-  return medicines.length?`<section class="usage-medicines" aria-label="Usage-only medicines"><p class="fine">Usage only, no level estimate</p><div class="levels-grid">${medicines.map(s=>{
+  const i18n=i18nOf(data),{th}=i18n;
+  return medicines.length?`<section class="usage-medicines" aria-label="${th('overview.usage.label')}"><p class="fine">${th('overview.usage.note')}</p><div class="levels-grid">${medicines.map(s=>{
     const last=[...data.jabs].filter(j=>(j.substance_id??j.custom_id)===s.id&&Date.parse(j.occurred_at)<=now).sort((a,b)=>Date.parse(b.occurred_at)-Date.parse(a.occurred_at))[0];
     const planned=next.find(o=>o.substance===s.id||o.substance_id===s.id||o.custom_id===s.id||data.choices.find(m=>m.id===o.medication_id)?.substance_id===s.id);
-    return `<article class="level-card"><h3>${e(keepMg(s.name))}</h3><p class="fine">${e(routeLabel(s.route,i18nOf(data)))}</p><p>${last?`Last dose: ${mg(last.dose,doseUnit(s))} · ${entryStamp(last,data.settings,'jab')}`:'No dose logged yet.'}</p><p>${planned?`<a href="${planHref(data,planned)}">Next dose: ${mg(planned.dose,doseUnit(s))} · ${planned.at==null?e(occurrenceLabel('Clock-change time unavailable',i18nOf(data))):e(formatTime(planned.at,{...data.settings,timezone:planned.timezone}))}</a>`:'No dose planned.'}</p>${planned?renderDoseNotes(data,planned,{add:false}):''}</article>`;
+    return `<article class="level-card"><h3>${e(keepMg(s.name))}</h3><p class="fine">${e(routeLabel(s.route,i18n))}</p><p>${last?`${th('overview.usage.lastDose',{},{dose:mg(last.dose,doseUnit(s))})} · ${entryStamp(last,data.settings,'jab')}`:th('overview.usage.noDose')}</p><p>${planned?`<a href="${planHref(data,planned)}">${th('overview.usage.nextDose',{},{dose:mg(planned.dose,doseUnit(s)),time:planned.at==null?occurrenceLabel('Clock-change time unavailable',i18n):formatTime(planned.at,{...data.settings,timezone:planned.timezone})})}</a>`:th('overview.usage.noPlan')}</p>${planned?renderDoseNotes(data,planned,{add:false}):''}</article>`;
   }).join('')}</div></section>`:'';
 }
 // Footer. Peakfade is published under AGPL-3.0 at public launch (owner decision 191a);
@@ -115,7 +116,7 @@ export function shell(content, tab = 'home', {signedIn=true,subnav='',i18n=engli
   const {th}=i18n;
   const logs=['all-entries','jabs','wellness','weight','recap','vials'].includes(tab);
   if(['jabs','wellness','weight','recap','vials','settings'].includes(tab)||(tab==='plan'&&content.includes('class="month-grid"')))content=`<div class="page-layout page-${tab}">${content}</div>`;
-  return `<div class="app-shell"><header class="sidebar"><div class="header-inner"><a href="#home" class="brand">${BRAND.logo}<span>${e(BRAND.name)}</span></a><nav aria-label="${th('shell.menu.label')}">${MENU.map(([id,key]) => `<a href="#${id}" ${tab===id||id==='doses'&&logs||id==='settings'&&['sources','support','report'].includes(tab)?'aria-current="page"':''}>${th(key)}</a>`).join('')}</nav></div></header><main><div class="main-body">${logs?logNavigation(tab):''}${subnav}${content}</div>${footer(signedIn,i18n)}</main></div>`;
+  return `<div class="app-shell"><header class="sidebar"><div class="header-inner"><a href="#home" class="brand">${BRAND.logo}<span>${e(BRAND.name)}</span></a><nav aria-label="${th('shell.menu.label')}">${MENU.map(([id,key]) => `<a href="#${id}" ${tab===id||id==='doses'&&logs||id==='settings'&&['sources','support','report'].includes(tab)?'aria-current="page"':''}>${th(key)}</a>`).join('')}</nav></div></header><main><div class="main-body">${logs?logNavigation(tab,i18n):''}${subnav}${content}</div>${footer(signedIn,i18n)}</main></div>`;
 }
 export function renderHome(data, opts = {}) {
   const now = opts.now ?? Date.now(), jabs = engineJabs(data).filter(j => j.at <= now);
@@ -127,8 +128,9 @@ export function renderHome(data, opts = {}) {
   // Garmin: one line under the title while the weight or today's Body status uses a Garmin value;
   // the Intervals.icu line (179) follows the same rule.
   const lines=titleLines(data,homeWeightSources(data,{now}),bodyStatus);
-  const demo=data.reviewer_demo?'<p class="fine">Demo account with made-up data. Resets every night.</p>':'';
-  const title=lines||demo?`<div class="heading-title"><h1>Overview</h1>${lines}${demo}</div>`:'<h1>Overview</h1>';
+  const i18n=i18nOf(data),{th,tn}=i18n;
+  const demo=data.reviewer_demo?`<p class="fine">${th('overview.demo')}</p>`:'';
+  const title=lines||demo?`<div class="heading-title"><h1>${th('overview.title')}</h1>${lines}${demo}</div>`:`<h1>${th('overview.title')}</h1>`;
   // 430a: two columns, each stacking from the top. Left (.home-levels): Now, then the
   // check-in; right (.home-side): the phase card(s), then Last 7 days. The markup follows
   // that reading order; below 1000 px styles.css shows the phone order (434a) Now, phase
@@ -137,23 +139,25 @@ export function renderHome(data, opts = {}) {
   // balance better.
   const checkIn=renderFeelings(data,{now,overview:true});
   const phases=substances.length?renderPhases(data,now,{phasesOpen:opts.phasesOpen}):'',card=phases.includes('<article class="phase-row">');
-  return `<header class="page-heading overview-heading">${title}${data.view_context?'':`<div class="overview-actions"><button class="primary" data-action="log">Log dose</button>${renderOverviewLogMenu(opts.logMenuOpen)}</div>`}</header>
+  return `<header class="page-heading overview-heading">${title}${data.view_context?'':`<div class="overview-actions"><button class="primary" data-action="log">${th('overview.logDose')}</button>${renderOverviewLogMenu(opts.logMenuOpen,i18n)}</div>`}</header>
   <div id="due-card-slot">${data.view_context?'':renderDueCard(data,{now,...opts.due})}</div>
   <div class="home-summary${!substances.length?' usage-only':''}"><div class="home-levels">
-  <section class="levels" aria-labelledby="level-now"><div class="level-heading"><h2 id="level-now">Now</h2>${renderHomeWeight(data,{now})}</div>${bodyStatus.html}${substances.length ? `<div class="levels-grid">${substances.map(s => {
+  <section class="levels" aria-labelledby="level-now"><div class="level-heading"><h2 id="level-now">${th('overview.now')}</h2>${renderHomeWeight(data,{now})}</div>${bodyStatus.html}${substances.length ? `<div class="levels-grid">${substances.map(s => {
     const stat = summary(jabs, s.id, now, s);
     const days=Math.round(stat.daysBelow10);
-    return `<article class="level-card"><h3>${e(keepMg(s.name))}</h3><p class="amount">${mg(levelText(stat.level,s),`<span>${doseUnit(s)}</span>`)}</p>${stat.peak?`<p><strong>${stat.percent.toFixed(0)}%</strong> of latest-dose peak</p>${thresholdVisible(data,s.id,now)?`<p class="threshold-note">${stat.daysBelow10===0?'The estimated level is at or below 10% of the latest-dose peak.':`Without another dose, the estimated level falls below 10% of the latest-dose peak ${days<1?'in less than a day':`in about ${i18nOf(data).tn('counts.day',days)}`}.`}</p>`:''}`:'<p>No doses logged for this substance.</p>'}${s.warning ? `<p class="fine">${e(s.warning)}</p>` : ''}${lastJabLine(data,newestDose(data,s.id,now),now)}</article>`;
-  }).join('')}</div>` : usage?'':`<div class="empty${!opts.choosePerson&&!data.view_context?' overview-first-use':''}"><h3>No doses logged</h3>${opts.choosePerson?'<p>Choose a person in the bar above</p>':data.view_context?'':'<p>Log a dose of any medicine or supplement to start your record.</p>'}</div>`}${renderNext({...data,plans:(data.plans??[]).filter(p=>hasLevel(data.substances.find(s=>s.id===(p.substance_id??p.custom_id))))},now)}${activePlans(data,now).length?'<p class="fine open-plan"><a href="#plan">Open plan</a></p>':''}${usage}${activePlans(data,now).length?'':(data.view_context?'<p class="fine"><a href="#plan">View Plan</a></p>':'<p class="fine"><a href="#plan/new">Plan your doses</a></p>')}</section>
+    return `<article class="level-card"><h3>${e(keepMg(s.name))}</h3><p class="amount">${mg(levelText(stat.level,s),`<span>${doseUnit(s)}</span>`)}</p>${stat.peak?`<p>${th('overview.level.percent',{b:html=>`<strong>${html}</strong>`},{percent:stat.percent.toFixed(0)})}</p>${thresholdVisible(data,s.id,now)?`<p class="threshold-note">${e(stat.daysBelow10===0?i18n.t('overview.level.atThreshold'):days<1?i18n.t('overview.level.belowSoon'):tn('overview.level.belowIn',days))}</p>`:''}`:`<p>${th('overview.level.noDoses')}</p>`}${s.warning ? `<p class="fine">${e(s.warning)}</p>` : ''}${lastJabLine(data,newestDose(data,s.id,now),now)}</article>`;
+  }).join('')}</div>` : usage?'':`<div class="empty${!opts.choosePerson&&!data.view_context?' overview-first-use':''}"><h3>${th('overview.empty.title')}</h3>${opts.choosePerson?`<p>${th('overview.empty.choosePerson')}</p>`:data.view_context?'':`<p>${th('overview.empty.start')}</p>`}</div>`}${renderNext({...data,plans:(data.plans??[]).filter(p=>hasLevel(data.substances.find(s=>s.id===(p.substance_id??p.custom_id))))},now)}${activePlans(data,now).length?`<p class="fine open-plan"><a href="#plan">${th('overview.plan.open')}</a></p>`:''}${usage}${activePlans(data,now).length?'':(data.view_context?`<p class="fine"><a href="#plan">${th('overview.plan.view')}</a></p>`:`<p class="fine"><a href="#plan/new">${th('overview.plan.new')}</a></p>`)}</section>
   ${card?checkIn:''}</div><div class="home-side">${phases}${renderLastDays(data,now)}${card?'':checkIn}</div></div>
-  ${!substances.length?'':`<section class="panel graph-panel"><div class="section-heading"><h2>Level graph</h2></div>
+  ${!substances.length?'':`<section class="panel graph-panel"><div class="section-heading"><h2>${th('overview.graph.title')}</h2></div>
   <div id="readout" class="readout" aria-live="polite">${renderReadout(crosshair ?? now,jabs,substances,data.settings,planned)}</div>
   ${renderKey(substances,data.settings)}
-  <div id="chart" class="chart" tabindex="0" role="group" aria-label="Drag or hover to inspect. Arrow keys move the crosshair.">${renderChart({ jabs, planned, substances, now, ...range, width: opts.chartWidth ?? 700, settings: data.settings, crosshair })}</div>
-  <div class="chart-tools"><button data-action="pan-left" aria-label="Earlier dates">←</button><label class="scrubber">Date range<input id="pan" type="range" min="-100" max="100" value="0" aria-label="Pan chart through time"></label><button data-action="pan-right" aria-label="Later dates">→</button><button data-action="zoom-out" aria-label="Zoom out">−</button><button data-action="zoom-in" aria-label="Zoom in">＋</button></div>
-  <div class="range-buttons" aria-label="Chart range">${['2w','1m','3m','All'].map(r => `<button data-range="${r}" aria-pressed="${(opts.label ?? '1m')===r}">${r}</button>`).join('')}</div>
-  <p class="fine">The graph includes future plans, excludes Not logged entries and keeps substances separate.</p><p class="fine">Estimate, not a measured blood level.</p></section>`}`;
+  <div id="chart" class="chart" tabindex="0" role="group" aria-label="${th('common.inspectChart')}">${renderChart({ jabs, planned, substances, now, ...range, width: opts.chartWidth ?? 700, settings: data.settings, crosshair })}</div>
+  <div class="chart-tools"><button data-action="pan-left" aria-label="${th('overview.graph.earlier')}">←</button><label class="scrubber">${th('overview.graph.range')}<input id="pan" type="range" min="-100" max="100" value="0" aria-label="${th('overview.graph.pan')}"></label><button data-action="pan-right" aria-label="${th('overview.graph.later')}">→</button><button data-action="zoom-out" aria-label="${th('overview.graph.zoomOut')}">−</button><button data-action="zoom-in" aria-label="${th('overview.graph.zoomIn')}">＋</button></div>
+  <div class="range-buttons" aria-label="${th('overview.graph.ranges')}">${RANGES.map(([r,key]) => `<button data-range="${r}" aria-pressed="${(opts.label ?? '1m')===r}">${th(key)}</button>`).join('')}</div>
+  <p class="fine">${th('overview.graph.includes')}</p><p class="fine">${th('overview.graph.estimate')}</p></section>`}`;
 }
+// The range buttons by their stored code; the button shows its label.
+const RANGES=[['2w','overview.graph.range2w'],['1m','overview.graph.range1m'],['3m','overview.graph.range3m'],['All','overview.graph.rangeAll']];
 export function renderJabs(data,{now=Date.now(),feelingDate,renamingEffect=null}={}) {
   const jabs=[...data.jabs].sort((a,b)=>b.occurred_at.localeCompare(a.occurred_at)||a.id.localeCompare(b.id));
   const row=j=>{
@@ -189,9 +193,9 @@ export function settingsView(data,{tab='general',now=Date.now(),sitesOpen=false,
     general:owner?`<section class="panel settings-display"><h2>${th('settings.display.title')}</h2><form data-form="settings">${zoneSelect(data.settings.timezone,{at:now,label:th('settings.display.timeZone')})}<label>${th('settings.display.timeFormat')}<select name="time_format"><option value="24"${selected(data.settings.time_format,'24')}>${th('settings.display.time24')}</option><option value="12"${selected(data.settings.time_format,'12')}>${th('settings.display.time12')}</option></select></label><label>${th('settings.display.theme')}<select name="theme">${THEMES.map(([value,key])=>`<option value="${value}"${selected(data.settings.theme??'system',value)}>${th(key)}</option>`).join('')}</select></label>${weightSettings(data,i18n)}<button class="primary">${th('settings.display.save')}</button></form></section>${profileSettings(data,now,locale,i18n)}${installSettings(install,i18n)}`:'',
     reminders:renderReminders(data,{now}),
     medicines:renderMedicinesAndLists(data,{sitesOpen,effectsOpen,renamingEffect,sources:settingsSources(i18n),extra,locale,i18n}),
-    connections:owner?(data.reviewer_demo?'<section class="panel"><h2>Garmin and Intervals.icu</h2><p>Device connections are unavailable in the demo account.</p></section>':renderGarminSettings(data,{now,ui:data.garmin_ui})+renderIntervalsSettings(data,{now,ui:data.intervals_ui}))+renderMetricSettings(data,{now})+(data.api_enabled===true?renderKeySettings(data.api_keys,data.settings,{now,garmin:data.garmin_enabled===true}):'')+renderCoachSettings(data.coaching,data.settings,{now,apiEnabled:data.api_enabled===true}):'',
+    connections:owner?(data.reviewer_demo?'<section class="panel"><h2>Garmin and Intervals.icu</h2><p>Device connections are unavailable in the demo account.</p></section>':renderGarminSettings(data,{now,ui:data.garmin_ui,i18n})+renderIntervalsSettings(data,{now,ui:data.intervals_ui}))+renderMetricSettings(data,{now})+(data.api_enabled===true?renderKeySettings(data.api_keys,data.settings,{now,garmin:data.garmin_enabled===true}):'')+renderCoachSettings(data.coaching,data.settings,{now,apiEnabled:data.api_enabled===true}):'',
     report:owner?reportSettings():'',
-    account:renderAccountEmail(data,{now})+(owner?exportSettings(data.consent,{garmin:data.garmin_enabled===true&&(data.metric_sources??[]).some(s=>s.id==='garmin')})+'<section class="panel settings-support"><h2>Support</h2><p>Send questions and ideas through our <a href="#support">Support page</a>.</p></section>':''),
+    account:renderAccountEmail(data,{now})+(owner?exportSettings(data.consent,{garmin:data.garmin_enabled===true&&(data.metric_sources??[]).some(s=>s.id==='garmin'),i18n})+'<section class="panel settings-support"><h2>Support</h2><p>Send questions and ideas through our <a href="#support">Support page</a>.</p></section>':''),
   };
   const tabs=settingsTabs(i18n).filter(([id])=>parts[id]),shown=tabs.some(([id])=>id===tab)?tab:tabs[0]?.[0]??null;
   return {tab:shown,tabs,html:`<header class="page-heading"><h1>${th('settings.title')}</h1></header>${tabs.map(([id])=>`<div class="settings-tab" id="settings-tab-${id}" data-settings-tab="${id}"${id===shown?'':' hidden'}>${parts[id]}</div>`).join('')}`};

@@ -1,5 +1,5 @@
 import { escapeHTML,renderChart,renderReadout,renderKey } from '../public/lib/chart.js';
-import { renderWeightChart,renderWeightKey,renderWeightReadout } from '../public/lib/logs-ui.js';
+import { renderWeightChart,renderWeightKey,renderWeightReadout } from '../public/lib/weight-chart.js';
 
 export function levelParts(plot,width,time){
   return {

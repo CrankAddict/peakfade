@@ -7,6 +7,7 @@ import { renderRecap } from '../public/lib/recap-ui.js';
 import { followedShell } from '../public/lib/coach-view.js';
 import { modeBar, selector } from '../public/lib/view-mode.js';
 import { renderIncoming } from '../public/lib/coach-ui.js';
+import { toggleText } from '../public/lib/list-disclosure.js';
 export const MODE_PAGES=['home','jabs','weight','vials','recap','all-entries','plan','settings'];
 const extras=['selector-short','selector-long','landing','pending','effect-picker','jabs-open','plan-open','weight-open','settings-open-self','settings-open-watch','settings-open-planning','empty-home'];
 const frames=(kind,role)=>[360,390,1280,1440].flatMap(width=>['light','dark'].map(theme=>({kind,role,width,theme,name:`mode-${role}-${kind}-${width}-${theme}`})));
@@ -23,9 +24,10 @@ export function modeFixture(role='self',{empty=false,long=false,pending=false}={
   if(role!=='self'){data.view_context={...first,id:'coach:'+first.id,role,link_version:1,subject_revision:1,checked_at:LISTS_NOW};delete data.settings.theme;}
   return data;
 }
+// The list controls' words are their own (list-disclosure.js toggleText); the Plan list keeps its English until it is converted.
 export function openModeLists(html){
   return html.replace(/(<div class="list-remainder" id="[^"]+") hidden>/g,'$1>')
-    .replace(/(data-list-toggle="\d+" aria-controls="[^"]+" aria-expanded=")false">Show all \d+/g,'$1true">Show fewer')
+    .replace(/(data-list-toggle="(\d+)" aria-controls="[^"]+" aria-expanded=")false">([^<]*)/g,(all,start,total,text)=>text===toggleText(false,Number(total))?`${start}true">${toggleText(true,Number(total))}`:all)
     .replace(/(data-plans-all="\d+" aria-controls="plans-list" aria-expanded=")false">Show all \d+/g,'$1true">Show fewer');
 }
 export function selectorPreview(html,dialog){

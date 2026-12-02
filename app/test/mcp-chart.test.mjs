@@ -133,7 +133,9 @@ function verifyBodies(html){
 test('The served single HTML resource matches the build and every native module body byte',async()=>{
   assert.ok(await buildHtml()===chartHtml);
   const files=verifyBodies(chartHtml);
-  for(const name of ['engine','chart','time','logs-ui'])assert.ok(files.has('public/lib/'+name+'.js'));
+  // i18n-3-1: the weight chart is its own module; the Logbook and the catalog, but for the chart's own texts, stay out.
+  for(const name of ['engine','chart','time','weight-chart'])assert.ok(files.has('public/lib/'+name+'.js'));
+  assert.deepEqual([...files].filter(path=>/logs-ui|labels|translator|i18n\/en\/(?!chart\.js)/.test(path)),[]);
   assert.throws(()=>verifyBodies(chartHtml.replace('const AXIS_EM','const  AXIS_EM')),/inline module differs: public\/lib\/chart/);
   assert.equal(chartHtml.match(/<script>/g).length,1);assert.doesNotMatch(chartHtml,/<script\s+src=|<link\s+rel="stylesheet"/);
   const sample=sampleResult(),markup=chartMarkup(sample._meta[key],sample.content[0].text,292);

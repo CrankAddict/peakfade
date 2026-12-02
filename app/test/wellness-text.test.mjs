@@ -45,12 +45,14 @@ function openAndClose(html,{total,id,label}){
 }
 
 test('Wellness text 1: shell version and the shared disclosure are unchanged apart from the version bump',()=>{
-  assert.equal(SHELL_VERSION,'i18n-2');
+  assert.equal(SHELL_VERSION,'i18n-3-1');
   assert.equal(listRemainder('sample-more',7,'<p>rest</p>'),'<div class="list-remainder" id="sample-more" hidden><p>rest</p></div><button type="button" class="disclosure-toggle" data-list-toggle="7" aria-controls="sample-more" aria-expanded="false">Show all 7</button>');
   assert.match(read('../public/app.js'),/if\(button\.hasAttribute\('data-list-toggle'\)\)\{event\.preventDefault\(\);logsController\.toggleList\(root,button\);return;\}/,'every list button uses the shared toggle');
   // The Wellness-only relabel is gone, with no option left behind for it.
   for(const file of ['../public/lib/wellness.js','../public/lib/logs-ui.js']){const source=read(file);assert.doesNotMatch(source,/showMore|'Show more'/,file);}
-  assert.equal(count(read('../public/lib/logs-ui.js'),'>Show more<'),1,'only the All entries batch button keeps Show more');
+  // i18n-3-1: that button's words are the catalog's logbook.all.more.
+  assert.equal(count(read('../public/lib/logs-ui.js'),"th('logbook.all.more')"),1,'only the All entries batch button keeps Show more');
+  assert.match(logsUI.renderAllLogs(calendarLogsFixture(),{now:FIXTURE_NOW,limit:2}),/data-logs-more aria-controls="logs-list" aria-expanded="false">Show more<\/button>/);
 });
 test('Wellness text 1: every Wellness History list shows Show all N when drawn and again after open and close, for owner and both coaches',()=>{
   const expected={'check-ins-more':'4','wellness-weight-more':'5','wellness-resting_hr-more':'5','wellness-hrv-more':'5','wellness-sleep_hours-more':'5'};

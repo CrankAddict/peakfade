@@ -84,7 +84,8 @@ export function renderIntervalsSettings(data,{now=Date.now(),ui={}}={}){
   const head='<section class="panel garmin-settings intervals-settings" id="intervals" aria-labelledby="intervals-title"><h2 id="intervals-title">Intervals.icu</h2>';
   const intro='<p>Connect your Intervals.icu account once. Peakfade then imports your daily wellness values, starting with the last 90 days.</p>';
   const actions=({disconnect=true,del=true,connect=false,again=false}={})=>`<div class="button-row">${connect?`<button class="primary" type="submit"${connect==='disabled'?' disabled':''}>Connect Intervals.icu</button>`:''}${again?'<button class="primary" type="button" data-intervals-again>Connect Intervals.icu again</button>':''}${disconnect?'<button type="button" data-intervals-disconnect>Disconnect Intervals.icu</button>':''}${del?'<button type="button" class="danger" data-intervals-delete>Delete my Intervals.icu data</button>':''}</div>`;
-  const received=`${g.days} days of sleep, HRV and resting heart rate · ${g.weights} weights`;
+  // 50a: "1 day", "1 weight".
+  const {tn}=i18nOf(data),received=`${tn('counts.dayOfValues',g.days)} · ${tn('counts.weight',g.weights)}`;
   const error=ui.error?`<p class="form-error" role="alert">${e(ui.error)}</p>`:'';
   // The note's words come from the constant only (via intervals_note).
   const shownAs=['Shown as',intervalsNote(data)?`Intervals.icu, with &ldquo;${e(intervalsNote(data))}&rdquo; once under the title of each screen with Intervals.icu values`:'Intervals.icu'];
@@ -112,10 +113,11 @@ export function renderIntervalsSettings(data,{now=Date.now(),ui={}}={}){
 }
 const disconnectConfirm=()=>'<section class="notice garmin-confirm" role="region" aria-label="Confirm disconnecting Intervals.icu"><p><strong>Disconnect Intervals.icu?</strong></p><p>Peakfade stops importing and ends its access at Intervals.icu. Values already imported stay in Peakfade as your data, still marked Intervals.icu.</p><p>To remove them too, use Delete my Intervals.icu data.</p><div class="button-row"><button type="button" class="danger" data-intervals-confirm-disconnect>Disconnect Intervals.icu</button><button type="button" data-intervals-cancel>Go back</button></div></section>';
 
-export function renderIntervalsDeleteDialog(g,{staticOpen=false,connected=true}={}){
+export function renderIntervalsDeleteDialog(g,{staticOpen=false,connected=true,i18n=i18nOf()}={}){
+  const {tn}=i18n;
   return `<dialog id="intervals-delete-dialog"${staticOpen?' open class="static-dialog"':''} aria-labelledby="intervals-delete-title" aria-describedby="intervals-delete-description"><form>
     <div class="dialog-heading"><h2 id="intervals-delete-title">Delete my Intervals.icu data</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div>
-    <p id="intervals-delete-description">This removes every value Peakfade imported from Intervals.icu: ${g.days} days of sleep, HRV and resting heart rate and ${g.weights} weights. Copies of them in your change history are removed too.</p>
+    <p id="intervals-delete-description">This removes every value Peakfade imported from Intervals.icu: ${tn('counts.dayOfValues',g.days)} and ${tn('counts.weight',g.weights)}. Copies of them in your change history are removed too.</p>
     <p>Your own entries and values from other sources stay. Your values in Intervals.icu are not changed.</p>
     ${connected?'<p>Your Intervals.icu connection stays. Peakfade imports new days from tomorrow; earlier days are not imported again. To stop new days, disconnect Intervals.icu.</p>':''}
     <p><a href="/api/export/data.json" download>Download your data first</a></p>
@@ -148,7 +150,7 @@ export function bindIntervals(root,{data,api,reload,current=()=>true,state}){
     h.querySelector('[data-intervals-delete]')?.addEventListener('click',()=>openDelete());
   }
   function openDelete(){
-    const holder=document.createElement('div');holder.innerHTML=renderIntervalsDeleteDialog(data.intervals,{connected:CONNECTED_STATES.includes(data.intervals.state)});
+    const holder=document.createElement('div');holder.innerHTML=renderIntervalsDeleteDialog(data.intervals,{connected:CONNECTED_STATES.includes(data.intervals.state),i18n:i18nOf(data)});
     const dialog=holder.firstElementChild;document.body.append(dialog);
     const input=dialog.querySelector('[name="confirmation"]'),submit=dialog.querySelector('[type="submit"]'),error=dialog.querySelector('[role="alert"]');
     input.oninput=()=>{submit.disabled=input.value!=='DELETE';};

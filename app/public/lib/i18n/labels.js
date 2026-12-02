@@ -22,6 +22,8 @@ const STATUSES={'approved':'values.status.approved','not approved':'values.statu
 // Site areas of render.js siteArea.
 const AREAS={Abdomen:'values.area.abdomen',Arm:'values.area.arm',Thigh:'values.area.thigh',Flank:'values.area.flank',Other:'values.area.other'};
 const UNITS={hours:'values.unit.hours'};
+// The check-in questions by their stored field (check-ins.js CHECK_IN_ROWS key).
+const CHECK_IN_ROWS={feeling:'values.checkIn.feeling',hunger:'values.checkIn.hunger',cravings:'values.checkIn.cravings',readiness:'values.checkIn.readiness'};
 // In the order of logs.js EFFECTS and catalog.js DEFAULT_SITES, whose ids are effect-1 and site-1 onwards.
 const EFFECT_KEYS=['values.effect.nausea','values.effect.vomiting','values.effect.diarrhoea','values.effect.constipation','values.effect.stomachPain','values.effect.indigestion','values.effect.lessAppetite','values.effect.burping','values.effect.heartburn','values.effect.tiredness','values.effect.headache','values.effect.injectionSite'];
 const SITE_KEYS=['values.site.abdomenUpperLeft','values.site.abdomenUpperMid','values.site.abdomenUpperRight','values.site.abdomenMidRight','values.site.abdomenLowerRight','values.site.abdomenLowerMid','values.site.abdomenLowerLeft','values.site.abdomenMidLeft','values.site.armLeft','values.site.armRight','values.site.thighLeft','values.site.thighRight','values.site.flankLeft','values.site.flankRight'];
@@ -36,6 +38,7 @@ export const occurrenceLabel=(status,i18n=english)=>label(OCCURRENCES,status,i18
 export const statusLabel=(status,i18n=english)=>label(STATUSES,status,i18n);
 export const areaLabel=(area,i18n=english)=>label(AREAS,area,i18n);
 export const unitLabel=(unit,i18n=english)=>label(UNITS,unit,i18n);
+export const checkInRowLabel=(key,i18n=english)=>label(CHECK_IN_ROWS,key,i18n);
 // Severity is stored as 1, 2 or 3; any other value has the fallback key.
 export const severityLabel=(severity,{t}=english,fallback='values.severity.unknown')=>t(SEVERITIES[severity]??fallback);
 export const severityInText=(severity,{t}=english)=>t(SEVERITIES_IN_TEXT[severity]??'values.severity.unknown');

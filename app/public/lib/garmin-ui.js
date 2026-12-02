@@ -7,6 +7,20 @@ import { formatClock, dateFormat } from './time.js';
 import { localDate } from './planner.js';
 import { recapGridHeadings,recapGridOffset,recapDayNumber } from './recap.js';
 
+// 50a: counted words follow the plural rules ("1 day", "1 weight"), as tn writes them. The Worker
+// bundles this module (oauth-consent.js) and reaches no catalog, so the viewer's translator comes
+// from the caller (option i18n, or data.i18n); without one these are the catalog's English forms,
+// which test/i18n.test.mjs holds equal to it.
+export const GARMIN_COUNTS=Object.freeze({
+  'counts.day':Object.freeze({one:'{count} day',other:'{count} days'}),
+  'counts.dayOfValues':Object.freeze({one:'{count} day of sleep, HRV and resting heart rate',other:'{count} days of sleep, HRV and resting heart rate'}),
+  'counts.periodDay':Object.freeze({one:'period {count} day',other:'period {count} days'}),
+  'counts.weight':Object.freeze({one:'{count} weight',other:'{count} weights'}),
+});
+const ENGLISH_RULES=new Intl.PluralRules('en');
+const ENGLISH_COUNTS=Object.freeze({tn:(key,count)=>{const entry=GARMIN_COUNTS[key],form=Number(count)<0?'other':ENGLISH_RULES.select(Number(count));return (entry[form]??entry.other).replace('{count}',count);}});
+const counter=(data,i18n)=>i18n??data?.i18n??ENGLISH_COUNTS;
+
 export const GARMIN_SOURCE='garmin';
 // One line directly under the title of each screen or dialog that shows a
 // Garmin value, raw or derived (116c). It covers every value on that view, so
@@ -61,22 +75,22 @@ function when(at,settings,now){
 const lastReceived=(g,settings,now)=>`${when(g.last_received_at,settings,now)}${g.last_received?.length?' · '+['sleep_hours','hrv','resting_hr','weight'].filter(m=>g.last_received.includes(m)).map(m=>METRIC_WORDS[m]).join(', '):''}`;
 const cycleLast=(g,settings,now)=>!g.cycle_received_at?'Nothing yet':localDate(g.cycle_received_at,settings.timezone??'UTC')===localDate(now,settings.timezone??'UTC')?'Today':dayOf(g.cycle_received_at,settings.timezone??'UTC');
 
-function cycleSection(g,state,settings,now){
+function cycleSection(g,state,settings,now,{tn}=ENGLISH_COUNTS){
   const head='<h3 id="garmin-cycle-title">Menstrual cycle and pregnancy</h3>';
   if(state==='not-shared')return `${head}<p class="garmin-state">Not shared by Garmin</p><p>Garmin shares cycle data only if you allow cycle sharing for Peakfade in Garmin Connect. Once you do, Wellness and Recap show it next to your check-ins.</p><p class="fine">${e(CYCLE_SHOWN)}</p>`;
-  const rows=[['Received so far',`${g.cycles} cycles · ${g.cycle_days} days`],['Last received',e(cycleLast(g,settings,now))]];
+  const rows=[['Received so far',`${g.cycles} cycles · ${tn('counts.day',g.cycle_days)}`],['Last received',e(cycleLast(g,settings,now))]];
   if(state==='paused')return `${head}<p class="garmin-state">Paused</p><div class="notice" role="status"><p>Garmin is not sharing cycle data with Peakfade at the moment. Cycle sharing for Peakfade is turned off in Garmin Connect.</p><p>Turn it on there to continue. Cycle data already received stays.</p></div>${facts(rows)}`;
   return `${head}<p class="garmin-state">Receiving</p>${facts(rows)}<p class="fine">${e(CYCLE_SHOWN)}</p><p class="fine">To stop cycle data, turn off cycle sharing for Peakfade in Garmin Connect. Delete single cycles in Wellness, or all Garmin data below.</p>`;
 }
 
 // Settings > Garmin. ui: {mode:'connecting'|'disconnect'|null, error, notice}.
-export function renderGarminSettings(data,{now=Date.now(),ui={}}={}){
+export function renderGarminSettings(data,{now=Date.now(),ui={},i18n}={}){
   if(!garminOn(data)||data.view_context)return '';
-  const g=data.garmin??{state:'none'},settings=data.settings;
+  const g=data.garmin??{state:'none'},settings=data.settings,count=counter(data,i18n),{tn}=count;
   const head='<section class="panel garmin-settings" id="garmin" aria-labelledby="garmin-title"><h2 id="garmin-title">Garmin</h2>';
   const intro='<p>Connect your Garmin account once. Garmin then sends your daily values to Peakfade and Wellness fills itself.</p>';
   const actions=({disconnect=true,del=true,connect=false,again=false}={})=>`<div class="button-row">${connect?`<button class="primary" type="submit"${connect==='disabled'?' disabled':''}>Connect Garmin</button>`:''}${again?'<button class="primary" type="button" data-garmin-again>Connect Garmin again</button>':''}${disconnect?'<button type="button" data-garmin-disconnect>Disconnect Garmin</button>':''}${del?'<button type="button" class="danger" data-garmin-delete>Delete my Garmin data</button>':''}</div>`;
-  const received=`${g.days} days of sleep, HRV and resting heart rate · ${g.weights} weights`;
+  const received=`${tn('counts.dayOfValues',g.days)} · ${tn('counts.weight',g.weights)}`;
   const shared=`Shared with ${g.shared_with} of ${g.grants} · ${KEYS_LINK}`;
   const error=ui.error?`<p class="form-error" role="alert">${e(ui.error)}</p>`:'';
   const connectForm=(checked=false)=>`<form data-form="garmin-connect">${consentBox(checked||!!ui.consent)}${checked?'<div class="button-row"><button class="primary" type="submit" disabled>Opening Garmin…</button></div>':actions({disconnect:false,del:false,connect:ui.consent?true:'disabled'})}</form>`;
@@ -87,19 +101,20 @@ export function renderGarminSettings(data,{now=Date.now(),ui={}}={}){
   // Permissions not confirmed by Garmin yet: never shown as Paused, no cycle state claimed.
   if(g.state==='checking')return `${head}<p class="garmin-state">Checking what Garmin shares</p><p role="status">Garmin connected. Peakfade is checking with Garmin what you chose to share. Values Garmin sends meanwhile are kept and added once Garmin confirms.</p>${facts([['Source','Garmin'],['Connected',e(when(g.connected_at,settings,now))],['Last received',e(g.last_received_at?lastReceived(g,settings,now):'Nothing yet')],sends,['Keys and AI connections',`${g.shared_with?`Shared with ${g.shared_with} of ${g.grants}`:'Not shared with any'} · ${KEYS_LINK}`]])}${ui.mode==='disconnect'?disconnectConfirm():actions()}${error}</section>`;
   const newOne=!g.last_received_at;
-  if(newOne&&g.state==='active')return `${head}<p class="garmin-state">Connected</p><p role="status">Garmin connected. Values arrive after your watch or scale next syncs with Garmin Connect.</p>${facts([['Source','Garmin'],['Connected',e(when(g.connected_at,settings,now))],['Last received','Nothing yet'],sends,['From','Today. Earlier days are not sent.'],['Keys and AI connections',`${g.shared_with?`Shared with ${g.shared_with} of ${g.grants}`:'Not shared with any'} · ${KEYS_LINK}`]])}${ui.mode==='disconnect'?disconnectConfirm():actions()}${error}${cycleSection(g,g.cycle==='on'?'on':g.cycle==='paused'?'paused':'not-shared',settings,now)}</section>`;
+  if(newOne&&g.state==='active')return `${head}<p class="garmin-state">Connected</p><p role="status">Garmin connected. Values arrive after your watch or scale next syncs with Garmin Connect.</p>${facts([['Source','Garmin'],['Connected',e(when(g.connected_at,settings,now))],['Last received','Nothing yet'],sends,['From','Today. Earlier days are not sent.'],['Keys and AI connections',`${g.shared_with?`Shared with ${g.shared_with} of ${g.grants}`:'Not shared with any'} · ${KEYS_LINK}`]])}${ui.mode==='disconnect'?disconnectConfirm():actions()}${error}${cycleSection(g,g.cycle==='on'?'on':g.cycle==='paused'?'paused':'not-shared',settings,now,count)}</section>`;
   const rows=[['Source','Garmin'],['Connected',e(dayOf(g.connected_at,settings.timezone??'UTC'))],['Last received',e(g.last_received_at?lastReceived(g,settings,now):'Nothing yet')],['Received so far',received],['Keys and AI connections',shared]];
-  const cycle=cycleSection(g,g.cycle==='on'?'on':g.cycle==='paused'?'paused':'not-shared',settings,now);
+  const cycle=cycleSection(g,g.cycle==='on'?'on':g.cycle==='paused'?'paused':'not-shared',settings,now,count);
   if(g.state==='paused')return `${head}<p class="garmin-state">Paused</p><div class="notice" role="status"><p>Garmin is not sharing health data with Peakfade at the moment. Sharing for Peakfade is turned off in Garmin Connect.</p><p>Turn it back on in Garmin Connect to continue. Values already received stay.</p></div>${facts(rows)}${ui.mode==='disconnect'?disconnectConfirm():actions()}${error}${cycle}</section>`;
   const note=`<p class="fine">Garmin sends new values after your watch or scale syncs. Days before ${e(dayOf(g.connected_at,settings.timezone??'UTC'))} are not sent.</p>`;
   return `${head}<p class="garmin-state">Connected</p>${facts(rows)}${note}${ui.mode==='disconnect'?disconnectConfirm():actions()}${error}${ui.mode==='disconnect'?'':cycle}</section>`;
 }
 const disconnectConfirm=()=>'<section class="notice garmin-confirm" role="region" aria-label="Confirm disconnecting Garmin"><p><strong>Disconnect Garmin?</strong></p><p>Peakfade stops receiving new values, including cycle data, and ends its access at Garmin. Values already received stay in Peakfade as your data, still marked Garmin.</p><p>To remove them too, use Delete my Garmin data.</p><div class="button-row"><button type="button" class="danger" data-garmin-confirm-disconnect>Disconnect Garmin</button><button type="button" data-garmin-cancel>Go back</button></div></section>';
 
-export function renderGarminDeleteDialog(g,{staticOpen=false,connected=true}={}){
+export function renderGarminDeleteDialog(g,{staticOpen=false,connected=true,i18n}={}){
+  const {tn}=counter(null,i18n);
   return `<dialog id="garmin-delete-dialog"${staticOpen?' open class="static-dialog"':''} aria-labelledby="garmin-delete-title" aria-describedby="garmin-delete-description"><form>
     <div class="dialog-heading"><h2 id="garmin-delete-title">Delete my Garmin data</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div>
-    <p id="garmin-delete-description">This removes every value Peakfade received from Garmin: ${g.days} days of sleep, HRV and resting heart rate, ${g.weights} weights, and ${g.cycles} cycles of cycle data. Copies of them in your change history are removed too.</p>
+    <p id="garmin-delete-description">This removes every value Peakfade received from Garmin: ${tn('counts.dayOfValues',g.days)}, ${tn('counts.weight',g.weights)}, and ${g.cycles} cycles of cycle data. Copies of them in your change history are removed too.</p>
     <p>Your own entries and values from other sources stay.</p>
     ${connected?'<p>Your Garmin connection stays, so new days keep arriving. To stop them, disconnect Garmin.</p>':''}
     <p><a href="/api/export/data.json" download>Download your data first</a></p>
@@ -131,19 +146,19 @@ const CYCLE_NOTE='As recorded in Garmin Connect. Peakfade shows no fertile days 
 const dayRecord=(data,d)=>(data.garmin_cycle_days??[]).find(r=>r.local_date===d)??null;
 const pregnancyText=p=>`Pregnant · ${phaseLabel(p.phase_type)}${p.due_date?` · due date ${dateText(p.due_date)}`:''}`;
 const updatedDay=(p,data)=>p.updated_date??(p.updated_at?localDate(p.updated_at,data.settings?.timezone??'UTC'):null);
-export function renderCyclePanel(data,{now=Date.now()}={}){
+export function renderCyclePanel(data,{now=Date.now(),i18n}={}){
   if(!hasCycle(data))return '';
-  const owner=!data.view_context,today=localDate(now,data.settings?.timezone??'UTC');
+  const owner=!data.view_context,today=localDate(now,data.settings?.timezone??'UTC'),{tn}=counter(data,i18n);
   const preg=data.garmin_pregnancy,cycles=[...(data.garmin_cycles??[])].sort((a,b)=>b.period_start_date.localeCompare(a.period_start_date));
   if(preg){const updated=updatedDay(preg,data);return `<section class="panel garmin-cycle" id="wellness-cycle" aria-labelledby="wellness-cycle-title"><h2 id="wellness-cycle-title">Pregnancy</h2>${facts([['Status','Pregnant'],['Phase',e(phaseLabel(preg.phase_type)||'Not recorded')],['Due date',e(preg.due_date?dateText(preg.due_date):'Not recorded')],...(updated?[['Last updated',e(dateText(updated))]]:[])])}<p class="fine">As recorded in Garmin Connect. Cycle days are not shown during a pregnancy. Cycle and pregnancy data never change a wellness signal.</p></section>`;}
   if(!cycles.length&&!(data.garmin_cycle_days??[]).length)return '';
   const now0=dayRecord(data,today),current=cycles[0],last=cycles.find(c=>c.cycle_length_days);
   const periodDays=current?(data.garmin_cycle_days??[]).filter(r=>r.cycle_id===current.id&&isPeriod(r)&&r.local_date<=today).map(r=>r.local_date):[];
   const span=periodDays.length?(periodDays[0].slice(5,7)===periodDays.at(-1).slice(5,7)?`${Number(periodDays[0].slice(-2))} to ${dateText(periodDays.at(-1),false)}`:`${dateText(periodDays[0],false)} to ${dateText(periodDays.at(-1),false)}`):'';
-  const row=c=>`<article class="jab-row" data-compact-entry><div class="entry-content"><div class="entry-heading"><p class="entry-subject">${c.cycle_length_days?`${c.cycle_length_days} days`:now0&&now0.cycle_id===c.id?`Current cycle · day ${now0.day_in_cycle}`:'Current cycle'}</p><p class="entry-date">Started ${e(dateText(c.period_start_date))}${c.period_length_days?` · period ${c.period_length_days} days`:''}</p></div></div>${owner?`<div class="row-actions"><button type="button" data-cycle-delete="${e(c.id)}">Delete</button></div>`:''}</article>`;
+  const row=c=>`<article class="jab-row" data-compact-entry><div class="entry-content"><div class="entry-heading"><p class="entry-subject">${c.cycle_length_days?tn('counts.day',c.cycle_length_days):now0&&now0.cycle_id===c.id?`Current cycle · day ${now0.day_in_cycle}`:'Current cycle'}</p><p class="entry-date">Started ${e(dateText(c.period_start_date))}${c.period_length_days?` · ${tn('counts.periodDay',c.period_length_days)}`:''}</p></div></div>${owner?`<div class="row-actions"><button type="button" data-cycle-delete="${e(c.id)}">Delete</button></div>`:''}</article>`;
   const rows=[['Today',now0&&now0.day_in_cycle?`Day ${now0.day_in_cycle} · Garmin's phase: ${e(phaseLabel(now0.phase_type)||'Not recorded')}`:'Not recorded'],
     ...(current?[['Period',`Started ${e(dateText(current.period_start_date))}${span?` · period days ${e(span)}`:''}`]]:[]),
-    ...(last?[['Last cycle',`${last.cycle_length_days} days · ${e(dateText(last.period_start_date,false))} to ${e(dateText(addDays(last.period_start_date,last.cycle_length_days-1)))}`]]:[])];
+    ...(last?[['Last cycle',`${tn('counts.day',last.cycle_length_days)} · ${e(dateText(last.period_start_date,false))} to ${e(dateText(addDays(last.period_start_date,last.cycle_length_days-1)))}`]]:[])];
   return `<section class="panel garmin-cycle" id="wellness-cycle" aria-labelledby="wellness-cycle-title"><h2 id="wellness-cycle-title">Menstrual cycle</h2>${facts(rows)}<p class="fine">${e(CYCLE_NOTE)} ${e(PHASE_NOTE)}</p>${cycles.length?`<h3>Cycles</h3><div class="entry-list-container"><div class="entry-list">${cycles.map(row).join('')}</div></div>`:''}</section>`;
 }
 // A Recap row beside the check-in rows: day in cycle and Garmin's phase per day.
@@ -194,7 +209,7 @@ export function bindGarmin(root,{data,api,reload,current=()=>true,state}){
     h.querySelector('[data-garmin-delete]')?.addEventListener('click',()=>openDelete());
   }
   function openDelete(){
-    const holder=document.createElement('div');holder.innerHTML=renderGarminDeleteDialog(data.garmin,{connected:CONNECTED_STATES.includes(data.garmin.state)});
+    const holder=document.createElement('div');holder.innerHTML=renderGarminDeleteDialog(data.garmin,{connected:CONNECTED_STATES.includes(data.garmin.state),i18n:data.i18n});
     const dialog=holder.firstElementChild;document.body.append(dialog);
     const input=dialog.querySelector('[name="confirmation"]'),submit=dialog.querySelector('[type="submit"]'),error=dialog.querySelector('[role="alert"]');
     input.oninput=()=>{submit.disabled=input.value!=='DELETE';};

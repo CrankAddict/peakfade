@@ -1,5 +1,5 @@
 import { mg, keepAmountUnits } from './chart.js';
-import { renderLogForm, renderEntryZoneForm, strengthText, supplyFields, supplyPriceFields, renderSupplyLinkDialog, supplyLinkTotal, linkableJabs, effectPicker, renderOwnEffectRow } from './logs-ui.js';
+import { renderLogForm, renderEntryZoneForm, strengthLine, supplyFields, supplyPriceFields, renderSupplyLinkDialog, supplyLinkTotal, linkableJabs, effectPicker, renderOwnEffectRow } from './logs-ui.js';
 import { toggleList } from './list-disclosure.js';
 export { toggleList, focusListToggle } from './list-disclosure.js';
 import { entryInstant, entrySettings, bindTimeFields } from './entry-time.js';
@@ -11,12 +11,13 @@ import { wellnessClick } from './wellness.js';
 import { activeCheckIn, CHECK_IN_ROWS, saveCheckIn } from './check-ins.js';
 import { bindEffectManagement } from './jab-controller.js';
 import { i18nOf, supplyLabel } from './i18n/labels.js';
-export function profilePayload(fields,settings) {
+import { english } from './i18n/translator.js';
+export function profilePayload(fields,settings,{t}=english) {
   const unit=settings.weight_unit??'kg',old=cmToFeetInches(settings.height_cm,2);
   let height_cm=null;
   if(unit==='kg')height_cm=fields.height_cm.trim()===''?null:parseDecimal(fields.height_cm);
   else if(fields.height_feet.trim()!==''||fields.height_inches.trim()!=='') {
-    if(fields.height_feet.trim()===''||fields.height_inches.trim()==='')throw new RangeError('Enter both feet and inches, or clear both.');
+    if(fields.height_feet.trim()===''||fields.height_inches.trim()==='')throw new RangeError(t('logbook.error.feetInches'));
     const feet=Number(fields.height_feet),inches=parseDecimal(fields.height_inches,{max:11.999999999});
     height_cm=settings.height_cm!=null&&feet===old.feet&&inches===Number(old.inches.toFixed(2))?settings.height_cm:feetInchesToCm(feet,inches);
   }
@@ -48,7 +49,7 @@ export function openEntryZone(kind,id,{data,dialogRoot,api,load,message}) {
   form.querySelector('[data-zone-picker]').hidden=false;form.querySelector('[data-zone-toggle]').setAttribute('aria-expanded','true');form.querySelector('[name="timezone"]').focus();
   form.addEventListener('submit',async event=>{
     event.preventDefault();const button=form.querySelector('[type="submit"]');button.disabled=true;
-    try{await api(`${kind==='jab'?'jabs':resources[kind]}/${id}`,'PUT',zonePayload(kind,item,Object.fromEntries(new FormData(form)),data));dialog.close();await load();message('Entry time zone saved.');}
+    try{await api(`${kind==='jab'?'jabs':resources[kind]}/${id}`,'PUT',zonePayload(kind,item,Object.fromEntries(new FormData(form)),data));dialog.close();await load();message(i18nOf(data).t('logbook.message.zoneSaved'));}
     catch(error){form.querySelector('[role="alert"]').textContent=keepAmountUnits(error.message);button.disabled=false;}
   });
 }
@@ -73,8 +74,8 @@ export function logPayload(kind,f,data,item,initialAt=null) {
   }
   return {occurred_at,timezone,effect_id:f.effect_id,severity:Number(f.severity),notes:f.notes};
 }
-export function saveEffectType(api,{id,name,active=1}) {
-  if(typeof name!=='string'||name.length>80||!name.trim())throw new Error('Invalid effect name.');
+export function saveEffectType(api,{id,name,active=1},{t}=english) {
+  if(typeof name!=='string'||name.length>80||!name.trim())throw new Error(t('logbook.error.effectName'));
   return api(id?`effects/${encodeURIComponent(id)}`:'effects',id?'PUT':'POST',{name,active});
 }
 export function rememberEffectType(data,effect) {
@@ -88,7 +89,7 @@ export function bindEffectPicker(form,{data,api,onEffectSaved=()=>{}}) {
     const picker=form.querySelector('.effect-picker'),input=picker.querySelector('[name="new_effect_name"]'),button=picker.querySelector('[data-effect-add-save]'),error=picker.querySelector('[data-effect-add-error]');
     busy=true;button.disabled=true;error.textContent='';
     try{
-      const effect=await saveEffectType(api,{name:input.value});
+      const effect=await saveEffectType(api,{name:input.value},i18nOf(data));
       rememberEffectType(data,effect);
       // Only replace the picker. Severity, time fields and notes keep their nodes.
       picker.outerHTML=effectPicker(data,{effect_id:effect.id});
@@ -99,7 +100,7 @@ export function bindEffectPicker(form,{data,api,onEffectSaved=()=>{}}) {
   };
   form.addEventListener('click',event=>{
     const button=event.target.closest('button');if(!button)return;
-    if(button.hasAttribute('data-list-toggle')){event.preventDefault();toggleList(form,button);return;}
+    if(button.hasAttribute('data-list-toggle')){event.preventDefault();toggleList(form,button,i18nOf(data));return;}
     if(button.hasAttribute('data-effect-add-toggle')){
       event.preventDefault();if(busy)return;
       const panel=form.querySelector('[data-effect-add]'),input=panel.querySelector('input');
@@ -119,7 +120,7 @@ export async function saveOwnEffect(form,{data,api,onEffectSaved=()=>{}}) {
   if(form.dataset.saving)return;
   const effect=data.effect_types.find(t=>t.id===form.dataset.id),buttons=[...form.querySelectorAll('button')],error=form.querySelector('[role="alert"]');
   form.dataset.saving='true';buttons.forEach(b=>b.disabled=true);error.textContent='';
-  try{const saved=await saveEffectType(api,{id:effect.id,name:form.querySelector('[name="name"]').value,active:effect.active});rememberEffectType(data,saved);onEffectSaved(saved);}
+  try{const saved=await saveEffectType(api,{id:effect.id,name:form.querySelector('[name="name"]').value,active:effect.active},i18nOf(data));rememberEffectType(data,saved);onEffectSaved(saved);}
   catch(e){error.textContent=e.message;}
   finally{delete form.dataset.saving;buttons.forEach(b=>b.disabled=false);}
 }
@@ -127,15 +128,15 @@ export function openLog(kind,id,{data,dialogRoot,api,load,message,onEffectSaved,
   const item=(kind==='weight'?[...(data.raw_weights??[]),...(data.weights??[])]:data[collections[kind]])?.find(v=>v.id===id)??null;
   if(item?.daily_metric)id=null;
   const openedAt=Date.now();dialogRoot.innerHTML=renderLogForm(kind,data,{item,quick,now:openedAt});
-  const checkInDraft={};
+  const checkInDraft={},i18n=i18nOf(data),{t}=i18n;
   const dialog=document.querySelector('#log-dialog'),form=dialog.querySelector('form');
   dialog.showModal();dialog.addEventListener('close',()=>{if(dialogRoot.contains(dialog))dialogRoot.innerHTML='';});
   dialog.querySelector('[data-action="close"]').onclick=()=>dialog.close();
   const deleteCheckIn=kind==='checkin'?form.querySelector('[data-checkin-delete]'):null;
   if(deleteCheckIn)deleteCheckIn.onclick=async()=>{
-    if(checkInDraft.busy||checkInDraft.pending||!confirm('Delete this check-in?'))return;
+    if(checkInDraft.busy||checkInDraft.pending||!confirm(t('logbook.confirm.checkIn')))return;
     deleteCheckIn.disabled=true;
-    try{await api(`check-ins/${encodeURIComponent(id)}`,'DELETE');dialog.close();await load();message('Check-in deleted.');}
+    try{await api(`check-ins/${encodeURIComponent(id)}`,'DELETE');dialog.close();await load();message(t('logbook.message.checkInDeleted'));}
     catch(error){form.querySelector('[role="alert"]').textContent=error.message;deleteCheckIn.disabled=false;}
   };
   if(kind!=='vial')bindTimeFields(form,{settings:entrySettings(item,data.settings),original:item?.date_only?null:item?.occurred_at});
@@ -165,22 +166,20 @@ export function openLog(kind,id,{data,dialogRoot,api,load,message,onEffectSaved,
       }
       previousType=typeSelect.value;
       const host=form.querySelector('#supply-amounts');
-      host.innerHTML=supplyFields(previousType,amounts[group(previousType)],unit)+supplyPriceFields(data,previousType,priceDraft);
+      host.innerHTML=supplyFields(previousType,amounts[group(previousType)],unit,undefined,i18n)+supplyPriceFields(data,previousType,priceDraft);
       for(const draft of [amounts[group(previousType)],priceDraft])restoreAmounts(host,draft?.typed);
       refreshStrength();
       const other=previousType==='Other';
       form.querySelector('#supply-medicine').hidden=other;
       form.querySelector('[name="medication_id"]').disabled=other;
       form.querySelector('[name="name"]').required=other;
-      form.querySelector('#supply-name-label').textContent=other?'Name':'Name (optional)';
+      form.querySelector('#supply-name-label').textContent=t(other?'logbook.form.name':'logbook.form.nameOptional');
     });
     const refreshStrength=()=>{
       const readout=form.querySelector('#strength-readout');
       if(!readout)return;
       const fields=Object.fromEntries(new FormData(form));
-      const amount=parseDecimal(fields.total_iu??fields.total_mg),fluid=parseDecimal(fields.total_ml);
-      const strength=amount/fluid;
-      readout.textContent=amount>0&&fluid>0&&Number.isFinite(strength)?`Strength: ${mg(strengthText(strength,unit),unit)}/mL`:'Enter totals to show strength.';
+      readout.textContent=strengthLine(parseDecimal(fields.total_iu??fields.total_mg),parseDecimal(fields.total_ml),unit,i18n);
     };
     form.addEventListener('input',refreshStrength);
   }
@@ -188,16 +187,16 @@ export function openLog(kind,id,{data,dialogRoot,api,load,message,onEffectSaved,
     event.preventDefault();if(addingEffect())return;const button=form.querySelector('[type="submit"]');button.disabled=true;
     try {
       const fields=Object.fromEntries(new FormData(form));
-      if(quick&&!item&&!fields.time?.trim())throw new Error('Choose a time or use Now.');
+      if(quick&&!item&&!fields.time?.trim())throw new Error(t('logbook.error.time'));
       const payload=kind==='checkin'&&checkInDraft.pending?checkInDraft.pending.body:logPayload(kind,fields,data,item,quick?openedAt:null);
       const path=`${resources[kind]}${id?'/'+encodeURIComponent(id):''}`,method=id?'PUT':'POST';
       if(kind==='checkin')await saveCheckIn(checkInDraft,api,path,method,payload);else await api(path,method,payload);
-      dialog.close();await load();message('Entry saved.');
-    }catch(error){form.querySelector(kind==='effect'?':scope > [role="alert"]':'[role="alert"]').textContent=keepAmountUnits(error.message)+(checkInDraft.pending?' Your draft is kept. Retry sends the same save.':'');button.disabled=false;if(checkInDraft.pending){for(const input of form.querySelectorAll('input, select'))input.disabled=true;button.textContent='Retry save';}}
+      dialog.close();await load();message(t('logbook.message.saved'));
+    }catch(error){form.querySelector(kind==='effect'?':scope > [role="alert"]':'[role="alert"]').textContent=keepAmountUnits(error.message)+(checkInDraft.pending?' '+t('logbook.error.draftKept'):'');button.disabled=false;if(checkInDraft.pending){for(const input of form.querySelectorAll('input, select'))input.disabled=true;button.textContent=t('logbook.error.retrySave');}}
   });
 }
 export async function logClick(button,context) {
-  const d=button.dataset;
+  const d=button.dataset,{t}=i18nOf(context.data);
   if(wellnessClick(button,context))return true;
   if(d.effectRename||d.effectCancel||d.effectStatus){
     if(button.disabled)return true;
@@ -209,7 +208,7 @@ export async function logClick(button,context) {
       next?.querySelector(d.effectRename?'input':'[data-effect-rename]')?.focus();
     }else{
       const buttons=[...row.querySelectorAll('button')],error=row.querySelector('[role="alert"]');buttons.forEach(b=>b.disabled=true);error.textContent='';
-      try{const saved=await saveEffectType(context.api,{id,name:effect.name,active:effect.active?0:1});rememberEffectType(context.data,saved);context.onEffectSaved?.(saved);}
+      try{const saved=await saveEffectType(context.api,{id,name:effect.name,active:effect.active?0:1},i18nOf(context.data));rememberEffectType(context.data,saved);context.onEffectSaved?.(saved);}
       catch(e){error.textContent=e.message;}
       finally{buttons.forEach(b=>b.disabled=false);}
     }
@@ -219,23 +218,23 @@ export async function logClick(button,context) {
     if(button.disabled||context.canSubmit?.()===false)return true;
     const draft=context.quickCheckInDraft??(button.checkInDraft??={}),choice=d.checkin+':'+d.rating;
     if(draft.busy)return true;
-    if(draft.pending&&draft.choice!==choice)throw new Error('Retry the previous check-in choice first.');
+    if(draft.pending&&draft.choice!==choice)throw new Error(t('logbook.error.retryPrevious'));
     draft.choice=choice;
     const current=activeCheckIn(context.data.check_ins??[],context.now?.()??Date.now(),context.data.settings.timezone);
     const value=current?.[d.checkin]===d.rating?null:d.rating;
     button.disabled=true;
     try{
       await saveCheckIn(draft,context.api,'check-ins','POST',{mode:'quick',[d.checkin]:value});
-      await context.load();context.message('Check-in saved.');
-    }catch(error){if(draft.pending)throw new Error(error.message+' Tap this choice again to retry the same save.');throw error;
+      await context.load();context.message(t('logbook.message.checkInSaved'));
+    }catch(error){if(draft.pending)throw new Error(error.message+' '+t('logbook.error.tapAgain'));throw error;
     }finally{button.disabled=false;}
     return true;
   }
   if(d.linkJabs){openSupplyLink(d.linkJabs,context);return true;}
   if(d.quickWeight){openLog('weight',null,context,true);return true;}
-  if(d.metricDelete){if(confirm('Delete this single daily value?')){await context.api(`daily-metrics/${encodeURIComponent(d.metricDelete)}`,'DELETE');await context.load();context.message('Daily value deleted.');}return true;}
+  if(d.metricDelete){if(confirm(t('logbook.confirm.value'))){await context.api(`daily-metrics/${encodeURIComponent(d.metricDelete)}`,'DELETE');await context.load();context.message(t('logbook.message.valueDeleted'));}return true;}
   if(d.logNew||d.logEdit){openLog(d.logNew??d.logEdit,d.id,context);return true;}
-    if(d.logDelete){if(confirm('Delete this entry?')){await context.api(`${resources[d.logDelete]}/${encodeURIComponent(d.id)}`,'DELETE');await context.load();context.message('Entry deleted.');}return true;}
+    if(d.logDelete){if(confirm(t('logbook.confirm.entry'))){await context.api(`${resources[d.logDelete]}/${encodeURIComponent(d.id)}`,'DELETE');await context.load();context.message(t('logbook.message.deleted'));}return true;}
   if(d.vialStatus){const vial=context.data.vials.find(v=>v.id===d.vialStatus);await context.api(`vials/${vial.id}`,'PUT',{...vialBody(vial),active:vial.active?0:1});await context.load();return true;}
   return false;
 }
@@ -266,7 +265,7 @@ export function openSupplyLink(id,{data,dialogRoot,api,load,message,canSubmit}) 
   dialogRoot.innerHTML=renderSupplyLinkDialog(data,supply,{now});
   const dialog=dialogRoot.querySelector('#supply-link-dialog');
   dialog.addEventListener('close',()=>{if(dialogRoot.contains(dialog))dialogRoot.innerHTML='';});
-  bindSupplyLinkDialog(dialog,{data,supply,api,canSubmit,now,onLinked:async()=>{dialog.close();await load();message('Doses linked.');}});
+  bindSupplyLinkDialog(dialog,{data,supply,api,canSubmit,now,onLinked:async()=>{dialog.close();await load();message(i18nOf(data).t('logbook.message.linked'));}});
   dialog.showModal();
 }
 // The menu only manages disclosure/focus. Items bubble to the existing logClick

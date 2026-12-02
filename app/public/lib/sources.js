@@ -69,9 +69,9 @@ export const WEIGHT_FACTS = {
 };
 // 166a: with a unit, the number keeps the value size and the unit follows in
 // smaller type; the two never split. The name says the spoken unit ("kg per week" for "kg/week").
-export function weightFactLink(key,text,label,unit='',spoken=unit) {
+export function weightFactLink(key,text,label,unit='',spoken=unit,{th}=i18nOf()) {
   const shown=unit?`<span class="weight-value">${e(text)}<span class="weight-unit">${amountWithUnit('',e(unit))}</span></span>`:e(text);
-  return `<a class="weight-result" href="#sources/${key}" aria-label="${e(label)}: ${e(unit?`${text} ${spoken}`:text)}. Facts and sources">${shown}</a>`;
+  return `<a class="weight-result" href="#sources/${key}" aria-label="${th('logbook.weight.factLink',{},{label,value:unit?`${text} ${spoken}`:text})}">${shown}</a>`;
 }
 export function renderSources(data) {
   return `<header class="page-heading"><h1 id="source-top" tabindex="-1">Facts and sources</h1></header>

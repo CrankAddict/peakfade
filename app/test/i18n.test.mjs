@@ -2,6 +2,8 @@
 // language folder there is, and a test-only pseudo-language proves the converted areas.
 // i18n-2: the stored words, counts and error texts are catalog texts too; what the app does
 // with the codes behind them is in test/i18n-codes.test.mjs.
+// i18n-3-1: the Overview, the day view, the check-ins and the Logbook, with the weight chart and the
+// Logbook's run-time words, and the 50a plurals.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -13,11 +15,14 @@ import { footer, installBody, installSettings, settingsPage, settingsSources, se
 import { settingsTabs, renderMedicinesAndLists, renderReferenceAdd, SETTINGS_TABS } from '../public/lib/settings-ui.js';
 import { customMedicationFields, medicationPayload } from '../public/lib/medication-ui.js';
 import { bindReferenceAdd, referenceSource, renderReferenceSearch } from '../public/lib/reference-ui.js';
-import { profileSettings, weightRecency } from '../public/lib/logs-ui.js';
+import { profileSettings, renderAllLogs, renderMonthPicker, renderVials, renderWeight, weightRecency } from '../public/lib/logs-ui.js';
 import { REFERENCE } from '../public/lib/reference.js';
 import { settingsLayoutFixture } from '../scripts/settings-layout-fixtures.mjs';
 import { catalogProblems, leftoverEnglish, pluralForms, pseudoCatalog, pseudoText, usageProblems } from './i18n-check.mjs';
-import { codePages, mixedPages } from './i18n-pages.mjs';
+import { codePages, connectionCounts, convertedPages, mixedPages, runtimeTexts, typedTexts } from './i18n-pages.mjs';
+import { GARMIN_COUNTS } from '../public/lib/garmin-ui.js';
+import { appetiteFixture, FIXTURE_NOW, logsFixture, oralFixture, otherSuppliesFixture } from '../scripts/fixtures.mjs';
+import { weightTrendFixture } from '../scripts/weight-trend-fixtures.mjs';
 
 const at=path=>new URL(path,import.meta.url),read=path=>readFileSync(at(path),'utf8');
 const listJs=dir=>readdirSync(at(dir),{recursive:true}).map(name=>name.replaceAll('\\','/')).filter(name=>name.endsWith('.js')).sort();
@@ -179,8 +184,13 @@ function pages(i18n) {
 // Medicine facts, allowed on the search pages alone: names, aliases and source texts. The status is a label since round 2.
 const FACTS=REFERENCE.flatMap(item=>[item.name,...item.terms,item.sourceText,item.warning,...item.sources.map(source=>source.name)]).filter(Boolean);
 const left=(html,name='')=>leftoverEnglish(html,name.startsWith('Medicine search')?[...DATA,...FACTS]:DATA);
+// i18n-3-1, the Overview and the Logbook: also mL and the time zone symbols, what the fixtures' people
+// typed with their medicine facts (i18n-pages typedTexts), and on Your data the word DELETE, which a
+// person types to confirm. Parts that later parts convert are cut out in i18n-pages.mjs.
+const SYMBOLS=['mL','CET','CEST'],TYPED=[...new Set([logsFixture(),oralFixture(),appetiteFixture(),otherSuppliesFixture(),weightTrendFixture('shown')].flatMap(typedTexts))];
+const leftArea=(html,name='')=>leftoverEnglish(html,[...DATA,...SYMBOLS,...TYPED,...(name==='Your data'?['DELETE']:[])]);
 
-test('Pseudo-language: the converted areas hold no literal English, and every key is drawn',()=>{
+test('Pseudo-language: the converted areas hold no literal English, and every key is drawn',async()=>{
   const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=new Set();
   const recording=Object.freeze({lang:'xx',locale:LOCALE,...Object.fromEntries(['t','th','tn'].map(name=>[name,(key,...rest)=>{drawn.add(key);return pseudo[name](key,...rest);}]))});
   for(const [name,html] of Object.entries(pages(recording))) {
@@ -193,6 +203,13 @@ test('Pseudo-language: the converted areas hold no literal English, and every ke
   for(const [name,html] of Object.entries(mixedPages(recording))) {
     assert.doesNotMatch(html,/>[^<]*\{(?:count|unit|what)\}|undefined|\[object|NaN/,name+': every placeholder is filled');
     assert.ok(html.includes('ō'),name+' draws its codes from the catalog');
+  }
+  // i18n-3-1: every state of the Overview, the day view, the check-ins and the Logbook, and the
+  // Logbook's own words at run time.
+  for(const [name,html] of Object.entries({...convertedPages(recording),'Run time':await runtimeTexts(recording)})) {
+    assert.deepEqual(leftArea(html,name),[],name);
+    assert.doesNotMatch(html,/\{[a-z][A-Za-z]*\}|undefined|\[object|NaN/,name+': every placeholder is filled');
+    assert.ok(html.includes('ō'),name+' is drawn from the catalog');
   }
   assert.deepEqual(Object.keys(EN).filter(key=>!drawn.has(key)),[],'every catalog text is on one of these pages');
   // About 35% longer.
@@ -221,16 +238,59 @@ test('Pseudo-language controls: a removed key, a leftover literal, an attribute 
   assert.deepEqual(leftoverEnglish('<p>kgs 5 kg Injections Injection</p>',[...DATA,'Injection']),['kgs','Injections']);
   assert.deepEqual(left('<p>Testosterone cypionate</p>'),['Testosterone','cypionate']);assert.deepEqual(left('<p>Testosterone cypionate</p>','Medicine search'),[]);
 });
-test('English is the default everywhere, byte for byte, and the tab pairs keep their shape',()=>{
+test('i18n-3-1 controls: a removed key, a literal put back, a page without its translator and a word only Your data may hold are found',async()=>{
+  const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=convertedPages(pseudo);
+  const {['logbook.weight.title']:gone,...missing}=pseudoCatalog();assert.ok(gone);
+  assert.ok(leftArea(convertedPages(createTranslator('xx',missing,LOCALE))['Weight']).includes('Weight'),'the fallback is English, so a removed key shows');
+  const put=(page,key,literal)=>{const text=pseudo.th(key);assert.ok(drawn[page].includes(text),key);return drawn[page].replace(text,literal);};
+  assert.deepEqual(leftArea(put('Overview','overview.now','Now')),['Now']);
+  assert.deepEqual(leftArea(put('Log forms','logbook.form.severity','Severity')),['Severity']);
+  assert.deepEqual(leftArea(put('Day, today','overview.day.seeAll','See in All entries')),['See','in','All','entries']);
+  assert.deepEqual(leftArea(put('Logbook menu','logbook.nav.label','Logbook')),['Logbook'],'a text attribute counts');
+  assert.deepEqual(leftArea(put('Weight chart','chart.weight.weighIns','Weigh-ins')),['Weigh','ins']);
+  assert.deepEqual(leftArea(drawn['Your data'],'Your data'),[]);assert.deepEqual(leftArea(drawn['Your data'],'Weight'),['DELETE','DELETE'],'DELETE is allowed on Your data alone');
+  assert.deepEqual(leftArea('<p>Ozempic Nausea Morning entry</p>'),['Nausea'],'typed names and medicine names are data; a built-in effect is a label');
+  // A screen drawn without its translator is English throughout, and so are the run-time texts.
+  for(const [name,html] of Object.entries(convertedPages()))assert.ok(leftArea(html,name).length>0,name);
+  assert.ok(leftArea(await runtimeTexts()).length>20);
+});
+test('50a: one day, one weight and one hour are singular in English, and two stay plural',()=>{
+  const one=connectionCounts(english,1),two=connectionCounts(english,2);
+  for(const text of ['1 day of sleep, HRV and resting heart rate · 1 weight','1 day of sleep, HRV and resting heart rate, 1 weight, and','1 day of sleep, HRV and resting heart rate and 1 weight.','· 1 day</dd>','>1 day</p>',' · period 1 day</p>','<dd>1 day · '])assert.ok(one.includes(text),text);
+  assert.doesNotMatch(one,/\b1 (?:days|weights)\b/);
+  for(const text of ['2 days of sleep, HRV and resting heart rate · 2 weights','· period 2 days','2 cycles · 2 days'])assert.ok(two.includes(text),text);
+  // Listed, not changed (50a): "1 cycles".
+  assert.match(one,/1 cycles · 1 day/);
+  // Without a translator Garmin counts in the catalog's English forms: the Worker bundles garmin-ui and reaches no catalog.
+  for(const [key,entry] of Object.entries(GARMIN_COUNTS))assert.deepEqual(entry,EN[key],key);
+  assert.equal(connectionCounts(undefined,1),one);assert.equal(connectionCounts(undefined,2),two);
+  // The medicine search: Caffeine's model values say "peak 1 hour"; no text says "1 hours".
+  assert.match(REFERENCE.find(item=>item.id==='caffeine').sourceText,/Model values: half-life 5 hours, peak 1 hour, bioavailability 1\.$/);
+  for(const item of REFERENCE)assert.doesNotMatch(item.sourceText,/\b1 hours\b/,item.id);
+});
+test('Round 2 leftovers: the Logbook\'s numbers, dates, months and weekdays follow the viewer\'s locale',()=>{
+  const german=createTranslator('de',{},'de-DE'),data={...logsFixture(),i18n:german},local={...data,settings:{...data.settings,locale:'de-DE'}};
+  const html=renderAllLogs(local,{now:FIXTURE_NOW})+renderWeight(local,{now:FIXTURE_NOW})+renderVials(local,{now:FIXTURE_NOW});
+  for(const text of ['84,9 kg','5,33 mg/mL','März 2030'])assert.ok(html.includes(text),text);
+  assert.match(html,/<span class="weekday">Mo\.?<\/span>/);assert.doesNotMatch(html,/84\.9 kg|5\.33 mg\/mL|>Mon<\/span>|March 2030/);
+  assert.match(renderMonthPicker('2030-09',2030,'2030-03','logs-month',{i18n:german}),/aria-label="September 2030"/);
+  // Without a locale every one of them is British English, as before.
+  const english=renderAllLogs(logsFixture(),{now:FIXTURE_NOW})+renderWeight(logsFixture(),{now:FIXTURE_NOW});
+  for(const text of ['84.9 kg','>Mon</span>','March 2030'])assert.ok(english.includes(text),text);
+});
+test('English is the default everywhere, byte for byte, and the tab pairs keep their shape',async()=>{
   const named=pages(english),bare=pages(undefined);
   for(const name of Object.keys(named))assert.equal(bare[name],named[name],name);
+  const converted=convertedPages(english),plain=convertedPages(undefined);
+  for(const name of Object.keys(converted))assert.equal(plain[name],converted[name],name);
+  assert.equal(await runtimeTexts(),await runtimeTexts(english));
   assert.deepEqual(SETTINGS_TABS,[['general','General'],['reminders','Reminders'],['medicines','Medicines'],['connections','Connections'],['report','Report'],['account','Account']]);
   assert.deepEqual(settingsTabs().map(([id])=>id),settingsTabs(createTranslator('xx',pseudoCatalog())).map(([id])=>id),'addresses do not follow the language');
   assert.equal(weightRecency({occurred_at:'2026-11-29T08:00:00.000Z',kg:80,timezone:'UTC'},'UTC',NOW),'2 days ago');
 });
 test('The shell caches and preloads every catalog file under the new version',()=>{
   const files=listJs('../public/lib/i18n/').map(name=>'/lib/i18n/'+name),html=read('../public/index.html');
-  assert.equal(files.length,10);assert.equal(SHELL_PATHS.filter(path=>path.startsWith('/lib/i18n/')).length,10);
+  assert.equal(files.length,14);assert.equal(SHELL_PATHS.filter(path=>path.startsWith('/lib/i18n/')).length,14);
   for(const path of files){assert.ok(SHELL_PATHS.includes(path),path);assert.ok(html.includes(`<link rel="modulepreload" href="${path}">`),path);assert.ok(existsSync(at('../public'+path)));}
   // Test-only: the pseudo-language is not shipped.
   for(const path of files)assert.doesNotMatch(read('../public'+path),/pseudo/i,path);

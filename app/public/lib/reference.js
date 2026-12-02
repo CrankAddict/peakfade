@@ -6,7 +6,10 @@ export const REFERENCE_STATUSES = ['approved', 'not approved', 'research only', 
 const dailyMed = id => 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=' + id;
 const label = (name, url) => ({ name, url });
 const reviewed = '2026-11-25';
-const modelText = ({halfLife, tmax, F}) => `Model values: half-life ${halfLife} hours, peak ${tmax} hours, bioavailability ${F}.`;
+// 50a: one hour is singular ("peak 1 hour"). This English source text is shared with the website,
+// which reaches no catalog, so the plural is chosen here; it is translated with the medical texts.
+const hours = n => `${n} ${n === 1 ? 'hour' : 'hours'}`;
+const modelText = ({halfLife, tmax, F}) => `Model values: half-life ${hours(halfLife)}, peak ${hours(tmax)}, bioavailability ${F}.`;
 
 const builtInEvidence = {
   semaglutide: ['Wegovy EU product information', label('Ozempic US prescribing information', 'https://www.accessdata.fda.gov/drugsatfda_docs/label/2025/209637s025lbl.pdf')],

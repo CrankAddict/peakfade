@@ -1,4 +1,4 @@
-import { bindWeightChart } from '../public/lib/logs-ui.js';
+import { bindWeightChart } from '../public/lib/weight-chart.js';
 import { keepAmountUnits, formatChartTooltip, hitTest } from '../public/lib/chart.js';
 import { levelParts,weightParts,chartMarkup } from './charts.js';
 

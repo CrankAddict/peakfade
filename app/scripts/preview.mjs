@@ -2,10 +2,12 @@
 import { WELLNESS_VARIANTS,renderWellnessPreview } from './wellness-fixtures.mjs';
 import { readFileSync, mkdirSync, writeFileSync, existsSync, lstatSync, unlinkSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-// Static open-state captures use the same order and attributes as the live toggle.
+import { toggleText } from '../public/lib/list-disclosure.js';
+// Static open-state captures use the same order and attributes as the live toggle. The words are
+// the control's own (list-disclosure.js toggleText), so this follows its catalog texts (i18n-3-1).
 function openLists(html) {
   return html.replace(/(<div class="list-remainder" id="[^"]+") hidden>/g,'$1>')
-    .replace(/(data-list-toggle="\d+" aria-controls="[^"]+" aria-expanded=")false">Show all \d+/g,'$1true">Show fewer');
+    .replace(/(data-list-toggle="(\d+)" aria-controls="[^"]+" aria-expanded=")false">([^<]*)/g,(all,start,total,text)=>text===toggleText(false,Number(total))?`${start}true">${toggleText(true,Number(total))}`:all);
 }
 import { BRAND, pageTitle } from '../public/lib/brand.js';
 import { shell as renderShell, renderHome, renderJabs, renderJabForm, settingsView, settingsNavigation, settingsPage, engineJabs, orderedJabSites } from '../public/lib/render.js';
