@@ -12,7 +12,6 @@ export const COUNTS=Object.freeze({
   'counts.everyDays':Object.freeze({one:'Every day',other:'Every {count} days'}),
   'counts.loggedDose':Object.freeze({one:'{count} logged dose',other:'{count} logged doses'}),
   'counts.matchingEntry':Object.freeze({one:'{count} matching entry',other:'{count} matching entries'}),
-  'counts.moreDate':Object.freeze({one:'{count} more date',other:'{count} more dates'}),
   'counts.moreSideEffect':Object.freeze({one:'{count} more side effect',other:'{count} more side effects'}),
   'counts.nightWithoutValue':Object.freeze({one:'{count} of the 7 recent nights has no usable value.',other:'{count} of the 7 recent nights have no usable value.'}),
   'counts.otherDevice':Object.freeze({one:'Your other device still gets push.',other:'Your other devices still get push.'}),

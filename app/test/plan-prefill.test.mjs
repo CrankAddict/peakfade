@@ -335,7 +335,7 @@ test('386a: no user-facing "dose step" remains; other step labels say Later dose
   const walk = dir => { for (const entry of readdirSync(new URL(dir, import.meta.url), {withFileTypes:true})) entry.isDirectory() ? walk(dir + entry.name + '/') : files.push(dir + entry.name); };
   walk('../public/'); files.push('../mcp-ui/resource.json', '../mcp-ui/view.js');
   for (const file of files.filter(f => /\.(?:js|html|json|webmanifest)$/.test(f))) assert.doesNotMatch(read(file), pattern, file);
-  assert.match(read('../public/lib/coach-history.js'), /steps:'Later doses'/);
+  assert.match(read('../public/lib/coach-history.js'), /steps:'logbook\.history\.field\.steps'/); assert.match(read('../public/lib/i18n/en/logbook.js'), /'logbook\.history\.field\.steps':'Later doses'/);
   for (const dir of ['../../preview/', '../../previews/']) for (const name of readdirSync(new URL(dir, import.meta.url)).filter(n => n.endsWith('.html'))) assert.doesNotMatch(read(dir + name), pattern, dir + name);
 });
 

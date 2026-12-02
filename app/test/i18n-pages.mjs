@@ -75,7 +75,7 @@ export function mixedPages(i18n) {
     'Report':report(reportFixture('two'),i18n)+report(stressFixture(),i18n)+p([1,10].map(days=>scheduleText({...oral.plans[0],interval_days:days},oral.settings,i18n)))+p([scheduleText(plan,oral.settings,i18n)]),
     'Reminders':renderReminders({...reminderFixture('devices-off-several'),i18n},{now:FIXTURE_NOW}),
     'Plan save notice':p([saveNoticeText(oral,[{plan_id:oral.plans[0].id,original_date:'2030-03-20',status:'skipped'}],FIXTURE_NOW)]),
-    'Change history':p([historyIdentity({entity_kind:'plans',identity_json:JSON.stringify({medication_id:'ozempic',rule:'single',dates:['2030-03-15','2030-03-16'],local_time:'17:00'})},oral)]),
+    // i18n-3-4: the change history is converted whole (convertedPages4), so it is no longer a mixed page.
     'Vial units':p([formVialUnits(oral,'3','synthetic-vial',null)]),
     // 50a: Settings > Garmin and Intervals.icu, their delete dialogs and the Wellness cycle list count through the translator.
     'Garmin and Intervals.icu counts':connectionCounts(i18n,1)+connectionCounts(i18n,2),
@@ -393,5 +393,114 @@ export async function runtimeTexts3(i18n) {
     openWellness('resting_hr',{data:body,dialogRoot:{innerHTML:'',contains:()=>true,querySelector:()=>dialog},api:async()=>({}),load:async()=>{},message:text=>said.push(text)});
     await submit({preventDefault(){}});
   } finally {Object.assign(globalThis,old);}
+  return said.map(text=>`<p>${e(text)}</p>`).join('');
+}
+
+// i18n-3-4: the change-history panel (coach-history.js) and the change lines that rows show (attribution).
+import { attribution, historyPanel, ownerAttribution, toggleHistory } from '../public/lib/coach-history.js';
+import { renderOwnEffectRow } from '../public/lib/logs-ui.js';
+const HISTORY_AT=Date.parse('2030-03-14T10:00:00.000Z'),json=JSON.stringify;
+// Who made a change, as the server words it (server/change-history.js historyProjection), and a coach's
+// label and email: data, like names. The owner sees a coach by the label they chose.
+const BY={you:{actor_kind:'owner',actor_ref:'',attribution:'You'},coach:{actor_kind:'coach',actor_ref:'C7Q2',actor_label:'Άννα',actor_email:'anna@example.test',attribution:'Άννα'},
+  unlabelled:{actor_kind:'coach',actor_ref:'C7Q2',actor_label:null,actor_email:null,attribution:'Coach C7Q2'},gone:{actor_kind:'deleted_coach',actor_ref:'D4L8',attribution:'Deleted coach D4L8'},
+  account:{actor_kind:'deleted_actor',actor_ref:'',attribution:'Deleted account'},key:{actor_kind:'api_key',actor_ref:'',attribution:'via Κλειδί'},ai:{actor_kind:'oauth',actor_ref:'',attribution:'via Σύνδεση'}};
+// The same changes as a coach sees them.
+const SEEN={you:{...BY.you,attribution:'Κάπα (owner)'},coach:{...BY.coach,actor_label:undefined,actor_email:undefined,attribution:'you (planning coach)'},unlabelled:{...BY.unlabelled,attribution:'coach C7Q2'},
+  gone:BY.gone,account:BY.account,key:{...BY.key,attribution:'via API key'},ai:{...BY.ai,attribution:'via AI connection'}};
+// What these pages show of them. The owner never sees the server's "Coach C7Q2": the app names an unlabelled coach itself.
+export const historyTexts=()=>[...Object.entries(BY).filter(([name])=>name!=='unlabelled').map(([,by])=>by),...Object.values(SEEN)].flatMap(by=>[by.attribution,by.actor_label,by.actor_email]).filter(Boolean);
+const ACTION_CODES=['note_added','note_changed','note_removed','created','edited','ended','deleted','moved','skipped','reset','added','archived','imported','renamed'];
+// Every record kind, action and fact the panel can show, each change by one of BY (or SEEN).
+function historyEvents(by=BY) {
+  let n=0;
+  const change=(entity_kind,entity_id,action,extra={})=>{n++;return {id:`00000000-0000-4000-8000-${String(n).padStart(12,'0')}`,request_id:`10000000-0000-4000-8000-${String(n).padStart(12,'0')}`,occurred_at:HISTORY_AT-n*60000,
+    entity_kind,entity_id,action,purged:0,before_json:'null',after_json:'null',identity_json:null,...by.you,...extra};};
+  const facts=(before,after)=>({before_json:json(before),after_json:json(after)});
+  const plan={medication_id:'ozempic',brand_id:'gone-brand',custom_id:'gone-medication',substance_id:'semaglutide',rule:'interval',interval_days:7,local_time:'17:00',timezone:'Europe/Copenhagen',start_date:'2030-03-08',end_date:null,
+    dose:.8,dose_unit:'mg',max_count:4,fold:'earlier',active:1,valid_from_at:'2030-03-08T16:00:00.000Z',valid_until_at:'',weekdays:[1,4],dates:['2030-03-10','2030-03-15'],steps:[{from_date:'2030-04-01',dose:1}],jab_site_id:'site-1',jab_notes:'Ψι',coach_note:'Ωμέγα'};
+  const sleep={metric:'sleep_hours',value:7.5,unit:'hours',original_value:7.25,original_unit:'hours',source_label:'Πηγή',source_id:'manual',observed_at:'2030-03-12T06:00:00.000Z',manual_override:1,local_date:'2030-03-12',timezone:'Europe/Copenhagen'};
+  return [
+    // Each action, by a person and by a key or AI connection; an action the app does not know says "Changed".
+    ...ACTION_CODES.flatMap(action=>[change('doses','cycle-jab-0',action),change('doses','cycle-jab-0',action,by.key)]),
+    change('settings','settings','edited',by.coach),change('settings','settings','edited',by.unlabelled),change('settings','settings','edited',by.gone),change('settings','settings','edited',by.account),change('settings','settings','edited',by.ai),
+    // Each record kind's name and line, with a current record, a record whose name is gone, or none.
+    change('plan','synthetic-plan','edited',by.coach),change('occurrence','synthetic-plan:2030-03-15','moved',{...by.coach,identity_json:json({original_date:'2030-03-15',scheduled_at:'2030-03-16T16:00:00.000Z',timezone:'Europe/Copenhagen'})}),
+    change('custom_medication','gone-medication','deleted',by.coach),change('site','site-3','edited',{...by.coach,identity_json:json({name:'Σίγμα'})}),change('effect','gone-effect','archived',by.coach),
+    change('doses','gone-dose','deleted'),change('weights','weight-0','edited'),change('weights','gone-weight','deleted'),change('side-effects','effect-extra','edited'),change('side-effects','gone-effect-entry','deleted'),
+    change('check-ins','legacy:2030-03-14','edited'),change('check-ins','gone-check-in','deleted'),change('supplies','synthetic-pen','edited'),change('supplies','gone-supply','deleted'),
+    change('sites','gone-site','archived'),change('sites','site-3','added'),change('effects','effect-10','edited',{identity_json:json({name:'Ταυ'})}),change('effects','effect-10','added'),change('medications','gone-medicine','deleted'),
+    change('medication-model','semaglutide','reset'),change('medication-model','gone-model','reset'),change('plans','gone-plan','deleted'),change('plan-reminders','synthetic-plan','edited'),
+    change('occurrences','synthetic-plan:2030-03-22','skipped'),change('phase-texts','semaglutide:Rising','edited',{identity_json:json({substance_key:'semaglutide',phase:'Rising'})}),change('reminders','reminders','edited'),
+    change('imports','import-3','imported',{...by.key,after_json:json({metrics:['sleep_hours','hrv','weight'],days:3,counts:{sleep_hours:{created:2,updated:1,unchanged:0},hrv:{created:1}}})}),
+    change('imports','import-1','imported',{...by.key,after_json:json({metrics:['hrv'],days:1,counts:{hrv:{unchanged:1}}})}),
+    change('metrics','metric-1','edited',{identity_json:json({metric:'hrv',local_date:'2030-03-12',hrv_type:'RMSSD'})}),change('metrics','metric-2','deleted'),
+    change('metric-preferences','main','edited'),change('metric-preferences','hrv','edited'),change('later-kind','x','edited'),
+    // Deleted values: each kind's line, and the two notes.
+    ...['plan','occurrence','custom_medication','site','effect','doses','weights','side-effects','check-ins','supplies','medications','medication-model','phase-texts','settings','reminders','plan-reminders','imports','metrics','metric-preferences','later-kind']
+      .map((kind,i)=>change(kind,kind==='metric-preferences'?'main':'purged-'+i,'deleted',{purged:i?1:2})),
+    // Every fact: its name, and each kind of value (codes, references, dates, weekdays, units, not set).
+    change('plans','synthetic-plan','edited',{...by.coach,...facts(plan,{...plan,rule:'weekdays',fold:'later',active:0,steps:[],jab_site_id:'gone-site'})}),
+    change('plans','synthetic-plan','edited',{...by.unlabelled,...facts({rule:'single',weekday:3,from_date:'2030-04-01'},null)}),
+    change('occurrences','synthetic-plan:2030-03-15','moved',{...by.coach,...facts({original_date:'2030-03-15',scheduled_at:'2030-03-15T16:00:00.000Z',status:'planned',moved:0,logged_jab_id:null,dose:.8,timezone:'Europe/Copenhagen'},{scheduled_at:'2030-03-16T16:00:00.000Z',status:'skipped',moved:1,logged_jab_id:'gone-dose'})}),
+    change('occurrences','synthetic-plan:2030-03-08','edited',{...by.coach,...facts({status:'done',logged_jab_id:'cycle-jab-0',jab_id:'cycle-jab-1'},{})}),
+    change('custom_medication','custom-x','edited',{...by.coach,...facts({name:'Ψ',route:'Injection',dose_unit:'mg',half_life:30,tmax:3,bioavailability:.7},{route:'By mouth',half_life:null})}),
+    change('doses','cycle-jab-0','edited',{...by.key,...facts({occurred_at:'2030-03-12T09:00:00.000Z',timezone:'Europe/Copenhagen',site_id:'site-2',pain:'Mild',notes:'Σημ',vial_id:'gone-vial',supply_id:'synthetic-pen',dose:5000,dose_unit:'IU'},{site_id:'gone-site',pain:'Severe'})}),
+    change('weights','weight-0','edited',facts({kg:80.5,local_date:'2030-03-12',entry_timezone:'Europe/Copenhagen',manual_override:1,occurred_at:'2030-03-12T07:00:00.000Z'},{kg:80})),
+    change('side-effects','effect-extra','edited',facts({effect_id:'gone-effect',type:'Ναυτία',severity:2,notes:'Χ'},{effect_id:'effect-1'})),
+    change('check-ins','legacy:2030-03-14','edited',facts({feeling:'Good',hunger:'some',cravings:'none',readiness:'high',local_date:'2030-03-14',time_not_set:1},{feeling:'Poor'})),
+    change('supplies','synthetic-pen','edited',facts({type:'Vial',name:'Φιαλίδιο',brand_id:'mounjaro',pieces:10,total_mg:18,total_iu:5000,total_ml:3,tablets_per_pack:30,mg_per_tablet:6,first_used_override:'2030-01-15',dose_unit:'IU',jab_id:'cycle-jab-1'},{total_mg:6.4,dose_unit:'mg'})),
+    change('reminders','reminders','edited',facts({enabled:1,channel:'push',lead_minutes:15,again:0,text_index:1,full_details:1,coach_changes:0,supply_low:1},{channel:'email'})),
+    // A code the app has no label for is shown as it is stored.
+    change('reminders','reminders','edited',facts({channel:'both'},{channel:'κανάλι'})),
+    change('settings','settings','edited',facts({time_format:'24',theme:'system',weight_unit:'kg',height_cm:180,goal_weight_kg:80,weight_change_start:null},{theme:'dark',weight_change_start:'first_weigh_in'})),
+    change('settings','settings','edited',facts({theme:'light',weight_change_start:'2030-01-01'},{})),
+    change('phase-texts','semaglutide:Rising','edited',facts({phase:'Rising',now_text:'Α',watch_text:'Β',tip_text:'Γ'},{now_text:''})),
+    change('metrics','metric-1','edited',{...by.key,...facts(sleep,{...sleep,value:8,source_id:'source-1'})}),
+    change('metrics','metric-3','edited',{...by.key,...facts({metric:'hrv',value:50,unit:'ms',hrv_type:'RMSSD',original_value:50,original_unit:'ms',source_id:'gone-source'},{metric:'hrv',value:55})}),
+    change('sites','site-3','edited',facts({name:'Σίγμα',position:2},{position:3})),
+  ];
+}
+// A plan's schedule in each form: every rule, with and without its time and start date.
+function planSchedules(data) {
+  const rules=[{rule:'interval',interval_days:7},{rule:'interval',interval_days:1},{rule:'weekdays',weekdays:[1,4]},{rule:'weekdays',weekdays:[]},{rule:'single',dates:['2030-03-15']},
+    {rule:'single',dates:['2030-03-15','2030-03-20']},{rule:'single',dates:['2030-03-15','2030-03-20','2030-03-25']},{rule:'single',dates:[]},{rule:'later-rule'}];
+  const forms=[{},{local_time:'17:00'},{start_date:'2030-03-08'},{local_time:'17:00',start_date:'2030-03-08'}];
+  return p(rules.flatMap(rule=>forms.map(form=>e(keepMg(historyIdentity({entity_kind:'plans',entity_id:'none',identity_json:json({medication_id:'ozempic',dose:.8,...rule,...form})},data))))));
+}
+// Rows with a change line: planned doses, own side effects, and (for the owner) Settings rows after their forms.
+function attributionRows(data,now) {
+  const planned=occurrences(data,now,now+40*86400000).filter(o=>o.status==='planned').slice(0,4),effect={id:'effect-own',name:'Ζήτα',active:1};
+  const seen=data.view_context?SEEN:BY,line=(entity_kind,entity_id,by,action)=>({id:entity_kind+entity_id,occurred_at:HISTORY_AT,entity_kind,entity_id,action,...by});
+  const shown={...data,change_attribution:[...planned.map((o,i)=>line('occurrence',o.id,[seen.coach,seen.unlabelled,seen.gone,seen.key][i],['moved','skipped','reset','note_added'][i])),
+    line('effect','effect-own',seen.coach,'archived'),line('custom_medication','custom-x',seen.key,'edited'),line('site','site-1',data.view_context?seen.you:seen.coach,'added')]};
+  return planned.map(o=>occurrenceRow(shown,o,now)).join('')+renderOwnEffectRow(effect,{data:shown})+renderOwnEffectRow({...effect,active:0},{data:shown,renaming:true})
+    +(data.view_context?p([attribution(shown,'custom_medication','custom-x'),attribution(shown,'site','site-1')]):ownerAttribution('<form data-form="medication" data-id="custom-x"></form><form data-form="site" data-id="site-1"></form><form data-form="effect-type" data-id="effect-own"></form>',shown));
+}
+export function convertedPages4(i18n) {
+  const language=data=>({...data,i18n,settings:{...data.settings,...(i18n?{locale:i18n.locale}:{})}});
+  const now=FIXTURE_NOW,logs={...language(logsFixture()),metric_sources:[{id:'source-1',label:'Πηγή'}]},coach={id:'coach:x',role:'planning',shared_name:'Κάπα'};
+  const history=(events,extra={})=>({...logs,change_history:{events,next_cursor:null,...extra}}),events=historyEvents(),seen=historyEvents(SEEN);
+  return {
+    'Change history':historyPanel(history(events)),
+    'Change history, coach':historyPanel({...history(seen),view_context:coach}),
+    // Loading, failed, nothing yet (a coach sees the panel), and the list control counted, open and not yet counted.
+    'Change history, states':historyPanel({...logs,change_history:{loading:true}})+historyPanel(history([],{error:true}))+historyPanel({...history([]),view_context:coach})
+      +historyPanel(history(events.slice(0,5),{first_page:2}))+historyPanel(history(events.slice(0,5),{first_page:2,expanded:true}))+historyPanel(history(events.slice(0,2),{next_cursor:'1:x',first_page:2})),
+    'Change history, plan schedules':planSchedules(logs),
+    'Rows with change lines':attributionRows(logs,now)+attributionRows({...logs,view_context:coach},now),
+  };
+}
+// The panel's words at run time: Show fewer and Show all N as it folds in place, and the refusal of a page
+// that is not older than the one before.
+export async function runtimeTexts4(i18n) {
+  const said=[],data={...logsFixture(),i18n,change_history:{events:historyEvents().slice(0,3),next_cursor:null,first_page:1}};
+  let expanded='false';
+  const button={getAttribute:name=>name==='aria-expanded'?expanded:'change-history',setAttribute(name,value){if(name==='aria-expanded')expanded=value;},dataset:{historyMore:'3'},textContent:'',disabled:false,focus(){},scrollIntoView(){}};
+  const root={querySelector:()=>({querySelectorAll:()=>[]})},options={data,api:async()=>({events:[],next_cursor:'9:z'}),current:()=>true,accept:()=>true,draw(){}};
+  await toggleHistory(root,button,options);said.push(button.textContent);
+  await toggleHistory(root,button,options);said.push(button.textContent);
+  data.change_history={events:[],next_cursor:'5:b',first_page:0};expanded='false';
+  try{await toggleHistory(root,button,options);}catch(error){said.push(error.message);}
   return said.map(text=>`<p>${e(text)}</p>`).join('');
 }

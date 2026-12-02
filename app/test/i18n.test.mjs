@@ -4,6 +4,7 @@
 // with the codes behind them is in test/i18n-codes.test.mjs.
 // i18n-3-1: the Overview, the day view, the check-ins and the Logbook, with the weight chart and the
 // Logbook's run-time words, and the 50a plurals.
+// i18n-3-4: the change-history panel and the change lines that rows show.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -19,7 +20,7 @@ import { profileSettings, renderAllLogs, renderMonthPicker, renderVials, renderW
 import { REFERENCE } from '../public/lib/reference.js';
 import { settingsLayoutFixture } from '../scripts/settings-layout-fixtures.mjs';
 import { catalogProblems, leftoverEnglish, pluralForms, pseudoCatalog, pseudoText, usageProblems } from './i18n-check.mjs';
-import { codePages, connectionCounts, convertedPages, convertedPages2, convertedPages3, dataTexts, mixedPages, runtimeTexts, runtimeTexts3, typedTexts } from './i18n-pages.mjs';
+import { codePages, connectionCounts, convertedPages, convertedPages2, convertedPages3, convertedPages4, dataTexts, historyTexts, mixedPages, runtimeTexts, runtimeTexts3, runtimeTexts4, typedTexts } from './i18n-pages.mjs';
 import { GARMIN_COUNTS, GARMIN_TEXT } from '../public/lib/garmin-ui.js';
 import { LEVEL_TEXT } from '../public/lib/chart.js';
 import { ENTRY_TEXT } from '../public/lib/entry-time.js';
@@ -199,7 +200,10 @@ const left=(html,name='')=>leftoverEnglish(html,name.startsWith('Medicine search
 // With the date and time fields, also UTC of the zone button and the zones' tz place names (typedTexts).
 const SYMBOLS=['mL','CET','CEST','UTC','ms','bpm','RMSSD','SDNN','Section 11','Garmin Connect','Garmin'];
 const TYPED=[...new Set([logsFixture(),oralFixture(),appetiteFixture(),otherSuppliesFixture(),weightTrendFixture('shown'),...['recap-week','run','pending','pending-only','body'].map(kind=>signalsFixture(kind))].flatMap(typedTexts)),...dataTexts()];
-const leftArea=(html,name='')=>leftoverEnglish(html,[...DATA,...SYMBOLS,...TYPED,...(name==='Your data'?['DELETE']:[])]);
+// i18n-3-4: on the change-history pages, also who made each change as the server words it ("You", "via
+// API key", "Deleted coach D4L8": round 4) and a coach's label and email (i18n-pages historyTexts).
+const HISTORY=historyTexts(),HISTORY_PAGES=['Change history','Change history, coach','Change history, states','Change history, plan schedules','Rows with change lines','Run time 4'];
+const leftArea=(html,name='')=>leftoverEnglish(html,[...DATA,...SYMBOLS,...TYPED,...(name==='Your data'?['DELETE']:[]),...(HISTORY_PAGES.includes(name)?HISTORY:[])]);
 
 test('Pseudo-language: the converted areas hold no literal English, and every key is drawn',async()=>{
   const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=new Set();
@@ -217,7 +221,8 @@ test('Pseudo-language: the converted areas hold no literal English, and every ke
   }
   // i18n-3-1: every state of the Overview, the day view, the check-ins and the Logbook, and the
   // Logbook's own words at run time. i18n-3-3: also the Log dose dialog, the Doses and Wellness tabs.
-  for(const [name,html] of Object.entries({...convertedPages(recording),...convertedPages2(recording),...convertedPages3(recording),'Run time':await runtimeTexts(recording),'Run time 3':await runtimeTexts3(recording)})) {
+  // i18n-3-4: also the change-history panel, the rows with a change line and the panel's run-time words.
+  for(const [name,html] of Object.entries({...convertedPages(recording),...convertedPages2(recording),...convertedPages3(recording),...convertedPages4(recording),'Run time':await runtimeTexts(recording),'Run time 3':await runtimeTexts3(recording),'Run time 4':await runtimeTexts4(recording)})) {
     assert.deepEqual(leftArea(html,name),[],name);
     assert.doesNotMatch(html,/\{[a-z][A-Za-z]*\}|undefined|\[object|NaN/,name+': every placeholder is filled');
     assert.ok(html.includes('ō'),name+' is drawn from the catalog');
@@ -343,13 +348,35 @@ test('i18n-3-3 controls: literals put back, a removed key and pages without thei
   // The Wellness tab's cut-outs remove only the Recap wrapper and the cycle panel: the grid stays.
   assert.match(drawn['Wellness tab'],/<section class="recap-measurements"/);assert.doesNotMatch(drawn['Wellness tab'],/recap-panel wellness-signals|garmin-cycle/);
 });
+test('i18n-3-4 controls: literals put back, removed keys, the server\'s words elsewhere, weekdays in British English and pages without their translator are found',async()=>{
+  const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=convertedPages4(pseudo);
+  const put=(page,key,literal)=>{const text=pseudo.th(key);assert.ok(drawn[page].includes(text),key);return leftArea(drawn[page].replace(text,literal),page);};
+  assert.deepEqual(put('Change history','logbook.history.details','Change details'),['Change','details']);
+  assert.deepEqual(put('Change history','logbook.history.field.steps','Later doses'),['Later','doses']);
+  assert.deepEqual(put('Change history','logbook.history.value.foldEarlier','earlier'),['earlier'],'a stored code shown as stored');
+  // A whole line per kind: "Deleted dose" is found, and the server's "Deleted coach D4L8" does not hide it.
+  assert.deepEqual(put('Change history','logbook.history.deleted.dose','Deleted dose'),['Deleted','dose']);
+  assert.deepEqual(put('Change history, states','logbook.history.none','No changes recorded yet.'),['No','changes','recorded','yet']);
+  assert.deepEqual(put('Change history, plan schedules','logbook.history.value.ruleSingle','Chosen dates'),['Chosen','dates']);
+  // A removed key shows English: on the panel, on a row's change line and at run time.
+  const without=key=>{const {[key]:gone,...missing}=pseudoCatalog();assert.ok(gone,key);return createTranslator('xx',missing,LOCALE);};
+  assert.ok(leftArea(convertedPages4(without('logbook.history.title'))['Change history, states'],'Change history, states').includes('history'));
+  assert.deepEqual(leftArea(convertedPages4(without('logbook.history.by.moved'))['Rows with change lines'],'Rows with change lines'),['Moved','by','Moved','by'],'in the owner\'s view and the coach\'s');
+  assert.deepEqual(leftArea(await runtimeTexts4(without('logbook.history.failed')),'Run time 4'),['Change','history','could','not','be','loaded']);
+  // The server's words are allowed on these pages alone, and weekday names follow the locale like the dates.
+  assert.ok(leftArea(drawn['Change history, coach'],'Weight').includes('via'));
+  const british=leftArea(convertedPages4(createTranslator('xx',pseudoCatalog(),'en-GB'))['Change history, plan schedules'],'Change history, plan schedules');
+  for(const word of ['Mon','Thu','Mar'])assert.ok(british.includes(word),word);
+  for(const [name,html] of Object.entries({...convertedPages4(),'Run time 4':await runtimeTexts4()}))assert.ok(leftArea(html,name).length>0,name);
+});
 test('English is the default everywhere, byte for byte, and the tab pairs keep their shape',async()=>{
   const named=pages(english),bare=pages(undefined);
   for(const name of Object.keys(named))assert.equal(bare[name],named[name],name);
-  const converted={...convertedPages(english),...convertedPages2(english),...convertedPages3(english)},plain={...convertedPages(undefined),...convertedPages2(undefined),...convertedPages3(undefined)};
+  const converted={...convertedPages(english),...convertedPages2(english),...convertedPages3(english),...convertedPages4(english)},plain={...convertedPages(undefined),...convertedPages2(undefined),...convertedPages3(undefined),...convertedPages4(undefined)};
   for(const name of Object.keys(converted))assert.equal(plain[name],converted[name],name);
   assert.equal(await runtimeTexts(),await runtimeTexts(english));
   assert.equal(await runtimeTexts3(),await runtimeTexts3(english));
+  assert.equal(await runtimeTexts4(),await runtimeTexts4(english));
   assert.deepEqual(SETTINGS_TABS,[['general','General'],['reminders','Reminders'],['medicines','Medicines'],['connections','Connections'],['report','Report'],['account','Account']]);
   assert.deepEqual(settingsTabs().map(([id])=>id),settingsTabs(createTranslator('xx',pseudoCatalog())).map(([id])=>id),'addresses do not follow the language');
   assert.equal(weightRecency({occurred_at:'2026-11-29T08:00:00.000Z',kg:80,timezone:'UTC'},'UTC',NOW),'2 days ago');
