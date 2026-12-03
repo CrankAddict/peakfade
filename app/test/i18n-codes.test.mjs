@@ -196,7 +196,8 @@ test('Counts pick their form by the count, below zero as before, and 45a says 1 
   const words=key=>[0,1,2,1.5,-1].map(n=>english.tn(key,n));
   assert.deepEqual(words('counts.day'),['0 days','1 day','2 days','1.5 days','-1 days']);assert.deepEqual(words('counts.piece'),['0 pieces','1 piece','2 pieces','1.5 pieces','-1 pieces']);
   assert.deepEqual([1,2].map(n=>english.tn('counts.nightWithoutValue',n)),['1 of the 7 recent nights has no usable value.','2 of the 7 recent nights have no usable value.']);
-  assert.deepEqual([1,2].map(n=>english.tn('counts.doseNoLongerFits',n,{what:'moved'})),['1 moved dose no longer fits','2 moved doses no longer fit']);
+  // i18n-3-5: the save notice's count is now part of its whole sentence (plan.notice.*).
+  assert.deepEqual([1,2].map(n=>english.tn('plan.notice.moved',n,{items:'x'})),['1 moved dose no longer fits the new schedule and will be removed: x. Save anyway?','2 moved doses no longer fit the new schedule and will be removed: x. Save anyway?']);
   assert.deepEqual([1,2].map(n=>english.tn('counts.everyDays',n)),['Every day','Every 2 days']);
   assert.deepEqual([1,2,.5].map(n=>english.tn('medicines.values.hours',n)),['1 hour','2 hours','0.5 hours']);
   const polish=createTranslator('pl',{'counts.day':{one:'{count} dzień',few:'{count} dni',many:'{count} dni',other:'{count} dnia'}});assert.deepEqual([1,2,5].map(n=>polish.tn('counts.day',n)),['1 dzień','2 dni','5 dni']);
@@ -393,7 +394,7 @@ const PAGES=[
   ['Phases',i18n=>renderPhases(withLanguage(logsFixture,i18n),now),[w=>` · ${w.t('values.phase.falling')}</h2>`,w=>`<strong>${w.t('values.phase.rising')}</strong>`,w=>`<strong>${w.t('values.phase.peak')}</strong>`]],
   ['Phase texts',i18n=>renderTextSettings(oral(i18n)),[w=>`<h3>${w.t('values.phase.rising')}</h3>`]],
   ['Phase texts, coach',i18n=>renderTextSettings(seen(oral)(i18n)),[w=>`<h3>${w.t('values.phase.low')}</h3>`]],
-  ['Recap',i18n=>renderRecap(rated(i18n),{now,period:'week',anchor:'2030-03-11'}),[w=>`<h3>${w.t('values.effect.nausea')}</h3>`,w=>`${w.t('values.effect.nausea')} on ${w.tn('counts.day',1)} (${w.t('values.severityInText.mild')} on ${w.tn('counts.day',1)})`,w=>`<h3>${w.t('values.route.injections')}</h3>`,w=>`${w.tn('counts.date',3)} not reached yet.`,w=>`of ${w.tn('counts.day',4)} so far`,w=>`: ${w.tn('counts.loggedDose',1)}. View`,w=>`${w.t('values.severity.severe')}</span>`,w=>`· ${w.tn('counts.weighIn',3)}`]],
+  ['Recap',i18n=>renderRecap(rated(i18n),{now,period:'week',anchor:'2030-03-11'}),[w=>`<h3>${w.t('values.effect.nausea')}</h3>`,w=>w.tn('logbook.recap.effect.sentence',1,{name:w.t('values.effect.nausea'),severities:w.tn('logbook.recap.effect.mild',1)}),w=>`<h3>${w.t('values.route.injections')}</h3>`,w=>w.tn('logbook.recap.notReached',3),w=>w.th('logbook.recap.checkInsSoFar',{},{count:3,days:w.tn('counts.day',4)}),w=>w.tn('logbook.recap.cell.doses',1,{day:'11 Mar 2030',name:w.t('values.route.injections')}),w=>`${w.t('values.severity.severe')}</span>`,w=>`· ${w.tn('counts.weighIn',3)}`]],
   ['Check-ins',i18n=>renderCheckIns(rated(i18n),{now,history:true}),[w=>`aria-pressed="true">${w.t('values.rating.good')}</button>`,w=>`>${w.t('values.rating.low')}</button>`]],
   ['Check-ins, coach',i18n=>renderCheckIns(seen(rated)(i18n),{now}),[w=>`<span class="readonly-rating">${w.t('values.rating.good')}</span>`]],
   ['Day',i18n=>renderDayView(rated(i18n),'2030-03-10',{now}),[w=>w.t('values.rating.poor')]],

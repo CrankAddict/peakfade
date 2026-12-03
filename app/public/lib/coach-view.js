@@ -4,7 +4,7 @@ import { entryStamp, readableZone } from './entry-time.js';
 import { formatTime } from './time.js';
 import { kgToUnit } from './logs.js';
 import { CHECK_IN_ROWS } from './check-ins.js';
-import { i18nOf, entryEffect, painLabel, ratingText, siteName, sourceLabel, supplyLabel } from './i18n/labels.js';
+import { i18nOf, checkInRowLabel, entryEffect, painLabel, ratingText, siteName, sourceLabel, supplyLabel } from './i18n/labels.js';
 import { checkInStamp } from './check-ins-ui.js';
 import { BRAND } from './brand.js';
 import { medicationUnit } from './catalog.js';
@@ -15,21 +15,26 @@ import { weightEntries } from './daily-metrics.js';
 import { renderPlanEditor, renderMoveForm } from './planner-ui.js';
 import { entrySource, valueSources, titleLines } from './intervals-ui.js';
 
+// i18n-3-5: the coach view's words are the catalog's (coach.*). Functions drawn before a person's data
+// is loaded take the viewer's translator; without one they are English. A coach's name, label and code are data.
 export const viewedName=c=>`${c.coach_rename||c.shared_name} · ${c.picker_code}`;
-export const viewedRole=c=>c.role==='planning'?'Planning coach':'Watch only';
+export const viewedRole=(c,{t}=i18nOf())=>t(c.role==='planning'?'coach.role.planning':'coach.role.watch');
 export const readPage=page=>['home','jabs','all-entries','wellness','weight','recap','vials','plan','settings','sources'].includes(page);
-export function banner(context){
-  return `<aside class="view-banner" aria-label="Whose data you are viewing"><p><strong>Viewing ${e(viewedName(context))}</strong></p><p class="fine">Shared as ${e(context.shared_name)} · ${viewedRole(context)}</p><button type="button" class="text-action" data-view-self>Back to my data</button></aside>`;
+export function banner(context,i18n=i18nOf()){
+  const {th}=i18n;
+  return `<aside class="view-banner" aria-label="${th('coach.banner.label')}"><p><strong>${th('coach.banner.viewing',{},{name:viewedName(context)})}</strong></p><p class="fine">${th('coach.banner.shared',{},{name:context.shared_name,role:viewedRole(context,i18n)})}</p><button type="button" class="text-action" data-view-self>${th('coach.banner.back')}</button></aside>`;
 }
-export function neutral(state){
-  const label=state==='loading'?'Loading selected data…':state==='unavailable'?'Access is no longer available':state==='unknown'?'Save not confirmed':'Connect to check access';
-  const explanation=state==='loading'?'Checking access to the selected data.':state==='unavailable'?'This person may have stopped sharing, or you left.':state==='unknown'?'The change may have saved. Reload shared data and review Change history before trying again.':'Check your connection, then try again.';
-  return `<div class="app-shell"><header class="sidebar"><div class="header-inner"><div class="brand">${BRAND.logo}<span>${e(BRAND.name)}</span></div></div></header><main><section class="view-neutral"><h1>${label}</h1><p>${explanation}</p><div class="button-row">${state!=='loading'?`<button type="button"${['connect','unknown'].includes(state)?' class="primary"':''} data-view-retry>${state==='unknown'?'Reload shared data':'Retry'}</button>`:''}<button type="button"${!['connect','unknown'].includes(state)?' class="primary"':''} data-view-self>My data</button></div></section></main></div>`;
+// The neutral states while a shared view loads, ends, or its save is unconfirmed or offline: a title and its explanation.
+const NEUTRAL={loading:['coach.state.loadingTitle','coach.state.loadingText'],unavailable:['coach.state.unavailableTitle','coach.state.unavailableText'],unknown:['coach.state.unknownTitle','coach.state.unknownText'],connect:['coach.state.connectTitle','coach.state.connectText']};
+export function neutral(state,{th}=i18nOf()){
+  const [label,explanation]=NEUTRAL[['loading','unavailable','unknown'].includes(state)?state:'connect'];
+  return `<div class="app-shell"><header class="sidebar"><div class="header-inner"><div class="brand">${BRAND.logo}<span>${e(BRAND.name)}</span></div></div></header><main><section class="view-neutral"><h1>${th(label)}</h1><p>${th(explanation)}</p><div class="button-row">${state!=='loading'?`<button type="button"${['connect','unknown'].includes(state)?' class="primary"':''} data-view-retry>${th(state==='unknown'?'coach.state.reload':'coach.state.retry')}</button>`:''}<button type="button"${!['connect','unknown'].includes(state)?' class="primary"':''} data-view-self>${th('coach.state.myData')}</button></div></section></main></div>`;
 }
-export function coverView(checking=true){return `<section class="view-neutral" role="status"><h1>${checking?'Checking access…':'Shared view covered'}</h1><p>The shared view is covered until access is checked.</p><div class="button-row"><button type="button" data-view-self>My data</button></div></section>`;}
-export function coverDialog(staticOpen=false,checking=true){return `<dialog aria-label="Shared view access check"${staticOpen?' open class="static-dialog"':''}>${coverView(checking)}</dialog>`;}
-export function switchConfirmation(current,next){
-  return `<dialog id="view-switch-dialog" aria-labelledby="view-switch-title"><h2 id="view-switch-title">Discard unsaved changes?</h2><p>Leave ${e(current)} and switch to ${e(next)}? Your unsaved edit will be discarded.</p><div class="button-row"><button type="button" class="primary" data-view-confirm>Discard and switch</button><button type="button" data-view-cancel>Keep editing</button></div></dialog>`;
+export function coverView(checking=true,{th}=i18nOf()){return `<section class="view-neutral" role="status"><h1>${th(checking?'coach.cover.checking':'coach.cover.covered')}</h1><p>${th('coach.cover.text')}</p><div class="button-row"><button type="button" data-view-self>${th('coach.state.myData')}</button></div></section>`;}
+export function coverDialog(staticOpen=false,checking=true,i18n=i18nOf()){return `<dialog aria-label="${i18n.th('coach.cover.label')}"${staticOpen?' open class="static-dialog"':''}>${coverView(checking,i18n)}</dialog>`;}
+// app.js names both views ({current}, {next}) in its own words (round 4).
+export function switchConfirmation(current,next,{th}=i18nOf()){
+  return `<dialog id="view-switch-dialog" aria-labelledby="view-switch-title"><h2 id="view-switch-title">${th('coach.switch.title')}</h2><p>${th('coach.switch.text',{},{current,next})}</p><div class="button-row"><button type="button" class="primary" data-view-confirm>${th('coach.switch.confirm')}</button><button type="button" data-view-cancel>${th('coach.switch.cancel')}</button></div></dialog>`;
 }
 // A presentation allowlist for trusted, escaped renderer output. Only view
 // navigation/chart controls survive. New owner controls are absent by default;
@@ -39,7 +44,7 @@ export function switchConfirmation(current,next){
 const viewAttributes=['data-level-average','data-view-entry','data-recap-period','data-recap-step','data-recap-current','data-recap-picker','data-recap-picker-month','data-recap-pick-day','data-recap-day','data-range','data-month','data-plans-all','data-list-toggle','data-calendar-day','data-log-day','data-logs-day','data-day-view','data-month-picker','data-picker-years','data-picker-year','data-picker-month','data-logs-month','data-logs-more','data-logs-newest','data-logs-clear','data-history-more'];
 export const viewAction=button=>viewAttributes.some(name=>button.hasAttribute(name))||['close','pan-left','pan-right','zoom-in','zoom-out'].includes(button.dataset.action);
 export const planningAction=button=>['data-note-action','data-plan-edit','data-plan-replace','data-plan-end','data-day-plan','data-editor-add','data-editor-remove','data-plan-save','data-coach-medication','data-coach-taxonomy'].some(name=>button.hasAttribute(name))||['plan-new','plan-cancel'].includes(button.dataset.action)||['move','skip','reset'].includes(button.dataset.occAction);
-export function readOnlyMarkup(html,planning=false){
+export function readOnlyMarkup(html,planning=false,i18n=i18nOf()){
   return html.replace(/<span><a href="#support">[^<]*<\/a><\/span>/,'')
     .replace('<div id="due-card-slot"></div>','')
     .replace(/<form\b[^>]*>[\s\S]*?<\/form>/g,'')
@@ -52,7 +57,7 @@ export function readOnlyMarkup(html,planning=false){
       if(viewAttributes.some(name=>new RegExp('\\b'+name+'(?:=|\\s|$)').test(attrs))||/data-action="(?:close|pan-left|pan-right|zoom-in|zoom-out)"/.test(attrs))return whole;
       if(/data-plan-edit=/.test(attrs)&&/plan-laptop-zone/.test(attrs))return `<span class="plan-laptop-zone">${body}</span>`;
       if(/data-entry-zone/.test(attrs))return `<span>${body}</span>`;
-      if(/data-quick-weight="true"/.test(attrs))return '<span class="home-weight-label fine">Weight</span>';
+      if(/data-quick-weight="true"/.test(attrs))return `<span class="home-weight-label fine">${i18n.th('coach.readOnly.weight')}</span>`;
       const jab=/data-edit="([^"]+)"/.exec(attrs),log=/data-log-edit="([^"]+)"/.exec(attrs),id=/data-id="([^"]+)"/.exec(attrs),day=/data-feeling-edit="([^"]+)"/.exec(attrs);
       if(jab||log||day)return `<button type="button"${/class="log-entry"/.test(attrs)?' class="log-entry"':''}${/data-compact-entry/.test(attrs)?' data-compact-entry':''} data-view-entry="${jab?'jab':day?'day':log[1]}" data-id="${jab?.[1]??day?.[1]??id?.[1]??''}">${body}</button>`;
       if(/data-(feeling|appetite)=/.test(attrs))return /aria-pressed="true"/.test(attrs)?`<span class="readonly-rating">${body}</span>`:'';
@@ -65,13 +70,14 @@ export function readOnlyMarkup(html,planning=false){
       return whole;
     }).replace(/<(div|p)\b[^>]*class="(?:button-row|row-actions|overview-actions|fine|muted)"[^>]*>\s*<\/\1>/g,'');
 }
-export function followedShell(html,context,links,busy=false,planData=null,invitations=[]) {
-  const body=readOnlyMarkup(html,context.role==='planning')
+export function followedShell(html,context,links,busy=false,planData=null,invitations=[],i18n=i18nOf()) {
+  const body=readOnlyMarkup(html,context.role==='planning',i18n)
     .replace(/(<header class="page-heading[^"]*">[\s\S]*?)(<\/header>)/,'$1<p class="role-line fine">'+e(roleLine(context))+'</p>$2');
   return body.replace('<div class="app-shell">','<div class="app-shell">'+modeBar({links,invitations,context,busy}));
 }
+const savingFor=data=>`<p class="fine">${i18nOf(data).th('coach.dialog.savingFor',{},{name:viewedName(data.view_context)})}</p>`;
 export function planningDialog(data,content,{id='coach-edit-dialog',staticOpen=false}={}){
-  return `<dialog id="${id}"${staticOpen?' open class="static-dialog"':''}>${banner(data.view_context)}${content}<p class="fine">Saving for ${e(viewedName(data.view_context))} · Planning coach</p></dialog>`;
+  return `<dialog id="${id}"${staticOpen?' open class="static-dialog"':''}>${banner(data.view_context,i18nOf(data))}${content}${savingFor(data)}</dialog>`;
 }
 export function planDialog(data,editor={},options={}){
   const content=renderPlanEditor(data,{plan:data.plans.find(p=>p.id===editor.id),replace:editor.replace,date:editor.date,rule:editor.rule,...options})
@@ -81,35 +87,39 @@ export function planDialog(data,editor={},options={}){
 }
 export function moveDialog(data,occurrence,{staticOpen=false}={}){
   return renderMoveForm(data,occurrence).replace('<dialog id="move-dialog"',`<dialog id="move-dialog"${staticOpen?' open class="static-dialog"':''}`)
-    .replace('<form>',`<form>${banner(data.view_context)}`).replace('</form>',`<p class="fine">Saving for ${e(viewedName(data.view_context))} · Planning coach</p></form>`);
+    .replace('<form>',`<form>${banner(data.view_context,i18nOf(data))}`).replace('</form>',`${savingFor(data)}</form>`);
 }
 export function medicationDialog(data,id='',options={}){
-  const medication=data.substances.find(s=>s.custom&&s.id===id),i18n=i18nOf(data);
-  const heading=`<div class="dialog-heading"><h2>${id?'Edit custom medication':'Add custom medication'}</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div>`;
+  const medication=data.substances.find(s=>s.custom&&s.id===id),i18n=i18nOf(data),{th}=i18n;
+  const heading=`<div class="dialog-heading"><h2>${th(id?'coach.medication.edit':'coach.medication.add')}</h2><button type="button" data-action="close" aria-label="${th('common.closeDialog')}">×</button></div>`;
   const form=`<form data-coach-form="medication" data-id="${e(id)}">`;
-  return planningDialog(data,`${id ? form+heading+customMedicationFields(medication,options.locale,i18n) : heading+renderReferenceSearch({i18n,...options})+form+referenceMedicationFields(options.picked,options.locale,i18n)}<p class="fine">Level fields recalculate the entire history for that medicine.</p><p role="alert"></p><div class="button-row"><button class="primary" type="submit">Save medication</button><button type="button" data-action="close">Cancel</button></div></form>`,options);
+  return planningDialog(data,`${id ? form+heading+customMedicationFields(medication,options.locale,i18n) : heading+renderReferenceSearch({i18n,...options})+form+referenceMedicationFields(options.picked,options.locale,i18n)}<p class="fine">${th('coach.medication.note')}</p><p role="alert"></p><div class="button-row"><button class="primary" type="submit">${th('coach.medication.save')}</button><button type="button" data-action="close">${th('common.cancel')}</button></div></form>`,options);
 }
 export function taxonomyDialog(data,resource,options={}){
-  return planningDialog(data,`<form data-coach-form="${resource}"><div class="dialog-heading"><h2>${resource==='sites'?'Add injection site':'Add side-effect type'}</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div><label>Name<input name="name" maxlength="80" required></label><p role="alert"></p><div class="button-row"><button class="primary" type="submit">Add name</button><button type="button" data-action="close">Cancel</button></div></form>`,options);
+  const {th}=i18nOf(data);
+  return planningDialog(data,`<form data-coach-form="${resource}"><div class="dialog-heading"><h2>${th(resource==='sites'?'coach.taxonomy.site':'coach.taxonomy.effect')}</h2><button type="button" data-action="close" aria-label="${th('common.closeDialog')}">×</button></div><label>${th('coach.taxonomy.name')}<input name="name" maxlength="80" required></label><p role="alert"></p><div class="button-row"><button class="primary" type="submit">${th('coach.taxonomy.add')}</button><button type="button" data-action="close">${th('common.cancel')}</button></div></form>`,options);
 }
 export { renderPlanDetails as planDetails } from './planner-ui.js';
+const DETAIL_TITLES={jab:'coach.detail.titleDose',weight:'coach.detail.titleWeight',effect:'coach.detail.titleEffect',vial:'coach.detail.titleSupply',day:'coach.detail.titleDay',checkin:'coach.detail.titleCheckIn'};
 export function detail(data,kind,id,{staticOpen=false}={}){
   const item=kind==='jab'?data.jabs.find(r=>r.id===id):kind==='weight'?weightEntries(data).find(r=>r.id===id):kind==='effect'?data.side_effects.find(r=>r.id===id):kind==='vial'?data.vials.find(r=>r.id===id):kind==='checkin'?data.check_ins.find(r=>r.id===id):null;
-  const i18n=i18nOf(data),pair=(label,value)=>value==null||value===''?'':`<dt>${e(label)}</dt><dd class="notes">${e(keepMg(value))}</dd>`;
-  let body='',title={jab:'Dose',weight:'Weight',effect:'Side effect',vial:'Supply',day:'Daily check-in',checkin:'Check-in'}[kind]??'Entry';
+  const i18n=i18nOf(data),{t,th}=i18n,pair=(key,value)=>value==null||value===''?'':`<dt>${e(t(key))}</dt><dd class="notes">${e(keepMg(value))}</dd>`;
+  // A check-in's answers are named as the check-in rows name them (labels.js checkInRowLabel).
+  const answer=(name,value)=>value==null||value===''?'':`<dt>${e(name)}</dt><dd class="notes">${e(keepMg(value))}</dd>`;
+  let body='',title=Object.hasOwn(DETAIL_TITLES,kind)?DETAIL_TITLES[kind]:'coach.detail.entry';
   if(kind==='checkin'&&item){
-    body=pair('Date',checkInStamp(item,data.settings))+pair('Time zone',item.timezone)+CHECK_IN_ROWS.map(row=>pair(row.label,item[row.key]==null?null:ratingText(item[row.key],i18n))).join('');
+    body=pair('coach.detail.date',checkInStamp(item,data.settings,undefined,i18n))+pair('coach.detail.timeZone',item.timezone)+CHECK_IN_ROWS.map(row=>answer(checkInRowLabel(row.key,i18n),item[row.key]==null?null:ratingText(item[row.key],i18n))).join('');
   }else if(kind==='day'){
     const feeling=data.feelings.find(r=>r.local_date===id),appetite=data.daily_appetite.find(r=>r.local_date===id);
-    body=pair('Date',id)+pair('Feel',ratingText(feeling?.feeling,i18n))+pair('Feel time zone',feeling?.timezone)+pair('Hunger',ratingText(appetite?.hunger,i18n))+pair('Cravings',ratingText(appetite?.cravings,i18n))+pair('Hunger and cravings time zone',appetite?.timezone)+pair('Source',feeling||appetite?i18n.t('values.source.manual'):null);
+    body=pair('coach.detail.date',id)+answer(checkInRowLabel('feeling',i18n),ratingText(feeling?.feeling,i18n))+pair('coach.detail.feelTimeZone',feeling?.timezone)+answer(checkInRowLabel('hunger',i18n),ratingText(appetite?.hunger,i18n))+answer(checkInRowLabel('cravings',i18n),ratingText(appetite?.cravings,i18n))+pair('coach.detail.appetiteTimeZone',appetite?.timezone)+pair('coach.detail.source',feeling||appetite?t('values.source.manual'):null);
   }else if(item){
-    if(kind!=='vial')body+=kind==='weight'&&item.date_only?pair('Date',item.entry_date):`<dt>Date</dt><dd>${readOnlyMarkup(entryStamp(item,data.settings,kind))}</dd>`;
-    if(kind==='jab')body+=pair('Medication',data.choices.find(m=>m.id===(item.brand_id??item.custom_id))?.name)+pair('Dose',`${mg(item.dose,medicationUnit(data,item))}`)+pair('Site',siteName(data.sites.find(s=>s.id===item.site_id),i18n))+pair('Pain',painLabel(item.pain,i18n))+pair('Supply',data.vials.find(v=>v.id===item.vial_id)?.name)+pair('Other supplies',(data.jab_supply_uses??[]).filter(u=>u.jab_id===id).map(u=>data.vials.find(v=>v.id===u.supply_id)?.name).filter(Boolean).join(', '));
-    if(kind==='weight')body+=pair('Weight',amountWithUnit(kgToUnit(item.kg,data.settings.weight_unit).toFixed(1),data.settings.weight_unit));
-    if(kind==='effect')body+=pair('Effect',entryEffect(data,item,i18n))+pair('Severity',item.severity);
-    if(kind==='vial')body+=pair('Name',item.name)+pair('Type',supplyLabel(item.type,i18n))+pair('First used override',item.first_used_override);
-    body+=pair('Notes',item.notes);
+    if(kind!=='vial')body+=kind==='weight'&&item.date_only?pair('coach.detail.date',item.entry_date):`<dt>${th('coach.detail.date')}</dt><dd>${readOnlyMarkup(entryStamp(item,data.settings,kind,t),false,i18n)}</dd>`;
+    if(kind==='jab')body+=pair('coach.detail.medication',data.choices.find(m=>m.id===(item.brand_id??item.custom_id))?.name)+pair('coach.detail.dose',`${mg(item.dose,medicationUnit(data,item))}`)+pair('coach.detail.site',siteName(data.sites.find(s=>s.id===item.site_id),i18n))+pair('coach.detail.pain',painLabel(item.pain,i18n))+pair('coach.detail.supply',data.vials.find(v=>v.id===item.vial_id)?.name)+pair('coach.detail.otherSupplies',(data.jab_supply_uses??[]).filter(u=>u.jab_id===id).map(u=>data.vials.find(v=>v.id===u.supply_id)?.name).filter(Boolean).join(', '));
+    if(kind==='weight')body+=pair('coach.detail.weight',amountWithUnit(kgToUnit(item.kg,data.settings.weight_unit).toFixed(1),data.settings.weight_unit));
+    if(kind==='effect')body+=pair('coach.detail.effect',entryEffect(data,item,i18n))+pair('coach.detail.severity',item.severity);
+    if(kind==='vial')body+=pair('coach.detail.name',item.name)+pair('coach.detail.type',supplyLabel(item.type,i18n))+pair('coach.detail.firstUsed',item.first_used_override);
+    body+=pair('coach.detail.notes',item.notes);
   }
-  if(item)body+=pair('Source',sourceLabel(entrySource(item),item,i18n));
-  return `<dialog id="view-detail-dialog"${staticOpen?' open class="static-dialog"':''} aria-labelledby="view-detail-title">${banner(data.view_context)}<div class="dialog-heading"><h2 id="view-detail-title">${title}</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div>${titleLines(data,valueSources(data,[item]))}<dl class="view-details">${body}</dl></dialog>`;
+  if(item)body+=pair('coach.detail.source',sourceLabel(entrySource(item),item,i18n));
+  return `<dialog id="view-detail-dialog"${staticOpen?' open class="static-dialog"':''} aria-labelledby="view-detail-title">${banner(data.view_context,i18n)}<div class="dialog-heading"><h2 id="view-detail-title">${th(title)}</h2><button type="button" data-action="close" aria-label="${th('common.closeDialog')}">×</button></div>${titleLines(data,valueSources(data,[item]))}<dl class="view-details">${body}</dl></dialog>`;
 }

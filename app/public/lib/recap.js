@@ -106,10 +106,12 @@ export function changeRecap(data,options,action,value) {
   const next=recapNavigation(data,{...options,period,anchor});
   return {period:next.key,anchor:next.rolling?'':next.start};
 }
-export function recapMedicine(data,entry) {
+// A medicine no longer listed is named by the fallback: "Medicine" here (the Worker has no catalog);
+// the app passes its catalog's word (metric-ui.js, wellness.dose.medicine).
+export function recapMedicine(data,entry,fallback='Medicine') {
   const medicine=(data.choices??[]).find(row=>row.id===(entry.medication_id??entry.brand_id??entry.custom_id));
   const substance=(data.substances??[]).find(row=>row.id===(entry.custom_id??entry.substance_id));
-  return {name:medicine?.name??substance?.name??'Medicine',route:medicine?.route??substance?.route??'Injection'};
+  return {name:medicine?.name??substance?.name??fallback,route:medicine?.route??substance?.route??'Injection'};
 }
 export function recap(data,{period='week',anchor='',now=Date.now()}={}) {
   const bounds=recapNavigation(data,{period,anchor,now}),byDay=new Map(bounds.days.map(day=>[day,{day,checkins:[],effects:[],weights:[],medicines:[]}]));

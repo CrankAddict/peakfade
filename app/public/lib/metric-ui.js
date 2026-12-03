@@ -143,8 +143,9 @@ function signalKey(i18n){
 // recap.js's fixed parts, the same text in every browser.
 const WEEK_OF_DAYS=['2024-01-01','2024-01-02','2024-01-03','2024-01-04','2024-01-05','2024-01-06','2024-01-07'];
 const localPart=(day,options,locale)=>dateFormat({timeZone:'UTC',...options},locale).format(new Date(day+'T12:00:00Z'));
-const gridHeadings=(p,locale)=>!locale?recapGridHeadings(p):(p.key==='week'?p.days:WEEK_OF_DAYS).map(day=>localPart(day,{weekday:'short'},locale));
-const gridDayNumber=(day,p,locale)=>locale&&p.key==='month'&&p.rolling&&(day===p.start||day.endsWith('-01'))?localPart(day,{day:'numeric',month:'short'},locale):recapDayNumber(day,p);
+// i18n-3-5: Recap's own strips (recap-ui.js) use the same two.
+export const gridHeadings=(p,locale)=>!locale?recapGridHeadings(p):(p.key==='week'?p.days:WEEK_OF_DAYS).map(day=>localPart(day,{weekday:'short'},locale));
+export const gridDayNumber=(day,p,locale)=>locale&&p.key==='month'&&p.rolling&&(day===p.start||day.endsWith('-01'))?localPart(day,{day:'numeric',month:'short'},locale):recapDayNumber(day,p);
 // A grid cell's spoken signal: one whole sentence, with or without the value it came from (from).
 export function gridSignalText(metric,signal,from,i18n=i18nOf()){
   const {t,tn}=i18n,words=signalWords(metric,signal.status,i18n).toLowerCase();
@@ -241,7 +242,7 @@ export function sleepPatternText(pattern,i18n=i18nOf()){
   return t('wellness.pattern.notSeen',{usual})+partial;
 }
 function doseText(data,row,day){
-  const i18n=i18nOf(data),{t}=i18n,locale=data.settings.locale,name=recapMedicine(data,row.last_dose).name,when=row.days_since_last_dose===0?t('wellness.dose.day'):t('wellness.dose.after',{count:row.days_since_last_dose});
+  const i18n=i18nOf(data),{t}=i18n,locale=data.settings.locale,name=recapMedicine(data,row.last_dose,t('wellness.dose.medicine')).name,when=row.days_since_last_dose===0?t('wellness.dose.day'):t('wellness.dose.after',{count:row.days_since_last_dose});
   const change=row.dose_change?' '+t('wellness.dose.changed',{from:mg(row.dose_change.previous_dose,medicationUnit(data,row)),to:mg(row.dose_change.dose,medicationUnit(data,row)),date:recapDate(row.dose_change.date,locale)}):'';
   return (row.days_since_last_dose?t('wellness.dose.lineLogged',{name,when,date:recapDate(row.last_dose_date,locale)}):t('wellness.dose.line',{name,when}))+change;
 }

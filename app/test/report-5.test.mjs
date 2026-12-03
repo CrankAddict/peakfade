@@ -349,5 +349,7 @@ test('previews: the heavy examples are static pages with the live print rules, o
 test('wording: British English, no em dash and no exclamation mark in the new text',()=>{
   const dash=String.fromCharCode(0x2014);
   for(const path of ['../public/lib/report-ui.js','../public/report.css','../scripts/report-stress-fixtures.mjs','../scripts/report-previews.mjs'])assert.ok(!read(path).includes(dash),path);
-  for(const path of ['../public/lib/recap-ui.js','../public/lib/planner-ui.js'])assert.equal((read(path).match(/Print a report for [^<]+</g)??[]).length,1,path);
+  for(const path of ['../public/lib/planner-ui.js'])assert.equal((read(path).match(/Print a report for [^<]+</g)??[]).length,1,path);
+  // i18n-3-5: Recap's link says its words through the catalog (logbook.recap.report).
+  assert.equal((read('../public/lib/recap-ui.js').match(/th\('logbook\.recap\.report'\)/g)??[]).length,1);assert.match(read('../public/lib/i18n/en/logbook.js'),/'logbook\.recap\.report':'Print a report for this period'/);
 });

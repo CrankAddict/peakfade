@@ -1200,7 +1200,7 @@ document.addEventListener('submit',event=>{
 },true);
 // A fill held for a focused section applies once focus leaves it, unless a write or redraw came first.
 root.addEventListener('focusout',()=>{if(heldFills.size)setTimeout(()=>{for(const held of [...heldFills]){heldFills.delete(held);if(held.token===dataRequest)fillRead(held.read,held.run);}},0);});
-const syncDoseRows=form=>plannerUI.syncDoseRows(form,{settings:data.settings,now:Date.now(),unit:medicationUnit(data,form.elements?.medication_id?.value)});
+const syncDoseRows=form=>plannerUI.syncDoseRows(form,{settings:data.settings,now:Date.now(),unit:medicationUnit(data,form.elements?.medication_id?.value),i18n:data.i18n});
 for(const target of [root,dialogRoot])target.addEventListener('input',event=>{const form=event.target.closest('#plan-form');if(form){syncDoseRows(form);plannerUI.clearSaveNotice(form);clearTimeout(previewTimer);const generation=dataGeneration;previewTimer=setTimeout(()=>{if(generation===dataGeneration&&viewer.interactive)previewPlan();},180);}});
 for(const target of [root,dialogRoot])target.addEventListener('change',event=>{plannerUI.clearSaveNotice(event.target.closest?.('#plan-form'));if(event.target.name==='medication_id'&&event.target.closest('#plan-form')){updateDoseLabels(event.target.form,medicationUnit(data,event.target.value),data.i18n);syncDoseRows(event.target.form);}if(event.target.name==='rule'&&event.target.closest('#plan-form')){document.querySelectorAll('[data-rule-section]').forEach(el=>el.hidden=el.dataset.ruleSection!==event.target.value);previewPlan();}});
 root.addEventListener('change',event=>{

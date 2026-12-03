@@ -292,8 +292,9 @@ test('459a wording and versions: short labels that name the two lines, no advice
   assert.deepEqual([plannerUI.CURRENT_PLAN, plannerUI.WITH_CHANGE], ['Current plan', 'With this change']);
   const {plot} = setup(), html = plannerUI.draftPlotMarkup(plot, NOW + 5 * DAY), text = html.replace(/<[^>]+>/g, ' ');
   for (const words of ['Current plan', 'With this change', 'A fainter line shows the current plan.']) assert.ok(html.includes(words), words);
-  assert.doesNotMatch(text + read('../public/lib/planner-ui.js').match(/export const CURRENT_PLAN=[^;]+;/)[0], /better|worse|recommend|suggest|should|advice|optimal|ideal|instead|try /i);
-  assert.equal(SHELL_VERSION, 'i18n-3-4'); assert.equal(SHELL_PATHS.length, 85);
+  // i18n-3-5: the two labels and the note are catalog texts (plan.compare.*).
+  assert.doesNotMatch(text + read('../public/lib/i18n/en/plan.js').match(/'plan\.compare\.[^\n]+/g).join('\n'), /better|worse|recommend|suggest|should|advice|optimal|ideal|instead|try /i);
+  assert.equal(SHELL_VERSION, 'i18n-3-5'); assert.equal(SHELL_PATHS.length, 87);
   assert.doesNotMatch(read('../public/lib/chart.js'), /plan-current|459a/); assert.doesNotMatch(read('../mcp-ui/resource.json'), /plan-current|Current plan/);
 });
 

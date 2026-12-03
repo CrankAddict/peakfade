@@ -70,7 +70,7 @@ export function mixedPages(i18n) {
     'Plan':renderPlan(oral,{now:FIXTURE_NOW}),
     'Last 7 days':renderLastDays(oral,FIXTURE_NOW),
     'Phases':renderPhases({...phases.data,i18n},phases.times[0]),
-    'Recap':renderRecap(ratings,{period:'week',anchor:'2030-03-11',now:FIXTURE_NOW}),
+    // i18n-3-5: Recap is converted whole (convertedPages5), so it is no longer a mixed page.
     'Day':renderDayView(ratings,'2030-03-10',{now:FIXTURE_NOW})+renderDayView(partialSleep(i18n),'2026-11-17',{now:SIGNALS_NOW}),
     'Report':report(reportFixture('two'),i18n)+report(stressFixture(),i18n)+p([1,10].map(days=>scheduleText({...oral.plans[0],interval_days:days},oral.settings,i18n)))+p([scheduleText(plan,oral.settings,i18n)]),
     'Reminders':renderReminders({...reminderFixture('devices-off-several'),i18n},{now:FIXTURE_NOW}),
@@ -331,11 +331,10 @@ import { loadWellness, openWellness, renderWellness, renderWellnessForm, wellnes
 import { gridSignalText, metricPeriodView } from '../public/lib/metric-ui.js';
 import { recap } from '../public/lib/recap.js';
 import { localDate } from '../public/lib/planner.js';
-// Parts of the Wellness tab that later parts convert, cut out by their markup: the Recap wrapper around
-// the measurement grid (recap-ui.js signalGridView: its title, help, navigation and medicines; part 4)
-// and Garmin's cycle panel (garmin-ui.js renderCyclePanel, not in this part's scope).
-export const laterParts3=html=>html.replace(/<section class="panel recap-panel wellness-signals"[\s\S]*?(?=<section class="recap-measurements")/g,'')
-  .replace(/<section class="panel garmin-cycle" id="wellness-cycle"[\s\S]*?<\/section>(?=<section class="panel wellness-summary")/g,'');
+// The part of the Wellness tab that waits, cut out by its markup: Garmin's cycle panel (garmin-ui.js
+// renderCyclePanel, after the partner wording check). i18n-3-5: the Recap wrapper around the measurement
+// grid (recap-ui.js signalGridView) is converted, so its cut-out is gone.
+export const laterParts3=html=>html.replace(/<section class="panel garmin-cycle" id="wellness-cycle"[\s\S]*?<\/section>(?=<section class="panel wellness-summary")/g,'');
 // A plan's measurement grid on its own: Recap's period model, drawn by metricPeriodView.
 const grid=(data,{period='week',anchor='',now=SIGNALS_NOW}={})=>metricPeriodView(data,recap(withEffectiveWeights(data),{period,anchor,now}).period).html;
 export function convertedPages3(i18n) {
@@ -502,5 +501,67 @@ export async function runtimeTexts4(i18n) {
   await toggleHistory(root,button,options);said.push(button.textContent);
   data.change_history={events:[],next_cursor:'5:b',first_page:0};expanded='false';
   try{await toggleHistory(root,button,options);}catch(error){said.push(error.message);}
+  return said.map(text=>`<p>${e(text)}</p>`).join('');
+}
+
+// i18n-3-5: Recap, the coach view and the planner dialogs.
+import { renderRecapPicker, signalGridView } from '../public/lib/recap-ui.js';
+import { banner, coverDialog, coverView, detail, medicationDialog, moveDialog, neutral, planDialog, planningDialog, readOnlyMarkup, switchConfirmation, taxonomyDialog, viewedRole } from '../public/lib/coach-view.js';
+import { noteDialog } from '../public/lib/coach-notes.js';
+import { dateRow, draftPlot, draftPlotMarkup, renderDraftCurve, renderMoveForm, renderNextDoses, renderPlanEditor, renderSaveNotice, stepRow, syncDoseRows, withSaveNotice } from '../public/lib/planner-ui.js';
+// Recap and the coach's entry details show a zone by its tz database name (Europe/Copenhagen), as stored.
+export const zoneNames=()=>[...new Set([logsFixture(),appetiteFixture(),signalsFixture('body')].map(data=>data.settings.timezone))];
+const COACHED={id:'coach:x',role:'planning',shared_name:'Κάπα',coach_rename:'Λάμδα',picker_code:'K4P8',link_version:1,subject_revision:1};
+// A plan with a skipped dose, a dose moved to the next day and one moved within its day.
+function movesFixture() {
+  const data=logsFixture(),plan=data.plans[0];
+  data.occurrence_overrides=[{plan_id:plan.id,original_date:'2030-03-22',status:'skipped',scheduled_at:null},{plan_id:plan.id,original_date:'2030-03-29',status:'planned',scheduled_at:'2030-03-30T16:00:00.000Z',moved:1},{plan_id:plan.id,original_date:'2030-04-05',status:'planned',scheduled_at:'2030-04-05T08:00:00.000Z',moved:1}];
+  return data;
+}
+export function convertedPages5(i18n) {
+  const language=data=>({...data,i18n,settings:{...data.settings,...(i18n?{locale:i18n.locale}:{})}});
+  const now=FIXTURE_NOW,DAY=86400000,rated=language(appetiteFixture()),empty={...rated,jabs:[],plans:[],weights:[],side_effects:[],check_ins:[],feelings:[],daily_appetite:[]};
+  const effects={...rated,effect_types:[...rated.effect_types,{id:'effect-own',name:'Ζήτα',active:1,builtin:0}],
+    side_effects:[...rated.side_effects,{id:'own-1',occurred_at:'2030-03-12T10:00:00.000Z',effect_id:'effect-own',type:'Ζήτα',severity:null},{id:'old-1',occurred_at:'2030-03-11T10:00:00.000Z',effect_id:null,type:'Ήτα',severity:2}]};
+  const weight=rated.weights.at(-1),weights=[[weight],[{...weight,id:'a',occurred_at:'2030-03-14T07:00:00.000Z',date_only:0},{...weight,id:'b',occurred_at:'2030-03-14T10:50:00.000Z',date_only:0}],
+    [{...weight,id:'c',date_only:1,entry_date:'2030-03-13',occurred_at:'2030-03-12T23:00:00.000Z'},{...weight,id:'d',date_only:1,entry_date:'2030-03-13',occurred_at:'2030-03-12T23:00:00.000Z'}]];
+  const periods=[['week',''],['month',''],['week','2030-03-11'],['week','2030-03-04'],['week','2030-02-18'],['month','2030-03-01'],['month','2030-02-01'],['month','2029-12-01']];
+  const coached=language({...appetiteFixture(),view_context:COACHED,coach_notes:[{plan_id:'synthetic-plan',original_date:null,text:'Σημείωση',attribution:'Κάπα',occurred_at:now}]});
+  const custom={...coached,substances:[...coached.substances,{id:'custom-x',name:'Ξι',custom:true,route:'Injection',halfLife:30,tmax:3,F:.7,source:'Πηγή'}]};
+  const moves=language(movesFixture()),plan=moves.plans[0],changed={...plan,interval_days:10},asCoach={...moves,view_context:COACHED};
+  const gap={...moves,occurrence_overrides:[],plans:[{...plan,start_date:'2030-03-31',local_time:'02:30'}]},oral=language(oralFixture());
+  const notice=removed=>renderSaveNotice(moves,removed,now),overrides=moves.occurrence_overrides,plot=draftPlot(moves,changed,{now,chartWidth:500,oldId:plan.id});
+  return withoutPartnerLines({
+    'Recap':periods.map(([period,anchor])=>renderRecap(rated,{period,anchor,now})).join('')+renderRecap({...rated,view_context:COACHED},{now})+renderRecap(empty,{now})
+      +['week','month'].map(period=>renderRecap(effects,{period,now})).join('')+weights.map(rows=>renderRecap({...rated,weights:rows},{now})).join('')
+      +['week','month'].map(period=>renderRecap(language(signalsFixture('recap-week')),{period,now:SIGNALS_NOW})).join(''),
+    'Recap picker':[['week','calendar'],['week','months'],['week','years'],['month','months'],['month','years']].map(([period,view])=>renderRecapPicker(rated,{period,now,view})).join('')+renderRecapPicker(empty,{now}),
+    'Recap grid on Wellness':['body','recap-week'].flatMap(kind=>['week','month'].map(period=>signalGridView(language(signalsFixture(kind)),{period,now:SIGNALS_NOW}).html)).join(''),
+    'Coach view':[COACHED,{...COACHED,role:'watch',coach_rename:null}].map(context=>banner(context,i18n)+p([e(viewedRole(context,i18n))])).join('')
+      +['loading','unavailable','unknown','connect'].map(state=>neutral(state,i18n)).join('')+coverView(true,i18n)+coverDialog(true,false,i18n)
+      +switchConfirmation('Μ','Ν',i18n)+readOnlyMarkup('<button type="button" data-quick-weight="true">Μ</button>',false,i18n),
+    'Coach dialogs':planningDialog(coached,noteDialog(coached,'plan','synthetic-plan'))+planningDialog(coached,noteDialog(coached,'occurrence','synthetic-plan:2030-03-15',{action:'skip'}))+noteDialog(coached,'occurrence','synthetic-plan:2030-03-15')
+      +[{},{id:'synthetic-plan'},{id:'synthetic-plan',replace:true}].map(editor=>planDialog(coached,editor,{now})).join('')+moveDialog(coached,occurrences(coached,now,now+20*DAY)[0])
+      +medicationDialog(coached,'')+medicationDialog(custom,'custom-x')+taxonomyDialog(coached,'sites')+taxonomyDialog(coached,'effects'),
+    // A dose with other supplies used (otherSuppliesFixture), then each kind of entry.
+    'Coach details':detail(language({...otherSuppliesFixture(),view_context:COACHED}),'jab',otherSuppliesFixture().jabs[0].id)+[['jab',coached.jabs[0].id],['weight',coached.weights[0].id],['weight','round4-date-only'],['effect',coached.side_effects[0].id],['vial','synthetic-pen'],['vial','synthetic-empty'],['checkin','current'],['checkin','legacy:2030-03-14'],['day','2030-03-14'],['other','x']].map(([kind,id])=>detail(coached,kind,id)).join(''),
+    'Plan editor':[{},{rule:'weekdays'},{rule:'single',date:'2030-03-20'},{plan},{plan,replace:true},{plan:{...plan,rule:'weekdays',weekdays:[1,4],end_date:'2030-06-01',max_count:12,steps:[{from_date:'2030-04-01',dose:1}]},draft:true}].map(options=>renderPlanEditor(moves,{now,...options})).join('')
+      +renderPlanEditor(asCoach,{plan,now})+dateRow('',i18n)+stepRow('2030-04-01','1','IU',{settings:moves.settings,now,i18n})+stepRow('','','mg',{i18n}),
+    'Next doses':[[plan,{}],[changed,{}],[plan,{replace:true}],[plan,{replace:true,fromDate:'2030-03-25'}],[{...plan,end_date:'2030-03-10'},{}],[{...plan,medication_id:'gone'},{}]].map(([p,options])=>renderNextDoses(moves,p,{now,oldId:plan.id,...options})).join('')
+      +renderNextDoses(gap,gap.plans[0],{now,oldId:plan.id})+renderNextDoses({...moves,occurrence_overrides:[]},{...plan,end_date:'2030-03-10'},{now,oldId:plan.id}),
+    'Plan save notice':[[overrides[0]],[overrides[1]],overrides.slice(0,2),overrides.slice(1),overrides].map(notice).join('')+withSaveNotice(renderPlanEditor(moves,{plan,now}),notice(overrides.slice(0,1))),
+    'Comparison chart':draftPlotMarkup(plot,now+3*DAY,i18n)+draftPlotMarkup(plot,now+20*DAY,i18n)+renderDraftCurve(moves,changed,{now,oldId:plan.id,chartWidth:500})
+      +renderDraftCurve(moves,plan,{now,oldId:plan.id,replace:true})+renderDraftCurve(oral,oral.plans.find(p=>p.id==='usage-plan'),{now}),
+    'Move dialog':occurrences(moves,now,now+30*DAY).slice(0,2).map(o=>renderMoveForm(moves,o)+renderMoveForm(asCoach,o)).join(''),
+  });
+}
+// The plan form's words at run time: its refusals and the dose rows' names as the dates change.
+export async function runtimeTexts5(i18n) {
+  const said=[],data={...logsFixture(),i18n,settings:{...logsFixture().settings,timezone:'Europe/Copenhagen',...(i18n?{locale:i18n.locale}:{})}},refused=run=>{try{run();}catch(error){said.push(error.message);}};
+  const PLAN={medication_id:'ozempic',rule:'interval',interval_days:'7',start_date:'2030-03-14',local_time:'17:00',dose:'1',fold:''};
+  // An amount whose two readings were not answered yet (decimal.js openAmount), then a time the clocks skip and one they repeat.
+  for(const fields of [{...PLAN,dose:'1,000 ?'},{...PLAN,start_date:'2030-03-31',local_time:'02:30'},{...PLAN,start_date:'2030-10-27',local_time:'02:30'}])refused(()=>readPlanFields(formData(fields),data.settings,data));
+  const field=value=>({value}),row=(start,date)=>({dataset:{doseRow:start?'start':''},querySelector:selector=>selector==='[name="step_date"]'?field(date):selector==='[data-dose-start]'?{set textContent(text){said.push(text);}}:{setAttribute:(name,text)=>said.push(text)}});
+  for(const start of ['2030-03-08',''])syncDoseRows({querySelectorAll:()=>[row(true),row(false,'2030-04-01'),row(false,'')],querySelector:()=>field(start)},{settings:data.settings,now:FIXTURE_NOW,unit:'IU',i18n});
   return said.map(text=>`<p>${e(text)}</p>`).join('');
 }
