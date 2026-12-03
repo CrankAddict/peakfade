@@ -12,8 +12,14 @@ import { RECAP_ROWS, effectKey } from './recap.js';
 import { signalContext, localDater, MIN_REASON, SDNN_RULE } from './wellness-signals.js';
 import { activePlans } from './planner-ui.js';
 import { i18nOf, entryEffect, siteName } from './i18n/labels.js';
+import { english } from './i18n/translator.js';
 
-export const REPORT_PERIODS=Object.freeze([['4w','Last 4 weeks'],['12w','Last 12 weeks'],['first','Since first dose'],['custom','Custom dates']]);
+// i18n-3-6: the words this module produces for the page come from the catalog (report.*), in the
+// translator of the loaded data. The period's code is what the code compares; its name is only shown.
+// REPORT_PERIODS keeps the English names for code and tests that name them.
+const PERIOD_KEYS=Object.freeze({'4w':'report.period.weeks4','12w':'report.period.weeks12',first:'report.period.first',custom:'report.period.custom'});
+export const REPORT_PERIODS=Object.freeze(Object.entries(PERIOD_KEYS).map(([key,text])=>[key,english.t(text)]));
+export const periodName=(key,{t}=english)=>Object.hasOwn(PERIOD_KEYS,key)?t(PERIOD_KEYS[key]):undefined;
 const PERIOD_DAYS=Object.freeze({'4w':28,'12w':84});
 export const REPORT_MAX_DAYS=3650,NAME_LENGTH=80,NOTE_LENGTH=400;
 // From this many days each mark on the timeline is one week instead of one day.
@@ -29,20 +35,20 @@ export function dayStart(day,zone){
 // Local calendar days in the person's time zone, both ends included, never past today.
 // asOf is the moment the report describes: now, or the last moment of an earlier period.
 export function reportPeriod(data,{period='4w',from='',to=''}={},now=Date.now()){
-  const zone=data.settings.timezone,today=localDate(now,zone),label=REPORT_PERIODS.find(([key])=>key===period)?.[1];
+  const zone=data.settings.timezone,today=localDate(now,zone),i18n=i18nOf(data),{t}=i18n,label=periodName(period,i18n);
   const problem=error=>({key:period,label,error});
-  if(!label)return problem('Choose a period.');
+  if(!Object.hasOwn(PERIOD_KEYS,period))return problem(t('report.error.period'));
   if(period==='custom'){
-    if(!validDate(from)||!validDate(to))return problem('Choose a From and a To date.');
-    if(from>to)return problem('Choose a From date on or before the To date.');
-    if(from>today)return problem('Choose a From date up to today.');
+    if(!validDate(from)||!validDate(to))return problem(t('report.error.dates'));
+    if(from>to)return problem(t('report.error.order'));
+    if(from>today)return problem(t('report.error.future'));
     if(to>today)to=today;
-    if(dateDistance(from,to)>=REPORT_MAX_DAYS)return problem('Choose a period of at most 10 years.');
+    if(dateDistance(from,to)>=REPORT_MAX_DAYS)return problem(t('report.error.tooLong'));
   }else{
     to=today;
     if(period==='first'){
       from=firstDoseDate((data.jabs??[]).filter(j=>Date.parse(j.occurred_at)<=now),zone);
-      if(!from)return problem('No doses logged yet.');
+      if(!from)return problem(t('report.error.noDoses'));
       const earliest=addDays(today,1-REPORT_MAX_DAYS);if(from<earliest)from=earliest;
     }else from=addDays(today,1-PERIOD_DAYS[period]);
   }
@@ -177,7 +183,7 @@ function effectsModel(data,period,meds,dateOf){
     const at=Date.parse(entry.occurred_at);if(!Number.isFinite(at)||at>period.asOf)continue;
     const day=dateOf(at);if(day<period.from||day>period.to)continue;
     const key=effectKey(entry);
-    if(!list.has(key))list.set(key,{key,label:entryEffect(data,entry)??'Side effect',days:new Map(),after:new Map()});
+    if(!list.has(key))list.set(key,{key,label:entryEffect(data,entry)??i18nOf(data).t('report.entry.sideEffect'),days:new Map(),after:new Map()});
     const row=list.get(key),severity=[1,2,3].includes(entry.severity)?entry.severity:0;
     row.days.set(day,Math.max(row.days.get(day)??0,severity));
     for(const a of attributeEffect(entry,jabs,period.zone)){
@@ -244,17 +250,18 @@ function weightModel(data,period){
     sources:[...days.map(day=>byDay.get(day)),facts.first,facts.last,facts.anchor].filter(Boolean)};
 }
 function notesModel(data,period,meds,dateOf){
-  const keys=new Set(meds.map(m=>m.key)),rows=[],add=(day,at,title,text,dose={})=>{if(text?.trim()&&day>=period.from&&day<=period.to&&(at==null||at<=period.asOf))rows.push({day,at,title,text,...dose});};
+  const keys=new Set(meds.map(m=>m.key)),rows=[],{t}=i18nOf(data),add=(day,at,title,text,dose={})=>{if(text?.trim()&&day>=period.from&&day<=period.to&&(at==null||at<=period.asOf))rows.push({day,at,title,text,...dose});};
   // A dose's note names its amount and site, which its grouped line only counts.
-  for(const jab of data.jabs??[]){const at=Date.parse(jab.occurred_at);if(Number.isFinite(at)&&keys.has(substanceOf(jab)))add(dateOf(at),at,choiceName(data,medicationOf(jab))??'Dose',jab.notes,{dose:jab.dose,unit:medicationUnit(data,jab),...doseSite(data,jab)});}
-  for(const w of data.weights??[])add(weightDate(w,period.zone),w.date_only?null:Date.parse(w.occurred_at),'Weight',w.notes);
-  for(const entry of data.side_effects??[]){const at=Date.parse(entry.occurred_at);if(Number.isFinite(at))add(dateOf(at),at,entryEffect(data,entry)??'Side effect',entry.notes);}
+  for(const jab of data.jabs??[]){const at=Date.parse(jab.occurred_at);if(Number.isFinite(at)&&keys.has(substanceOf(jab)))add(dateOf(at),at,choiceName(data,medicationOf(jab))??t('report.entry.dose'),jab.notes,{dose:jab.dose,unit:medicationUnit(data,jab),...doseSite(data,jab)});}
+  for(const w of data.weights??[])add(weightDate(w,period.zone),w.date_only?null:Date.parse(w.occurred_at),t('report.entry.weight'),w.notes);
+  for(const entry of data.side_effects??[]){const at=Date.parse(entry.occurred_at);if(Number.isFinite(at))add(dateOf(at),at,entryEffect(data,entry)??t('report.entry.sideEffect'),entry.notes);}
   return rows.sort((a,b)=>a.day.localeCompare(b.day)||(a.at??0)-(b.at??0)||a.title.localeCompare(b.title));
 }
 // Everything one report shows. A part without data in the period is null or empty.
 export function reportModel(data,options={},now=Date.now()){
-  const period=reportPeriod(data,options,now);
-  if(period.error)return {period,error:period.error,choices:[]};
+  const period=reportPeriod(data,options,now),i18n=i18nOf(data);
+  // A refusal carries the translator too, so the page around it speaks the viewer's language.
+  if(period.error)return {period,error:period.error,choices:[],i18n};
   data=withEffectiveWeights(data);
   const dateOf=localDater(period.zone),inPeriod=day=>day>=period.from&&day<=period.to;
   const doses=(data.jabs??[]).map(jab=>({jab,at:Date.parse(jab.occurred_at),key:substanceOf(jab)})).filter(d=>d.key&&Number.isFinite(d.at)&&d.at<=period.asOf)
@@ -265,7 +272,7 @@ export function reportModel(data,options={},now=Date.now()){
   const keys=[...new Set([...taken,...planned].map(row=>row.key))].filter(Boolean);
   const label=key=>{
     const names=[...new Set([...taken,...planned].filter(row=>row.key===key).map(row=>choiceName(data,row.medication_id)).filter(Boolean))];
-    return names.length===1?names[0]:data.substances?.find(s=>s.id===key)?.name??names[0]??'Medicine';
+    return names.length===1?names[0]:data.substances?.find(s=>s.id===key)?.name??names[0]??i18n.t('report.entry.medicine');
   };
   const excluded=options.excluded??new Set(),choices=keys.map(key=>({key,label:label(key),selected:!excluded.has(key)})).sort((a,b)=>a.label.localeCompare(b.label,'en'));
   const upcoming=period.current?occurrences(data,now,now+UPCOMING_DAYS*DAY).filter(o=>o.status==='planned'&&o.at!=null&&o.at>=now):[];
@@ -281,7 +288,7 @@ export function reportModel(data,options={},now=Date.now()){
   const count=kind=>rows.filter(row=>row.kind===kind).length;
   const weight=weightModel(data,period),body=bodyModel(data,period),effects=effectsModel(data,period,meds,dateOf),feelings=feelingsModel(data,period);
   const levels=meds.map(med=>levelModel(med,period)).filter(Boolean),notes=options.notes?notesModel(data,period,meds,dateOf):[];
-  return {period,error:'',i18n:i18nOf(data),choices,meds,rows,groups:doseGroups(data,period,meds,rows),counts:{taken:count('taken'),skipped:count('skipped'),missed:count('missed'),moved:rows.filter(row=>row.kind==='moved'||row.kind==='taken'&&row.movedFrom).length},
+  return {period,error:'',i18n,choices,meds,rows,groups:doseGroups(data,period,meds,rows),counts:{taken:count('taken'),skipped:count('skipped'),missed:count('missed'),moved:rows.filter(row=>row.kind==='moved'||row.kind==='taken'&&row.movedFrom).length},
     steps:meds.flatMap(m=>m.steps.filter(step=>step.inPeriod)),levels,weight,effects,feelings,body,notes,
     sources:[...(weight?.sources??[]),...(body?.sources??[])],empty:!rows.length&&!weight&&!effects&&!feelings.length&&!body};
 }

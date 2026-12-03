@@ -45,7 +45,7 @@ function openAndClose(html,{total,id,label}){
 }
 
 test('Wellness text 1: shell version and the shared disclosure are unchanged apart from the version bump',()=>{
-  assert.equal(SHELL_VERSION,'i18n-3-5');
+  assert.equal(SHELL_VERSION,'i18n-3-6');
   assert.equal(listRemainder('sample-more',7,'<p>rest</p>'),'<div class="list-remainder" id="sample-more" hidden><p>rest</p></div><button type="button" class="disclosure-toggle" data-list-toggle="7" aria-controls="sample-more" aria-expanded="false">Show all 7</button>');
   assert.match(read('../public/app.js'),/if\(button\.hasAttribute\('data-list-toggle'\)\)\{event\.preventDefault\(\);logsController\.toggleList\(root,button\);return;\}/,'every list button uses the shared toggle');
   // The Wellness-only relabel is gone, with no option left behind for it.

@@ -61,7 +61,7 @@ export const supplies=i18n=>{const data={...oralFixture(),i18n};data.vials=[...d
 export const partialSleep=i18n=>{const data={...signalsFixture(),i18n};data.daily_metric_values=data.daily_metric_values.filter(row=>row.id!=='2026-11-12-sleep_hours');return data;};
 export const report=(data,i18n,now=REPORT_NOW)=>{const state={...newReportState(),period:'12w',notes:true},shown={...data,i18n};return renderReport(shown,state,{now,model:reportModel(shown,state,now)});};
 export function mixedPages(i18n) {
-  const oral={...oralFixture(),i18n},ratings={...appetiteFixture(),i18n},phases=phaseDaysFixture(),plan={...oral.plans[0],rule:'single',dates:['2030-03-15']};
+  const oral={...oralFixture(),i18n},ratings={...appetiteFixture(),i18n},phases=phaseDaysFixture();
   return {
     'Supplies':renderVials(supplies(i18n),{now:FIXTURE_NOW}),
     'Doses':renderJabs(oral,{now:FIXTURE_NOW}),
@@ -72,7 +72,7 @@ export function mixedPages(i18n) {
     'Phases':renderPhases({...phases.data,i18n},phases.times[0]),
     // i18n-3-5: Recap is converted whole (convertedPages5), so it is no longer a mixed page.
     'Day':renderDayView(ratings,'2030-03-10',{now:FIXTURE_NOW})+renderDayView(partialSleep(i18n),'2026-11-17',{now:SIGNALS_NOW}),
-    'Report':report(reportFixture('two'),i18n)+report(stressFixture(),i18n)+p([1,10].map(days=>scheduleText({...oral.plans[0],interval_days:days},oral.settings,i18n)))+p([scheduleText(plan,oral.settings,i18n)]),
+    // i18n-3-6: the report is converted whole (convertedPages6), so it is no longer a mixed page.
     'Reminders':renderReminders({...reminderFixture('devices-off-several'),i18n},{now:FIXTURE_NOW}),
     'Plan save notice':p([saveNoticeText(oral,[{plan_id:oral.plans[0].id,original_date:'2030-03-20',status:'skipped'}],FIXTURE_NOW)]),
     // i18n-3-4: the change history is converted whole (convertedPages4), so it is no longer a mixed page.
@@ -564,4 +564,76 @@ export async function runtimeTexts5(i18n) {
   const field=value=>({value}),row=(start,date)=>({dataset:{doseRow:start?'start':''},querySelector:selector=>selector==='[name="step_date"]'?field(date):selector==='[data-dose-start]'?{set textContent(text){said.push(text);}}:{setAttribute:(name,text)=>said.push(text)}});
   for(const start of ['2030-03-08',''])syncDoseRows({querySelectorAll:()=>[row(true),row(false,'2030-04-01'),row(false,'')],querySelector:()=>field(start)},{settings:data.settings,now:FIXTURE_NOW,unit:'IU',i18n});
   return said.map(text=>`<p>${e(text)}</p>`).join('');
+}
+
+// i18n-3-6: the report (report-ui.js, and the words report.js produces). Its page is one markup that CSS shows in
+// part: the options, and the sheet with its timeline drawn for a wide screen, for print (A4 and US Letter, or one
+// graph per row group) and for a phone. Each state below is made-up data for some branch of its words.
+import { bindReport, renderReportSheet, reportSettings, reportTitle } from '../public/lib/report-ui.js';
+import { at as reportAt, reportDose, REPORT_ZONE } from '../scripts/report-fixtures.mjs';
+const REPORT_AWAY='America/New_York';
+function reportStates() {
+  const full=()=>reportFixture('full'),extra=(day,time,values)=>reportDose(day,time,1,null,{id:`extra-${day}-${time}`,...values});
+  // Entries without their names: a dose of a brand no longer listed (with a note), a dose of an own medicine that
+  // is gone, and a side effect saved without a name (with a note). Also weigh-ins only from 20 Sep (the first
+  // amount has none), a chosen start, a dose without a site, and plans with their own zone, weekdays, an end, a
+  // number of doses and a later revision.
+  const odd=full();
+  odd.jabs=[...odd.jabs.map(j=>j.id==='dose-2026-11-28'?{...j,site_id:null}:j),extra('2026-11-25','09:00',{brand_id:'gone-brand',notes:'Σημείωση'}),extra('2026-11-26','09:00',{substance_id:null,brand_id:null,custom_id:'gone-medicine'})];
+  // Vomiting on 13 days in a row after the dose of 7 Nov (the next one was skipped): more than 8 days after a dose.
+  const vomiting=Array.from({length:13},(_,i)=>({id:`vomiting-${i}`,occurred_at:reportAt(`2026-11-${String(8+i).padStart(2,'0')}`,'15:00'),timezone:REPORT_ZONE,effect_id:'effect-2',type:'Vomiting',severity:2,notes:''}));
+  odd.side_effects=[...odd.side_effects,...vomiting,{id:'unnamed',occurred_at:reportAt('2026-11-26','12:00'),timezone:REPORT_ZONE,effect_id:null,type:null,severity:1,notes:'Χωρίς όνομα'}];
+  // The report reads weights again from raw_weights, so a changed list drops them.
+  odd.weights=odd.weights.filter(w=>w.occurred_at>='2026-09-20');odd.raw_weights=undefined;odd.settings={...odd.settings,weight_change_start:'2026-09-01'};
+  const plan={...odd.plans[0],id:'plan-away',medication_id:'mounjaro',substance_id:'tirzepatide',rule:'weekdays',interval_days:null,weekdays:[1,4],local_time:'08:00',timezone:REPORT_AWAY,start_date:'2026-11-02',end_date:'2027-03-01',max_count:30,dose:2.5,steps:[],valid_until_at:'2027-06-01T12:00:00.000Z'};
+  odd.plans=[...odd.plans,plan,{...plan,id:'plan-later',rule:'interval',interval_days:14,weekdays:[],timezone:REPORT_ZONE,start_date:'2026-12-14',end_date:null,max_count:null,valid_from_at:'2026-12-14T07:00:00.000Z',valid_until_at:null}];
+  // A dose moved ahead (planned for 28 Nov, now on 1 Dec), as report.test.mjs draws it.
+  const ahead=full();ahead.jabs=ahead.jabs.filter(j=>j.id!=='dose-2026-11-28');ahead.occurrence_overrides=[...ahead.occurrence_overrides.filter(o=>o.original_date!=='2026-11-28'),{plan_id:'plan-ozempic',original_date:'2026-11-28',scheduled_at:reportAt('2026-12-01','09:10'),status:'planned',logged_jab_id:null}];
+  // Two tablets a day, every day or every other day.
+  const twice=every=>{const d=reportFixture('two');d.jabs=[...d.jabs,...d.jabs.filter(j=>j.id.startsWith('tablet-')&&Number(j.id.slice(-2))%every===0).map(j=>({...j,id:j.id+'-pm',occurred_at:reportAt(j.id.slice(7),'19:30')}))];return d;};
+  // Body values on two days only (no 7-day normal), HRV as SDNN on even days (two HRV lanes), and one weigh-in.
+  const short={...full(),wellness_values:full().wellness_values.filter(row=>row.local_date>='2026-11-29')};
+  const sdnn={...full(),wellness_values:full().wellness_values.map(row=>row.metric==='hrv'&&Number(row.local_date.slice(-2))%2===0?{...row,hrv_type:'SDNN'}:row)};
+  const single={...full(),weights:full().weights.slice(0,1),raw_weights:undefined},fromWeighIn=full();fromWeighIn.settings={...fromWeighIn.settings,weight_change_start:'first_weigh_in'};
+  return {odd,ahead,daily:twice(1),alternate:twice(2),short,sdnn,single,fromWeighIn};
+}
+// The report's refusals: a period it does not know, custom dates missing, reversed, in the future or too far apart.
+const REFUSALS=[{period:'year'},{period:'custom',from:'',to:''},{period:'custom',from:'2026-11-30',to:'2026-11-29'},{period:'custom',from:'2026-12-01',to:'2026-12-02'},{period:'custom',from:'2010-01-01',to:'2026-11-30'}];
+// What the report pages show as typed or stored: the fixtures' names, notes, sources and zones (typedTexts), and the
+// place name of a plan's own zone. Data, as on the other converted pages. The timeline wraps a long medicine or side
+// effect name over two lines at a space and cuts a line to fit ("Testosterone ena…"), so those lines are data too.
+const cutForms=text=>[...text].slice(1,-1).map((_,i)=>[...text].slice(0,i+2).join('').trimEnd()+'…');
+const lineForms=name=>{const words=name.split(' ');return [name,...words.slice(1).flatMap((_,i)=>[words.slice(0,i+1).join(' '),words.slice(i+1).join(' ')])].flatMap(line=>[line,...cutForms(line)]);};
+export const reportTexts=()=>{
+  const states=[...['full','two','sparse','year','empty'].map(kind=>reportFixture(kind)),stressFixture(),...Object.values(reportStates())];
+  const names=states.flatMap(data=>[...(data.choices??[]).map(m=>m.name),...(data.substances??[]).map(s=>s.name),...(data.effect_types??[]).filter(type=>!type.builtin).map(type=>type.name)]);
+  return [...new Set([...states.flatMap(typedTexts),...names.flatMap(name=>[name,keepMg(name)]).flatMap(lineForms),readableZone(REPORT_AWAY)])];
+};
+export function convertedPages6(i18n) {
+  const language=data=>({...data,i18n,settings:{...data.settings,...(i18n?{locale:i18n.locale}:{})}});
+  // The page, and its title as the app sets it.
+  const shown=(data,values={},now=REPORT_NOW)=>{const state={...newReportState(),...values},d=language(data),model=reportModel(d,state,now);return renderReport(d,state,{now,model})+p([e(reportTitle(model,d.settings.locale))]);};
+  const s=reportStates(),full=reportFixture('full'),settings=language(full).settings,plan=full.plans[0];
+  // A level without its share of the latest peak: the sheet's own branch for it, which no logged dose reaches
+  // (a peak of 0 needs doses of 0, which the level engine refuses).
+  const noPeak=(()=>{const state=newReportState(),d=language(full),model=reportModel(d,state,REPORT_NOW);return renderReportSheet(d,{...model,levels:model.levels.map(level=>({...level,percent:null}))},state,{now:REPORT_NOW});})();
+  const schedules=[{interval_days:1},{interval_days:10},{rule:'single',dates:['2026-12-01']},{rule:'single',dates:['2026-12-01','2026-12-02']},{rule:'weekdays',weekdays:[0,4,1]},{timezone:REPORT_AWAY}].map(values=>e(scheduleText({...plan,...values},settings,i18n)));
+  return withoutPartnerLines({
+    'Report':shown(full)+shown(full,{period:'12w',notes:true,name:'Άννα',note:'Πρώτη γραμμή\nΔεύτερη γραμμή',origin:'recap'})+shown(full,{period:'first',origin:'plan'})+shown(reportFixture('two')),
+    'Report, heavy data':shown(stressFixture(),{period:'first',notes:true})+shown(reportFixture('year'),{period:'first',notes:true}),
+    'Report, little data and refusals':shown(reportFixture('sparse'))+shown(reportFixture('empty'))+shown(reportFixture('empty'),{period:'first'})+REFUSALS.map(values=>shown(full,values)).join(''),
+    'Report, states':shown(s.odd,{period:'first',notes:true})+shown(s.ahead)+shown(s.daily)+shown(s.alternate)+shown(s.short)+shown(s.sdnn,{period:'12w'})+shown(s.single)
+      +shown(full,{period:'custom',from:'2026-10-26',to:'2026-11-10'})+shown(s.fromWeighIn,{period:'custom',from:'2026-09-01',to:'2026-10-30'})+shown(full,{period:'custom',from:'2026-11-15',to:'2026-11-22'})+noPeak+p(schedules),
+    'Report settings':reportSettings(i18n),
+  });
+}
+// The report's words at run time: the page title and the refusal as the options change (bindReport).
+export async function runtimeTexts6(i18n) {
+  const said=[],full=reportFixture('full'),data={...full,i18n,settings:{...full.settings,...(i18n?{locale:i18n.locale}:{})}},listeners={},nodes=new Map();
+  const node=selector=>{if(!nodes.has(selector))nodes.set(selector,{outerHTML:'',innerHTML:'',textContent:'',value:'',hidden:false,disabled:false,querySelector:()=>({textContent:''})});return nodes.get(selector);};
+  const page={querySelector:node,addEventListener:(type,run)=>{listeners[type]=run;}};
+  bindReport({querySelector:selector=>selector==='.report-page'?page:null},{data,state:newReportState(),now:()=>REPORT_NOW,print(){},retitle:text=>said.push(e(text))});
+  const change=(field,value)=>{listeners.change({target:{dataset:{reportField:field},value,checked:true}});said.push(e(node('[data-report-error]').textContent),node('[data-report-medicines]').innerHTML);};
+  for(const [field,value] of [['period','12w'],['period','custom'],['from',''],['from','2026-12-01'],['period','year']])change(field,value);
+  return said.map(text=>`<p>${text}</p>`).join('');
 }

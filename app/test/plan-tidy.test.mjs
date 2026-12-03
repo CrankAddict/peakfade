@@ -42,7 +42,7 @@ const FRIDAY = NOW + DAY, SATURDAY = Date.parse('2030-03-16T09:00:00Z'), NEXT_TH
 const MOVE = {action:'move', date:'2030-03-16', time:'09:00'};
 test('398a: the example dates fall on the weekdays named', () => {
   for (const [date, day] of [['2030-03-14', 4], ['2030-03-15', 5], ['2030-03-16', 6], ['2025-11-27', 4], ['2025-11-28', 5], ['2025-11-29', 6], ['2025-12-04', 4], ['2025-12-05', 5], ['2025-12-11', 4]]) assert.equal(new Date(date).getUTCDay(), day, date);
-  assert.equal(SHELL_VERSION, 'i18n-3-5');
+  assert.equal(SHELL_VERSION, 'i18n-3-6');
 });
 
 async function keptFixture(t) {

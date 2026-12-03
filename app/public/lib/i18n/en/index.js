@@ -6,6 +6,7 @@ import { ERRORS } from './errors.js';
 import { LOGBOOK } from './logbook.js';
 import { OVERVIEW } from './overview.js';
 import { PLAN } from './plan.js';
+import { REPORT } from './report.js';
 import { SHELL } from './shell.js';
 import { SETTINGS } from './settings.js';
 import { MEDICINES } from './medicines.js';
@@ -14,4 +15,4 @@ import { WELLNESS } from './wellness.js';
 
 // English: the source language and every other language's fallback. A key starts with its
 // file's area and names the meaning, so editing the text never changes the key.
-export const EN=Object.freeze({...CHART,...COACH,...COMMON,...COUNTS,...ERRORS,...LOGBOOK,...OVERVIEW,...PLAN,...SHELL,...SETTINGS,...MEDICINES,...VALUES,...WELLNESS});
+export const EN=Object.freeze({...CHART,...COACH,...COMMON,...COUNTS,...ERRORS,...LOGBOOK,...OVERVIEW,...PLAN,...REPORT,...SHELL,...SETTINGS,...MEDICINES,...VALUES,...WELLNESS});

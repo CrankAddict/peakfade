@@ -196,7 +196,7 @@ export function settingsView(data,{tab='general',now=Date.now(),sitesOpen=false,
     reminders:renderReminders(data,{now}),
     medicines:renderMedicinesAndLists(data,{sitesOpen,effectsOpen,renamingEffect,sources:settingsSources(i18n),extra,locale,i18n}),
     connections:owner?(data.reviewer_demo?'<section class="panel"><h2>Garmin and Intervals.icu</h2><p>Device connections are unavailable in the demo account.</p></section>':renderGarminSettings(data,{now,ui:data.garmin_ui,i18n})+renderIntervalsSettings(data,{now,ui:data.intervals_ui}))+renderMetricSettings(data,{now})+(data.api_enabled===true?renderKeySettings(data.api_keys,data.settings,{now,garmin:data.garmin_enabled===true}):'')+renderCoachSettings(data.coaching,data.settings,{now,apiEnabled:data.api_enabled===true}):'',
-    report:owner?reportSettings():'',
+    report:owner?reportSettings(i18n):'',
     account:renderAccountEmail(data,{now})+(owner?exportSettings(data.consent,{garmin:data.garmin_enabled===true&&(data.metric_sources??[]).some(s=>s.id==='garmin'),i18n})+'<section class="panel settings-support"><h2>Support</h2><p>Send questions and ideas through our <a href="#support">Support page</a>.</p></section>':''),
   };
   const tabs=settingsTabs(i18n).filter(([id])=>parts[id]),shown=tabs.some(([id])=>id===tab)?tab:tabs[0]?.[0]??null;

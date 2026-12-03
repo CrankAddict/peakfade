@@ -1,7 +1,6 @@
 // Counted words: tn picks the form. Each stands inside a sentence its own area converts later.
 export const COUNTS=Object.freeze({
   'counts.checkIn':Object.freeze({one:'{count} check-in',other:'{count} check-ins'}),
-  'counts.chosenDate':Object.freeze({one:'{count} chosen date',other:'{count} chosen dates'}),
   'counts.cycle':Object.freeze({one:'{count} cycle',other:'{count} cycles'}),
   'counts.day':Object.freeze({one:'{count} day',other:'{count} days'}),
   'counts.dayOfValues':Object.freeze({one:'{count} day of sleep, HRV and resting heart rate',other:'{count} days of sleep, HRV and resting heart rate'}),
@@ -10,7 +9,6 @@ export const COUNTS=Object.freeze({
   'counts.everyDays':Object.freeze({one:'Every day',other:'Every {count} days'}),
   'counts.loggedDose':Object.freeze({one:'{count} logged dose',other:'{count} logged doses'}),
   'counts.matchingEntry':Object.freeze({one:'{count} matching entry',other:'{count} matching entries'}),
-  'counts.moreSideEffect':Object.freeze({one:'{count} more side effect',other:'{count} more side effects'}),
   'counts.nightWithoutValue':Object.freeze({one:'{count} of the 7 recent nights has no usable value.',other:'{count} of the 7 recent nights have no usable value.'}),
   'counts.otherDevice':Object.freeze({one:'Your other device still gets push.',other:'Your other devices still get push.'}),
   'counts.periodDay':Object.freeze({one:'period {count} day',other:'period {count} days'}),
