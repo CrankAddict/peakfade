@@ -1,5 +1,22 @@
 // Words used in more than one area.
+// i18n-3-7: the amount question under a typed amount, and the amount fields' messages (amount-field.js).
 export const COMMON=Object.freeze({
+  'common.amount.bpm':'Enter a value from 1 to 300 bpm.',
+  'common.amount.didYouMean':'Did you mean {amount}?',
+  'common.amount.fraction':'Enter a number above 0 and up to 1.',
+  'common.amount.goalWeight':'Invalid goal weight (20 to 400 kg).',
+  'common.amount.height':'Invalid height (100 to 250 cm).',
+  'common.amount.inches':'Enter whole feet and inches from 0 to less than 12.',
+  'common.amount.ms':'Enter a value from 0 to 1000 ms.',
+  'common.amount.oneNumber':'Enter one number without thousands separators.',
+  'common.amount.oneNumberExample':'Enter one number without thousands separators, for example {example}.',
+  'common.amount.question':'Which amount did you mean?',
+  'common.amount.unit':'Enter an amount in {unit}.',
+  'common.amount.use':'Use {amount}',
+  'common.amount.useDecimal':'Use {amount} (decimal)',
+  'common.amount.using':'Using {amount}.',
+  'common.amount.weight':'Invalid weight (20 to 400 kg).',
+  'common.amount.whole':'Enter a whole number from {min} to {max}.',
   'common.archived':'Archived',
   'common.cancel':'Cancel',
   'common.closeDialog':'Close dialog',

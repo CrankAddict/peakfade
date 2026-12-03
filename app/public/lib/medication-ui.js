@@ -55,27 +55,32 @@ export function medicationPayload(fields,i18n=english) {
   if(custom&&!ROUTES.includes(fields.route??'Injection'))throw new Error(t('medicines.form.chooseRoute',{injection:routeLabel(ROUTES[0],i18n),byMouth:routeLabel(ROUTES[1],i18n)}));
   return {...(custom?{name:fields.name,route:fields.route??'Injection',...(fields.dose_unit===undefined?{}:{dose_unit:fields.dose_unit})}:{}),...pk};
 }
-export function renderMedicationDialog({staticOpen=false,query='',picked=null,locale}={}) {
-  return `<dialog id="medication-dialog"${staticOpen?' open class="static-dialog"':''} aria-labelledby="medication-title"><div class="dialog-heading"><h2 id="medication-title">Add your own medication</h2><button type="button" data-action="close" data-medication-close aria-label="Close medication dialog">×</button></div>${renderReferenceSearch({query,picked})}<form>${referenceMedicationFields(picked,locale)}<p class="fine">Time to peak must be less than about 1.44 times the half-life. Edit or delete your medicines in Settings.</p><p role="alert"></p><button class="primary" type="submit">Add medication</button></form></dialog>`;
+// i18n-3-7: the "Add your own medication" dialog of the medicine select, drawn and bound with the viewer's
+// translator (the loaded data's). Its title is the select's own link text, and its peak rule and button the
+// Settings form's words.
+export function renderMedicationDialog({staticOpen=false,query='',picked=null,locale,i18n=english}={}) {
+  const {th}=i18n;
+  return `<dialog id="medication-dialog"${staticOpen?' open class="static-dialog"':''} aria-labelledby="medication-title"><div class="dialog-heading"><h2 id="medication-title">${th('medicines.select.addOwn')}</h2><button type="button" data-action="close" data-medication-close aria-label="${th('medicines.dialog.close')}">×</button></div>${renderReferenceSearch({query,picked,i18n})}<form>${referenceMedicationFields(picked,locale,i18n)}<p class="fine">${th('medicines.custom.peakRule')} ${th('medicines.dialog.settings')}</p><p role="alert"></p><button class="primary" type="submit">${th('medicines.add.submit')}</button></form></dialog>`;
 }
 // Append a sibling dialog: never redraw or replace the caller's form.
 export function openMedicationDialog({data,select,dialogRoot,api,current=()=>true,onSelected=()=>{}}) {
   if(dialogRoot.querySelector('#medication-dialog'))return;
-  dialogRoot.insertAdjacentHTML('beforeend',renderMedicationDialog());
+  const i18n=i18nOf(data);
+  dialogRoot.insertAdjacentHTML('beforeend',renderMedicationDialog({i18n}));
   const dialog=dialogRoot.querySelector('#medication-dialog'),form=dialog.querySelector('form');
-  bindReferenceAdd(dialog,()=>dialog.open&&current());
+  bindReferenceAdd(dialog,()=>dialog.open&&current(),undefined,i18n);
   let savedId=null;
   dialog.addEventListener('close',()=>{dialog.remove();if(select.isConnected)select.focus();});
   dialog.querySelector('[data-medication-close]').onclick=()=>dialog.close();
   form.addEventListener('submit',async event=>{
     event.preventDefault();event.stopPropagation();const button=form.querySelector('[type="submit"]');button.disabled=true;
     try{
-      if(!savedId)savedId=(await api('medications','POST',medicationPayload(Object.fromEntries(new FormData(form))))).id;
+      if(!savedId)savedId=(await api('medications','POST',medicationPayload(Object.fromEntries(new FormData(form)),i18n))).id;
       const catalog=await api('medications');Object.assign(data,catalog);
       select.innerHTML=medicationOptions(data.choices,savedId,i18nOf(data));select.value=savedId;
       select.dispatchEvent(new Event('change',{bubbles:true}));select.dispatchEvent(new Event('input',{bubbles:true}));
       onSelected(savedId);dialog.close();
-    }catch(error){form.querySelector('[role="alert"]').textContent=error.message;button.textContent=savedId?'Load saved medication':'Add medication';button.disabled=false;}
+    }catch(error){form.querySelector('[role="alert"]').textContent=error.message;button.textContent=i18n.t(savedId?'medicines.dialog.loadSaved':'medicines.add.submit');button.disabled=false;}
   });
   dialog.showModal();
 }

@@ -309,13 +309,14 @@ test('467a no decimal input in the app fills a number without the device mark',(
   // Every decimal input there is; a new one must be added here and use the mark.
   assert.deepEqual(found.sort(),['lib/logs-ui.js ${unit===\'IU\'?\'total_iu\':\'total_mg\'}','lib/logs-ui.js goal_weight','lib/logs-ui.js height_cm','lib/logs-ui.js height_inches','lib/logs-ui.js mg_per_tablet','lib/logs-ui.js price','lib/logs-ui.js tablets_per_pack','lib/logs-ui.js total_ml','lib/logs-ui.js weight','lib/logs-ui.js weight',
     'lib/medication-ui.js F','lib/medication-ui.js halfLife','lib/medication-ui.js tmax','lib/planner-ui.js dose','lib/planner-ui.js step_dose','lib/render.js dose','lib/setup.js ${name}','lib/setup.js height_cm','lib/setup.js height_inches','lib/wellness.js value'].sort());
-  // The app's own calls pass no locale, so the mark is the device's.
-  for(const [file,call] of [['app.js','bindReferenceAdd(referenceAdd,live)'],['app.js','settingsView(data,{now:clock,tab:settingsRoute(location.hash)'],['app.js','coachView.medicationDialog(data,id)'],['lib/logs-controller.js','renderLogForm(kind,data,{item,quick,now:openedAt})'],['lib/wellness.js','renderWellnessForm(data,{metric,item})'],['lib/medication-ui.js',"insertAdjacentHTML('beforeend',renderMedicationDialog())"]])
+  // The app's own calls pass no locale, so the mark is the device's. i18n-3-7: the medication dialog gets the
+  // viewer's translator, and still no locale.
+  for(const [file,call] of [['app.js','bindReferenceAdd(referenceAdd,live)'],['app.js','settingsView(data,{now:clock,tab:settingsRoute(location.hash)'],['app.js','coachView.medicationDialog(data,id)'],['lib/logs-controller.js','renderLogForm(kind,data,{item,quick,now:openedAt})'],['lib/wellness.js','renderWellnessForm(data,{metric,item})'],['lib/medication-ui.js',"insertAdjacentHTML('beforeend',renderMedicationDialog({i18n}))"],['lib/medication-ui.js','bindReferenceAdd(dialog,()=>dialog.open&&current(),undefined,i18n)']])
     assert.ok(readFileSync(new URL(file,dir),'utf8').includes(call),call);
 });
 
 test('decimal-fields-1: the shell version; nothing under server/ names the mark',()=>{
-  assert.equal(SHELL_VERSION,'i18n-3-6');assert.equal(SHELL_PATHS.length,88);
+  assert.equal(SHELL_VERSION,'i18n-3-7');assert.equal(SHELL_PATHS.length,88);
   for(const path of ['decimal','logs-ui','medication-ui','planner-ui','reference-ui','settings-ui','coach-view','wellness','render'])assert.ok(SHELL_PATHS.includes(`/lib/${path}.js`),path);
   for(const name of readdirSync(new URL('../server/',import.meta.url),{recursive:true}).filter(n=>n.endsWith('.js')))assert.doesNotMatch(read('../server/'+name),/decimalMark|decimalText/,name);
 });

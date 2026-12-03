@@ -325,8 +325,9 @@ test('374a tidy-up: every dialog heading has a gap, a wrapping title and a 44 px
   let headings = 0;
   for (const file of sources) for (const [, inner] of read(file).matchAll(/class="dialog-heading">(?=<h2)([\s\S]*?)<\/div>/g)) {
     // i18n-3-1: a converted dialog names its close label by catalog key ("Close dialog"); i18n-3-5: also
-    // Recap's picker ("Close picker", logbook.recap.picker.closeLabel).
-    headings++; assert.match(inner, /^<h2\b[^>]*>[\s\S]*?<\/h2><button type="button" (?:data-action="close"(?: data-medication-close)?|data-mode-close) aria-label="(?:Close (?:dialog|picker|selector|medication dialog)|\$\{(?:i18nOf\(data\)\.)?th\('(?:common\.closeDialog|logbook\.recap\.picker\.closeLabel)'\)\})">×<\/button>$/, file);
+    // Recap's picker ("Close picker", logbook.recap.picker.closeLabel); i18n-3-7: also the medication dialog
+    // ("Close medication dialog", medicines.dialog.close).
+    headings++; assert.match(inner, /^<h2\b[^>]*>[\s\S]*?<\/h2><button type="button" (?:data-action="close"(?: data-medication-close)?|data-mode-close) aria-label="(?:Close (?:dialog|picker|selector|medication dialog)|\$\{(?:i18nOf\(data\)\.)?th\('(?:common\.closeDialog|logbook\.recap\.picker\.closeLabel|medicines\.dialog\.close)'\)\})">×<\/button>$/, file);
   }
   assert.ok(headings >= 18, String(headings));
 });

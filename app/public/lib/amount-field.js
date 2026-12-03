@@ -2,34 +2,38 @@ import { decimalMark, decimalText, filledAmounts, openAmount, plainNumber, twoRe
 import { amountWithUnit, escapeHTML as e } from './chart.js';
 import { unitToKg } from './logs.js';
 import { labelUnit, unitLabel } from './i18n/labels.js';
+import { english } from './i18n/translator.js';
 
 // Typed amounts (Daniel 60548, 60572, 60579): 5,000 and 5.000 can each mean five thousand or
 // five, whatever the device's own mark is. A newly typed or pasted amount that can mean two
 // things is asked about directly under its field, and nothing is saved until it is answered.
 // One document-level check covers every form, so a form's own submit handler never sees an
 // unanswered amount. Amounts the app fills in are never questioned while untouched.
-export const QUESTION='Which amount did you mean?';
+// i18n-3-7: the question, its answers and the fields' messages are the catalog's (common.amount.*), said
+// in the viewer's language; without a translator they are English. What a field accepts is unchanged.
+export const QUESTION=english.t('common.amount.question');
 export const PAUSE_MS=600;
 const ANNOUNCE_MS=100;
 const within=(min,max)=>value=>value>=min&&value<=max;
 const above0=max=>value=>value>0&&value<=max;
 const whole=(min,max)=>value=>Number.isInteger(value)&&value>=min&&value<=max;
-const weight=label=>({fits:(value,unit)=>{const kg=unitToKg(value,unit);return kg>=20&&kg<=400;},range:()=>`Invalid ${label} (20 to 400 kg).`});
-const count=(min,max)=>({fits:whole(min,max),range:()=>`Enter a whole number from ${min} to ${max}.`});
+const weight=key=>({fits:(value,unit)=>{const kg=unitToKg(value,unit);return kg>=20&&kg<=400;},range:(unit,{t}=english)=>t(key)});
+const count=(min,max)=>({fits:whole(min,max),range:(unit,{t}=english)=>t('common.amount.whole',{min,max})});
 // The field's own hard limits, as its validator and the server have them: {fits, range}.
-// range: the field's error when neither reading fits. unit: for a field that always has the same
-// one; any other field's is read from its label (labels.js labelUnit), never from the label's words.
+// range(unit, translator): the field's error when neither reading fits, English without a translator.
+// unit: for a field that always has the same one; any other field's is read from its label (labels.js
+// labelUnit), never from the label's words.
 export const AMOUNT_FIELDS=Object.freeze({
   dose:{fits:above0(1e6)},step_dose:{fits:above0(1e6)},
   total_mg:{fits:above0(1e5),unit:'mg'},total_iu:{fits:above0(1e5),unit:'IU'},total_ml:{fits:above0(1e3),unit:'mL'},
   mg_per_tablet:{fits:above0(1e5),unit:'mg'},tablets_per_pack:count(1,1e5),pieces:count(0,1e5),how_many:count(1,50),
   // At most 2 decimal places, so three digits after a mark can only be thousands.
   price:{fits:(value,unit,decimal)=>!decimal},
-  halfLife:{fits:within(.01,876000),unit:'hours'},tmax:{fits:value=>value>=.000001&&value<876000/Math.LN2,unit:'hours'},F:{fits:above0(1),range:()=>'Enter a number above 0 and up to 1.'},
-  weight:weight('weight'),current_weight:weight('weight'),goal_weight:weight('goal weight'),
-  height_cm:{fits:within(100,250),unit:'cm',range:()=>'Invalid height (100 to 250 cm).'},height_inches:{fits:value=>value>=0&&value<12,unit:'in',range:()=>'Enter whole feet and inches from 0 to less than 12.'},
+  halfLife:{fits:within(.01,876000),unit:'hours'},tmax:{fits:value=>value>=.000001&&value<876000/Math.LN2,unit:'hours'},F:{fits:above0(1),range:(unit,{t}=english)=>t('common.amount.fraction')},
+  weight:weight('common.amount.weight'),current_weight:weight('common.amount.weight'),goal_weight:weight('common.amount.goalWeight'),
+  height_cm:{fits:within(100,250),unit:'cm',range:(unit,{t}=english)=>t('common.amount.height')},height_inches:{fits:value=>value>=0&&value<12,unit:'in',range:(unit,{t}=english)=>t('common.amount.inches')},
   // Resting heart rate (bpm) and HRV (ms) share one field name.
-  value:{fits:(value,unit)=>(unit==='bpm'?whole(1,300):within(0,1000))(value),range:unit=>unit==='bpm'?'Enter a value from 1 to 300 bpm.':'Enter a value from 0 to 1000 ms.'},
+  value:{fits:(value,unit)=>(unit==='bpm'?whole(1,300):within(0,1000))(value),range:(unit,{t}=english)=>t(unit==='bpm'?'common.amount.bpm':'common.amount.ms')},
 });
 export function amountSpec(input) {
   return Object.hasOwn(AMOUNT_FIELDS,input?.name??'')&&/^(?:decimal|numeric)$/.test(input.getAttribute?.('inputmode')??'')?AMOUNT_FIELDS[input.name]:null;
@@ -80,16 +84,19 @@ export function restoreAmounts(root,draft) {
   for(const input of amountInputs(root)){const state=draft?.get(input.name)?.state;if(state)states.set(input,state);}
 }
 const amountLabel=(value,unit,mark,i18n)=>unit?amountWithUnit(decimalText(value,mark),unitLabel(unit,i18n)):decimalText(value,mark);
+// readAmount keeps a range message in English (reading.message); here it is said in the viewer's words.
 export function amountMessage(input,reading,mark,i18n) {
-  if(reading.kind==='unit')return `Enter an amount in ${unitLabel(reading.unit,i18n)}.`;
-  if(reading.kind==='range')return reading.message;
+  const {t}=i18n??english;
+  if(reading.kind==='unit')return t('common.amount.unit',{unit:unitLabel(reading.unit,i18n)});
+  if(reading.kind==='range')return amountSpec(input).range(amountUnit(input),i18n??english);
   const example=[1234.5,1234].find(value=>amountSpec(input).fits(value,amountUnit(input),false));
-  return `Enter one number without thousands separators${example?`, for example ${decimalText(example,mark)}`:''}.`;
+  return example?t('common.amount.oneNumberExample',{example:decimalText(example,mark)}):t('common.amount.oneNumber');
 }
 export function renderAmountQuestion(id,{unit,options},mark,i18n) {
   // A button that also says "(decimal)" needs the wider layout.
-  const two=options.length>1,marked=({value,decimal})=>two&&decimal&&!Number.isInteger(value),labels=options.map(option=>`Use ${amountLabel(option.value,unit,mark,i18n)}${marked(option)?' (decimal)':''}`);
-  const prompt=two?QUESTION:`Did you mean ${amountLabel(options[0].value,unit,mark,i18n)}?`;
+  const {t}=i18n??english,two=options.length>1,marked=({value,decimal})=>two&&decimal&&!Number.isInteger(value);
+  const labels=options.map(option=>t(marked(option)?'common.amount.useDecimal':'common.amount.use',{amount:amountLabel(option.value,unit,mark,i18n)}));
+  const prompt=two?t('common.amount.question'):t('common.amount.didYouMean',{amount:amountLabel(options[0].value,unit,mark,i18n)});
   return `<div class="amount-question" role="group" aria-labelledby="${id}"><p class="amount-prompt" id="${id}">${e(prompt)}</p><div class="amount-choices${options.some(marked)?' stacked':''}">${labels.map((label,i)=>`<button type="button" data-amount-choice="${i}">${e(label)}</button>`).join('')}</div></div>`;
 }
 // i18n: returns the viewer's translator when a question is shown; the page binds before it has data.
@@ -182,7 +189,7 @@ export function bindAmounts(document,{locale,i18n=()=>undefined,setTimer=(...arg
     hide(input);input.value=text;
     states.set(input,{answer:{text,key:answerKey(input)}});
     choosing=true;try{input.dispatchEvent(new Event('input',{bubbles:true}));}finally{choosing=false;}
-    input.focus();announce(input,`Using ${amountLabel(option.value,reading.unit,mark,i18n())}.`);
+    input.focus();const said=i18n();announce(input,(said??english).t('common.amount.using',{amount:amountLabel(option.value,reading.unit,mark,said)}));
   },true);
   document.addEventListener('input',settle);document.addEventListener('change',settle);
 }

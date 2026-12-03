@@ -85,13 +85,14 @@ test('The unit of a typed amount is a code, and its word is accepted too',()=>{
   // Translated labels: the field's own unit, its shown word, and nothing else.
   f=field('Χρόνος ημιζωής (ώρες)','halfLife');assert.equal(amountUnit(f.input),'hours');
   for(const text of ['24 ώρες','24 hours','24'])assert.equal(f.read(text).text,'24',text);assert.equal(f.read('24 mg').kind,'unit');
-  assert.equal(amountMessage(f.input,f.read('24 mg'),'.',pseudo),`Enter an amount in ${pseudo.t('values.unit.hours')}.`);
+  // i18n-3-7: the message is the catalog's whole sentence, with the unit's word in it.
+  assert.equal(amountMessage(f.input,f.read('24 mg'),'.',pseudo),pseudo.t('common.amount.unit',{unit:pseudo.t('values.unit.hours')}));
   f=field('Δόση σε mg','dose',' data-unit="mg"');assert.equal(amountUnit(f.input),'mg');assert.equal(f.read('5 mg').text,'5');assert.equal(f.read('5 IU').kind,'unit');
   f=field('Συνολικό υγρό','total_ml');assert.equal(amountUnit(f.input),'mL');f=field('Ύψος','height_cm');assert.equal(amountUnit(f.input),'cm');
   // The answer buttons stack when one is marked as the decimal, not because of how a label ends.
   const ask=(value,i18n)=>renderAmountQuestion('q',{unit:'hours',options:[{value:value*1000,decimal:false},{value,decimal:true}]},'.',i18n);
   assert.match(ask(1.125),/<div class="amount-choices stacked">/);assert.match(ask(5),/<div class="amount-choices">/);
-  assert.match(ask(5,pseudo),new RegExp(`Use 5000\\u00a0${pseudo.t('values.unit.hours')}<`));assert.match(ask(5),/Use 5000\u00a0hours</);
+  assert.ok(ask(5,pseudo).includes(`>${pseudo.t('common.amount.use',{amount:`5000\u00a0${pseudo.t('values.unit.hours')}`})}<`));assert.match(ask(5),/Use 5000\u00a0hours</);
 });
 
 // --- Finding 2: page titles ---
@@ -385,10 +386,11 @@ const PAGES=[
   ['Supplies',i18n=>renderVials(supplies(i18n),{now}),[w=>`<p class="muted">${w.t('values.supply.pack')} · `,w=>`<p class="muted">${w.t('values.supply.pen')} · `,w=>`<p class="muted">${w.t('values.supply.vial')} · `,w=>`<p class="muted">${w.t('values.supply.other')}</p>`,w=>`<p>${w.tn('counts.tablet','30')}`,w=>`<p>${w.tn('counts.piece',100)}`,w=>w.tn('counts.dose',4),w=>`, ${w.tn('counts.day',24)}`]],
   ['Supply choice',i18n=>fromOptions({...oral(i18n),vials:[{...oralFixture().vials[1],name:''}]},'ozempic',null,now),[w=>`>${w.t('values.supply.pen')} · ${w.t('values.supply.pen')}<`]],
   ['Link earlier doses',i18n=>renderSupplyLinkDialog({...oral(i18n),jabs:oralFixture().jabs.map(j=>({...j,vial_id:null}))},oralFixture().vials.find(v=>v.id==='synthetic-pen'),{now}),[w=>`<span class="fine">${w.t('values.site.abdomenUpperLeft')}</span>`]],
-  ['Plan',i18n=>renderPlan(oral(i18n),{now}),[w=>`Every ${w.tn('counts.day',1)}`,w=>`Every ${w.tn('counts.day',7)}`,w=>`aria-label="${w.t('values.occurrence.planned')}"`,w=>`, ${w.tn('counts.plannedEntry',2)}: `,w=>`</span> ${w.t('values.occurrence.notLogged')}</span>`,w=>`</span> ${w.t('values.occurrence.skipped')}</span>`]],
+  // i18n-3-7: a plan's recurrence is one plural sentence of the Plan page (plan.row.every), no longer "Every" and a count.
+  ['Plan',i18n=>renderPlan(oral(i18n),{now}),[w=>w.tn('plan.row.every',1),w=>w.tn('plan.row.every',7),w=>`aria-label="${w.t('values.occurrence.planned')}"`,w=>`, ${w.tn('counts.plannedEntry',2)}: `,w=>`</span> ${w.t('values.occurrence.notLogged')}</span>`,w=>`</span> ${w.t('values.occurrence.skipped')}</span>`]],
   ['Plan, moved and skipped',i18n=>renderPlan(overrides(i18n),{now}),[w=>`<span class="entry-status muted">${w.t('values.occurrence.skipped')}</span>`,w=>`aria-label="${w.t('values.occurrence.moved')}"`]],
   ['Plan, clock change',i18n=>renderPlan(gapPlan(i18n),{now,month:'2030-03'}),[w=>`<span class="entry-status muted">${w.t('values.occurrence.gap')}</span>`,w=>`</span> ${w.t('values.occurrence.gapShort')}</span>`]],
-  ['Plan details',i18n=>renderPlanDetails({...oral(i18n),plans:[{...oralFixture().plans[0],jab_site_id:'site-9'}]}),[w=>`<p>Site: ${w.t('values.site.armLeft')}</p>`]],
+  ['Plan details',i18n=>renderPlanDetails({...oral(i18n),plans:[{...oralFixture().plans[0],jab_site_id:'site-9'}]}),[w=>`<p>${w.th('plan.details.site',{},{site:w.t('values.site.armLeft')})}</p>`]],
   ['Next doses',i18n=>renderNextDoses(overrides(i18n),{...oralFixture().plans[0],start_date:'2030-03-20',interval_days:7},{now,oldId:oralFixture().plans[0].id}),[w=>`<span class="next-dose-status">${w.t('values.occurrence.skipped')}</span>`]],
   ['Plan calendar day',i18n=>{const d=oral(i18n);return planDayCell(d,'2030-03-15',{now,entries:[{id:'p:1',plan_id:'p',original_date:'2030-03-15',at:Date.parse('2030-03-15T16:00:00Z'),status:'planned',medication_id:'rybelsus',dose:6,timezone:'Europe/Copenhagen'}],logDays:new Map(),showUnits:false}).content;},[w=>`, ${w.t('values.occurrence.planned')}"`]],
   ['Phases',i18n=>renderPhases(withLanguage(logsFixture,i18n),now),[w=>` · ${w.t('values.phase.falling')}</h2>`,w=>`<strong>${w.t('values.phase.rising')}</strong>`,w=>`<strong>${w.t('values.phase.peak')}</strong>`]],

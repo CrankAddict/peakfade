@@ -1,5 +1,7 @@
 // Settings > Medicines: medicines and lists, the custom medicine form and the medicine search.
 // Medicine names, values, sources, warnings and stored words (Injection, By mouth) never come here.
+// i18n-3-7: also the phase texts on the same tab, and the "Add your own medication" dialog of the
+// medicine select. The default Watch and Tip texts are medical texts (phases.js) and never come here.
 export const MEDICINES=Object.freeze({
   'medicines.add.coach':'Add custom medication',
   'medicines.add.submit':'Add medication',
@@ -8,6 +10,9 @@ export const MEDICINES=Object.freeze({
   'medicines.custom.note':'Level fields recalculate the entire history for that medicine.',
   'medicines.custom.peakRule':'Time to peak must be less than about 1.44 times the half-life.',
   'medicines.custom.title':'Custom medications',
+  'medicines.dialog.close':'Close medication dialog',
+  'medicines.dialog.loadSaved':'Load saved medication',
+  'medicines.dialog.settings':'Edit or delete your medicines in Settings.',
   'medicines.effects.add':'Add effect',
   'medicines.effects.addCoach':'Add side-effect type',
   'medicines.effects.addLabel':'Add new effect',
@@ -42,6 +47,16 @@ export const MEDICINES=Object.freeze({
   'medicines.model.title':'Medicine model details',
   'medicines.model.usageOnly':'Usage only, no level estimate',
   'medicines.model.yourOverride':'Your override',
+  'medicines.phaseTexts.blank':'Leave a field blank to keep its default text.',
+  'medicines.phaseTexts.default':'Default text',
+  'medicines.phaseTexts.noteCoach':'Saved text replaces the default for that medicine and phase.',
+  'medicines.phaseTexts.noteOwn':'Each line up to {limit} characters. Your text replaces the default for that medicine and phase.',
+  'medicines.phaseTexts.reset':'Reset to default',
+  'medicines.phaseTexts.save':'Save texts',
+  'medicines.phaseTexts.saved':'Saved text',
+  'medicines.phaseTexts.tipLines':Object.freeze({one:'Tip (up to {count} line)',other:'Tip (up to {count} lines)'}),
+  'medicines.phaseTexts.title':'Phase texts',
+  'medicines.phaseTexts.watchLines':Object.freeze({one:'Watch (up to {count} line)',other:'Watch (up to {count} lines)'}),
   'medicines.reference.builtIn':'{name} is already in the medicine list. Choose it there when logging a dose.',
   'medicines.reference.checked':'<b>Reference for {name}</b> · {status} · Checked <time>{date}</time>',
   'medicines.reference.fill':'Fill from reference list',

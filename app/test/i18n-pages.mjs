@@ -67,7 +67,7 @@ export function mixedPages(i18n) {
     'Doses':renderJabs(oral,{now:FIXTURE_NOW}),
     'Injection sites':renderJabSite(oral,'ozempic','',FIXTURE_NOW),
     'All entries':renderAllLogs(ratings,{now:FIXTURE_NOW}),
-    'Plan':renderPlan(oral,{now:FIXTURE_NOW}),
+    // i18n-3-7: the Plan tab page is converted whole (convertedPages7), so it is no longer a mixed page.
     'Last 7 days':renderLastDays(oral,FIXTURE_NOW),
     'Phases':renderPhases({...phases.data,i18n},phases.times[0]),
     // i18n-3-5: Recap is converted whole (convertedPages5), so it is no longer a mixed page.
@@ -635,5 +635,75 @@ export async function runtimeTexts6(i18n) {
   bindReport({querySelector:selector=>selector==='.report-page'?page:null},{data,state:newReportState(),now:()=>REPORT_NOW,print(){},retitle:text=>said.push(e(text))});
   const change=(field,value)=>{listeners.change({target:{dataset:{reportField:field},value,checked:true}});said.push(e(node('[data-report-error]').textContent),node('[data-report-medicines]').innerHTML);};
   for(const [field,value] of [['period','12w'],['period','custom'],['from',''],['from','2026-12-01'],['period','year']])change(field,value);
+  return said.map(text=>`<p>${text}</p>`).join('');
+}
+
+// i18n-3-7: the Plan tab page (its plan rows, the calendar's note, the month's entries, Upcoming and the plan
+// details with the saved notes of planned doses), the phase texts on Settings > Medicines, the "Add your own
+// medication" dialog of the medicine select, and the amount question with the amount fields' messages. Plan
+// notes, saved texts and the picked reference are Greek, so they are data; the default Watch and Tip texts are
+// phases.js's medical texts (dataTexts).
+import { renderTextSettings } from '../public/lib/planner-ui.js';
+import { openMedicationDialog, renderMedicationDialog } from '../public/lib/medication-ui.js';
+import { amountMessage, bindAmounts, renderAmountQuestion } from '../public/lib/amount-field.js';
+import { MiniDocument, MiniEvent, MiniFormData, paste } from './mini-dom.mjs';
+const PICKED={id:'x',builtIn:false,name:'Ψι',route:'Injection',halfLife:5,tmax:1,F:.5,status:'Ωμ',checked:'2026-11-25',sourceText:'Πηγή.',warning:'Προσοχή.',sources:[{name:'Φι',url:'https://example.test/'}]};
+// The plan forms the page names: fixed weekdays with an end date, a number of doses, a later dose, a site, a note
+// and the later clock hour; chosen dates; an ended daily plan of one dose with a fold the app has no word for; an
+// earlier revision; and a daily plan, whose doses fill Upcoming past its first five.
+function planStates(data) {
+  const base=data.plans[0];
+  return [...data.plans,
+    {...base,id:'plan-weekdays',rule:'weekdays',interval_days:null,weekdays:[1,4],end_date:'2030-06-01',max_count:12,steps:[{from_date:'2030-04-01',dose:1}],jab_site_id:'site-1',jab_notes:'Σημείωση',fold:'later'},
+    {...base,id:'plan-dates',rule:'single',interval_days:null,dates:['2030-03-20','2030-03-25']},
+    {...base,id:'plan-ended',active:0,interval_days:1,max_count:1,fold:'κάτι'},
+    {...base,id:'plan-earlier',valid_from_at:'2030-03-01T08:00:00.000Z',valid_until_at:'2030-03-20T08:00:00.000Z'},
+    {...base,id:'plan-daily',interval_days:1,start_date:'2030-03-14',local_time:'08:00'}];
+}
+// An amount field as amountMessage reads it: its name, and the unit its label shows.
+const amountInput=(name,unit='')=>({name,getAttribute:()=>'decimal',closest:selector=>selector==='label'?{textContent:unit?`Χ (${unit})`:'Χ',dataset:{}}:null});
+export function convertedPages7(i18n) {
+  const language=data=>({...data,i18n,settings:{...data.settings,...(i18n?{locale:i18n.locale}:{})}});
+  const now=FIXTURE_NOW,logs=language(logsFixture()),oral=language(oralFixture()),watch={id:'coach:x',role:'watch',shared_name:'Κάπα'};
+  const many={...logs,plans:planStates(logs)},empty={...logs,jabs:[],plans:[],weights:[],side_effects:[],check_ins:[],vials:[]};
+  const noted={...logs,view_context:COACHED,coach_notes:[{plan_id:'synthetic-plan',original_date:null,text:'Σημείωση',attribution:'Κάπα',occurred_at:now},{plan_id:'synthetic-plan',original_date:'2030-03-15',text:'Άλλη σημείωση',attribution:'Κάπα',occurred_at:now}]};
+  const page=(data,options={})=>renderPlan(data,{now,...options});
+  const own=[{substance_key:'semaglutide',phase:'Rising',now_text:'Σ',watch_text:'Τ',tip_text:'Υ'},{substance_key:'tirzepatide',phase:'Peak',now_text:'',watch_text:'Φ',tip_text:''}];
+  const question=(id,unit,options,mark)=>renderAmountQuestion(id,{unit,options},mark,i18n),message=(name,reading,unit)=>e(amountMessage(amountInput(name,unit),reading,'.',i18n));
+  return withoutPartnerLines({
+    'Plan page':page(logs,{month:'2030-03',selectedDay:'2030-03-14'})+page(oral)+page(many)+page({...many,plans:planStates(logs).slice(0,3)},{month:'2030-04'}),
+    'Plan page, coach and empty':page({...logs,view_context:watch})+page(noted)+page(empty)+page(empty,{month:'2030-05'}),
+    'Phase texts':renderTextSettings(logs)+renderTextSettings({...logs,phase_text_overrides:own})+renderTextSettings({...logs,view_context:watch})+renderTextSettings({...logs,view_context:watch,phase_text_overrides:own}),
+    'Add your own medication':[{staticOpen:true},{query:'zzzz'},{picked:PICKED},{picked:{...PICKED,builtIn:true}}].map(options=>renderMedicationDialog({...options,i18n})).join(''),
+    // Two readings, one of them marked "(decimal)", in both decimal marks; one reading; a field without a unit.
+    'Amount question':question('a1','mg',[{value:5000,decimal:false},{value:5,decimal:true}],'.')+question('a2','IU',[{value:1234,decimal:false},{value:1.234,decimal:true}],',')
+      +question('a3','hours',[{value:1.5,decimal:true}],'.')+question('a4','',[{value:1000,decimal:false}],'.'),
+    // Each field's range message, a unit the field does not take, and a text that is no number, with and without an example.
+    'Amount messages':p([...['weight','current_weight','goal_weight','tablets_per_pack','pieces','how_many','F','height_cm','height_inches'].map(name=>message(name,{kind:'range'})),
+      message('value',{kind:'range'},'bpm'),message('value',{kind:'range'},'ms'),message('dose',{kind:'unit',unit:'mg'}),message('halfLife',{kind:'unit',unit:'hours'}),message('dose',{kind:'malformed'}),message('how_many',{kind:'malformed'})]),
+  });
+}
+// The words of these areas at run time: the amount question as a person pastes, answers and leaves fields
+// (bindAmounts, on the small DOM), and the medication dialog's button after a failed save and a saved one
+// whose list could not be loaded (openMedicationDialog).
+export async function runtimeTexts7(i18n) {
+  const said=[],old={FormData:globalThis.FormData},settle=()=>new Promise(resolve=>setTimeout(resolve,0));
+  const document=new MiniDocument(`<form>${doseLabel('mg',i18n)}<input name="dose" type="text" inputmode="decimal"></label><label>Χ (kg)<input name="weight" type="text" inputmode="decimal"></label><button type="submit">Χ</button></form>`);
+  bindAmounts(document,{i18n:()=>i18n,setTimer:run=>{run();return 0;},clearTimer(){}});
+  const dose=document.querySelector('[name="dose"]'),weight=document.querySelector('[name="weight"]'),record=()=>said.push(document.body.innerHTML);
+  paste(dose,'5,000');record();
+  document.querySelector('[data-amount-choice="1"]').dispatchEvent(new MiniEvent('click',{bubbles:true}));record();
+  paste(weight,'1.000');record();
+  paste(dose,'5 kg');record();
+  paste(dose,'1.2.3');dose.dispatchEvent(new MiniEvent('focusout',{bubbles:true}));record();
+  try {
+    globalThis.FormData=MiniFormData;
+    const page=new MiniDocument('<select name="medication_id"></select><div id="dialogs"></div>');
+    let calls=0;
+    const api=async(path,method)=>{calls++;if(calls===1)throw new Error('Ψ');if(method==='POST')return {id:'new-medicine'};throw new Error('Ω');};
+    openMedicationDialog({data:{...logsFixture(),i18n},select:page.querySelector('select'),dialogRoot:page.querySelector('#dialogs'),api});
+    const form=page.querySelector('#medication-dialog form');
+    for(let attempt=0;attempt<2;attempt++){form.dispatchEvent(new MiniEvent('submit',{bubbles:true,cancelable:true}));await settle();said.push(e(form.querySelector('[role="alert"]').textContent),e(form.querySelector('[type="submit"]').textContent));}
+  } finally {Object.assign(globalThis,old);}
   return said.map(text=>`<p>${text}</p>`).join('');
 }

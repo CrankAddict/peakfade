@@ -7,6 +7,7 @@
 // i18n-3-4: the change-history panel and the change lines that rows show.
 // i18n-3-5: Recap, the coach view and the planner dialogs.
 // i18n-3-6: the report for a doctor or coach, on screen, in print and on a phone.
+// i18n-3-7: the Plan tab page, the phase texts, the "Add your own medication" dialog and the amount question.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -22,7 +23,8 @@ import { profileSettings, renderAllLogs, renderMonthPicker, renderVials, renderW
 import { REFERENCE } from '../public/lib/reference.js';
 import { settingsLayoutFixture } from '../scripts/settings-layout-fixtures.mjs';
 import { catalogProblems, leftoverEnglish, pluralForms, pseudoCatalog, pseudoText, usageProblems } from './i18n-check.mjs';
-import { codePages, connectionCounts, convertedPages, convertedPages2, convertedPages3, convertedPages4, convertedPages5, convertedPages6, dataTexts, historyTexts, mixedPages, reportTexts, runtimeTexts, runtimeTexts3, runtimeTexts4, runtimeTexts5, runtimeTexts6, typedTexts, zoneNames } from './i18n-pages.mjs';
+import { codePages, connectionCounts, convertedPages, convertedPages2, convertedPages3, convertedPages4, convertedPages5, convertedPages6, convertedPages7, dataTexts, historyTexts, mixedPages, reportTexts, runtimeTexts, runtimeTexts3, runtimeTexts4, runtimeTexts5, runtimeTexts6, runtimeTexts7, typedTexts, zoneNames } from './i18n-pages.mjs';
+import { QUESTION, readAmount } from '../public/lib/amount-field.js';
 import { GARMIN_COUNTS, GARMIN_TEXT } from '../public/lib/garmin-ui.js';
 import { LEVEL_TEXT } from '../public/lib/chart.js';
 import { ENTRY_TEXT } from '../public/lib/entry-time.js';
@@ -230,7 +232,9 @@ test('Pseudo-language: the converted areas hold no literal English, and every ke
   // i18n-3-4: also the change-history panel, the rows with a change line and the panel's run-time words.
   // i18n-3-5: also Recap, the coach view and the planner dialogs, and the plan form's run-time words.
   // i18n-3-6: also the report, its Settings section, and its title and refusals at run time.
-  for(const [name,html] of Object.entries({...convertedPages(recording),...convertedPages2(recording),...convertedPages3(recording),...convertedPages4(recording),...convertedPages5(recording),...convertedPages6(recording),'Run time':await runtimeTexts(recording),'Run time 3':await runtimeTexts3(recording),'Run time 4':await runtimeTexts4(recording),'Run time 5':await runtimeTexts5(recording),'Run time 6':await runtimeTexts6(recording)})) {
+  // i18n-3-7: also the Plan tab page, the phase texts, the "Add your own medication" dialog and the amount question,
+  // with the question and the dialog's button at run time.
+  for(const [name,html] of Object.entries({...convertedPages(recording),...convertedPages2(recording),...convertedPages3(recording),...convertedPages4(recording),...convertedPages5(recording),...convertedPages6(recording),...convertedPages7(recording),'Run time':await runtimeTexts(recording),'Run time 3':await runtimeTexts3(recording),'Run time 4':await runtimeTexts4(recording),'Run time 5':await runtimeTexts5(recording),'Run time 6':await runtimeTexts6(recording),'Run time 7':await runtimeTexts7(recording)})) {
     assert.deepEqual(leftArea(html,name),[],name);
     assert.doesNotMatch(html,/\{[a-z][A-Za-z]*\}|undefined|\[object|NaN/,name+': every placeholder is filled');
     assert.ok(html.includes('ō'),name+' is drawn from the catalog');
@@ -429,11 +433,43 @@ test('i18n-3-6 controls: literals put back, removed keys, the report\'s data els
   for(const word of ['Nov','Saturday'])assert.ok(british.includes(word),word);
   for(const [name,html] of Object.entries({...convertedPages6(),'Run time 6':await runtimeTexts6()}))assert.ok(leftArea(html,name).length>0,name);
 });
+test('i18n-3-7 controls: literals put back, removed keys, weekdays in British English, pages without their translator and the English constants are found',async()=>{
+  const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=convertedPages7(pseudo);
+  const put=(page,key,literal)=>{const text=pseudo.th(key);assert.ok(drawn[page].includes(text),key);return leftArea(drawn[page].replace(text,literal),page);};
+  assert.deepEqual(put('Plan page','plan.page.upcoming','Upcoming'),['Upcoming']);
+  assert.deepEqual(put('Plan page','plan.details.title','Plan details and history'),['Plan','details','and','history']);
+  assert.deepEqual(put('Plan page','plan.row.earlierRevision','Earlier revision'),['Earlier','revision']);
+  assert.deepEqual(put('Plan page','plan.calendar.planZones','Times use each plan’s zone.'),['Times','use','each','plan','zone']);
+  assert.deepEqual(put('Plan page, coach and empty','plan.page.end','End plan'),['End','plan']);
+  assert.deepEqual(put('Plan page, coach and empty','overview.note.saved','Saved planned dose notes'),['Saved','planned','dose','notes']);
+  assert.deepEqual(put('Phase texts','medicines.phaseTexts.save','Save texts'),['Save','texts']);
+  assert.deepEqual(put('Phase texts','medicines.phaseTexts.default','Default text'),['Default','text'],'the coach\'s view');
+  assert.deepEqual(put('Add your own medication','medicines.dialog.settings','Edit or delete your medicines in Settings.'),['Edit','or','delete','your','medicines','in','Settings']);
+  assert.deepEqual(put('Amount question','common.amount.question','Which amount did you mean?'),['Which','amount','did','you','mean']);
+  assert.deepEqual(put('Amount messages','common.amount.inches','Enter whole feet and inches from 0 to less than 12.'),['Enter','whole','feet','and','inches','from','to','less','than']);
+  // A removed key shows English: in a whole sentence, an aria-label, a plural, a dialog and at run time.
+  const without=key=>{const {[key]:gone,...missing}=pseudoCatalog();assert.ok(gone,key);return createTranslator('xx',missing,LOCALE);};
+  assert.ok(leftArea(convertedPages7(without('plan.logged.none'))['Plan page, coach and empty'],'Plan page, coach and empty').includes('Nothing'));
+  assert.ok(leftArea(convertedPages7(without('plan.row.editTime'))['Plan page'],'Plan page').includes('Edit'),'an aria-label counts');
+  assert.ok(leftArea(convertedPages7(without('plan.row.every'))['Plan page'],'Plan page').includes('Every'));
+  assert.ok(leftArea(convertedPages7(without('medicines.dialog.close'))['Add your own medication'],'Add your own medication').includes('Close'));
+  assert.ok(leftArea(await runtimeTexts7(without('common.amount.using')),'Run time 7').includes('Using'));
+  assert.ok(leftArea(await runtimeTexts7(without('medicines.dialog.loadSaved')),'Run time 7').includes('Load'));
+  // With a British locale the plan details' weekdays and dates are English.
+  const british=leftArea(convertedPages7(createTranslator('xx',pseudoCatalog(),'en-GB'))['Plan page'],'Plan page');
+  for(const word of ['Monday','Thursday','Mar'])assert.ok(british.includes(word),word);
+  for(const [name,html] of Object.entries({...convertedPages7(),'Run time 7':await runtimeTexts7()}))assert.ok(leftArea(html,name).length>0,name);
+  // The exported question keeps the catalog's English, and readAmount keeps a range message in English for code that reads it.
+  assert.equal(QUESTION,english.t('common.amount.question'));
+  const weightInput={name:'weight',value:'1.000',defaultValue:'',getAttribute:()=>'decimal',closest:()=>null};
+  assert.deepEqual(readAmount(weightInput),{kind:'range',message:english.t('common.amount.weight')});
+});
 test('English is the default everywhere, byte for byte, and the tab pairs keep their shape',async()=>{
   const named=pages(english),bare=pages(undefined);
   for(const name of Object.keys(named))assert.equal(bare[name],named[name],name);
-  const converted={...convertedPages(english),...convertedPages2(english),...convertedPages3(english),...convertedPages4(english),...convertedPages5(english),...convertedPages6(english)},plain={...convertedPages(undefined),...convertedPages2(undefined),...convertedPages3(undefined),...convertedPages4(undefined),...convertedPages5(undefined),...convertedPages6(undefined)};
+  const converted={...convertedPages(english),...convertedPages2(english),...convertedPages3(english),...convertedPages4(english),...convertedPages5(english),...convertedPages6(english),...convertedPages7(english)},plain={...convertedPages(undefined),...convertedPages2(undefined),...convertedPages3(undefined),...convertedPages4(undefined),...convertedPages5(undefined),...convertedPages6(undefined),...convertedPages7(undefined)};
   for(const name of Object.keys(converted))assert.equal(plain[name],converted[name],name);
+  assert.equal(await runtimeTexts7(),await runtimeTexts7(english));
   assert.equal(await runtimeTexts(),await runtimeTexts(english));
   assert.equal(await runtimeTexts3(),await runtimeTexts3(english));
   assert.equal(await runtimeTexts4(),await runtimeTexts4(english));
