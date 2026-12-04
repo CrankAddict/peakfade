@@ -51,79 +51,83 @@ export function titleLines(data,...groups){
 export const intervalsIn=(data,rows)=>rows.some(row=>intervalsValue(data,row));
 
 const PRIVACY='https://peakfade.com/privacy#intervals';
-const dateText=d=>dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(d+'T12:00:00Z'));
-const dayOf=(at,zone)=>dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:zone}).format(new Date(at));
-function when(at,settings,now){
+const dateText=(d,locale)=>dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:'UTC'},locale).format(new Date(d+'T12:00:00Z'));
+const dayOf=(at,zone,locale)=>dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:zone},locale).format(new Date(at));
+function when(at,settings,now,t){
   const zone=settings.timezone??'UTC';
-  return `${localDate(at,zone)===localDate(now,zone)?'Today':dayOf(at,zone)}, ${formatClock(at,settings)}`;
+  return `${localDate(at,zone)===localDate(now,zone)?t('values.today'):dayOf(at,zone,settings.locale)}, ${formatClock(at,settings)}`;
 }
 function facts(rows){return `<dl class="garmin-facts">${rows.map(([k,v])=>`<dt>${e(k)}</dt><dd>${v}</dd>`).join('')}</dl>`;}
-const METRIC_WORDS={sleep_hours:'sleep',hrv:'HRV',resting_hr:'resting heart rate',weight:'weight'};
-const lastValues=(g,settings)=>g.last_day?`${e(dateText(g.last_day))}${g.last_received?.length?' · '+['sleep_hours','hrv','resting_hr','weight'].filter(m=>g.last_received.includes(m)).map(m=>METRIC_WORDS[m]).join(', '):''}`:'Nothing yet';
+// i18n-3-8: Settings > Intervals.icu, its disconnect question and delete dialog and the results of the redirect
+// back say their words through the catalog (settings.intervals.*, and settings.connection.* shared with Garmin).
+// The connect consent stays English (round 4, with consent); so do the attribution lines (partner wording check).
+const METRIC_KEYS={sleep_hours:'settings.connection.metric.sleep',hrv:'settings.connection.metric.hrv',resting_hr:'settings.connection.metric.restingHr',weight:'settings.connection.metric.weight'};
+const lastValues=(g,settings,{t,th})=>g.last_day?`${e(dateText(g.last_day,settings.locale))}${g.last_received?.length?' · '+['sleep_hours','hrv','resting_hr','weight'].filter(m=>g.last_received.includes(m)).map(m=>t(METRIC_KEYS[m])).join(', '):''}`:th('settings.connection.nothingYet');
 
 // One explicit consent at connect (GDPR Art. 9(2)(a)), as for Garmin.
 const CONSENT='I consent to Peakfade reading and storing my health data from Intervals.icu: weight, resting heart rate, HRV and sleep time from my wellness records, as described in the';
 const consentBox=checked=>`<label class="consent-choice"><input type="checkbox" name="intervals_consent"${checked?' checked':''}><span>${e(CONSENT)} <a href="${PRIVACY}" target="_blank" rel="noreferrer">privacy policy</a>. I can disconnect at any time.</span></label>`;
-// 514a/517a/520a/521a: which devices reach Intervals.icu (official direct list; companion app for the rest).
-const WORKS=['Works with','Anything that reaches your Intervals.icu wellness records. Garmin, Polar, Suunto, COROS, Huawei, Amazfit, Oura and WHOOP sync there directly. Companion apps cover the rest: IntervalsWellnessSync or HealthFit for Apple Health, Health Sync for Samsung Health or Fitbit, and SmartScaleSync for smart scales such as Withings, Renpho, Eufy and Xiaomi. These apps are not made by Peakfade. Which values arrive depends on the device.'];
+// 514a/517a/520a/521a: which devices reach Intervals.icu (official direct list; companion app for the rest): settings.intervals.worksText.
 // 524a (wording Daniel 59952): once connected, one short line links to the homepage device list instead of the full Works with row.
-const OTHER=['Devices','<a href="https://peakfade.com/#devices" target="_blank" rel="noreferrer">See what works via Intervals.icu</a>'];
-const READS=['What Peakfade reads','Weight, resting heart rate, HRV and sleep time from your Intervals.icu wellness records. HRV keeps its type: rMSSD and SDNN are never mixed. No activities, sleep score or sleep stages.'];
-// 193a: Intervals.icu tells Peakfade about changes (webhooks); the daily check is a backup.
-const FROM=['From','The last 90 days when you connect. After that, new values arrive within minutes, and Peakfade checks once a day as a backup.'];
-const SIGN_IN='<p class="fine">You sign in at Intervals.icu and choose what to share there. Peakfade asks only to read your wellness data and never sees your Intervals.icu password.</p>';
-const AI_LINE='<p class="fine">Your keys and AI connections receive Intervals.icu values like your other values, within the permissions you gave each one.</p>';
-const KEYS=['Keys and AI connections','Included like your other values, within each one\'s permissions · <a href="#settings/api-keys">Keys and AI connections</a>'];
-const RECONNECT={token:'Peakfade can no longer read your Intervals.icu account, so new values are not arriving. The access may have been ended in Intervals.icu.',
-  scope:'Intervals.icu no longer lets Peakfade read your wellness data, so new values are not arriving.'};
+const DEVICES='https://peakfade.com/#devices';
+// 193a: Intervals.icu tells Peakfade about changes (webhooks); the daily check is a backup (settings.intervals.fromText).
+const RECONNECT={token:'settings.intervals.reconnect.token',scope:'settings.intervals.reconnect.scope'};
 
 // Settings > Intervals.icu. ui: {mode:'connecting'|'disconnect'|null, consent, error, notice, connectError}.
-export function renderIntervalsSettings(data,{now=Date.now(),ui={}}={}){
+export function renderIntervalsSettings(data,{now=Date.now(),ui={},i18n=i18nOf(data)}={}){
   if(!intervalsOn(data)||data.view_context)return '';
-  const g=data.intervals??{state:'none'},settings=data.settings;
+  const g=data.intervals??{state:'none'},settings=data.settings,{t,th,tn}=i18n;
   const head='<section class="panel garmin-settings intervals-settings" id="intervals" aria-labelledby="intervals-title"><h2 id="intervals-title">Intervals.icu</h2>';
-  const intro='<p>Connect your Intervals.icu account once. Peakfade then imports your daily wellness values, starting with the last 90 days.</p>';
-  const actions=({disconnect=true,del=true,connect=false,again=false}={})=>`<div class="button-row">${connect?`<button class="primary" type="submit"${connect==='disabled'?' disabled':''}>Connect Intervals.icu</button>`:''}${again?'<button class="primary" type="button" data-intervals-again>Connect Intervals.icu again</button>':''}${disconnect?'<button type="button" data-intervals-disconnect>Disconnect Intervals.icu</button>':''}${del?'<button type="button" class="danger" data-intervals-delete>Delete my Intervals.icu data</button>':''}</div>`;
+  const intro=`<p>${th('settings.intervals.intro')}</p>`;
+  const actions=({disconnect=true,del=true,connect=false,again=false}={})=>`<div class="button-row">${connect?`<button class="primary" type="submit"${connect==='disabled'?' disabled':''}>${th('settings.intervals.connect')}</button>`:''}${again?`<button class="primary" type="button" data-intervals-again>${th('settings.intervals.connectAgain')}</button>`:''}${disconnect?`<button type="button" data-intervals-disconnect>${th('settings.intervals.disconnect')}</button>`:''}${del?`<button type="button" class="danger" data-intervals-delete>${th('settings.intervals.delete')}</button>`:''}</div>`;
   // 50a: "1 day", "1 weight".
-  const {tn}=i18nOf(data),received=`${tn('counts.dayOfValues',g.days)} · ${tn('counts.weight',g.weights)}`;
+  const received=`${tn('counts.dayOfValues',g.days)} · ${tn('counts.weight',g.weights)}`;
   const error=ui.error?`<p class="form-error" role="alert">${e(ui.error)}</p>`:'';
   // The note's words come from the constant only (via intervals_note).
-  const shownAs=['Shown as',intervalsNote(data)?`Intervals.icu, with &ldquo;${e(intervalsNote(data))}&rdquo; once under the title of each screen with Intervals.icu values`:'Intervals.icu'];
-  const connectForm=(busy=false)=>`<form data-form="intervals-connect">${consentBox(busy||!!ui.consent)}${busy?'<div class="button-row"><button class="primary" type="submit" disabled>Opening Intervals.icu…</button></div>':actions({disconnect:false,del:false,connect:ui.consent?true:'disabled'})}</form>`;
-  const confirm=ui.mode==='disconnect'?disconnectConfirm():actions();
+  const shownAs=[t('settings.connection.shownAs'),intervalsNote(data)?th('settings.intervals.shownAsNote',{q:html=>`&ldquo;${html}&rdquo;`},{note:intervalsNote(data)}):'Intervals.icu'];
+  const signIn=`<p class="fine">${th('settings.intervals.signIn')}</p>`,source=[t('settings.connection.source'),'Intervals.icu'];
+  const reads=[t('settings.intervals.reads'),th('settings.intervals.readsText')];
+  const keys=[t('settings.keys.title'),`${th('settings.intervals.keysIncluded')} · <a href="#settings/api-keys">${th('settings.keys.title')}</a>`];
+  const lastChecked=[t('settings.intervals.lastChecked'),e(g.last_sync_at?when(g.last_sync_at,settings,now,t):t('settings.intervals.notYet'))];
+  const notConnected=ui.connectError?`<p class="notice" role="alert"><strong>${th('settings.intervals.notConnected')}</strong> ${e(ui.connectError)}</p>`:'';
+  const connectForm=(busy=false)=>`<form data-form="intervals-connect">${consentBox(busy||!!ui.consent)}${busy?`<div class="button-row"><button class="primary" type="submit" disabled>${th('settings.intervals.opening')}</button></div>`:actions({disconnect:false,del:false,connect:ui.consent?true:'disabled'})}</form>`;
+  const confirm=ui.mode==='disconnect'?disconnectConfirm(i18n):actions();
   // 190a: switched on while any of the four secrets is missing (or before migration
   // 0031), the server reports configured false: one calm line, no Connect button.
-  const notYet=g.configured===false,NOT_YET='<p>Intervals.icu is not available yet.</p>';
+  const notYet=g.configured===false,NOT_YET=`<p>${th('settings.intervals.notAvailable')}</p>`;
   // Soft launch: outside INTERVALS_TESTERS the server reports coming_soon, which comes before
   // "not available yet": the name, a Coming soon tag and one line, with no consent box or
   // Connect button. A connection made earlier keeps its card, without Connect again.
-  const soon=g.coming_soon===true,SOON_LINE='<p>Import weight, resting HR, HRV and sleep from Intervals.icu.</p>';
-  const soonHead=head.replace(/<\/h2>$/,' <span class="pill">Coming soon</span></h2>');
+  const soon=g.coming_soon===true,SOON_LINE=`<p>${th('settings.intervals.soonLine')}</p>`;
+  const soonHead=head.replace(/<\/h2>$/,()=>` <span class="pill">${th('settings.intervals.comingSoon')}</span></h2>`);
+  const kept=facts([[t('settings.connection.disconnected'),e(g.disconnected_at?when(g.disconnected_at,settings,now,t):t('settings.connection.notRecorded'))+(g.disconnected_by==='delete_entries'?' · '+th('settings.intervals.withDeleteAll'):'')],[t('settings.connection.kept'),th('settings.intervals.kept',{},{received})]]);
+  const notice=ui.notice?`<p role="status">${e(ui.notice)}</p>`:'',stays=th('settings.connection.staysYours');
   if(g.state==='none'&&soon)return `${soonHead}${SOON_LINE}</section>`;
-  if(g.state==='disconnected'&&soon)return `${soonHead}${SOON_LINE}${ui.notice?`<p role="status">${e(ui.notice)}</p>`:''}${facts([['Disconnected',e(g.disconnected_at?when(g.disconnected_at,settings,now):'Not recorded')+(g.disconnected_by==='delete_entries'?' · with Delete all entries':'')],['Kept in Peakfade',`${received}, all marked Intervals.icu`]])}<p class="fine">These values stay your data until you delete them.</p>${actions({disconnect:false})}${error}</section>`;
+  if(g.state==='disconnected'&&soon)return `${soonHead}${SOON_LINE}${notice}${kept}<p class="fine">${stays}</p>${actions({disconnect:false})}${error}</section>`;
   if(g.state==='none'&&notYet)return `${head}${NOT_YET}</section>`;
-  if(g.state==='disconnected'&&notYet)return `${head}<p class="garmin-state">Not connected</p>${ui.notice?`<p role="status">${e(ui.notice)}</p>`:''}${facts([['Disconnected',e(g.disconnected_at?when(g.disconnected_at,settings,now):'Not recorded')+(g.disconnected_by==='delete_entries'?' · with Delete all entries':'')],['Kept in Peakfade',`${received}, all marked Intervals.icu`]])}<p class="fine">These values stay your data until you delete them.</p>${NOT_YET}${actions({disconnect:false})}${error}</section>`;
-  if(['none','disconnected'].includes(g.state)&&ui.mode==='connecting')return `${head}${intro}${connectForm(true)}<p role="status">Opening Intervals.icu. Sign in there and allow Peakfade to read your wellness data. You come back to this page when you are done.</p>${SIGN_IN}</section>`;
-  if(g.state==='none')return `${head}${ui.connectError?`<p class="notice" role="alert"><strong>Intervals.icu was not connected.</strong> ${e(ui.connectError)}</p>`:''}${intro}${facts([WORKS,READS,FROM,shownAs])}<p class="fine">Peakfade keeps one value per day for each measurement. Your own entries always count first.</p>${connectForm(false)}${error}${SIGN_IN}${AI_LINE}</section>`;
-  if(g.state==='disconnected')return `${head}<p class="garmin-state">Not connected</p>${ui.notice?`<p role="status">${e(ui.notice)}</p>`:''}${ui.connectError?`<p class="notice" role="alert"><strong>Intervals.icu was not connected.</strong> ${e(ui.connectError)}</p>`:''}${facts([['Disconnected',e(g.disconnected_at?when(g.disconnected_at,settings,now):'Not recorded')+(g.disconnected_by==='delete_entries'?' · with Delete all entries':'')],['Kept in Peakfade',`${received}, all marked Intervals.icu`]])}<p class="fine">These values stay your data until you delete them. To connect again, tick the box and choose Connect Intervals.icu.</p><form data-form="intervals-connect">${consentBox(!!ui.consent)}${actions({disconnect:false,del:true,connect:ui.consent?true:'disabled'})}</form>${error}</section>`;
-  if(g.state==='needs_reconnect')return `${head}<p class="garmin-state">Connect again</p><div class="notice" role="status"><p>${e(RECONNECT[g.reconnect_reason]??RECONNECT.token)}</p><p>${soon?'':`${notYet?'Intervals.icu is not available yet.':'Connect again to continue.'} `}Values already imported stay.</p></div>${facts([['Source','Intervals.icu'],['Connected',e(dayOf(g.connected_at,settings.timezone??'UTC'))],['Last checked',e(g.last_sync_at?when(g.last_sync_at,settings,now):'Not yet')],['Imported so far',received]])}${ui.mode==='disconnect'?disconnectConfirm():actions({again:!notYet&&!soon})}${error}</section>`;
-  if(g.state==='importing')return `${head}<p class="garmin-state">Importing</p><p role="status">Intervals.icu connected. Peakfade is importing the last 90 days, which usually takes a minute. Reload to see them.</p>${facts([['Source','Intervals.icu'],['Connected',e(when(g.connected_at,settings,now))],['Importing',g.import_from?`${e(dateText(g.import_from))} to today`:'The last 90 days'],READS,KEYS])}${confirm}${error}</section>`;
-  const floor=g.import_floor?`<p class="fine">Days before ${e(dateText(g.import_floor))} are not imported again, since you deleted your Intervals.icu data.</p>`:'';
-  return `${head}<p class="garmin-state">Connected</p>${ui.notice?`<p role="status">${e(ui.notice)}</p>`:''}${facts([['Source','Intervals.icu'],['Connected',e(dayOf(g.connected_at,settings.timezone??'UTC'))],['Last checked',e(g.last_sync_at?when(g.last_sync_at,settings,now):'Not yet')],['Latest values',lastValues(g,settings)],['Imported so far',received],OTHER,KEYS])}<p class="fine">New values arrive within minutes, and Peakfade checks Intervals.icu once a day as a backup. A value you change in Intervals.icu changes here too.</p>${floor}${confirm}${error}</section>`;
+  if(g.state==='disconnected'&&notYet)return `${head}<p class="garmin-state">${th('settings.connection.notConnected')}</p>${notice}${kept}<p class="fine">${stays}</p>${NOT_YET}${actions({disconnect:false})}${error}</section>`;
+  if(['none','disconnected'].includes(g.state)&&ui.mode==='connecting')return `${head}${intro}${connectForm(true)}<p role="status">${th('settings.intervals.openingStatus')}</p>${signIn}</section>`;
+  if(g.state==='none')return `${head}${notConnected}${intro}${facts([[t('settings.intervals.works'),th('settings.intervals.worksText')],reads,[t('settings.connection.from'),th('settings.intervals.fromText')],shownAs])}<p class="fine">${th('settings.connection.oneValue')}</p>${connectForm(false)}${error}${signIn}<p class="fine">${th('settings.intervals.aiLine')}</p></section>`;
+  if(g.state==='disconnected')return `${head}<p class="garmin-state">${th('settings.connection.notConnected')}</p>${notice}${notConnected}${kept}<p class="fine">${stays} ${th('settings.intervals.connectAgainHint')}</p><form data-form="intervals-connect">${consentBox(!!ui.consent)}${actions({disconnect:false,del:true,connect:ui.consent?true:'disabled'})}</form>${error}</section>`;
+  if(g.state==='needs_reconnect')return `${head}<p class="garmin-state">${th('settings.connection.connectAgain')}</p><div class="notice" role="status"><p>${e(t(RECONNECT[g.reconnect_reason]??RECONNECT.token))}</p><p>${soon?'':`${th(notYet?'settings.intervals.notAvailable':'settings.intervals.continue')} `}${th('settings.intervals.importedStay')}</p></div>${facts([source,[t('settings.connection.connected'),e(dayOf(g.connected_at,settings.timezone??'UTC',settings.locale))],lastChecked,[t('settings.intervals.importedSoFar'),received]])}${ui.mode==='disconnect'?disconnectConfirm(i18n):actions({again:!notYet&&!soon})}${error}</section>`;
+  if(g.state==='importing')return `${head}<p class="garmin-state">${th('settings.intervals.importing')}</p><p role="status">${th('settings.intervals.importingStatus')}</p>${facts([source,[t('settings.connection.connected'),e(when(g.connected_at,settings,now,t))],[t('settings.intervals.importing'),g.import_from?th('settings.intervals.importFrom',{},{date:dateText(g.import_from,settings.locale)}):th('settings.intervals.last90')],reads,keys])}${confirm}${error}</section>`;
+  const floor=g.import_floor?`<p class="fine">${th('settings.intervals.floor',{},{date:dateText(g.import_floor,settings.locale)})}</p>`:'';
+  const devices=[t('settings.intervals.devices'),`<a href="${DEVICES}" target="_blank" rel="noreferrer">${th('settings.intervals.devicesLink')}</a>`];
+  return `${head}<p class="garmin-state">${th('settings.connection.connected')}</p>${notice}${facts([source,[t('settings.connection.connected'),e(dayOf(g.connected_at,settings.timezone??'UTC',settings.locale))],lastChecked,[t('settings.intervals.latest'),lastValues(g,settings,i18n)],[t('settings.intervals.importedSoFar'),received],devices,keys])}<p class="fine">${th('settings.intervals.connectedNote')}</p>${floor}${confirm}${error}</section>`;
 }
-const disconnectConfirm=()=>'<section class="notice garmin-confirm" role="region" aria-label="Confirm disconnecting Intervals.icu"><p><strong>Disconnect Intervals.icu?</strong></p><p>Peakfade stops importing and ends its access at Intervals.icu. Values already imported stay in Peakfade as your data, still marked Intervals.icu.</p><p>To remove them too, use Delete my Intervals.icu data.</p><div class="button-row"><button type="button" class="danger" data-intervals-confirm-disconnect>Disconnect Intervals.icu</button><button type="button" data-intervals-cancel>Go back</button></div></section>';
+const disconnectConfirm=({th})=>`<section class="notice garmin-confirm" role="region" aria-label="${th('settings.intervals.confirmLabel')}"><p><strong>${th('settings.intervals.confirmTitle')}</strong></p><p>${th('settings.intervals.confirmText')}</p><p>${th('settings.intervals.confirmDelete')}</p><div class="button-row"><button type="button" class="danger" data-intervals-confirm-disconnect>${th('settings.intervals.disconnect')}</button><button type="button" data-intervals-cancel>${th('common.goBack')}</button></div></section>`;
 
 export function renderIntervalsDeleteDialog(g,{staticOpen=false,connected=true,i18n=i18nOf()}={}){
-  const {tn}=i18n;
+  const {th,tn}=i18n;
   return `<dialog id="intervals-delete-dialog"${staticOpen?' open class="static-dialog"':''} aria-labelledby="intervals-delete-title" aria-describedby="intervals-delete-description"><form>
-    <div class="dialog-heading"><h2 id="intervals-delete-title">Delete my Intervals.icu data</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div>
-    <p id="intervals-delete-description">This removes every value Peakfade imported from Intervals.icu: ${tn('counts.dayOfValues',g.days)} and ${tn('counts.weight',g.weights)}. Copies of them in your change history are removed too.</p>
-    <p>Your own entries and values from other sources stay. Your values in Intervals.icu are not changed.</p>
-    ${connected?'<p>Your Intervals.icu connection stays. Peakfade imports new days from tomorrow; earlier days are not imported again. To stop new days, disconnect Intervals.icu.</p>':''}
-    <p><a href="/api/export/data.json" download>Download your data first</a></p>
-    <p class="fine">Cloudflare keeps a recovery history of the database for up to 30 days, so deleted values can remain there until it expires. Copies you have downloaded or that another service has received cannot be recalled.</p>
-    <p>This cannot be undone.</p><label>Type DELETE to confirm<input name="confirmation" autocomplete="off" autocapitalize="off" spellcheck="false" required pattern="DELETE"></label>
-    <p class="form-error" role="alert"></p><div class="button-row"><button type="button" data-action="close">Cancel</button><button type="submit" class="danger" disabled>Delete my Intervals.icu data</button></div>
+    <div class="dialog-heading"><h2 id="intervals-delete-title">${th('settings.intervals.delete')}</h2><button type="button" data-action="close" aria-label="${th('common.closeDialog')}">×</button></div>
+    <p id="intervals-delete-description">${th('settings.intervals.deleteText',{},{days:tn('counts.dayOfValues',g.days),weights:tn('counts.weight',g.weights)})}</p>
+    <p>${th('settings.connection.othersStay')} ${th('settings.intervals.deleteUnchanged')}</p>
+    ${connected?`<p>${th('settings.intervals.deleteConnected')}</p>`:''}
+    <p><a href="/api/export/data.json" download>${th('settings.connection.download')}</a></p>
+    <p class="fine">${th('settings.connection.recovery')}</p>
+    <p>${th('settings.connection.undone')}</p><label>${th('settings.connection.typeDelete',{},{word:'DELETE'})}<input name="confirmation" autocomplete="off" autocapitalize="off" spellcheck="false" required pattern="DELETE"></label>
+    <p class="form-error" role="alert"></p><div class="button-row"><button type="button" data-action="close">${th('common.cancel')}</button><button type="submit" class="danger" disabled>${th('settings.intervals.delete')}</button></div>
   </form></dialog>`;
 }
 
@@ -131,7 +135,7 @@ export function renderIntervalsDeleteDialog(g,{staticOpen=false,connected=true,i
 export function bindIntervals(root,{data,api,reload,current=()=>true,state}){
   const host=()=>root.querySelector('#intervals');if(!host())return;
   const redraw=()=>{const h=host();if(!h||!current())return;h.outerHTML=renderIntervalsSettings(data,{ui:state});bind();};
-  const fail=error=>{state.error=error.message||'Intervals.icu could not be changed. Reload and try again.';state.mode=null;redraw();};
+  const {t}=i18nOf(data),fail=error=>{state.error=error.message||t('settings.intervals.failed');state.mode=null;redraw();};
   const connect=async()=>{try{const result=await api('intervals/connect','POST',{consent:true});if(current())location.assign(result.authorize_url);}catch(error){fail(error);}};
   function bind(){
     const h=host();if(!h)return;
@@ -145,7 +149,7 @@ export function bindIntervals(root,{data,api,reload,current=()=>true,state}){
     h.querySelector('[data-intervals-disconnect]')?.addEventListener('click',()=>{state.mode='disconnect';state.error='';redraw();});
     h.querySelector('[data-intervals-cancel]')?.addEventListener('click',()=>{state.mode=null;redraw();});
     h.querySelector('[data-intervals-confirm-disconnect]')?.addEventListener('click',async()=>{
-      try{data.intervals=await api('intervals/disconnect','POST',{version:data.intervals.version});state.mode=null;state.notice='Intervals.icu disconnected. Peakfade no longer imports values or has access at Intervals.icu.';await reload();}catch(error){fail(error);}
+      try{data.intervals=await api('intervals/disconnect','POST',{version:data.intervals.version});state.mode=null;state.notice=t('settings.intervals.disconnectedNotice');await reload();}catch(error){fail(error);}
     });
     h.querySelector('[data-intervals-delete]')?.addEventListener('click',()=>openDelete());
   }
@@ -165,9 +169,9 @@ export function bindIntervals(root,{data,api,reload,current=()=>true,state}){
   bind();
 }
 // Results of Intervals.icu's redirect back (hash route), shown on the Settings section.
-export function callbackMessage(hash){
-  if(hash==='#settings/intervals-error')return 'Sharing was not allowed at Intervals.icu, or the request expired. Nothing was saved. You can try again.';
-  if(hash==='#settings/intervals-scope')return 'Intervals.icu was connected without permission to read wellness data, so Peakfade could not use it. Nothing was saved and the access was ended. Connect again and allow Wellness when Intervals.icu asks.';
-  if(hash==='#settings/intervals-linked')return 'This Intervals.icu account is already connected to another Peakfade account. Nothing was saved.';
+export function callbackMessage(hash,{t}=i18nOf()){
+  if(hash==='#settings/intervals-error')return t('settings.intervals.callbackError');
+  if(hash==='#settings/intervals-scope')return t('settings.intervals.callbackScope');
+  if(hash==='#settings/intervals-linked')return t('settings.intervals.callbackLinked');
   return '';
 }

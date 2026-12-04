@@ -20,7 +20,93 @@ export const GARMIN_COUNTS=Object.freeze({
 });
 const ENGLISH_RULES=new Intl.PluralRules('en');
 // i18n-3-2: the cycle day of the day view (renderCycleDay) and Garmin's phase names, likewise.
+// i18n-3-8: Settings > Garmin, its disconnect question and delete dialog, the results of Garmin's redirect
+// back and the Garmin switch of a key, likewise. The connect consent (round 4, with consent), the cycle panel
+// and the attribution line (partner wording check) and the Garmin sharing consent of keys and AI connections
+// stay as they are.
 export const GARMIN_TEXT=Object.freeze({
+  'common.cancel':'Cancel',
+  'common.closeDialog':'Close dialog',
+  'common.goBack':'Go back',
+  'settings.connection.connectAgain':'Connect again',
+  'settings.connection.connected':'Connected',
+  'settings.connection.disconnected':'Disconnected',
+  'settings.connection.download':'Download your data first',
+  'settings.connection.from':'From',
+  'settings.connection.kept':'Kept in Peakfade',
+  'settings.connection.lastReceived':'Last received',
+  'settings.connection.metric.hrv':'HRV',
+  'settings.connection.metric.restingHr':'resting heart rate',
+  'settings.connection.metric.sleep':'sleep',
+  'settings.connection.metric.weight':'weight',
+  'settings.connection.notConnected':'Not connected',
+  'settings.connection.notRecorded':'Not recorded',
+  'settings.connection.nothingYet':'Nothing yet',
+  'settings.connection.oneValue':'Peakfade keeps one value per day for each measurement. Your own entries always count first.',
+  'settings.connection.othersStay':'Your own entries and values from other sources stay.',
+  'settings.connection.paused':'Paused',
+  'settings.connection.receivedSoFar':'Received so far',
+  'settings.connection.recovery':'Cloudflare keeps a recovery history of the database for up to 30 days, so deleted values can remain there until it expires. Copies you have downloaded or that another service has received cannot be recalled.',
+  'settings.connection.shownAs':'Shown as',
+  'settings.connection.source':'Source',
+  'settings.connection.staysYours':'These values stay your data until you delete them.',
+  'settings.connection.typeDelete':'Type {word} to confirm',
+  'settings.connection.undone':'This cannot be undone.',
+  'settings.garmin.aiLine':'Your keys and AI connections receive Garmin data only if you turn it on for each one in Keys and AI connections.',
+  'settings.garmin.callbackError':'Sharing was not allowed at Garmin, or the request expired. Nothing was saved. You can try again.',
+  'settings.garmin.callbackLinked':'This Garmin account is already connected to another Peakfade account. Nothing was saved.',
+  'settings.garmin.checking':'Checking what Garmin shares',
+  'settings.garmin.checkingStatus':'Garmin connected. Peakfade is checking with Garmin what you chose to share. Values Garmin sends meanwhile are kept and added once Garmin confirms.',
+  'settings.garmin.confirmDelete':'To remove them too, use Delete my Garmin data.',
+  'settings.garmin.confirmLabel':'Confirm disconnecting Garmin',
+  'settings.garmin.confirmText':'Peakfade stops receiving new values, including cycle data, and ends its access at Garmin. Values already received stay in Peakfade as your data, still marked Garmin.',
+  'settings.garmin.confirmTitle':'Disconnect Garmin?',
+  'settings.garmin.connect':'Connect Garmin',
+  'settings.garmin.connectAgain':'Connect Garmin again',
+  'settings.garmin.connectAgainHint':'To connect again, tick the box and choose Connect Garmin.',
+  'settings.garmin.connectedNew':'Garmin connected. Values arrive after your watch or scale next syncs with Garmin Connect.',
+  'settings.garmin.cycle.notShared':'Not shared by Garmin',
+  'settings.garmin.cycle.notSharedText':'Garmin shares cycle data only if you allow cycle sharing for Peakfade in Garmin Connect. Once you do, Wellness and Recap show it next to your check-ins.',
+  'settings.garmin.cycle.paused':'Garmin is not sharing cycle data with Peakfade at the moment. Cycle sharing for Peakfade is turned off in Garmin Connect.',
+  'settings.garmin.cycle.pausedNext':'Turn it on there to continue. Cycle data already received stays.',
+  'settings.garmin.cycle.receiving':'Receiving',
+  'settings.garmin.cycle.shown':"Shown as recorded in Garmin Connect: period dates, day in cycle, cycle length and Garmin's phase, and pregnancy status with due date. Peakfade shows no fertile days or predictions, and cycle data never changes a wellness signal.",
+  'settings.garmin.cycle.stop':'To stop cycle data, turn off cycle sharing for Peakfade in Garmin Connect. Delete single cycles in Wellness, or all Garmin data below.',
+  'settings.garmin.cycle.title':'Menstrual cycle and pregnancy',
+  'settings.garmin.cycleData':'Cycle data',
+  'settings.garmin.cycleDataText':"Period dates, day in cycle, cycle length and Garmin's phase, and pregnancy status with due date, if you allow cycle sharing in Garmin Connect",
+  'settings.garmin.delete':'Delete my Garmin data',
+  'settings.garmin.deleteConnected':'Your Garmin connection stays, so new days keep arriving. To stop them, disconnect Garmin.',
+  'settings.garmin.deleteText':'This removes every value Peakfade received from Garmin: {days}, {weights}, and {cycles} of cycle data. Copies of them in your change history are removed too.',
+  'settings.garmin.disconnect':'Disconnect Garmin',
+  'settings.garmin.disconnectedNotice':'Garmin disconnected. Peakfade no longer receives values or has access at Garmin.',
+  'settings.garmin.failed':'Garmin could not be changed. Reload and try again.',
+  'settings.garmin.fromText':'The day you connect. Earlier days are not sent.',
+  'settings.garmin.fromToday':'Today. Earlier days are not sent.',
+  'settings.garmin.intro':'Connect your Garmin account once. Garmin then sends your daily values to Peakfade and Wellness fills itself.',
+  'settings.garmin.keyLegend':'Garmin data for {name}',
+  'settings.garmin.keyNeedsRead':'Needs Read. Garmin data is only ever read.',
+  'settings.garmin.keyNotShared':'Not shared',
+  'settings.garmin.keyShare':'Share Garmin data',
+  'settings.garmin.keySharedSince':'Shared since {date}',
+  'settings.garmin.kept':'{received} · {cycles}, all marked Garmin',
+  'settings.garmin.keysLink':'Change in Keys and AI connections',
+  'settings.garmin.notConnected':'Garmin was not connected.',
+  'settings.garmin.notShared':'Not shared with any',
+  'settings.garmin.opening':'Opening Garmin…',
+  'settings.garmin.openingStatus':'Opening Garmin Connect. Sign in there and allow sharing with Peakfade. You come back to this page when you are done.',
+  'settings.garmin.paused':'Garmin is not sharing health data with Peakfade at the moment. Sharing for Peakfade is turned off in Garmin Connect.',
+  'settings.garmin.pausedNext':'Turn it back on in Garmin Connect to continue. Values already received stay.',
+  'settings.garmin.reconnect':'Peakfade can no longer reach your Garmin account, so new values are not arriving.',
+  'settings.garmin.reconnectNext':'Connect again to continue. Values already received stay.',
+  'settings.garmin.sends':'What Garmin sends',
+  'settings.garmin.sendsText':'Resting heart rate, overnight HRV, sleep duration and scale weight, once a day after your watch or scale syncs',
+  'settings.garmin.sharedWith':'Shared with {shared} of {total}',
+  'settings.garmin.shownAsText':'Garmin, once under the title of each screen with Garmin values',
+  'settings.garmin.signIn':'You sign in at Garmin and choose what to share there. Peakfade never sees your Garmin password.',
+  'settings.garmin.syncNote':'Garmin sends new values after your watch or scale syncs. Days before {date} are not sent.',
+  'settings.keys.title':'Keys and AI connections',
+  'values.today':'Today',
   'wellness.cycle.day':'Day {day}',
   'wellness.cycle.dayIn':'Day in cycle',
   'wellness.cycle.dueDate':'Due date',
@@ -70,7 +156,7 @@ export const hasCycle=data=>garminOn(data)&&(!!data.garmin_pregnancy||(data.garm
 const PRIVACY='https://peakfade.com/privacy#garmin';
 const dateText=(d,year=true,locale)=>dateFormat({day:'numeric',month:'short',...(year?{year:'numeric'}:{}),timeZone:'UTC'},locale).format(new Date(d+'T12:00:00Z'));
 const addDays=(d,n)=>new Date(Date.parse(d+'T12:00:00Z')+n*86400000).toISOString().slice(0,10);
-const dayOf=(at,zone)=>dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:zone}).format(new Date(at));
+const dayOf=(at,zone,locale)=>dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:zone},locale).format(new Date(at));
 
 // Garmin's phase value as Garmin's own label (70a): known values mapped,
 // any other value shown in readable form, never hidden or guessed.
@@ -95,77 +181,78 @@ function facts(rows,cls='garmin-facts'){
 // One explicit consent at connect (GDPR Art. 9(2)(a)) covers all Garmin data.
 const CONSENT='I consent to Peakfade receiving and storing my health data from Garmin: resting heart rate, overnight HRV, sleep duration and weight from my Garmin scale and, if I allow cycle sharing in Garmin Connect, my menstrual cycle and pregnancy data, as described in the';
 const consentBox=checked=>`<label class="consent-choice"><input type="checkbox" name="garmin_consent"${checked?' checked':''}><span>${e(CONSENT)} <a href="${PRIVACY}" target="_blank" rel="noreferrer">privacy policy</a>. I can disconnect at any time.</span></label>`;
-const sends=['What Garmin sends','Resting heart rate, overnight HRV, sleep duration and scale weight, once a day after your watch or scale syncs'];
-const cycleSends=['Cycle data',"Period dates, day in cycle, cycle length and Garmin's phase, and pregnancy status with due date, if you allow cycle sharing in Garmin Connect"];
-const CYCLE_SHOWN="Shown as recorded in Garmin Connect: period dates, day in cycle, cycle length and Garmin's phase, and pregnancy status with due date. Peakfade shows no fertile days or predictions, and cycle data never changes a wellness signal.";
-const AI_LINE='<p class="fine">Your keys and AI connections receive Garmin data only if you turn it on for each one in Keys and AI connections.</p>';
-const KEYS_LINK='<a href="#settings/api-keys">Change in Keys and AI connections</a>';
-const METRIC_WORDS={sleep_hours:'sleep',hrv:'HRV',resting_hr:'resting heart rate',weight:'weight'};
+// The measurements Garmin last sent, in the order Wellness shows them.
+const METRIC_KEYS={sleep_hours:'settings.connection.metric.sleep',hrv:'settings.connection.metric.hrv',resting_hr:'settings.connection.metric.restingHr',weight:'settings.connection.metric.weight'};
 
 // "Today, 07:12" or "17 Nov 2026, 07:05" in the Settings zone and format.
-function when(at,settings,now){
+function when(at,settings,now,t){
   const zone=settings.timezone??'UTC';
-  return `${localDate(at,zone)===localDate(now,zone)?'Today':dayOf(at,zone)}, ${formatClock(at,settings)}`;
+  return `${localDate(at,zone)===localDate(now,zone)?t('values.today'):dayOf(at,zone,settings.locale)}, ${formatClock(at,settings)}`;
 }
-const lastReceived=(g,settings,now)=>`${when(g.last_received_at,settings,now)}${g.last_received?.length?' · '+['sleep_hours','hrv','resting_hr','weight'].filter(m=>g.last_received.includes(m)).map(m=>METRIC_WORDS[m]).join(', '):''}`;
-const cycleLast=(g,settings,now)=>!g.cycle_received_at?'Nothing yet':localDate(g.cycle_received_at,settings.timezone??'UTC')===localDate(now,settings.timezone??'UTC')?'Today':dayOf(g.cycle_received_at,settings.timezone??'UTC');
+const lastReceived=(g,settings,now,t)=>`${when(g.last_received_at,settings,now,t)}${g.last_received?.length?' · '+['sleep_hours','hrv','resting_hr','weight'].filter(m=>g.last_received.includes(m)).map(m=>t(METRIC_KEYS[m])).join(', '):''}`;
+const cycleLast=(g,settings,now,t)=>!g.cycle_received_at?t('settings.connection.nothingYet'):localDate(g.cycle_received_at,settings.timezone??'UTC')===localDate(now,settings.timezone??'UTC')?t('values.today'):dayOf(g.cycle_received_at,settings.timezone??'UTC',settings.locale);
 
-function cycleSection(g,state,settings,now,{tn}=ENGLISH_COUNTS){
-  const head='<h3 id="garmin-cycle-title">Menstrual cycle and pregnancy</h3>';
-  if(state==='not-shared')return `${head}<p class="garmin-state">Not shared by Garmin</p><p>Garmin shares cycle data only if you allow cycle sharing for Peakfade in Garmin Connect. Once you do, Wellness and Recap show it next to your check-ins.</p><p class="fine">${e(CYCLE_SHOWN)}</p>`;
-  const rows=[['Received so far',`${tn('counts.cycle',g.cycles)} · ${tn('counts.day',g.cycle_days)}`],['Last received',e(cycleLast(g,settings,now))]];
-  if(state==='paused')return `${head}<p class="garmin-state">Paused</p><div class="notice" role="status"><p>Garmin is not sharing cycle data with Peakfade at the moment. Cycle sharing for Peakfade is turned off in Garmin Connect.</p><p>Turn it on there to continue. Cycle data already received stays.</p></div>${facts(rows)}`;
-  return `${head}<p class="garmin-state">Receiving</p>${facts(rows)}<p class="fine">${e(CYCLE_SHOWN)}</p><p class="fine">To stop cycle data, turn off cycle sharing for Peakfade in Garmin Connect. Delete single cycles in Wellness, or all Garmin data below.</p>`;
+function cycleSection(g,state,settings,now,{t,th,tn}=ENGLISH_COUNTS){
+  const head=`<h3 id="garmin-cycle-title">${th('settings.garmin.cycle.title')}</h3>`,shown=`<p class="fine">${e(t('settings.garmin.cycle.shown'))}</p>`;
+  if(state==='not-shared')return `${head}<p class="garmin-state">${th('settings.garmin.cycle.notShared')}</p><p>${th('settings.garmin.cycle.notSharedText')}</p>${shown}`;
+  const rows=[[t('settings.connection.receivedSoFar'),`${tn('counts.cycle',g.cycles)} · ${tn('counts.day',g.cycle_days)}`],[t('settings.connection.lastReceived'),e(cycleLast(g,settings,now,t))]];
+  if(state==='paused')return `${head}<p class="garmin-state">${th('settings.connection.paused')}</p><div class="notice" role="status"><p>${th('settings.garmin.cycle.paused')}</p><p>${th('settings.garmin.cycle.pausedNext')}</p></div>${facts(rows)}`;
+  return `${head}<p class="garmin-state">${th('settings.garmin.cycle.receiving')}</p>${facts(rows)}${shown}<p class="fine">${th('settings.garmin.cycle.stop')}</p>`;
 }
 
 // Settings > Garmin. ui: {mode:'connecting'|'disconnect'|null, error, notice}.
 export function renderGarminSettings(data,{now=Date.now(),ui={},i18n}={}){
   if(!garminOn(data)||data.view_context)return '';
-  const g=data.garmin??{state:'none'},settings=data.settings,count=counter(data,i18n),{tn}=count;
+  const g=data.garmin??{state:'none'},settings=data.settings,count=counter(data,i18n),{t,th,tn}=count;
   const head='<section class="panel garmin-settings" id="garmin" aria-labelledby="garmin-title"><h2 id="garmin-title">Garmin</h2>';
-  const intro='<p>Connect your Garmin account once. Garmin then sends your daily values to Peakfade and Wellness fills itself.</p>';
-  const actions=({disconnect=true,del=true,connect=false,again=false}={})=>`<div class="button-row">${connect?`<button class="primary" type="submit"${connect==='disabled'?' disabled':''}>Connect Garmin</button>`:''}${again?'<button class="primary" type="button" data-garmin-again>Connect Garmin again</button>':''}${disconnect?'<button type="button" data-garmin-disconnect>Disconnect Garmin</button>':''}${del?'<button type="button" class="danger" data-garmin-delete>Delete my Garmin data</button>':''}</div>`;
+  const intro=`<p>${th('settings.garmin.intro')}</p>`;
+  const actions=({disconnect=true,del=true,connect=false,again=false}={})=>`<div class="button-row">${connect?`<button class="primary" type="submit"${connect==='disabled'?' disabled':''}>${th('settings.garmin.connect')}</button>`:''}${again?`<button class="primary" type="button" data-garmin-again>${th('settings.garmin.connectAgain')}</button>`:''}${disconnect?`<button type="button" data-garmin-disconnect>${th('settings.garmin.disconnect')}</button>`:''}${del?`<button type="button" class="danger" data-garmin-delete>${th('settings.garmin.delete')}</button>`:''}</div>`;
   const received=`${tn('counts.dayOfValues',g.days)} · ${tn('counts.weight',g.weights)}`;
-  const shared=`Shared with ${g.shared_with} of ${g.grants} · ${KEYS_LINK}`;
-  const error=ui.error?`<p class="form-error" role="alert">${e(ui.error)}</p>`:'';
-  const connectForm=(checked=false)=>`<form data-form="garmin-connect">${consentBox(checked||!!ui.consent)}${checked?'<div class="button-row"><button class="primary" type="submit" disabled>Opening Garmin…</button></div>':actions({disconnect:false,del:false,connect:ui.consent?true:'disabled'})}</form>`;
-  if(['none','disconnected'].includes(g.state)&&ui.mode==='connecting')return `${head}${intro}${connectForm(true)}<p role="status">Opening Garmin Connect. Sign in there and allow sharing with Peakfade. You come back to this page when you are done.</p><p class="fine">You sign in at Garmin and choose what to share there. Peakfade never sees your Garmin password.</p></section>`;
-  if(g.state==='none')return `${head}${ui.connectError?`<p class="notice" role="alert"><strong>Garmin was not connected.</strong> ${e(ui.connectError)}</p>`:''}${intro}${facts([sends,cycleSends,['From','The day you connect. Earlier days are not sent.'],['Shown as','Garmin, once under the title of each screen with Garmin values']])}<p class="fine">Peakfade keeps one value per day for each measurement. Your own entries always count first.</p>${connectForm(false)}${error}<p class="fine">You sign in at Garmin and choose what to share there. Peakfade never sees your Garmin password.</p>${AI_LINE}</section>`;
-  if(g.state==='disconnected')return `${head}<p class="garmin-state">Not connected</p>${ui.notice?`<p role="status">${e(ui.notice)}</p>`:''}${facts([['Disconnected',e(g.disconnected_at?when(g.disconnected_at,settings,now):'Not recorded')],['Kept in Peakfade',`${received} · ${tn('counts.cycle',g.cycles)}, all marked Garmin`]])}<p class="fine">These values stay your data until you delete them. To connect again, tick the box and choose Connect Garmin.</p><form data-form="garmin-connect">${consentBox(!!ui.consent)}${actions({disconnect:false,del:true,connect:ui.consent?true:'disabled'})}</form>${error}</section>`;
-  if(g.state==='needs_reconnect')return `${head}<p class="garmin-state">Connect again</p><div class="notice" role="status"><p>Peakfade can no longer reach your Garmin account, so new values are not arriving.</p><p>Connect again to continue. Values already received stay.</p></div>${facts([['Source','Garmin'],['Connected',e(dayOf(g.connected_at,settings.timezone??'UTC'))],['Last received',e(g.last_received_at?lastReceived(g,settings,now):'Nothing yet')],['Received so far',received]])}${actions({again:true})}${error}</section>`;
+  const link=`<a href="#settings/api-keys">${th('settings.garmin.keysLink')}</a>`,sharedWith=()=>th('settings.garmin.sharedWith',{},{shared:g.shared_with,total:g.grants});
+  const keys=[t('settings.keys.title'),`${g.shared_with?sharedWith():th('settings.garmin.notShared')} · ${link}`];
+  const error=ui.error?`<p class="form-error" role="alert">${e(ui.error)}</p>`:'',signIn=`<p class="fine">${th('settings.garmin.signIn')}</p>`;
+  const connectForm=(checked=false)=>`<form data-form="garmin-connect">${consentBox(checked||!!ui.consent)}${checked?`<div class="button-row"><button class="primary" type="submit" disabled>${th('settings.garmin.opening')}</button></div>`:actions({disconnect:false,del:false,connect:ui.consent?true:'disabled'})}</form>`;
+  const sends=[t('settings.garmin.sends'),th('settings.garmin.sendsText')],source=[t('settings.connection.source'),'Garmin'];
+  const last=[t('settings.connection.lastReceived'),e(g.last_received_at?lastReceived(g,settings,now,t):t('settings.connection.nothingYet'))];
+  const connected=at=>[t('settings.connection.connected'),e(at)],confirm=()=>ui.mode==='disconnect'?disconnectConfirm(count):actions();
+  if(['none','disconnected'].includes(g.state)&&ui.mode==='connecting')return `${head}${intro}${connectForm(true)}<p role="status">${th('settings.garmin.openingStatus')}</p>${signIn}</section>`;
+  if(g.state==='none')return `${head}${ui.connectError?`<p class="notice" role="alert"><strong>${th('settings.garmin.notConnected')}</strong> ${e(ui.connectError)}</p>`:''}${intro}${facts([sends,[t('settings.garmin.cycleData'),th('settings.garmin.cycleDataText')],[t('settings.connection.from'),th('settings.garmin.fromText')],[t('settings.connection.shownAs'),th('settings.garmin.shownAsText')]])}<p class="fine">${th('settings.connection.oneValue')}</p>${connectForm(false)}${error}${signIn}<p class="fine">${th('settings.garmin.aiLine')}</p></section>`;
+  if(g.state==='disconnected')return `${head}<p class="garmin-state">${th('settings.connection.notConnected')}</p>${ui.notice?`<p role="status">${e(ui.notice)}</p>`:''}${facts([[t('settings.connection.disconnected'),e(g.disconnected_at?when(g.disconnected_at,settings,now,t):t('settings.connection.notRecorded'))],[t('settings.connection.kept'),th('settings.garmin.kept',{},{received,cycles:tn('counts.cycle',g.cycles)})]])}<p class="fine">${th('settings.connection.staysYours')} ${th('settings.garmin.connectAgainHint')}</p><form data-form="garmin-connect">${consentBox(!!ui.consent)}${actions({disconnect:false,del:true,connect:ui.consent?true:'disabled'})}</form>${error}</section>`;
+  if(g.state==='needs_reconnect')return `${head}<p class="garmin-state">${th('settings.connection.connectAgain')}</p><div class="notice" role="status"><p>${th('settings.garmin.reconnect')}</p><p>${th('settings.garmin.reconnectNext')}</p></div>${facts([source,connected(dayOf(g.connected_at,settings.timezone??'UTC',settings.locale)),last,[t('settings.connection.receivedSoFar'),received]])}${actions({again:true})}${error}</section>`;
   // Permissions not confirmed by Garmin yet: never shown as Paused, no cycle state claimed.
-  if(g.state==='checking')return `${head}<p class="garmin-state">Checking what Garmin shares</p><p role="status">Garmin connected. Peakfade is checking with Garmin what you chose to share. Values Garmin sends meanwhile are kept and added once Garmin confirms.</p>${facts([['Source','Garmin'],['Connected',e(when(g.connected_at,settings,now))],['Last received',e(g.last_received_at?lastReceived(g,settings,now):'Nothing yet')],sends,['Keys and AI connections',`${g.shared_with?`Shared with ${g.shared_with} of ${g.grants}`:'Not shared with any'} · ${KEYS_LINK}`]])}${ui.mode==='disconnect'?disconnectConfirm():actions()}${error}</section>`;
-  const newOne=!g.last_received_at;
-  if(newOne&&g.state==='active')return `${head}<p class="garmin-state">Connected</p><p role="status">Garmin connected. Values arrive after your watch or scale next syncs with Garmin Connect.</p>${facts([['Source','Garmin'],['Connected',e(when(g.connected_at,settings,now))],['Last received','Nothing yet'],sends,['From','Today. Earlier days are not sent.'],['Keys and AI connections',`${g.shared_with?`Shared with ${g.shared_with} of ${g.grants}`:'Not shared with any'} · ${KEYS_LINK}`]])}${ui.mode==='disconnect'?disconnectConfirm():actions()}${error}${cycleSection(g,g.cycle==='on'?'on':g.cycle==='paused'?'paused':'not-shared',settings,now,count)}</section>`;
-  const rows=[['Source','Garmin'],['Connected',e(dayOf(g.connected_at,settings.timezone??'UTC'))],['Last received',e(g.last_received_at?lastReceived(g,settings,now):'Nothing yet')],['Received so far',received],['Keys and AI connections',shared]];
-  const cycle=cycleSection(g,g.cycle==='on'?'on':g.cycle==='paused'?'paused':'not-shared',settings,now,count);
-  if(g.state==='paused')return `${head}<p class="garmin-state">Paused</p><div class="notice" role="status"><p>Garmin is not sharing health data with Peakfade at the moment. Sharing for Peakfade is turned off in Garmin Connect.</p><p>Turn it back on in Garmin Connect to continue. Values already received stay.</p></div>${facts(rows)}${ui.mode==='disconnect'?disconnectConfirm():actions()}${error}${cycle}</section>`;
-  const note=`<p class="fine">Garmin sends new values after your watch or scale syncs. Days before ${e(dayOf(g.connected_at,settings.timezone??'UTC'))} are not sent.</p>`;
-  return `${head}<p class="garmin-state">Connected</p>${facts(rows)}${note}${ui.mode==='disconnect'?disconnectConfirm():actions()}${error}${ui.mode==='disconnect'?'':cycle}</section>`;
+  if(g.state==='checking')return `${head}<p class="garmin-state">${th('settings.garmin.checking')}</p><p role="status">${th('settings.garmin.checkingStatus')}</p>${facts([source,connected(when(g.connected_at,settings,now,t)),last,sends,keys])}${confirm()}${error}</section>`;
+  const newOne=!g.last_received_at,cycle=cycleSection(g,g.cycle==='on'?'on':g.cycle==='paused'?'paused':'not-shared',settings,now,count);
+  if(newOne&&g.state==='active')return `${head}<p class="garmin-state">${th('settings.connection.connected')}</p><p role="status">${th('settings.garmin.connectedNew')}</p>${facts([source,connected(when(g.connected_at,settings,now,t)),[t('settings.connection.lastReceived'),th('settings.connection.nothingYet')],sends,[t('settings.connection.from'),th('settings.garmin.fromToday')],keys])}${confirm()}${error}${cycle}</section>`;
+  const rows=[source,connected(dayOf(g.connected_at,settings.timezone??'UTC',settings.locale)),last,[t('settings.connection.receivedSoFar'),received],[t('settings.keys.title'),`${sharedWith()} · ${link}`]];
+  if(g.state==='paused')return `${head}<p class="garmin-state">${th('settings.connection.paused')}</p><div class="notice" role="status"><p>${th('settings.garmin.paused')}</p><p>${th('settings.garmin.pausedNext')}</p></div>${facts(rows)}${confirm()}${error}${cycle}</section>`;
+  const note=`<p class="fine">${th('settings.garmin.syncNote',{},{date:dayOf(g.connected_at,settings.timezone??'UTC',settings.locale)})}</p>`;
+  return `${head}<p class="garmin-state">${th('settings.connection.connected')}</p>${facts(rows)}${note}${confirm()}${error}${ui.mode==='disconnect'?'':cycle}</section>`;
 }
-const disconnectConfirm=()=>'<section class="notice garmin-confirm" role="region" aria-label="Confirm disconnecting Garmin"><p><strong>Disconnect Garmin?</strong></p><p>Peakfade stops receiving new values, including cycle data, and ends its access at Garmin. Values already received stay in Peakfade as your data, still marked Garmin.</p><p>To remove them too, use Delete my Garmin data.</p><div class="button-row"><button type="button" class="danger" data-garmin-confirm-disconnect>Disconnect Garmin</button><button type="button" data-garmin-cancel>Go back</button></div></section>';
+const disconnectConfirm=({th}=ENGLISH_COUNTS)=>`<section class="notice garmin-confirm" role="region" aria-label="${th('settings.garmin.confirmLabel')}"><p><strong>${th('settings.garmin.confirmTitle')}</strong></p><p>${th('settings.garmin.confirmText')}</p><p>${th('settings.garmin.confirmDelete')}</p><div class="button-row"><button type="button" class="danger" data-garmin-confirm-disconnect>${th('settings.garmin.disconnect')}</button><button type="button" data-garmin-cancel>${th('common.goBack')}</button></div></section>`;
 
 export function renderGarminDeleteDialog(g,{staticOpen=false,connected=true,i18n}={}){
-  const {tn}=counter(null,i18n);
+  const {th,tn}=counter(null,i18n);
   return `<dialog id="garmin-delete-dialog"${staticOpen?' open class="static-dialog"':''} aria-labelledby="garmin-delete-title" aria-describedby="garmin-delete-description"><form>
-    <div class="dialog-heading"><h2 id="garmin-delete-title">Delete my Garmin data</h2><button type="button" data-action="close" aria-label="Close dialog">×</button></div>
-    <p id="garmin-delete-description">This removes every value Peakfade received from Garmin: ${tn('counts.dayOfValues',g.days)}, ${tn('counts.weight',g.weights)}, and ${tn('counts.cycle',g.cycles)} of cycle data. Copies of them in your change history are removed too.</p>
-    <p>Your own entries and values from other sources stay.</p>
-    ${connected?'<p>Your Garmin connection stays, so new days keep arriving. To stop them, disconnect Garmin.</p>':''}
-    <p><a href="/api/export/data.json" download>Download your data first</a></p>
-    <p class="fine">Cloudflare keeps a recovery history of the database for up to 30 days, so deleted values can remain there until it expires. Copies you have downloaded or that another service has received cannot be recalled.</p>
-    <p>This cannot be undone.</p><label>Type DELETE to confirm<input name="confirmation" autocomplete="off" autocapitalize="off" spellcheck="false" required pattern="DELETE"></label>
-    <p class="form-error" role="alert"></p><div class="button-row"><button type="button" data-action="close">Cancel</button><button type="submit" class="danger" disabled>Delete my Garmin data</button></div>
+    <div class="dialog-heading"><h2 id="garmin-delete-title">${th('settings.garmin.delete')}</h2><button type="button" data-action="close" aria-label="${th('common.closeDialog')}">×</button></div>
+    <p id="garmin-delete-description">${th('settings.garmin.deleteText',{},{days:tn('counts.dayOfValues',g.days),weights:tn('counts.weight',g.weights),cycles:tn('counts.cycle',g.cycles)})}</p>
+    <p>${th('settings.connection.othersStay')}</p>
+    ${connected?`<p>${th('settings.garmin.deleteConnected')}</p>`:''}
+    <p><a href="/api/export/data.json" download>${th('settings.connection.download')}</a></p>
+    <p class="fine">${th('settings.connection.recovery')}</p>
+    <p>${th('settings.connection.undone')}</p><label>${th('settings.connection.typeDelete',{},{word:'DELETE'})}<input name="confirmation" autocomplete="off" autocapitalize="off" spellcheck="false" required pattern="DELETE"></label>
+    <p class="form-error" role="alert"></p><div class="button-row"><button type="button" data-action="close">${th('common.cancel')}</button><button type="submit" class="danger" disabled>${th('settings.garmin.delete')}</button></div>
   </form></dialog>`;
 }
 
-// Keys and AI connections: ONE Garmin switch per key or connection.
+// Keys and AI connections: ONE Garmin switch per key or connection. Its words follow the viewer's
+// translator (option i18n); the consent to share (GARMIN_CREATE, garminKeyConfirm, garminConsentFieldset,
+// GARMIN_LEAVES) stays English with the AI connection approval page and consent.
 const WHAT='your resting heart rate, overnight HRV, sleep and scale weight from Garmin, wellness signals based on them, and your cycle and pregnancy data from Garmin';
 const TERMS="Peakfade's terms forbid using Garmin data, or chats based on it, to train or evaluate AI models or build knowledge bases.";
-export function garminKeyControl(row,settings,{disabled=false}={}){
-  const reads=!!row.can_read,shared=reads&&row.share_garmin?row.share_garmin_at:null;
-  const state=!reads?'Needs Read. Garmin data is only ever read.':shared?`Shared since ${dayOf(shared,settings.timezone??'UTC')}`:'Not shared';
-  return `<fieldset class="key-rights key-garmin"><legend>Garmin data for ${e(row.name)}</legend><label><input type="checkbox" name="share_garmin" data-key-garmin="${e(row.id)}"${shared?' checked':''}${reads&&!disabled?'':' disabled'}> Share Garmin data</label></fieldset><p class="fine key-garmin-state">${e(state)}</p>`;
+export function garminKeyControl(row,settings,{disabled=false,i18n}={}){
+  const {t,th}=counter(null,i18n),reads=!!row.can_read,shared=reads&&row.share_garmin?row.share_garmin_at:null;
+  const state=!reads?t('settings.garmin.keyNeedsRead'):shared?t('settings.garmin.keySharedSince',{date:dayOf(shared,settings.timezone??'UTC',settings.locale)}):t('settings.garmin.keyNotShared');
+  return `<fieldset class="key-rights key-garmin"><legend>${th('settings.garmin.keyLegend',{},{name:row.name})}</legend><label><input type="checkbox" name="share_garmin" data-key-garmin="${e(row.id)}"${shared?' checked':''}${reads&&!disabled?'':' disabled'}> ${th('settings.garmin.keyShare')}</label></fieldset><p class="fine key-garmin-state">${e(state)}</p>`;
 }
 export const GARMIN_CREATE=`<fieldset class="key-rights key-garmin"><legend>Garmin data</legend><label><input type="checkbox" name="share_garmin"> Share my Garmin data with this key</label></fieldset><p class="fine">Off unless you tick it, and it needs Read. Anything that uses this key, including an AI tool, then receives ${e(WHAT)}, each marked Garmin. ${e(TERMS)}</p>`;
 export function garminKeyConfirm(name){
@@ -225,7 +312,7 @@ export function renderCycleDay(data,d){
 export function bindGarmin(root,{data,api,reload,current=()=>true,state}){
   const host=()=>root.querySelector('#garmin');if(!host())return;
   const redraw=()=>{const h=host();if(!h||!current())return;h.outerHTML=renderGarminSettings(data,{ui:state});bind();};
-  const fail=error=>{state.error=error.message||'Garmin could not be changed. Reload and try again.';state.mode=null;redraw();};
+  const {t}=counter(data),fail=error=>{state.error=error.message||t('settings.garmin.failed');state.mode=null;redraw();};
   function bind(){
     const h=host();if(!h)return;
     const form=h.querySelector('[data-form="garmin-connect"]'),box=form?.querySelector('[name="garmin_consent"]');
@@ -239,7 +326,7 @@ export function bindGarmin(root,{data,api,reload,current=()=>true,state}){
     h.querySelector('[data-garmin-disconnect]')?.addEventListener('click',()=>{state.mode='disconnect';state.error='';redraw();});
     h.querySelector('[data-garmin-cancel]')?.addEventListener('click',()=>{state.mode=null;redraw();});
     h.querySelector('[data-garmin-confirm-disconnect]')?.addEventListener('click',async()=>{
-      try{data.garmin=await api('garmin/disconnect','POST',{version:data.garmin.version});state.mode=null;state.notice='Garmin disconnected. Peakfade no longer receives values or has access at Garmin.';await reload();}catch(error){fail(error);}
+      try{data.garmin=await api('garmin/disconnect','POST',{version:data.garmin.version});state.mode=null;state.notice=t('settings.garmin.disconnectedNotice');await reload();}catch(error){fail(error);}
     });
     h.querySelector('[data-garmin-delete]')?.addEventListener('click',()=>openDelete());
   }
@@ -266,8 +353,9 @@ export function bindCycleDelete(root,{api,reload,current=()=>true}){
   };
 }
 // Errors from Garmin's redirect back (hash route), shown on the Settings section.
-export function callbackMessage(hash){
-  if(hash==='#settings/garmin-error')return 'Sharing was not allowed at Garmin, or the request expired. Nothing was saved. You can try again.';
-  if(hash==='#settings/garmin-linked')return 'This Garmin account is already connected to another Peakfade account. Nothing was saved.';
+export function callbackMessage(hash,i18n){
+  const {t}=counter(null,i18n);
+  if(hash==='#settings/garmin-error')return t('settings.garmin.callbackError');
+  if(hash==='#settings/garmin-linked')return t('settings.garmin.callbackLinked');
   return '';
 }

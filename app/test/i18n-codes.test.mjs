@@ -362,9 +362,12 @@ test('Recap, reports and the draft curve read their own facts, not their own wor
 });
 test('"Saved" in Settings > Reminders is a state, so the word can be any word',()=>{
   const source=read('../public/lib/reminders-ui.js').replace(/^\s*\/\/.*$/gm,'');
-  assert.doesNotMatch(source,/textContent\s*===|==='Saved'/);assert.match(source,/if\(confirmed\.has\(s\)\)say\(s\)/);assert.match(source,/const SAVE_WORDS=\{saving:'Saving…',saved:'Saved'\}/);
-  // One place writes the words; everything else names the state (test/reminders-ui.test.mjs exercises it).
-  assert.equal(source.match(/'Saved'/g).length,1);assert.equal(source.match(/'Saving…'/g).length,1);
+  assert.doesNotMatch(source,/textContent\s*===|==='Saved'/);assert.match(source,/if\(confirmed\.has\(s\)\)say\(s\)/);
+  // i18n-3-8: the words are the catalog's. One place names their keys; everything else names the state
+  // (test/reminders-ui.test.mjs exercises it).
+  assert.match(source,/const SAVE_KEYS=\{saving:'common\.saving',saved:'settings\.reminders\.saved'\}/);
+  assert.equal(source.match(/'settings\.reminders\.saved'/g).length,1);assert.equal(source.match(/'common\.saving'/g).length,1);
+  assert.deepEqual([english.t('settings.reminders.saved'),english.t('common.saving')],['Saved','Saving…']);
 });
 
 // --- What each page shows for a code ---

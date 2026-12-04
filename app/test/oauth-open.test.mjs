@@ -474,10 +474,11 @@ test('476a: the Settings guide names Claude, ChatGPT or another MCP app, keeps i
 test('476a: no other app, server or email text limits AI connections to Claude and ChatGPT',()=>{
   const hits=[],walk=dir=>{for(const item of readdirSync(new URL(dir,import.meta.url),{withFileTypes:true})){const path=dir+item.name;if(item.isDirectory())walk(path+'/');else if(/\.(?:js|html|css|webmanifest)$/.test(item.name))for(const [line] of read(path).matchAll(/.*(?:ChatGPT|Claude\b).*/g))hits.push([path,line]);}};
   for(const dir of ['../public/','../server/'])walk(dir);
-  assert.deepEqual(hits.map(([path])=>path),['../public/lib/api-keys-ui.js']);assert.equal((hits[0][1].match(/Claude|ChatGPT/g)??[]).length,2);assert.ok(hits[0][1].includes('in Claude, ChatGPT or another app that supports MCP.'));
+  // i18n-3-8: the sentence is the catalog's now (settings.keys.connectGuide), not api-keys-ui.js's.
+  assert.deepEqual(hits.map(([path])=>path),['../public/lib/i18n/en/settings.js']);assert.equal((hits[0][1].match(/Claude|ChatGPT/g)??[]).length,2);assert.ok(hits[0][1].includes('in Claude, ChatGPT or another app that supports MCP.'));
 });
 test('oauth-open-1: the shell version',()=>{
-  assert.equal(SHELL_VERSION,'i18n-3-7');assert.equal(SHELL_PATHS.length,88);for(const path of ['/lib/oauth-consent.js','/lib/api-keys-ui.js'])assert.ok(SHELL_PATHS.includes(path));
+  assert.equal(SHELL_VERSION,'i18n-3-8');assert.equal(SHELL_PATHS.length,88);for(const path of ['/lib/oauth-consent.js','/lib/api-keys-ui.js'])assert.ok(SHELL_PATHS.includes(path));
   // Nothing the MCP chart resource inlines changed, so it needs no rebuild.
   assert.doesNotMatch(read('../mcp-ui/resource.json'),/oauth-consent|api-keys-ui\.js"\]/);
 });

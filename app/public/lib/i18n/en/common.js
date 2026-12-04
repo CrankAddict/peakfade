@@ -1,5 +1,6 @@
 // Words used in more than one area.
 // i18n-3-7: the amount question under a typed amount, and the amount fields' messages (amount-field.js).
+// i18n-3-8: Loading…, Saving…, Remove and Go back of the Settings sections and the coach mode bar.
 export const COMMON=Object.freeze({
   'common.amount.bpm':'Enter a value from 1 to 300 bpm.',
   'common.amount.didYouMean':'Did you mean {amount}?',
@@ -23,10 +24,14 @@ export const COMMON=Object.freeze({
   'common.daysAgo':Object.freeze({one:'{count} day ago',other:'{count} days ago'}),
   'common.delete':'Delete',
   'common.edit':'Edit',
+  'common.goBack':'Go back',
   'common.inspectChart':'Drag or hover to inspect. Arrow keys move the crosshair.',
   'common.list.showAll':'Show all {count}',
   'common.list.showFewer':'Show fewer',
+  'common.loading':'Loading…',
+  'common.remove':'Remove',
   'common.save':'Save',
+  'common.saving':'Saving…',
   'common.time.after':'After',
   'common.time.before':'Before',
   'common.time.changeZone':'Change entry time zone: {zone}',

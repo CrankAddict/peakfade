@@ -178,7 +178,7 @@ test('classic worker loads one same-origin policy source and shares the ES-modul
   assert.doesNotMatch(source, /^\s*(?:import\s|export\s)/m);
   assert.throws(() => new Script(source + '\nexport {};'), SyntaxError, 'A module-only regression must fail classic parsing');
   const policy = context.PeakfadeShellCache;
-  assert.equal(policy.SHELL_VERSION, 'i18n-3-7'); assert.equal(policy.SHELL_VERSION, SHELL_VERSION);
+  assert.equal(policy.SHELL_VERSION, 'i18n-3-8'); assert.equal(policy.SHELL_VERSION, SHELL_VERSION);
   assert.deepEqual(Array.from(policy.SHELL_PATHS), SHELL_PATHS);
   assert.equal(policy.CACHE_NAME, CACHE_NAME); assert.equal(policy.CACHE_PREFIX, CACHE_PREFIX);
   assert.equal(policy.cacheable.toString(), cacheable.toString());

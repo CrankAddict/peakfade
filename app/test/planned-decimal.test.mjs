@@ -198,7 +198,7 @@ test('462a no dose field is filled from the person\'s own amount with "." on a c
 });
 
 test('planned-decimal-1: the shell version',()=>{
-  assert.equal(SHELL_VERSION,'i18n-3-7');assert.equal(SHELL_PATHS.length,88);
+  assert.equal(SHELL_VERSION,'i18n-3-8');assert.equal(SHELL_PATHS.length,88);
   assert.ok(SHELL_PATHS.includes('/lib/render.js')&&SHELL_PATHS.includes('/lib/planner-ui.js'));
 });
 

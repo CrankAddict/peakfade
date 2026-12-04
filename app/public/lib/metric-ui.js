@@ -300,17 +300,19 @@ export function overviewBodyStatusView(data,{now=Date.now()}={}){
   return {...valueSources(data,bodyStatusSources(signals)),
     html:`<button type="button" class="body-status-line" data-recap-day="${today}" data-recap-cell="overview-body-status" data-overview-body-status aria-haspopup="dialog" aria-label="${e(i18n.t('wellness.today',{name,word:body.word,reason:body.overview}))}"><span class="body-status-line-label">${e(name)}</span> ${bodyBadge(body.status,i18n)} <span class="body-status-line-reason">${e(body.overview)}</span></button>`};
 }
-// 140a texts for Settings > Connections > Measurements and sources.
-export const SOURCE_RULE_TEXT='Your own entries always count first.';
-export const MAIN_SOURCE_TEXT='Your own entries count first, then your main source, then your other sources in the order you connected them.';
+// 140a texts for Settings > Connections > Measurements and sources. i18n-3-8: the section says them through
+// the catalog (settings.measurements.*); these exports keep the catalog's English for code that names them.
+export const SOURCE_RULE_TEXT=i18nOf().t('settings.measurements.rule');
+export const MAIN_SOURCE_TEXT=i18nOf().t('settings.measurements.mainRule');
 // The automatic sources whose values the app shows: other imports only while the API switch is on.
 export const shownSources=data=>automaticSources(data).filter(s=>data.api_enabled!==false||garminOn(data)&&s.id==='garmin'||intervalsOn(data)&&INTERVALS_SOURCES.includes(s.id));
 // The values its list shows while the API is off are the ones that count then (29a), as the shown data has it: Garmin's
 // and Intervals.icu's (providerShown), Manual HRV, resting heart rate and sleep, and the person's own weigh-ins.
 const listedValue=(data,row)=>data.api_enabled!==false||providerShown(data,row)||row.source_kind==='manual'&&row.metric!=='weight';
-export function renderMetricSettings(data){
+export function renderMetricSettings(data,{i18n=i18nOf(data)}={}){
   // Shown with the API switch, or with Garmin or Intervals.icu enabled.
   if(data.view_context||data.api_enabled!==true&&data.garmin_enabled!==true&&!intervalsOn(data))return '';
+  const {th}=i18n,locale=data.settings?.locale;
   const summary=data.metric_summary,rows=[...(data.daily_metric_values??[]),...(summary?.latest??[]).filter(r=>r.metric!=='weight')];
   const index=metricIndex({...data,daily_metric_values:rows.filter(row=>listedValue(data,row))});
   const garmin=data.garmin_enabled===true&&(data.metric_sources??[]).some(s=>s.id==='garmin');
@@ -320,13 +322,13 @@ export function renderMetricSettings(data){
   // Intervals.icu's SDNN source holds only SDNN HRV next to the Intervals.icu source,
   // so it is listed with its values but is not offered as a main source.
   const sources=shownSources(data).filter(s=>s.id!=='intervals-sdnn'),main=sourceOrder(data).find(id=>sources.some(s=>s.id===id));
-  const choice=sources.length>1?`<form data-form="main-source"><label>Main source<select name="source_id">${sources.map(s=>`<option value="${e(s.id)}"${s.id===main?' selected':''}>${e(s.label)}</option>`).join('')}</select></label><button>Save main source</button></form>`:'';
+  const choice=sources.length>1?`<form data-form="main-source"><label>${th('settings.measurements.main')}<select name="source_id">${sources.map(s=>`<option value="${e(s.id)}"${s.id===main?' selected':''}>${e(s.label)}</option>`).join('')}</select></label><button>${th('settings.measurements.save')}</button></form>`:'';
   let shownIntervals=false;
   const groups=APP_METRICS.map(metric=>{
     const latest=new Map();for(const rows of index.days.values())for(const row of rows){if(row.metric!==metric)continue;const old=latest.get(row.source_id);if(!old||row.local_date>old.local_date)latest.set(row.source_id,row);}
     if([...latest.values()].some(row=>intervalsValue(data,row)))shownIntervals=true;
-    return `<section class="metric-source-group"><h3>${e(METRIC_LABELS[metric])}</h3>${latest.size?`<ul class="metric-source-list">${[...latest.values()].map(row=>`<li><strong>${e(row.source_label)}</strong><span>${e(metricText(row,data.settings))} · ${e(dayText(row.local_date))} ${e(row.local_date.slice(0,4))}</span></li>`).join('')}</ul>`:'<p class="fine">No values received.</p>'}</section>`;
+    return `<section class="metric-source-group"><h3>${e(metricLabel(metric,i18n))}</h3>${latest.size?`<ul class="metric-source-list">${[...latest.values()].map(row=>`<li><strong>${e(sourceLabel(row.source_label,row,i18n))}</strong><span>${e(metricText(row,data.settings,i18n))} · ${e(dayText(row.local_date,locale))} ${e(row.local_date.slice(0,4))}</span></li>`).join('')}</ul>`:`<p class="fine">${th('settings.measurements.none')}</p>`}</section>`;
   }).join('');
   // 179: Settings has several tabs under one title, so the line sits under this section's title while it lists an Intervals.icu value.
-  return `<section class="panel measurement-settings" id="measurements"><h2>Measurements and sources</h2>${shownIntervals?noteLine(data):''}<p>${e(sources.length>1?MAIN_SOURCE_TEXT:SOURCE_RULE_TEXT)}</p>${choice}${groups}${garmin?'<p class="fine">Values from Garmin cannot be edited in Peakfade. To correct one, add your own value for that day, or correct it in Garmin Connect.</p>':''}${intervals?'<p class="fine">Values from Intervals.icu cannot be edited in Peakfade. To correct one, add your own value for that day, or correct it in Intervals.icu.</p>':''}<a href="/api/export/daily-metrics.csv" download>Daily measurements · CSV</a></section>`;
+  return `<section class="panel measurement-settings" id="measurements"><h2>${th('settings.measurements.title')}</h2>${shownIntervals?noteLine(data):''}<p>${th(sources.length>1?'settings.measurements.mainRule':'settings.measurements.rule')}</p>${choice}${groups}${garmin?`<p class="fine">${th('settings.measurements.garmin')}</p>`:''}${intervals?`<p class="fine">${th('settings.measurements.intervals')}</p>`:''}<a href="/api/export/daily-metrics.csv" download>${th('settings.measurements.csv')}</a></section>`;
 }

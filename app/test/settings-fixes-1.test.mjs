@@ -272,7 +272,7 @@ test('previews: ten static review pages for the tabs and for Connections with th
   assert.match(page('10-connections-switch-on-390'),/<strong>Morning Shortcut<\/strong>/);
 });
 test('shell version, docs and wording',()=>{
-  assert.equal(SHELL_VERSION,'i18n-3-7');assert.equal(SHELL_PATHS.length,88);
+  assert.equal(SHELL_VERSION,'i18n-3-8');assert.equal(SHELL_PATHS.length,88);
   assert.equal(readdirSync(new URL('../migrations/',import.meta.url)).length,38,'no migration');
   const dash=String.fromCharCode(0x2014);for(const path of ['../public/lib/metric-ui.js','../server/worker.js','../scripts/settings-fixes-1-previews.mjs','./settings-fixes-1.test.mjs'])assert.ok(!read(path).includes(dash),path);
   for(const path of ['../README.md','../DEPLOY.md'])assert.match(read(path),/settings-fixes-1/);

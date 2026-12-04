@@ -72,8 +72,8 @@ export function readOnlyMarkup(html,planning=false,i18n=i18nOf()){
 }
 export function followedShell(html,context,links,busy=false,planData=null,invitations=[],i18n=i18nOf()) {
   const body=readOnlyMarkup(html,context.role==='planning',i18n)
-    .replace(/(<header class="page-heading[^"]*">[\s\S]*?)(<\/header>)/,'$1<p class="role-line fine">'+e(roleLine(context))+'</p>$2');
-  return body.replace('<div class="app-shell">','<div class="app-shell">'+modeBar({links,invitations,context,busy}));
+    .replace(/(<header class="page-heading[^"]*">[\s\S]*?)(<\/header>)/,'$1<p class="role-line fine">'+e(roleLine(context,i18n))+'</p>$2');
+  return body.replace('<div class="app-shell">','<div class="app-shell">'+modeBar({links,invitations,context,busy,i18n}));
 }
 const savingFor=data=>`<p class="fine">${i18nOf(data).th('coach.dialog.savingFor',{},{name:viewedName(data.view_context)})}</p>`;
 export function planningDialog(data,content,{id='coach-edit-dialog',staticOpen=false}={}){

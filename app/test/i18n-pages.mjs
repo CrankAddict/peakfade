@@ -73,11 +73,12 @@ export function mixedPages(i18n) {
     // i18n-3-5: Recap is converted whole (convertedPages5), so it is no longer a mixed page.
     'Day':renderDayView(ratings,'2030-03-10',{now:FIXTURE_NOW})+renderDayView(partialSleep(i18n),'2026-11-17',{now:SIGNALS_NOW}),
     // i18n-3-6: the report is converted whole (convertedPages6), so it is no longer a mixed page.
-    'Reminders':renderReminders({...reminderFixture('devices-off-several'),i18n},{now:FIXTURE_NOW}),
+    // i18n-3-8: Settings > Reminders is converted whole (convertedPages8), so it is no longer a mixed page.
     'Plan save notice':p([saveNoticeText(oral,[{plan_id:oral.plans[0].id,original_date:'2030-03-20',status:'skipped'}],FIXTURE_NOW)]),
     // i18n-3-4: the change history is converted whole (convertedPages4), so it is no longer a mixed page.
     'Vial units':p([formVialUnits(oral,'3','synthetic-vial',null)]),
     // 50a: Settings > Garmin and Intervals.icu, their delete dialogs and the Wellness cycle list count through the translator.
+    // i18n-3-8: the Settings sections and dialogs are converted whole (convertedPages8); the cycle list waits.
     'Garmin and Intervals.icu counts':connectionCounts(i18n,1)+connectionCounts(i18n,2),
   };
 }
@@ -705,5 +706,215 @@ export async function runtimeTexts7(i18n) {
     const form=page.querySelector('#medication-dialog form');
     for(let attempt=0;attempt<2;attempt++){form.dispatchEvent(new MiniEvent('submit',{bubbles:true,cancelable:true}));await settle();said.push(e(form.querySelector('[role="alert"]').textContent),e(form.querySelector('[type="submit"]').textContent));}
   } finally {Object.assign(globalThis,old);}
+  return said.map(text=>`<p>${text}</p>`).join('');
+}
+
+// i18n-3-8: Settings > Reminders, Connections (Garmin and Intervals.icu with their dialogs, Measurements and
+// sources, Keys and AI connections, Coaching and incoming invitations), the demo account's Connections note, the
+// Account tab's Support panel, and the coach mode bar with its role line and data selector. People's names,
+// emails, labels and the server's messages are Greek, so they are data. What stays English is cut out by its exact
+// markup (settingsLater): the connect consents (round 4, with consent), the push and email texts of the reminder
+// preview (round 4, push and email), the AI connection approval page's texts and the Garmin sharing consent in Keys
+// and AI connections (part 9 and consent), and the label the Coaching code finds its confirmation by (round 4).
+import { bindReminders, enableDevicePush, pushAvailability, readPushDevice } from '../public/lib/reminders-ui.js';
+import { REMINDER_DEFAULTS } from '../public/lib/reminders.js';
+import { bindGarmin, callbackMessage as garminCallback, GARMIN_CREATE, GARMIN_LEAVES, garminKeyConfirm, garminKeyControl } from '../public/lib/garmin-ui.js';
+import { bindIntervals, callbackMessage as intervalsCallback } from '../public/lib/intervals-ui.js';
+import { renderMetricSettings } from '../public/lib/metric-ui.js';
+import { renderKeySettings } from '../public/lib/api-keys-ui.js';
+import { appSentences, DATA_LEAVES, WHOSE_DATA_LEAVES } from '../public/lib/oauth-consent.js';
+import { coachController, newCoachState, renderCoachSettings, renderIncoming, renderInvitations } from '../public/lib/coach-ui.js';
+import { modeBar, roleLine, selector } from '../public/lib/view-mode.js';
+import { followedShell } from '../public/lib/coach-view.js';
+import { settingsView } from '../public/lib/render.js';
+import { zoneOptionLabel } from '../public/lib/entry-time.js';
+const DAY8=86400000,AWAY='America/New_York',HOME='Europe/Copenhagen',MCP='https://api.peakfade.com/mcp';
+// Data on these pages: the partner's name, the MCP address, the tz database's place names of a zone and a zone
+// choice, the server's action codes of key events (round 4) and DELETE, the word a person types to confirm. The
+// quotation marks around Intervals.icu's note are written as entities, which are markup, not words.
+export const settingsTexts=()=>['Intervals.icu',MCP,readableZone(AWAY),zoneOptionLabel(HOME,FIXTURE_NOW),'key replaced','permissions changed','DELETE','&ldquo;','&rdquo;'];
+// The parts that stay English, by their exact markup.
+export const settingsLater=html=>html.replace(/<label class="consent-choice">[\s\S]*?<\/label>/g,'').replace(/<div class="lock-note">[\s\S]*?<\/div><\/div>/g,'').replace(/<div class="mail-note">[\s\S]*?<\/div>/g,'')
+  .split(`<p>${DATA_LEAVES}</p><p>${WHOSE_DATA_LEAVES}</p>`).join('').split(GARMIN_LEAVES).join('').split(GARMIN_CREATE).join('').split(appSentences(garminKeyConfirm('Κλειδί'))).join('')
+  .split(' aria-label="Confirm relationship action"').join('');
+const settings8=i18n=>({timezone:HOME,time_format:'24',weight_unit:'kg',...(i18n?{locale:i18n.locale}:{})});
+// Push devices as the server lists them: one without a date, and a family the app has no word for.
+const PUSH_DEVICES=[{id:'d1',kind:'apple',created_at:Date.parse('2029-11-03T09:00:00Z')},{id:'d2',kind:'microsoft',created_at:'2030-02-20T08:15:00.000Z'},{id:'d3',kind:'mozilla'},{id:'d4',kind:'κάτι',created_at:Date.parse('2030-03-10T12:00:00Z')},{id:'d5',kind:'google',created_at:Date.parse('2030-01-12T18:30:00Z')}];
+export function reminderData(i18n,{prefs={},device={state:'off'},vapid=true,devices=[],capped=false,plans,reminders={}}={}) {
+  const data=oralFixture(),shown=plans??data.plans;
+  return {...data,i18n,settings:{...data.settings,...(i18n?{locale:i18n.locale}:{})},plans:shown,reminder_device:device,
+    reminders:{preferences:{...REMINDER_DEFAULTS,...prefs},plans:shown.map(plan=>({plan_id:plan.id,enabled:1})),devices:devices.map(d=>d.id),device_list:devices,email_capped:capped,...(vapid?{vapid_public_key:'κλειδί'}:{}),...reminders}};
+}
+function reminderPages(i18n) {
+  const page=options=>renderReminders(reminderData(i18n,options),{now:FIXTURE_NOW}),on={enabled:1,channel:'push'},both={enabled:1,channel:'both'};
+  const plan=oralFixture().plans[0];
+  return [
+    page(),page({prefs:{...on,lead_minutes:15,again:1,coach_changes:1,supply_low:1,full_details:1},device:{state:'on',id:'d5'},devices:[PUSH_DEVICES[4],...PUSH_DEVICES.slice(0,4)]}),
+    page({prefs:{...both,lead_minutes:60},device:{state:'on',id:'d5'},devices:[PUSH_DEVICES[4]]}),page({prefs:{enabled:1,channel:'email',lead_minutes:60},capped:true}),page({prefs:both,capped:true}),
+    page({prefs:both,vapid:false}),page({prefs:on,vapid:false}),
+    ...[{devices:[PUSH_DEVICES[0],PUSH_DEVICES[4]]},{prefs:both},{prefs:on}].map(options=>page({prefs:on,...options,device:{state:'denied'}})),
+    page({prefs:on,device:{state:'unavailable',reason:'home-screen'}}),
+    ...[{devices:[PUSH_DEVICES[0]]},{prefs:both},{prefs:on}].map(options=>page({prefs:on,...options,device:{state:'unavailable',reason:'browser'}})),
+    ...[{devices:PUSH_DEVICES.slice(0,2)},{prefs:both},{prefs:on}].map(options=>page({prefs:on,...options})),
+    page({prefs:both,plans:[]}),page({prefs:on,plans:[{...plan,timezone:AWAY}]}),
+    page({reminders:{loading:true}}),page({reminders:{error:'Σφάλμα'}}),
+  ].join('');
+}
+const garminData=(i18n,garmin,extra={})=>({garmin_enabled:true,settings:settings8(i18n),garmin,i18n,...extra});
+const GARMIN_ACTIVE={state:'active',connected_at:FIXTURE_NOW-10*DAY8,last_received_at:FIXTURE_NOW-2*DAY8,last_received:['weight','hrv','sleep_hours','resting_hr'],days:5,weights:1,cycles:2,cycle_days:9,shared_with:1,grants:2,cycle:'on',cycle_received_at:FIXTURE_NOW-3600000,version:1};
+function garminPages(i18n) {
+  const page=(garmin,ui={})=>renderGarminSettings(garminData(i18n,garmin),{now:FIXTURE_NOW,ui}),counts={days:3,weights:2,cycles:1,cycle_days:4};
+  return [
+    page({state:'none'}),page({state:'none'},{connectError:'Σφάλμα',consent:true,error:'Σφάλμα'}),page({state:'none'},{mode:'connecting'}),page({state:'disconnected',...counts},{mode:'connecting'}),
+    page({state:'disconnected',disconnected_at:FIXTURE_NOW-DAY8,...counts},{notice:'Ειδοποίηση'}),page({state:'disconnected',disconnected_at:null,...counts}),
+    page({state:'needs_reconnect',connected_at:FIXTURE_NOW-9*DAY8,last_received_at:FIXTURE_NOW-3600000,last_received:['hrv'],...counts}),page({state:'needs_reconnect',connected_at:FIXTURE_NOW-9*DAY8,last_received_at:null,...counts}),
+    page({state:'checking',connected_at:FIXTURE_NOW-3600000,last_received_at:null,shared_with:0,grants:2,...counts}),page({state:'checking',connected_at:FIXTURE_NOW-3600000,last_received_at:null,shared_with:1,grants:2,...counts},{mode:'disconnect'}),
+    page({state:'active',connected_at:FIXTURE_NOW-3600000,last_received_at:null,shared_with:0,grants:1,cycle:'off',...counts}),
+    page(GARMIN_ACTIVE),page({...GARMIN_ACTIVE,cycle_received_at:FIXTURE_NOW-4*DAY8}),page({...GARMIN_ACTIVE,cycle_received_at:null}),page({...GARMIN_ACTIVE,state:'paused',cycle:'paused'}),page(GARMIN_ACTIVE,{mode:'disconnect',error:'Σφάλμα'}),
+    renderGarminDeleteDialog(GARMIN_ACTIVE,{i18n}),renderGarminDeleteDialog(GARMIN_ACTIVE,{staticOpen:true,connected:false,i18n}),
+    ...[{can_read:0},{can_read:1,share_garmin:1,share_garmin_at:FIXTURE_NOW-DAY8},{can_read:1,share_garmin:0}].map(row=>garminKeyControl({id:'k',name:'Κλειδί',...row},settings8(i18n),{i18n})),
+  ].join('');
+}
+const intervalsData=(i18n,intervals,extra={})=>({intervals_enabled:true,settings:settings8(i18n),intervals,i18n,intervals_note:'Σημείωση',...extra});
+const INTERVALS_ACTIVE={state:'active',connected_at:FIXTURE_NOW-20*DAY8,last_sync_at:FIXTURE_NOW-3600000,last_day:'2030-03-13',last_received:['weight','hrv'],days:90,weights:12,version:1};
+function intervalsPages(i18n) {
+  const page=(intervals,ui={},extra)=>renderIntervalsSettings(intervalsData(i18n,intervals,extra),{now:FIXTURE_NOW,ui}),counts={days:2,weights:1};
+  const gone={state:'disconnected',disconnected_at:FIXTURE_NOW-DAY8,disconnected_by:'delete_entries',...counts},again={state:'needs_reconnect',connected_at:FIXTURE_NOW-30*DAY8,last_sync_at:FIXTURE_NOW-2*DAY8,...counts};
+  return [
+    page({state:'none',coming_soon:true}),page({...gone,coming_soon:true},{notice:'Ειδοποίηση'}),page({state:'none',configured:false}),page({...gone,configured:false,disconnected_at:null,disconnected_by:null}),
+    page({state:'none',...counts},{mode:'connecting'}),page({state:'none',...counts},{connectError:'Σφάλμα',error:'Σφάλμα'}),page({state:'none',...counts},{consent:true},{intervals_note:''}),
+    page(gone,{notice:'Ειδοποίηση',connectError:'Σφάλμα'}),
+    page(again),page({...again,reconnect_reason:'scope',last_sync_at:null}),page({...again,coming_soon:true}),page({...again,configured:false},{mode:'disconnect'}),
+    page({state:'importing',connected_at:FIXTURE_NOW-3600000,import_from:'2029-12-15',...counts}),page({state:'importing',connected_at:FIXTURE_NOW-3*DAY8,...counts}),
+    page({...INTERVALS_ACTIVE,import_floor:'2030-01-01'},{notice:'Ειδοποίηση'}),page({...INTERVALS_ACTIVE,last_day:null,last_sync_at:null},{mode:'disconnect',error:'Σφάλμα'}),
+    renderIntervalsDeleteDialog(INTERVALS_ACTIVE,{i18n}),renderIntervalsDeleteDialog(INTERVALS_ACTIVE,{staticOpen:true,connected:false,i18n}),
+  ].join('');
+}
+function measurementPages(i18n) {
+  const rows=[{id:'m1',metric:'sleep_hours',value:7.5,unit:'hours',local_date:'2030-03-13',source_id:'garmin',source_label:'Garmin'},{id:'m2',metric:'hrv',value:48,unit:'ms',hrv_type:'RMSSD',local_date:'2030-03-12',source_id:'intervals',source_label:'Intervals.icu'},
+    {id:'m3',metric:'resting_hr',value:58,unit:'bpm',local_date:'2030-03-11',source_id:'key:k1',source_label:'Κλειδί',source_kind:'api_key'}];
+  const sources=[{id:'garmin',label:'Garmin',created_at:1},{id:'intervals',label:'Intervals.icu',created_at:2},{id:'key:k1',label:'Κλειδί',created_at:3}];
+  const data={settings:settings8(i18n),i18n,api_enabled:true,garmin_enabled:true,intervals_enabled:true,intervals_note:'Σημείωση',metric_sources:sources,daily_metric_values:rows,weights:[]};
+  return renderMetricSettings(data)+renderMetricSettings({...data,intervals_enabled:false,metric_sources:sources.slice(0,1),daily_metric_values:rows.slice(0,1)});
+}
+const KEY_PEOPLE=[{context:'self',label:'Δικά μου'}];
+const GRANTS=[
+  {id:'k1',kind:'api_key',name:'Κλειδί',display_suffix:'4k7q',can_read:1,can_write:1,can_delete:0,people:KEY_PEOPLE,used:1234,limited:1,last_used_at:FIXTURE_NOW-3600000,expiry_date:'2030-06-01',version:1,share_garmin:1,share_garmin_at:FIXTURE_NOW-DAY8},
+  {id:'k2',kind:'api_key',name:'Δεύτερο',can_read:0,can_write:0,can_delete:0,people:[],used:0,limited:0,last_used_at:null,version:1},
+  {id:'k3',kind:'oauth',name:'Σύνδεση',client_host:'σύνδεση.δοκιμή',can_read:1,can_write:0,can_delete:0,ceiling_read:1,ceiling_write:0,ceiling_delete:0,people:KEY_PEOPLE,used:2,limited:0,last_used_at:FIXTURE_NOW-5*DAY8,created_at:FIXTURE_NOW-9*DAY8,expires_at:'2030-03-20T00:00:00.000Z',version:1},
+  {id:'k4',kind:'api_key',name:'Παλιό',expired:true,expires_at:'2030-03-01T00:00:00.000Z',can_read:1,can_write:0,can_delete:0,people:KEY_PEOPLE,used:5,limited:0,last_used_at:FIXTURE_NOW-20*DAY8,version:1},
+  {id:'k5',kind:'api_key',name:'Πέμπτο',can_read:1,can_write:0,can_delete:1,people:KEY_PEOPLE,used:7,limited:2,last_used_at:FIXTURE_NOW-2*DAY8,version:1},
+];
+const KEY_MODEL={grants:GRANTS,usage:{reset_at:FIXTURE_NOW+3600000,used:2000,remaining:0},counters:{minute:3,hour:40},zone_transition:true,last_limit:{windows:7,at:FIXTURE_NOW-600000,name:'Κλειδί'},removed_usage:{used:4,limited:1},
+  events:[{occurred_at:FIXTURE_NOW-DAY8,label:'Κλειδί',action:'created',after_json:'{"replaced":true}'},{occurred_at:FIXTURE_NOW-2*DAY8,label:'Σύνδεση',action:'permissions_changed'}],available_people:[...KEY_PEOPLE,{context:'coach:1',label:'Πελάτης'}]};
+function keyPages(i18n) {
+  const settings=settings8(i18n),page=(state,garmin=true)=>renderKeySettings({...keyUIState(KEY_MODEL),...state},settings,{now:FIXTURE_NOW,garmin,i18n});
+  const once={mode:'once',once:'κλειδί-7q4',onceDetails:{name:'Κλειδί',can_read:true,can_write:true,can_delete:false,people:KEY_PEOPLE,expiry_date:'2030-06-01',expires_at:'2030-06-02T00:00:00.000Z'},onceReplaced:{ending:'4k7q',dropped:['Άλφα']}};
+  return [
+    page({}),page({remove:GRANTS[0]}),page({remove:GRANTS[2]}),page({replace:{id:'k1'}}),page({replace:{id:'k5'}}),page({garminConfirm:{id:'k1'}}),
+    page({busy:true,notice:'Ειδοποίηση',error:'Σφάλμα',rowErrors:{k1:'Σφάλμα'}},false),page({uncertain:true}),
+    page({model:{...KEY_MODEL,error:'Σφάλμα',grants:[],usage:null}}),page({model:{...KEY_MODEL,grants:[],last_limit:{windows:1,at:FIXTURE_NOW-3*DAY8,name:'Κλειδί'},zone_transition:false,usage:{...KEY_MODEL.usage,remaining:5}}}),
+    page({model:{...KEY_MODEL,last_limit:{windows:6,at:FIXTURE_NOW-600000,name:'Σύνδεση'}}}),page({model:{loading:true}}),
+    page({mode:'create',createError:'Σφάλμα'}),page(once),page({...once,onceReplaced:{ending:'',dropped:['Άλφα','Βήτα','Γάμμα']},onceDetails:{...once.onceDetails,can_read:false,can_write:false,expiry_date:null,expires_at:null}},false),
+  ].join('');
+}
+const COACH_LINKS=[{id:'l1',email:'άλφα@δοκιμή',shared_name:'Άλφα',private_label:'Προπονητής',can_plan:1,allow_api:1,version:1},{id:'l2',email:'βήτα@δοκιμή',shared_name:'Βήτα',private_label:'',can_plan:0,allow_api:0,version:1}];
+const COACH_INVITES=['pending','expired','accepted','cancelled','declined'].map((state,i)=>({id:'i'+i,email:`γάμμα${i}@δοκιμή`,shared_name:'Γάμμα',private_label:'',state,can_plan:i%2,expires_at:FIXTURE_NOW+(state==='expired'?-DAY8:5*DAY8),email_state:['sent','failed','pending','άγνωστο','sent'][i],version:1}));
+const FOLLOWING=[{id:'f1',shared_name:'Δέλτα',coach_rename:'Έψιλον',picker_code:'K4P8',can_plan:1,role:'planning',version:1},{id:'f2',shared_name:'Ζήτα',coach_rename:null,picker_code:'Q7R2',can_plan:0,role:'watch',version:1}];
+const INCOMING=[{id:'n1',shared_name:'Ήτα',can_plan:1,expires_at:FIXTURE_NOW+3*DAY8,version:1},{id:'n2',shared_name:'Θήτα',can_plan:0,expires_at:FIXTURE_NOW+DAY8,version:1}];
+const ACCESS_EVENTS=[{occurred_at:FIXTURE_NOW-DAY8,label:'Άλφα',action:'coach_removed',after_json:null},{occurred_at:FIXTURE_NOW-2*DAY8,label:'Βήτα',action:'changed',after_json:null},
+  {occurred_at:FIXTURE_NOW-3*DAY8,label:'Άλφα',action:'changed',after_json:'{"allow_api":true}'},{occurred_at:FIXTURE_NOW-4*DAY8,label:'Βήτα',action:'changed',after_json:'{"allow_api":false}'}];
+const coaching=(change={})=>({...newCoachState(),loaded:true,last_shared_name:'Άλφα',...change});
+function coachingPages(i18n) {
+  const settings=settings8(i18n),page=(state,apiEnabled=true)=>renderCoachSettings(coaching(state),settings,{now:FIXTURE_NOW,apiEnabled,i18n});
+  const inbox=state=>renderInvitations(coaching(state),settings,{i18n});
+  return {
+    'Coaching':[page({links:COACH_LINKS,invites:COACH_INVITES,following:FOLLOWING,edit:'l1',confirm:{text:'Κείμενο'},notice:'Ειδοποίηση',access_events:ACCESS_EVENTS,accessHistoryOpen:true}),
+      page({links:COACH_LINKS,busy:true,uncertain:true,conflict:true,error:'Σφάλμα',following:FOLLOWING,edit:'f1'},false),page({}),page({loading:true,loaded:false})].join(''),
+    'Invitations':[inbox({invitations:INCOMING}),inbox({accepted:{id:'f1'},following:FOLLOWING}),inbox({incomingFeedback:true,notice:'Ειδοποίηση'}),inbox({loadFailed:true,error:'Σφάλμα'}),
+      inbox({busy:true,incomingFeedback:true}),inbox({uncertain:true,incomingFeedback:true,invitations:INCOMING}),renderIncoming(coaching(),settings,i18n),
+      renderCoachSettings(coaching({invitations:INCOMING,incomingFeedback:true}),settings,{now:FIXTURE_NOW,i18n})].join(''),
+  };
+}
+function modePages(i18n) {
+  const people=['Άλφα','Βήτα','Γάμμα','Δέλτα','Έψιλον','Ζήτα','Ήτα','Θήτα'].map((shared_name,i)=>({id:'p'+i,shared_name,coach_rename:i%3?null:'Ιώτα'+i,picker_code:`A${i}B${i}`,role:i%2?'watch':'planning',can_plan:i%2?0:1}));
+  const [planning,watch]=FOLLOWING;
+  return [
+    modeBar({links:FOLLOWING,invitations:INCOMING,i18n}),modeBar({links:FOLLOWING,invitations:INCOMING,context:planning,busy:true,i18n}),modeBar({links:FOLLOWING,context:watch,i18n}),
+    `<p>${e(roleLine(planning,i18n))}</p><p>${e(roleLine(watch,i18n))}</p>`,
+    selector({staticOpen:true,links:people,invitations:INCOMING,settings:settings8(i18n),busy:true,i18n}),selector({staticOpen:true,links:FOLLOWING,settings:settings8(i18n),selected:'coach:f1',i18n}),
+    followedShell('<div class="app-shell"><main><header class="page-heading"><h1>Ψ</h1></header></main></div>',planning,FOLLOWING,false,null,[],i18n),
+  ].join('');
+}
+const tabPanel=(html,tab)=>{const part=html.split(`id="settings-tab-${tab}"`)[1].split('<div class="settings-tab"')[0];return part.slice(part.indexOf('>')+1);};
+export function convertedPages8(i18n) {
+  const language=data=>({...data,i18n,settings:{...data.settings,...(i18n?{locale:i18n.locale}:{})}});
+  const demo=settingsView({...language(oralFixture()),reviewer_demo:true},{now:FIXTURE_NOW,i18n}).html;
+  const owner={...language(oralFixture()),settings:settings8(i18n),garmin_enabled:true,garmin:GARMIN_ACTIVE,intervals_enabled:true,intervals:INTERVALS_ACTIVE,intervals_note:'Σημείωση',api_enabled:true,api_keys:keyUIState(KEY_MODEL),coaching:coaching({links:COACH_LINKS,following:FOLLOWING}),
+    reminders:reminderData(i18n).reminders,reminder_device:{state:'off'}};
+  const tabs=settingsView(owner,{now:FIXTURE_NOW,i18n}).html;
+  return Object.fromEntries(Object.entries({
+    'Reminders':reminderPages(i18n),
+    'Garmin':garminPages(i18n),
+    'Intervals.icu':intervalsPages(i18n),
+    'Measurements and sources':measurementPages(i18n),
+    'Keys and AI connections':keyPages(i18n),
+    ...coachingPages(i18n),
+    'Coach mode bar':modePages(i18n),
+    'Demo account and Support':tabPanel(demo,'connections')+demo.match(/<section class="panel settings-support">[\s\S]*?<\/section>/)[0],
+    'Settings tabs':tabPanel(tabs,'reminders')+tabPanel(tabs,'connections'),
+  }).map(([name,html])=>[name,settingsLater(partnerLines(html))]));
+}
+// The words of these areas at run time: the reminder controls' saved and unconfirmed states, a plan switch, Remove
+// on another device, this device's push refusals and push states; Garmin's and Intervals.icu's refusal and notice
+// after Disconnect, and their redirect results; the key and coaching controllers' messages and questions.
+export async function runtimeTexts8(i18n) {
+  const said=[],record=text=>said.push(e(text)),settle=async()=>{for(let i=0;i<4;i++)await new Promise(resolve=>setTimeout(resolve,0));};
+  // Settings > Reminders on the small DOM.
+  let fail=null;
+  const data=reminderData(i18n,{prefs:{enabled:1,channel:'push'},devices:PUSH_DEVICES.slice(0,2)});
+  const page=new MiniDocument(renderReminders(data,{now:FIXTURE_NOW}));
+  bindReminders(page,{data,api:async(path,method,body)=>{if(fail)throw fail;return path==='reminders'?{preferences:body}:{};},reload:async()=>{},scope:{document:page},now:()=>FIXTURE_NOW});
+  const line=key=>page.querySelector(`[data-reminder-saved="${key}"]`).textContent,alert=key=>page.querySelector(`[data-reminder-error="${key}"]`).textContent;
+  const again=page.querySelector('[name="again"]');again.checked=true;again.dispatchEvent(new MiniEvent('change'));record(line('again'));await settle();record(line('again'));
+  const row=page.querySelector('[data-plan-id]'),toggle=row.querySelector('input');toggle.checked=false;toggle.dispatchEvent(new MiniEvent('change'));record(row.querySelector('[role="status"]').textContent);await settle();record(row.querySelector('[role="status"]').textContent);
+  page.querySelector('[data-reminder-remove]').onclick();await settle();record(line('devices'));
+  fail=new Error('Ψ');page.querySelector('[data-reminder-remove]').onclick();await settle();record(page.querySelector('[data-push-device]').querySelector('[role="alert"]').textContent);
+  toggle.checked=true;toggle.dispatchEvent(new MiniEvent('change'));await settle();record(row.querySelector('[role="alert"]').textContent);
+  again.checked=false;again.dispatchEvent(new MiniEvent('change'));await settle();record(alert('again'));fail=null;
+  await page.querySelector('[data-reminder-device]').onclick();await settle();record(alert('device'));
+  // Push in the browser: each state, and the refusals of turning it on.
+  const ready=(permission,active=null)=>({isSecureContext:true,PushManager:function(){},matchMedia:()=>({matches:false}),localStorage:{getItem:()=>'d1',setItem(){},removeItem(){}},
+    Notification:{permission:permission==='denied'?'denied':'default',requestPermission:async()=>permission},navigator:{userAgent:'',serviceWorker:{getRegistration:async()=>({active,pushManager:{getSubscription:async()=>({unsubscribe:async()=>{}})}})}}});
+  for(const scope of [{navigator:{userAgent:'iPhone'},matchMedia:()=>({matches:false})},{},ready('denied'),ready('default')])record(pushAvailability(scope,i18n).message);
+  record((await readPushDevice({devices:['d1']},ready('default'),i18n)).message);
+  for(const scope of [ready('default'),ready('granted')])try{await enableDevicePush({},async()=>({}),scope,()=>true,i18n);}catch(error){record(error.message);}
+  // Garmin and Intervals.icu: Disconnect refused without a reason, then saved; and the results of the redirect back.
+  for(const [name,bind,draw,state] of [['garmin',bindGarmin,renderGarminSettings,garminData(i18n,GARMIN_ACTIVE)],['intervals',bindIntervals,renderIntervalsSettings,intervalsData(i18n,INTERVALS_ACTIVE)]]) {
+    const host=new MiniDocument(draw(state,{now:FIXTURE_NOW})),ui={};let refuse=true;
+    bind(host,{data:state,api:async()=>{if(refuse)throw new Error('');return {...state[name]};},reload:async()=>{},state:ui});
+    const disconnect=async()=>{host.querySelector(`[data-${name}-disconnect]`).dispatchEvent(new MiniEvent('click'));host.querySelector(`[data-${name}-confirm-disconnect]`).dispatchEvent(new MiniEvent('click'));await settle();};
+    await disconnect();record(ui.error);refuse=false;await disconnect();record(ui.notice);
+  }
+  for(const hash of ['#settings/garmin-error','#settings/garmin-linked'])record(garminCallback(hash,i18n));
+  for(const hash of ['#settings/intervals-error','#settings/intervals-scope','#settings/intervals-linked'])record(intervalsCallback(hash,i18n));
+  // Keys and AI connections: a changed key, an unconfirmed change, replacement and creation, a new key for one's own data, and copying.
+  const keys=keyUIState({grants:[GRANTS[0]],available_people:[{context:'coach:1',label:'Πελάτης'}]});let keyFail=null,copyFail=false;
+  const controller=keyController({state:keys,redraw(){},i18n,api:async(path,method)=>{if(keyFail&&method)throw keyFail;return method?{key:'κλειδί-7q4',id:'new'}:keys.model;},copy:async()=>{if(copyFail)throw new Error('Ψ');}});
+  keyFail=Object.assign(new Error('Ψ'),{status:409});await controller.rights('k1','can_write',false);record(keys.rowErrors.k1);
+  keyFail=Object.assign(new Error(''),{status:500});await controller.rights('k1','can_write',false);record(keys.rowErrors.k1);
+  keyFail=new Error('Ψ');controller.replace('k1');await controller.action('confirm-replace');record(keys.rowErrors.k1);
+  keyFail=Object.assign(new Error('Ψ'),{status:500});await controller.create({name:'Ν',can_read:true,can_write:false,can_delete:false,people:['self']});record(keys.error);
+  keyFail=null;await controller.create({name:'Ν',can_read:true,can_write:false,can_delete:false,people:['self']});record(keys.onceDetails.people[0].label);
+  await controller.action('copy');record(keys.notice);copyFail=true;await controller.action('copy');record(keys.error);
+  // Coaching: an invitation accepted and declined, saved changes with each email state, a changed relationship, and every question.
+  const coach=coaching({links:[COACH_LINKS[0]],invites:[COACH_INVITES[0]],following:[...FOLLOWING],invitations:[...INCOMING]});let reply={},coachFail=null;
+  const coachApi=async(path,method)=>{if(!method)return path==='coaches'?{invites:coach.invites,links:coach.links}:path==='coach-inbox'?{invitations:coach.invitations}:{following:coach.following};if(coachFail)throw coachFail;return reply;};
+  const coachControl=coachController({state:coach,api:coachApi,redraw(){},i18n});
+  reply={id:'f1'};await coachControl.action('accept','n1');record(coach.notice);await coachControl.action('decline','n2');record(coach.notice);
+  for(const result of [{email_state:'sent'},{email_state:'failed',delivery_notice:'Ειδοποίηση'},{email_state:'άγνωστο'},{}]){reply=result;await coachControl.toggle('l1',true);record(coach.notice);}
+  coachFail=Object.assign(new Error('Ψ'),{status:409});await coachControl.toggle('l1',false);record(coach.error);coachFail=null;
+  for(const [name,id] of [['resend','i0'],['leave','f1'],['remove','l1'],['remove','i0']]){await coachControl.action(name,id);record(coach.confirm.text);await coachControl.action('cancel-confirm');}
+  await coachControl.submit('invite','',{email:'ω@δοκιμή',shared_name:'Ω',private_label:'',can_plan:true});record(coach.confirm.text);
   return said.map(text=>`<p>${text}</p>`).join('');
 }

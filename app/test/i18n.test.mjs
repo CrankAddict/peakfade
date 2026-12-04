@@ -8,6 +8,8 @@
 // i18n-3-5: Recap, the coach view and the planner dialogs.
 // i18n-3-6: the report for a doctor or coach, on screen, in print and on a phone.
 // i18n-3-7: the Plan tab page, the phase texts, the "Add your own medication" dialog and the amount question.
+// i18n-3-8: Settings > Reminders, Connections and Coaching, the demo account's note, the Support panel, and the
+// coach mode bar with its role line and data selector.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -23,9 +25,14 @@ import { profileSettings, renderAllLogs, renderMonthPicker, renderVials, renderW
 import { REFERENCE } from '../public/lib/reference.js';
 import { settingsLayoutFixture } from '../scripts/settings-layout-fixtures.mjs';
 import { catalogProblems, leftoverEnglish, pluralForms, pseudoCatalog, pseudoText, usageProblems } from './i18n-check.mjs';
-import { codePages, connectionCounts, convertedPages, convertedPages2, convertedPages3, convertedPages4, convertedPages5, convertedPages6, convertedPages7, dataTexts, historyTexts, mixedPages, reportTexts, runtimeTexts, runtimeTexts3, runtimeTexts4, runtimeTexts5, runtimeTexts6, runtimeTexts7, typedTexts, zoneNames } from './i18n-pages.mjs';
+import { codePages, connectionCounts, convertedPages, convertedPages2, convertedPages3, convertedPages4, convertedPages5, convertedPages6, convertedPages7, convertedPages8, dataTexts, historyTexts, mixedPages, reminderData, reportTexts, runtimeTexts, runtimeTexts3, runtimeTexts4, runtimeTexts5, runtimeTexts6, runtimeTexts7, runtimeTexts8, settingsTexts, typedTexts, zoneNames } from './i18n-pages.mjs';
+import { PREVIEW_DAYS, REMINDER_UNCONFIRMED, renderReminders } from '../public/lib/reminders-ui.js';
+import { PUSH_DEVICE_LABELS } from '../public/lib/reminders.js';
+import { MAIN_SOURCE_TEXT, SOURCE_RULE_TEXT } from '../public/lib/metric-ui.js';
+import { PEOPLE_HELP, PEOPLE_LABEL } from '../public/lib/api-keys-ui.js';
+import { PLANNING_HELP, renderCoachSettings } from '../public/lib/coach-ui.js';
 import { QUESTION, readAmount } from '../public/lib/amount-field.js';
-import { GARMIN_COUNTS, GARMIN_TEXT } from '../public/lib/garmin-ui.js';
+import { GARMIN_COUNTS, GARMIN_TEXT, renderGarminSettings } from '../public/lib/garmin-ui.js';
 import { LEVEL_TEXT } from '../public/lib/chart.js';
 import { ENTRY_TEXT } from '../public/lib/entry-time.js';
 import { SIGNAL_HELP, SOURCE_HINT_TEXT } from '../public/lib/metric-ui.js';
@@ -211,7 +218,10 @@ const HISTORY=historyTexts(),HISTORY_PAGES=['Change history','Change history, co
 const ZONES=zoneNames(),ZONE_PAGES=['Recap','Coach details'];
 // i18n-3-6: the report pages show the report fixtures' own names, notes, sources and zones (i18n-pages reportTexts).
 const REPORTED=reportTexts(),REPORT_PAGES=['Report','Report, heavy data','Report, little data and refusals','Report, states','Report settings','Run time 6'];
-const leftArea=(html,name='')=>leftoverEnglish(html,[...DATA,...SYMBOLS,...TYPED,...(name==='Your data'?['DELETE']:[]),...(HISTORY_PAGES.includes(name)?HISTORY:[]),...(ZONE_PAGES.includes(name)?ZONES:[]),...(REPORT_PAGES.includes(name)?REPORTED:[])]);
+// i18n-3-8: the Settings pages also show the partner's name, the MCP address, the tz database's place names, the
+// server's codes of key events and the word DELETE (i18n-pages settingsTexts).
+const SETTINGS8=settingsTexts(),SETTINGS_PAGES=['Reminders','Garmin','Intervals.icu','Measurements and sources','Keys and AI connections','Coaching','Invitations','Coach mode bar','Demo account and Support','Settings tabs'];
+const leftArea=(html,name='')=>leftoverEnglish(html,[...DATA,...SYMBOLS,...TYPED,...(name==='Your data'?['DELETE']:[]),...(HISTORY_PAGES.includes(name)?HISTORY:[]),...(ZONE_PAGES.includes(name)?ZONES:[]),...(REPORT_PAGES.includes(name)?REPORTED:[]),...(SETTINGS_PAGES.includes(name)?SETTINGS8:[])]);
 
 test('Pseudo-language: the converted areas hold no literal English, and every key is drawn',async()=>{
   const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=new Set();
@@ -234,7 +244,9 @@ test('Pseudo-language: the converted areas hold no literal English, and every ke
   // i18n-3-6: also the report, its Settings section, and its title and refusals at run time.
   // i18n-3-7: also the Plan tab page, the phase texts, the "Add your own medication" dialog and the amount question,
   // with the question and the dialog's button at run time.
-  for(const [name,html] of Object.entries({...convertedPages(recording),...convertedPages2(recording),...convertedPages3(recording),...convertedPages4(recording),...convertedPages5(recording),...convertedPages6(recording),...convertedPages7(recording),'Run time':await runtimeTexts(recording),'Run time 3':await runtimeTexts3(recording),'Run time 4':await runtimeTexts4(recording),'Run time 5':await runtimeTexts5(recording),'Run time 6':await runtimeTexts6(recording),'Run time 7':await runtimeTexts7(recording)})) {
+  // i18n-3-8: also Settings > Reminders, Connections and Coaching with the incoming invitations, the demo account's
+  // note, the Support panel and the coach mode bar, with the Settings controls' words at run time.
+  for(const [name,html] of Object.entries({...convertedPages(recording),...convertedPages2(recording),...convertedPages3(recording),...convertedPages4(recording),...convertedPages5(recording),...convertedPages6(recording),...convertedPages7(recording),...convertedPages8(recording),'Run time':await runtimeTexts(recording),'Run time 3':await runtimeTexts3(recording),'Run time 4':await runtimeTexts4(recording),'Run time 5':await runtimeTexts5(recording),'Run time 6':await runtimeTexts6(recording),'Run time 7':await runtimeTexts7(recording),'Run time 8':await runtimeTexts8(recording)})) {
     assert.deepEqual(leftArea(html,name),[],name);
     assert.doesNotMatch(html,/\{[a-z][A-Za-z]*\}|undefined|\[object|NaN/,name+': every placeholder is filled');
     assert.ok(html.includes('ō'),name+' is drawn from the catalog');
@@ -464,11 +476,52 @@ test('i18n-3-7 controls: literals put back, removed keys, weekdays in British En
   const weightInput={name:'weight',value:'1.000',defaultValue:'',getAttribute:()=>'decimal',closest:()=>null};
   assert.deepEqual(readAmount(weightInput),{kind:'range',message:english.t('common.amount.weight')});
 });
+test('i18n-3-8 controls: literals put back, removed keys, data elsewhere, dates in British English, the parts still English, pages without their translator and the English constants are found',async()=>{
+  const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=convertedPages8(pseudo);
+  const put=(page,key,literal)=>{const text=pseudo.th(key);assert.ok(drawn[page].includes(text),key);return leftArea(drawn[page].replace(text,literal),page);};
+  assert.deepEqual(put('Reminders','settings.reminders.title','Reminders and notifications'),['Reminders','and','notifications']);
+  assert.deepEqual(put('Reminders','settings.reminders.kind.other','Another browser'),['Another','browser']);
+  assert.deepEqual(put('Garmin','settings.garmin.intro','Connect your Garmin account once.'),['Connect','your','account','once']);
+  assert.deepEqual(put('Intervals.icu','settings.intervals.lastChecked','Last checked'),['Last','checked']);
+  assert.deepEqual(put('Measurements and sources','settings.measurements.title','Measurements and sources'),['Measurements','and','sources']);
+  assert.deepEqual(put('Keys and AI connections','settings.keys.leaves','What leaves Peakfade'),['What','leaves']);
+  assert.deepEqual(put('Keys and AI connections','settings.keys.right.write','Write'),['Write']);
+  assert.deepEqual(put('Coaching','settings.coaching.allowApi','Allow API/AI access'),['Allow','API','AI','access']);
+  assert.deepEqual(put('Invitations','coach.invitations.decline','Decline'),['Decline']);
+  assert.deepEqual(put('Coach mode bar','coach.mode.choose','Choose data'),['Choose','data']);
+  assert.deepEqual(put('Demo account and Support','settings.demo.text','Device connections are unavailable in the demo account.'),['Device','connections','are','unavailable','in','the','demo','account']);
+  assert.deepEqual(put('Demo account and Support','settings.support.title','Support'),['Support']);
+  // A removed key shows English: a sentence with its bold part, a plural, an aria-label, Garmin's own module and at run time.
+  const without=key=>{const {[key]:gone,...missing}=pseudoCatalog();assert.ok(gone,key);return createTranslator('xx',missing,LOCALE);};
+  assert.ok(leftArea(convertedPages8(without('settings.reminders.device.notSetUp'))['Reminders'],'Reminders').includes('Push'));
+  assert.ok(leftArea(convertedPages8(without('settings.keys.notCarried'))['Keys and AI connections'],'Keys and AI connections').includes('carried'));
+  assert.ok(leftArea(convertedPages8(without('coach.mode.dataMode'))['Coach mode bar'],'Coach mode bar').includes('Data'),'an aria-label counts');
+  assert.ok(leftArea(convertedPages8(without('settings.garmin.cycle.shown'))['Garmin'],'Garmin').includes('recorded'));
+  assert.ok(leftArea(await runtimeTexts8(without('settings.reminders.unconfirmed')),'Run time 8').includes('confirmed'));
+  assert.ok(leftArea(await runtimeTexts8(without('settings.keys.copied')),'Run time 8').includes('copied'));
+  // The address and the partner's name are allowed on the Settings pages alone; with a British locale dates are English.
+  assert.ok(leftArea(drawn['Keys and AI connections'],'Weight').includes('mcp'));
+  assert.ok(leftArea(drawn['Intervals.icu'],'Weight').includes('Intervals'));
+  for(const page of ['Garmin','Keys and AI connections','Coaching'])assert.ok(leftArea(convertedPages8(createTranslator('xx',pseudoCatalog(),'en-GB'))[page],page).includes('Mar'),page);
+  // What stays English is on the page before its cut-out: the connect consent, the reminder preview's email words and
+  // the label the Coaching code finds its confirmation by, which it names in the same words.
+  assert.match(renderGarminSettings({garmin_enabled:true,settings:{timezone:'UTC'},garmin:{state:'none'},i18n:pseudo},{now:NOW}),/I consent to Peakfade receiving and storing my health data from Garmin/);
+  assert.match(renderReminders(reminderData(pseudo,{prefs:{enabled:1,channel:'both'}}),{now:FIXTURE_NOW}),/<span class="mail-link">Open Peakfade<\/span>/);
+  assert.match(renderCoachSettings({loaded:true,invites:[],links:[],following:[],invitations:[],confirm:{text:'Ψ'}},undefined,{i18n:pseudo}),/aria-label="Confirm relationship action"/);
+  assert.match(read('../public/lib/coach-ui.js'),/root\.querySelector\('\[aria-label="Confirm relationship action"\]'\)/);
+  for(const [name,html] of Object.entries({...convertedPages8(),'Run time 8':await runtimeTexts8()}))assert.ok(leftArea(html,name).length>0,name);
+  // The exported constants keep the catalog's English, and the device families equal reminders.js's English names.
+  assert.deepEqual([REMINDER_UNCONFIRMED,SOURCE_RULE_TEXT,MAIN_SOURCE_TEXT,PEOPLE_LABEL,PEOPLE_HELP,PLANNING_HELP],
+    ['settings.reminders.unconfirmed','settings.measurements.rule','settings.measurements.mainRule','settings.keys.people','settings.keys.peopleHelp','settings.coaching.planningHelp'].map(key=>english.t(key)));
+  for(const [kind,label] of Object.entries(PUSH_DEVICE_LABELS))assert.equal(english.t(`settings.reminders.kind.${kind}`),label,kind);
+  assert.equal(english.t('settings.reminders.none',{days:PREVIEW_DAYS}),'No dose is planned in the next 60 days.');
+});
 test('English is the default everywhere, byte for byte, and the tab pairs keep their shape',async()=>{
   const named=pages(english),bare=pages(undefined);
   for(const name of Object.keys(named))assert.equal(bare[name],named[name],name);
-  const converted={...convertedPages(english),...convertedPages2(english),...convertedPages3(english),...convertedPages4(english),...convertedPages5(english),...convertedPages6(english),...convertedPages7(english)},plain={...convertedPages(undefined),...convertedPages2(undefined),...convertedPages3(undefined),...convertedPages4(undefined),...convertedPages5(undefined),...convertedPages6(undefined),...convertedPages7(undefined)};
+  const converted={...convertedPages(english),...convertedPages2(english),...convertedPages3(english),...convertedPages4(english),...convertedPages5(english),...convertedPages6(english),...convertedPages7(english),...convertedPages8(english)},plain={...convertedPages(undefined),...convertedPages2(undefined),...convertedPages3(undefined),...convertedPages4(undefined),...convertedPages5(undefined),...convertedPages6(undefined),...convertedPages7(undefined),...convertedPages8(undefined)};
   for(const name of Object.keys(converted))assert.equal(plain[name],converted[name],name);
+  assert.equal(await runtimeTexts8(),await runtimeTexts8(english));
   assert.equal(await runtimeTexts7(),await runtimeTexts7(english));
   assert.equal(await runtimeTexts(),await runtimeTexts(english));
   assert.equal(await runtimeTexts3(),await runtimeTexts3(english));

@@ -2,49 +2,59 @@ import { keepMg, escapeHTML as e } from './chart.js';
 import { readableZone } from './entry-time.js';
 import { formatClock,formatDay,dateFormat } from './time.js';
 import { i18nOf } from './i18n/labels.js';
+import { english } from './i18n/translator.js';
 import { occurrences } from './planner.js';
 import { BRAND } from './brand.js';
 import { medicationUnit } from './catalog.js';
-import { reminderPreferences,neutralReminder,pushBody,pushDeviceLabel } from './reminders.js';
-export const REMINDER_UNCONFIRMED='Change not confirmed. Reload the page to check before trying again.';
+import { reminderPreferences,neutralReminder,pushBody } from './reminders.js';
+// i18n-3-8: Settings > Reminders says its words through the catalog (settings.reminders.*), in the
+// translator the loaded data carries; without one they are English. What a reminder itself says (the
+// push text, the email's subject, text and link in the preview) is push and email: round 4.
+export const REMINDER_UNCONFIRMED=english.t('settings.reminders.unconfirmed');
 // The extra reminder comes this long after the planned time (AGAIN_MS in
 // server/reminders.js; a test keeps the two equal).
 export const PREVIEW_AGAIN_MS=2*60*60*1000;
 export const PREVIEW_DAYS=60;
-const LEADS=[[0,'At the planned time'],[15,'15 minutes before'],[60,'1 hour before']];
-const CHANNELS=[['push','Push'],['email','Email'],['both','Push and email']];
-const OFF=Object.freeze({state:'off',message:'Push is off on this device.'});
+const LEADS=[[0,'settings.reminders.lead.atTime'],[15,'settings.reminders.lead.minutes15'],[60,'settings.reminders.lead.hour1']];
+const CHANNELS=[['push','settings.reminders.channel.push'],['email','settings.reminders.channel.email'],['both','settings.reminders.channel.both']];
+const OFF=Object.freeze({state:'off',message:english.t('settings.reminders.push.off')});
 const LOGO=BRAND.logo.replace('width="36" height="36"','width="32" height="32"');
 const checked=value=>value?' checked':'';
-const options=(values,current)=>values.map(([value,label])=>`<option value="${value}"${value===current?' selected':''}>${e(label)}</option>`).join('');
+const options=(values,current,{t})=>values.map(([value,key])=>`<option value="${value}"${value===current?' selected':''}>${e(t(key))}</option>`).join('');
+const strong={b:html=>`<strong>${html}</strong>`};
+// Another push device by the browser family the server names it with (reminders.js PUSH_DEVICE_LABELS
+// in English, which the catalog equals); an unknown code reads as another browser.
+const DEVICE_KINDS=Object.freeze({google:'settings.reminders.kind.google',mozilla:'settings.reminders.kind.mozilla',apple:'settings.reminders.kind.apple',microsoft:'settings.reminders.kind.microsoft',other:'settings.reminders.kind.other'});
+const deviceName=(kind,{t})=>t(DEVICE_KINDS[Object.hasOwn(DEVICE_KINDS,kind)?kind:'other']);
 const toggle=(name,label,value,field='')=>`<label class="reminder-check"><input type="checkbox" name="${name}"${checked(value)}${field?` data-reminder-field="${field}"`:''}> <span>${label}</span></label>`;
 // Each preference saves on its own; its "Saved" and its error sit right below it.
 const note=key=>`<p class="reminder-saved" role="status" aria-live="polite" data-reminder-saved="${key}"></p><p class="form-error" role="alert" data-reminder-error="${key}"></p>`;
 const currentPlans=(data,now)=>(data.plans??[]).filter(p=>p.valid_until_at?Date.parse(p.valid_until_at)>now:p.active);
 const planOn=(state,id)=>state.plans?.find(p=>p.plan_id===id)?.enabled??1;
 const medicineName=(data,id)=>data.choices?.find(c=>c.id===id)?.name??id;
-function planRow(data,state,plan) {
-  const settings=data.settings??{},zone=plan.timezone&&plan.timezone!==settings.timezone?` · ${e(readableZone(plan.timezone))}`:'';
-  const time=formatClock(Date.parse('2000-01-01T'+plan.local_time+':00Z'),{timezone:'UTC',time_format:settings.time_format});
-  const from=dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:'UTC'}).format(new Date(plan.start_date+'T12:00:00Z'));
-  return `<div class="reminder-plan" data-plan-id="${e(plan.id)}">${toggle('enabled',`${e(keepMg(medicineName(data,plan.medication_id)))}<small>${e(time)}${zone} · from ${e(from)}</small>`,planOn(state,plan.id))}<p class="reminder-saved" role="status" aria-live="polite"></p><p class="form-error" role="alert"></p></div>`;
+function planRow(data,state,plan,{th}) {
+  const settings=data.settings??{},zone=plan.timezone&&plan.timezone!==settings.timezone?readableZone(plan.timezone):'';
+  const time=formatClock(Date.parse('2000-01-01T'+plan.local_time+':00Z'),{timezone:'UTC',time_format:settings.time_format,locale:settings.locale});
+  const date=dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:'UTC'},settings.locale).format(new Date(plan.start_date+'T12:00:00Z'));
+  const when=zone?th('settings.reminders.planZone',{},{time,zone,date}):th('settings.reminders.plan',{},{time,date});
+  return `<div class="reminder-plan" data-plan-id="${e(plan.id)}">${toggle('enabled',`${e(keepMg(medicineName(data,plan.medication_id)))}<small>${when}</small>`,planOn(state,plan.id))}<p class="reminder-saved" role="status" aria-live="polite"></p><p class="form-error" role="alert"></p></div>`;
 }
 // This device's push block, shown while Push is chosen. A warning (bold
 // problem, then what happens and what to do) appears only when something is on.
-function renderDevice(state,p,device,{tn}) {
+function renderDevice(state,p,device,{th,tn}) {
   const warn=Boolean(p.enabled||p.coach_changes||p.supply_low),both=p.channel==='both';
   const others=Math.max(0,(state.devices?.length??0)-(device.state==='on'?1:0));
-  const other=e(tn('counts.otherDevice',others));
+  const other=e(tn('counts.otherDevice',others)),still=th('settings.reminders.device.emailStill');
   const box=(warning,html)=>`<div class="reminder-device${warning?' reminder-warning':''}">${html}</div>`;
   const error='<p class="form-error" role="alert" data-reminder-error="device"></p>';
   const button=(label,primary=false)=>`<button${primary?' class="primary"':''} type="button" data-reminder-device="${device.state==='on'?'off':'on'}">${label}</button>`;
-  if(!state.vapid_public_key)return box(warn,`<p><strong>Push is not set up yet.</strong> Nothing is sent by push for now. ${both?'Email still reaches you.':'Choose Email to get reminders.'}</p>`);
-  if(device.state==='on')return box(false,`<p><strong>This device:</strong> push is on.</p>${button('Turn off push on this device')}${error}`);
-  if(device.state==='denied')return box(warn,`<p><strong>Push is blocked in this browser.</strong> This device gets no push. ${others?other:both?'Email still reaches you.':"Allow notifications for Peakfade in this browser's settings, or choose Email."}</p>${others||both?"<p class=\"fine\">To use push here, allow notifications for Peakfade in this browser's settings.</p>":''}`);
-  if(device.state==='unavailable')return box(warn,device.reason==='home-screen'?"<p><strong>This device can't get push yet.</strong> On iPhone or iPad, add Peakfade to the Home Screen first, then open it there to turn on push.</p>"
-    :`<p><strong>Push does not work in this browser.</strong> This device gets no push. ${others?other:both?'Email still reaches you.':'Choose Email, or turn on push on another device.'}</p>`);
-  if(!warn)return box(false,`<p><strong>This device:</strong> push is off.</p>${button('Turn on push on this device')}${error}`);
-  return box(true,`<p><strong>Push is not on for this device.</strong> ${others?other:both?'Email still reaches you.':'No device gets push yet, so nothing will reach you. Turn it on here, or choose Email.'}</p>${button('Turn on push on this device',true)}${error}<p class="fine">Your browser will then ask to allow notifications.</p>`);
+  if(!state.vapid_public_key)return box(warn,`<p>${th('settings.reminders.device.notSetUp',strong)} ${both?still:th('settings.reminders.device.chooseEmail')}</p>`);
+  if(device.state==='on')return box(false,`<p>${th('settings.reminders.device.on',strong)}</p>${button(th('settings.reminders.device.turnOff'))}${error}`);
+  if(device.state==='denied')return box(warn,`<p>${th('settings.reminders.device.blocked',strong)} ${others?other:both?still:th('settings.reminders.device.allowOrEmail')}</p>${others||both?`<p class="fine">${th('settings.reminders.device.allowHere')}</p>`:''}`);
+  if(device.state==='unavailable')return box(warn,device.reason==='home-screen'?`<p>${th('settings.reminders.device.homeScreen',strong)}</p>`
+    :`<p>${th('settings.reminders.device.notWorking',strong)} ${others?other:both?still:th('settings.reminders.device.emailOrOther')}</p>`);
+  if(!warn)return box(false,`<p>${th('settings.reminders.device.off',strong)}</p>${button(th('settings.reminders.device.turnOn'))}${error}`);
+  return box(true,`<p>${th('settings.reminders.device.notOn',strong)} ${others?other:both?still:th('settings.reminders.device.nothingReaches')}</p>${button(th('settings.reminders.device.turnOn'),true)}${error}<p class="fine">${th('settings.reminders.device.browserAsks')}</p>`);
 }
 // The account's other push devices, named by the browser family the server
 // derives from the push service and the date added. They are the devices the
@@ -54,14 +64,14 @@ const addedOn=(at,settings)=>{
   const time=typeof at==='number'?at:typeof at==='string'?Date.parse(at):NaN;
   return Number.isFinite(time)?dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:settings.timezone},settings.locale).format(new Date(time)):'';
 };
-function otherDeviceRow(d,settings) {
-  const name=pushDeviceLabel(d.kind),date=addedOn(d.created_at,settings);
-  return `<li class="reminder-other" data-push-device="${e(d.id)}"><div class="reminder-other-row"><span>${e(name)}${date?` · added ${e(date)}`:''}</span><button type="button" data-reminder-remove="${e(d.id)}" aria-label="${e(`Remove ${name}${date?`, added ${date}`:''}`)}">Remove</button></div><p class="reminder-saved" role="status" aria-live="polite"></p><p class="form-error" role="alert"></p></li>`;
+function otherDeviceRow(d,settings,i18n) {
+  const {t,th}=i18n,name=deviceName(d.kind,i18n),date=addedOn(d.created_at,settings);
+  return `<li class="reminder-other" data-push-device="${e(d.id)}"><div class="reminder-other-row"><span>${e(date?t('settings.reminders.deviceAdded',{name,date}):name)}</span><button type="button" data-reminder-remove="${e(d.id)}" aria-label="${e(date?t('settings.reminders.removeAdded',{name,date}):t('settings.reminders.removeDevice',{name}))}">${th('common.remove')}</button></div><p class="reminder-saved" role="status" aria-live="polite"></p><p class="form-error" role="alert"></p></li>`;
 }
-function renderOthers(state,device,settings) {
-  const list=otherDevices(state,device);
+function renderOthers(state,device,settings,i18n) {
+  const list=otherDevices(state,device),{th}=i18n;
   if(!state.vapid_public_key||!list.length)return '';
-  return `<div class="reminder-others"><h4>Other devices with push</h4><ul class="reminder-other-list">${list.map(d=>otherDeviceRow(d,settings)).join('')}</ul><p class="fine">Remove stops push to that device until push is turned on there again.</p></div>`;
+  return `<div class="reminder-others"><h4>${th('settings.reminders.otherDevices')}</h4><ul class="reminder-other-list">${list.map(d=>otherDeviceRow(d,settings,i18n)).join('')}</ul><p class="fine">${th('settings.reminders.removeNote')}</p></div>`;
 }
 // The device box's first paragraph carries the other-devices sentence. When only
 // that paragraph changes, its text is replaced and this device's button stays.
@@ -71,7 +81,7 @@ function patchMessage(slot,before='',after='') {
   if(!a||!b||!p||a[1]!==b[1]||a[3]!==b[3])return false;
   p.innerHTML=b[2];return true;
 }
-const limitNotice=(state,p)=>state.email_capped&&p.channel!=='push'?`<p class="notice" role="status">Today's email limit is reached. Emails start again tomorrow, in your Settings time zone.${p.channel==='both'?' Push keeps working.':''}</p>`:'';
+const limitNotice=(state,p,{th})=>state.email_capped&&p.channel!=='push'?`<p class="notice" role="status">${th('settings.reminders.emailLimit')}${p.channel==='both'?' '+th('settings.reminders.pushKeeps'):''}</p>`:'';
 function nextReminder(data,p,now) {
   const state=data.reminders??{},lead=p.lead_minutes*60000;
   const ids=new Set(currentPlans(data,now).filter(plan=>planOn(state,plan.id)).map(plan=>plan.id));
@@ -86,68 +96,70 @@ export function reminderPreview(data,prefs,now=Date.now()) {
     push:pushBody({kind:'reminder',dose:next?.dose,scheduled_at:next?.at},p,next?{medicine,dose_unit:medicationUnit(data,next),time_format:settings.time_format,timezone:next.timezone}:{}),
     email:{subject:'Peakfade reminder',body:neutralReminder('reminder',p)}};
 }
-function renderPreview(data,p,now) {
+function renderPreview(data,p,now,{t,th}) {
   const settings=data.settings??{},v=reminderPreview(data,p,now),n=v.next,lead=LEADS.find(([minutes])=>minutes===p.lead_minutes)?.[1];
   const lock=`<div class="lock-note">${LOGO}<div><p class="lock-head"><strong>Peakfade</strong>${n?`<span>${e(formatClock(n.due,settings))}</span>`:''}</p><p>${e(keepMg(v.push))}</p></div></div>`;
   const mail=`<div class="mail-note"><p><strong>${e(v.email.subject)}</strong></p><p>${e(v.email.body)}</p><p><span class="mail-link">Open Peakfade</span></p></div>`;
-  const when=n?`Next reminder: ${e(formatDay(n.due,settings,now,true))} at ${e(formatClock(n.due,settings))} (${e(keepMg(n.medicine))}${p.lead_minutes?', '+e(lead):''}).${n.again?` Again at ${e(formatClock(n.again,settings))} if you haven't answered.`:''}`:`No dose is planned in the next ${PREVIEW_DAYS} days.`;
-  if(p.channel==='email')return `${mail}<p class="fine">Emails always use this neutral text. ${when}</p>`;
-  if(p.channel==='push')return `${lock}<p class="fine">${when}${n?' The words are exact; the look depends on your phone.':''}</p>`;
-  return `<p class="preview-label">Push</p>${lock}<p class="preview-label">Email</p>${mail}<p class="fine">${when}${n?' The words are exact; the look depends on your phone or mail app.':''}</p>`;
+  const day=n&&formatDay(n.due,settings,now,true),time=n&&formatClock(n.due,settings),medicine=n&&keepMg(n.medicine);
+  const when=n?(p.lead_minutes?th('settings.reminders.nextLead',{},{day,time,medicine,lead:t(lead)}):th('settings.reminders.next',{},{day,time,medicine}))+(n.again?' '+th('settings.reminders.again',{},{time:formatClock(n.again,settings)}):''):th('settings.reminders.none',{},{days:PREVIEW_DAYS});
+  if(p.channel==='email')return `${mail}<p class="fine">${th('settings.reminders.emailNeutral')} ${when}</p>`;
+  if(p.channel==='push')return `${lock}<p class="fine">${when}${n?' '+th('settings.reminders.exactPhone'):''}</p>`;
+  return `<p class="preview-label">${th('settings.reminders.channel.push')}</p>${lock}<p class="preview-label">${th('settings.reminders.channel.email')}</p>${mail}<p class="fine">${when}${n?' '+th('settings.reminders.exactBoth'):''}</p>`;
 }
-const slotParts=(data,p,now)=>{const state=data.reminders??{},device=data.reminder_device??OFF;return {device:p.channel==='email'?'':renderDevice(state,p,device,i18nOf(data)),
-  devices:p.channel==='email'?'':renderOthers(state,device,data.settings??{}),limit:limitNotice(state,p),preview:renderPreview(data,p,now)};};
-export function renderReminders(data,{now=Date.now()}={}) {
+const slotParts=(data,p,now,i18n=i18nOf(data))=>{const state=data.reminders??{},device=data.reminder_device??OFF;return {device:p.channel==='email'?'':renderDevice(state,p,device,i18n),
+  devices:p.channel==='email'?'':renderOthers(state,device,data.settings??{},i18n),limit:limitNotice(state,p,i18n),preview:renderPreview(data,p,now,i18n)};};
+export function renderReminders(data,{now=Date.now(),i18n=i18nOf(data)}={}) {
   if(data.view_context)return '';
-  const state=data.reminders??{};
-  if(state.loading)return '<section class="panel reminders-panel" id="reminders" aria-busy="true"><h2>Reminders and notifications</h2><p class="muted" role="status">Loading…</p></section>';
-  if(state.error)return `<section class="panel reminders-panel" id="reminders"><h2>Reminders and notifications</h2>
-    <p role="alert">${e(state.error)}</p><button type="button" data-reminder-reload>Reload reminder settings</button><p class="fine" data-reminder-status role="status"></p></section>`;
-  const p=reminderPreferences(state.preferences),parts=slotParts(data,p,now),plans=currentPlans(data,now);
+  const state=data.reminders??{},{th}=i18n,title=th('settings.reminders.title');
+  if(state.loading)return `<section class="panel reminders-panel" id="reminders" aria-busy="true"><h2>${title}</h2><p class="muted" role="status">${th('common.loading')}</p></section>`;
+  if(state.error)return `<section class="panel reminders-panel" id="reminders"><h2>${title}</h2>
+    <p role="alert">${e(state.error)}</p><button type="button" data-reminder-reload>${th('settings.reminders.reload')}</button><p class="fine" data-reminder-status role="status"></p></section>`;
+  const p=reminderPreferences(state.preferences),parts=slotParts(data,p,now,i18n),plans=currentPlans(data,now);
   // The other-devices slot exists while the account has another device, so it
   // shows and hides in place with Push; its Saved line stays after the last row goes.
   const others=otherDevices(state,data.reminder_device??OFF).length?`<div data-reminder-slot="devices">${parts.devices}</div><p class="reminder-saved" role="status" aria-live="polite" data-reminder-saved="devices"></p>`:'';
-  return `<section class="panel reminders-panel" id="reminders"><h2>Reminders and notifications</h2>
+  const small={small:html=>`<small>${html}</small>`};
+  return `<section class="panel reminders-panel" id="reminders"><h2>${title}</h2>
     <div class="reminder-form">
-      <div class="reminder-group"><h3>How you're notified</h3>
-        <label>Send by<select name="channel" data-reminder-field="channel">${options(CHANNELS,p.channel)}</select></label>${note('channel')}
-        <p class="fine">Used for dose reminders and the other notifications below.</p>
+      <div class="reminder-group"><h3>${th('settings.reminders.howNotified')}</h3>
+        <label>${th('settings.reminders.sendBy')}<select name="channel" data-reminder-field="channel">${options(CHANNELS,p.channel,i18n)}</select></label>${note('channel')}
+        <p class="fine">${th('settings.reminders.channelNote')}</p>
         <div data-reminder-slot="device">${parts.device}</div>${others}<div data-reminder-slot="limit">${parts.limit}</div>
       </div>
-      <div class="reminder-group"><h3>Dose reminders</h3>
-        ${toggle('enabled','Remind me about planned doses',p.enabled,'enabled')}${note('enabled')}
+      <div class="reminder-group"><h3>${th('settings.reminders.doses')}</h3>
+        ${toggle('enabled',th('settings.reminders.remind'),p.enabled,'enabled')}${note('enabled')}
         <div data-reminder-dose${p.enabled?'':' hidden'}>
-          <label>When<select name="lead_minutes" data-reminder-field="lead_minutes">${options(LEADS,p.lead_minutes)}</select></label>${note('lead_minutes')}
-          ${toggle('again',"If I haven't answered, remind me again 2 hours after the planned time",p.again,'again')}${note('again')}
-          <div id="reminder-plans"><h4>Plans</h4>${plans.map(plan=>planRow(data,state,plan)).join('')}<p class="fine">${plans.length?'New plans are included automatically.':'No current plans. New plans will be included automatically.'}</p></div>
-          <h4>What it says</h4>
-          <div data-reminder-details${p.channel==='email'?' hidden':''}>${toggle('full_details','Show medicine, dose and time',p.full_details,'full_details')}<p class="fine">Push only. Emails always stay neutral.</p>${note('full_details')}</div>
+          <label>${th('settings.reminders.when')}<select name="lead_minutes" data-reminder-field="lead_minutes">${options(LEADS,p.lead_minutes,i18n)}</select></label>${note('lead_minutes')}
+          ${toggle('again',th('settings.reminders.again2h'),p.again,'again')}${note('again')}
+          <div id="reminder-plans"><h4>${th('settings.reminders.plans')}</h4>${plans.map(plan=>planRow(data,state,plan,i18n)).join('')}<p class="fine">${th(plans.length?'settings.reminders.plansNote':'settings.reminders.noPlans')}</p></div>
+          <h4>${th('settings.reminders.whatItSays')}</h4>
+          <div data-reminder-details${p.channel==='email'?' hidden':''}>${toggle('full_details',th('settings.reminders.fullDetails'),p.full_details,'full_details')}<p class="fine">${th('settings.reminders.pushOnly')}</p>${note('full_details')}</div>
           <div class="reminder-preview" data-reminder-slot="preview">${parts.preview}</div>
         </div>
       </div>
-      <div class="reminder-group"><h3>Other notifications</h3>
-        <p class="fine">These work whether dose reminders are on or off.</p>
-        ${toggle('coach_changes','A coach changed my plan<small>At most once a day.</small>',p.coach_changes,'coach_changes')}${note('coach_changes')}
-        ${toggle('supply_low','Supplies running low<small>When you start your last supply of a medicine or item.</small>',p.supply_low,'supply_low')}${note('supply_low')}
+      <div class="reminder-group"><h3>${th('settings.reminders.other')}</h3>
+        <p class="fine">${th('settings.reminders.otherNote')}</p>
+        ${toggle('coach_changes',th('settings.reminders.coachChanges',small),p.coach_changes,'coach_changes')}${note('coach_changes')}
+        ${toggle('supply_low',th('settings.reminders.supplyLow',small),p.supply_low,'supply_low')}${note('supply_low')}
       </div>
     </div></section>`;
 }
-export function pushAvailability(scope=globalThis) {
+export function pushAvailability(scope=globalThis,{t}=english) {
   const nav=scope.navigator,iphone=/iPhone|iPad|iPod/.test(nav?.userAgent??'')||nav?.platform==='MacIntel'&&nav?.maxTouchPoints>1;
-  if(iphone&&!nav?.standalone&&!scope.matchMedia?.('(display-mode: standalone)')?.matches)return {state:'unavailable',reason:'home-screen',message:'On iPhone or iPad, add Peakfade to the Home Screen first, then open it there to enable push.'};
-  if(!scope.isSecureContext||!nav?.serviceWorker||!scope.PushManager||!scope.Notification)return {state:'unavailable',reason:'browser',message:'Push is not available in this browser on this device. You can use Email.'};
-  if(scope.Notification.permission==='denied')return {state:'denied',message:'Push is blocked in this browser. Change the notification permission in your browser settings to enable it.'};
-  return {state:'off',message:'Push is off on this device.'};
+  if(iphone&&!nav?.standalone&&!scope.matchMedia?.('(display-mode: standalone)')?.matches)return {state:'unavailable',reason:'home-screen',message:t('settings.reminders.push.homeScreen')};
+  if(!scope.isSecureContext||!nav?.serviceWorker||!scope.PushManager||!scope.Notification)return {state:'unavailable',reason:'browser',message:t('settings.reminders.push.browser')};
+  if(scope.Notification.permission==='denied')return {state:'denied',message:t('settings.reminders.push.denied')};
+  return {state:'off',message:t('settings.reminders.push.off')};
 }
 const DEVICE_KEY='peakfade.push-device';
 let memoryDevice='';
 const deviceId=scope=>{try{return scope.localStorage?.getItem(DEVICE_KEY)??memoryDevice;}catch{return memoryDevice;}};
 const remember=(scope,id)=>{memoryDevice=id;try{if(id)scope.localStorage?.setItem(DEVICE_KEY,id);else scope.localStorage?.removeItem(DEVICE_KEY);}catch{/* In-memory state still works. */}};
-export async function readPushDevice(state,scope=globalThis) {
-  const available=pushAvailability(scope);if(available.state!=='off')return available;
+export async function readPushDevice(state,scope=globalThis,i18n=english) {
+  const available=pushAvailability(scope,i18n);if(available.state!=='off')return available;
   const registration=await scope.navigator.serviceWorker.getRegistration('/'),sub=await registration?.pushManager?.getSubscription(),id=deviceId(scope);
   // The id keeps this device out of the list of other devices.
-  return sub&&state.devices?.includes(id)?{state:'on',message:'Push is on for this device.',id}:available;
+  return sub&&state.devices?.includes(id)?{state:'on',message:i18n.t('settings.reminders.push.on'),id}:available;
 }
 export async function removeDevicePush(api,scope=globalThis) {
   const id=deviceId(scope);if(id)await api('push-subscriptions/'+encodeURIComponent(id),'DELETE');
@@ -157,14 +169,14 @@ export async function clearLocalPush(scope=globalThis) {
   remember(scope,'');
   try{const registration=await scope.navigator?.serviceWorker?.getRegistration('/');const sub=await registration?.pushManager?.getSubscription();await sub?.unsubscribe();}catch{/* Server deletion remains authoritative. */}
 }
-export async function enableDevicePush(state,api,scope=globalThis,current=()=>true) {
-  const available=pushAvailability(scope);if(available.state!=='off')throw new Error(available.message);
+export async function enableDevicePush(state,api,scope=globalThis,current=()=>true,i18n=english) {
+  const available=pushAvailability(scope,i18n);if(available.state!=='off')throw new Error(available.message);
   // Called directly from the user's click, before any other asynchronous work.
   const permission=await scope.Notification.requestPermission();
-  if(permission!=='granted')throw new Error('Push permission was not granted. Email is still available.');
+  if(permission!=='granted')throw new Error(i18n.t('settings.reminders.push.notGranted'));
   if(!current())return;
   const registration=await scope.navigator.serviceWorker.getRegistration('/');
-  if(!registration?.active)throw new Error('Peakfade is still preparing push. Close and reopen it, then try again.');
+  if(!registration?.active)throw new Error(i18n.t('settings.reminders.push.preparing'));
   let sub=await registration.pushManager.getSubscription();
   if(sub){await removeDevicePush(api,scope);sub=null;}
   const key=Uint8Array.from(atob(state.vapid_public_key.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));
@@ -181,8 +193,8 @@ const enqueue=task=>(writes.queue=writes.queue.then(task).catch(()=>{}));
 const unconfirmed=new WeakMap();
 // A control's status line: "Saving…", "Saved" or nothing. Which lines say it was saved is kept
 // here, never read back from the word.
-const SAVE_WORDS={saving:'Saving…',saved:'Saved'},confirmed=new WeakSet();
-const say=(line,state='')=>{line.textContent=SAVE_WORDS[state]??'';if(state==='saved')confirmed.add(line);else confirmed.delete(line);};
+const SAVE_KEYS={saving:'common.saving',saved:'settings.reminders.saved'},confirmed=new WeakSet();
+const showSave=(line,state='',{t}=english)=>{line.textContent=Object.hasOwn(SAVE_KEYS,state)?t(SAVE_KEYS[state]):'';if(state==='saved')confirmed.add(line);else confirmed.delete(line);};
 // A refusal from the server (4xx) means nothing was saved; anything else may have been.
 const refused=error=>Number.isInteger(error?.status)&&error.status>=400&&error.status<500;
 export function bindReminders(root,{data,api,reload,current=()=>true,scope=globalThis,now=()=>Date.now()}) {
@@ -190,6 +202,7 @@ export function bindReminders(root,{data,api,reload,current=()=>true,scope=globa
   const panel=root.querySelector('#reminders');if(!panel)return;
   const retry=panel.querySelector('[data-reminder-reload]');if(retry)retry.onclick=()=>current()&&reload();
   const state=data.reminders;if(!state||state.error||state.loading)return;
+  const i18n=i18nOf(data),UNCONFIRMED=i18n.t('settings.reminders.unconfirmed'),say=(line,word='')=>showSave(line,word,i18n);
   if(!unconfirmed.has(state))unconfirmed.set(state,{preferences:false,plans:new Set(),devices:new Set()});
   const stop=unconfirmed.get(state),pending=new Map(),shown=new Map();
   const find=(attr,key)=>panel.querySelector(`[${attr}="${key}"]`);
@@ -206,7 +219,7 @@ export function bindReminders(root,{data,api,reload,current=()=>true,scope=globa
       const error=find('data-reminder-error','device');if(error)error.textContent='';
       try{
         // Called directly from the click, so the browser can ask for permission.
-        if(button.dataset.reminderDevice==='on')await enableDevicePush(state,api,scope,current);else await removeDevicePush(api,scope);
+        if(button.dataset.reminderDevice==='on')await enableDevicePush(state,api,scope,current,i18n);else await removeDevicePush(api,scope);
         await writes.queue;
         if(current()){await reload();root.querySelector?.('[data-reminder-device]')?.focus?.();}
       }catch(failure){if(current()&&error)error.textContent=failure.message;}
@@ -237,13 +250,13 @@ export function bindReminders(root,{data,api,reload,current=()=>true,scope=globa
       let saved=false,message='';
       try{
         if(!current())return;
-        if(stop.devices.has(id)){message=REMINDER_UNCONFIRMED;return;}
+        if(stop.devices.has(id)){message=UNCONFIRMED;return;}
         await api('push-subscriptions/'+encodeURIComponent(id),'DELETE');
         if(!current())return;
         state.devices=(state.devices??[]).filter(d=>d!==id);state.device_list=(state.device_list??[]).filter(d=>d.id!==id);saved=true;
       }catch(failure){
         if(!current()||failure?.stale)return;
-        if(refused(failure))message=failure.message;else{stop.devices.add(id);message=REMINDER_UNCONFIRMED;}
+        if(refused(failure))message=failure.message;else{stop.devices.add(id);message=UNCONFIRMED;}
       }finally{
         removing.delete(id);
         if(current()){
@@ -288,7 +301,7 @@ export function bindReminders(root,{data,api,reload,current=()=>true,scope=globa
       let saved='',error='';
       try{
         if(!current())return;
-        if(stop.preferences){error=REMINDER_UNCONFIRMED;return;}
+        if(stop.preferences){error=UNCONFIRMED;return;}
         // PUT /reminders replaces every field: send the confirmed set plus this one change.
         const body={...reminderPreferences(state.preferences),[key]:value};
         const result=await api('reminders','PUT',body);
@@ -296,7 +309,7 @@ export function bindReminders(root,{data,api,reload,current=()=>true,scope=globa
         Object.assign(state,result?.preferences?result:{preferences:body});saved='saved';
       }catch(failure){
         if(!current()||failure?.stale)return;
-        if(refused(failure))error=failure.message;else{stop.preferences=true;error=REMINDER_UNCONFIRMED;}
+        if(refused(failure))error=failure.message;else{stop.preferences=true;error=UNCONFIRMED;}
       }finally{
         pending.set(key,pending.get(key)-1);
         if(current()){
@@ -317,11 +330,11 @@ export function bindReminders(root,{data,api,reload,current=()=>true,scope=globa
         let saved=false;
         try{
           if(!current())return;
-          if(stop.plans.has(id)){say(status);error.textContent=REMINDER_UNCONFIRMED;return;}
+          if(stop.plans.has(id)){say(status);error.textContent=UNCONFIRMED;return;}
           await api('plan-reminders/'+encodeURIComponent(id),'PUT',{enabled});
           if(!current())return;
           const setting=state.plans?.find(p=>p.plan_id===id);if(setting)setting.enabled=enabled;saved=true;
-        }catch{if(current()){stop.plans.add(id);say(status);error.textContent=REMINDER_UNCONFIRMED;}}
+        }catch{if(current()){stop.plans.add(id);say(status);error.textContent=UNCONFIRMED;}}
         finally{
           waiting--;
           if(current()&&saved){if(!waiting){clearSaved();say(status,'saved');}repaint();}
