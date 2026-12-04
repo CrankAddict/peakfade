@@ -6,6 +6,7 @@ import { DatabaseSync } from 'node:sqlite';
 import { createContext, runInContext } from 'node:vm';
 import { database } from './d1.mjs';
 import { workerRequest } from './worker-init.mjs';
+import { english } from '../public/lib/i18n/translator.js';
 import { createApp } from '../server/worker.js';
 import * as entryTime from '../public/lib/entry-time.js';
 import * as setupUI from '../public/lib/setup.js';
@@ -36,7 +37,7 @@ test('F0 Workers init guard rejects browser-only options and redirect error, acc
   for(const init of [{redirect:'error'},{credentials:'omit'},{mode:'cors'},{referrer:'https://example.test'},{referrerPolicy:'no-referrer'}])assert.throws(()=>workerRequest('https://example.test',init));
   for(const redirect of ['manual','follow'])assert.equal(workerRequest('https://example.test',{redirect,cache:'no-store',signal:new AbortController().signal}).redirect,redirect);
   for(const file of readdirSync(new URL('../server/',import.meta.url)).filter(f=>f.endsWith('.js'))){const source=read('../server/'+file);assert.doesNotMatch(source,/\b(?:credentials|mode|referrer|referrerPolicy)\s*:|redirect\s*:\s*['"]error['"]/);}
-  assert.equal(SHELL_VERSION,'i18n-3-10');for(const path of ['/lib/entry-time.js','/lib/setup.js','/lib/medication-ui.js'])assert.ok(SHELL_PATHS.includes(path));
+  assert.equal(SHELL_VERSION,'i18n-4-1');for(const path of ['/lib/entry-time.js','/lib/setup.js','/lib/medication-ui.js'])assert.ok(SHELL_PATHS.includes(path));
   assert.match(read('../public/styles.css'),/#connection-state\[hidden\]\{display:none\}/);
 });
 test('F1 real grouped zone selects replace datalists and plan edits use Settings zone',()=>{
@@ -139,7 +140,8 @@ test('F7 Settings latest weight is derived from history and F8 no-pen link retai
   const data=withLogs(plannerFixture());assert.match(logsUI.settingsWeight(data,FIXTURE_NOW),/Latest weight 84.9\u00a0kg/);assert.match(logsUI.settingsWeight({...data,weights:[]},FIXTURE_NOW),/No weight logged/);assert.match(logsUI.settingsWeight(data,FIXTURE_NOW),/data-log-new="weight">Log weight/);
   const withPen=render.renderJabForm(data,{now:FIXTURE_NOW});assert.match(withPen,/Supplies/);assert.match(withPen,/<option value="">None/);
   const noPen=render.renderJabForm({...data,vials:[]},{now:FIXTURE_NOW});assert.match(noPen,/Track how much is left in a pen, vial or pack\./);assert.match(noPen,/href="#supplies" data-add-pen>Add one/);assert.doesNotMatch(noPen,/name="vial_id"/);
-  assert.match(read('../public/app.js'),/confirm\('Leave this unsaved dose to add a pen, vial or pack\?'\)/);
+  // i18n-4-1: the question is the catalog's (logbook.leave.addSupply), in the same words.
+  assert.match(read('../public/app.js'),/confirm\(words\.t\('logbook\.leave\.addSupply'\)\)/);assert.equal(english.t('logbook.leave.addSupply'),'Leave this unsaved dose to add a pen, vial or pack?');
   assert.match(logsUI.renderVials(data),/<h1>Supplies/);assert.doesNotMatch(logsUI.logNavigation('vials'),/Vials and pens/);
 });
 test('F9 accessible calendar cells and day views cover past, today, future, planned and multiple logged doses',()=>{

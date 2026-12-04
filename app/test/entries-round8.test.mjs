@@ -1,6 +1,7 @@
 import test from 'node:test';
 import { renderWellness } from '../public/lib/wellness.js';
 import * as logsController from '../public/lib/logs-controller.js';
+import { i18nOf } from '../public/lib/i18n/labels.js';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {renderPlan,orderedPlans} from '../public/lib/planner-ui.js';
@@ -94,9 +95,10 @@ test('M: Show all toggles only disclosure state and text, without rerender, view
   const source=read('../public/app.js'),body=source.match(/if\(button.hasAttribute\('data-plans-all'\)\)\{([^\n]+)\}/)[1];
   assert.doesNotMatch(body,/draw\(|api\(|innerHTML|matchMedia|innerWidth/);
   const focus=[];const button={focus:options=>focus.push(['focus',options]),scrollIntoView:options=>focus.push(['scroll',options]),dataset:{plansAll:'5'},expanded:'false',getAttribute(){return this.expanded;},setAttribute(key,value){assert.equal(key,'aria-expanded');this.expanded=value;}};
-  const toggle=new Function('button','logsController',body);
-  toggle(button,logsController);assert.equal(button.expanded,'true');assert.equal(button.textContent,'Show fewer');
-  toggle(button,logsController);assert.equal(button.expanded,'false');assert.equal(button.textContent,'Show all 5');
+  // i18n-4-1: the words come from the data's translator (i18nOf(data)), English here.
+  const toggle=new Function('button','logsController','i18nOf','data',body);
+  toggle(button,logsController,i18nOf,null);assert.equal(button.expanded,'true');assert.equal(button.textContent,'Show fewer');
+  toggle(button,logsController,i18nOf,null);assert.equal(button.expanded,'false');assert.equal(button.textContent,'Show all 5');
   assert.deepEqual(focus,[['focus',{preventScroll:true}],['scroll',{block:'nearest',inline:'nearest'}],['focus',{preventScroll:true}],['scroll',{block:'nearest',inline:'nearest'}]]);
 });
 test('N: only wide laptop panels add 16 px before history and symmetric 18 px summary spacing',()=>{

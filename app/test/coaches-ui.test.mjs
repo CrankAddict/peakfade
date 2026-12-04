@@ -108,12 +108,12 @@ test('changed acceptance terms trigger readback and another explicit acceptance;
   await c.controls.action('cancel-confirm');assert.equal(c.state.confirm,null);assert.equal(c.calls.filter(c=>c.method==='DELETE').length,0);
 });
 test('shell caches new code only; invitation and relationship URLs stay excluded',()=>{
-  assert.equal(SHELL_VERSION,'i18n-3-10');assert.ok(SHELL_PATHS.includes('/lib/coach-ui.js'));
+  assert.equal(SHELL_VERSION,'i18n-4-1');assert.ok(SHELL_PATHS.includes('/lib/coach-ui.js'));
   for(const url of ['/api/coaches','/api/coach-inbox','/api/following','/api/coach-invites/'+crypto.randomUUID(),'/lib/coach-ui.js?name=Alex'])assert.equal(shellPath(url,'https://peakfade.test'),null);
   const app=readFileSync(new URL(previewName('../public/app.js'),import.meta.url),'utf8');
   assert.ok(app.indexOf('if(setupUI.needsSetup')<app.indexOf("if(page==='invitations')"));
   assert.match(app,/generation===dataGeneration/);assert.match(app,/invitations:incomingInvitations/);
-  assert.match(app,/renderIncoming\(data\.coaching,data\.settings\)/);
+  assert.match(app,/renderIncoming\(data\.coaching,data\.settings,words\)/);
   const code=readFileSync(new URL(previewName('../public/lib/coach-ui.js'),import.meta.url),'utf8');assert.doesNotMatch(code,/localStorage|sessionStorage|indexedDB|caches\./);
 });
 test('generated coach previews cover 360/390, laptop, dark Settings and all required states without scripts',()=>{

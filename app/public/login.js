@@ -1,4 +1,4 @@
-import { renderLogin, renderLoginRecovery } from './lib/login-ui.js';
+import { loginError, renderLogin, renderLoginRecovery } from './lib/login-ui.js';
 import { pageTitle } from './lib/brand.js';
 import { loginReturn } from './lib/login-return.js';
 
@@ -14,7 +14,7 @@ function mountCheck() {
     sitekey: siteKey, action: 'login', theme: ['light', 'dark'].includes(theme) ? theme : 'auto', size: 'compact',
     callback: value => { token = value; error(''); },
     'expired-callback': () => { token = ''; },
-    'error-callback': () => { token = ''; error('Security check unavailable. Reload to try again.'); },
+    'error-callback': () => { token = ''; error(loginError('check')); },
   });
 }
 function show(step) {
@@ -56,7 +56,7 @@ root.addEventListener('submit', async event => {
   const form = event.target, step = form.dataset.step;
   if (!form.reportValidity()) return;
   const values = new FormData(form);
-  if (step === 'email' && !token) { error('Complete the security check and try again.'); return; }
+  if (step === 'email' && !token) { error(loginError('checkFirst')); return; }
   if (step === 'email') email = String(values.get('email')).trim();
   const payload = step === 'email' ? { email, turnstile: token } : { email, code: String(values.get('code')).trim() };
   busy = true; error('');
@@ -67,17 +67,17 @@ root.addEventListener('submit', async event => {
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
     });
     if (response.redirected || response.type === 'opaqueredirect' || !response.headers.get('Content-Type')?.startsWith('application/json'))
-      throw new Error('Sign-in could not be completed. Reload to try again.');
+      throw new Error(loginError('reload'));
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || 'Sign-in could not be completed. Please try again.');
+    if (!response.ok) throw new Error(result.error || loginError('retry'));
     if (step === 'email') show(result.reviewer === true ? 'reviewer' : 'code');
     else if(result.recovery){
-      if(!/^[a-f0-9]{64}$/.test(result.recovery.token)||typeof result.recovery.changed_at!=='string')throw new Error('Sign-in could not be completed. Reload to try again.');
+      if(!/^[a-f0-9]{64}$/.test(result.recovery.token)||typeof result.recovery.changed_at!=='string')throw new Error(loginError('reload'));
       showRecovery('valid',result.recovery);
     }
     else { try{sessionStorage.removeItem('peakfade.mode-seen');}catch{/* Storage can be unavailable. */} location.replace(loginReturn(location.href)??(result.backup_login?'/#settings/account':'/')); return; }
   } catch (failure) {
-    error(failure instanceof TypeError ? 'You are offline or sign-in is unavailable. Reconnect and try again.' : failure.message);
+    error(failure instanceof TypeError ? loginError('offline') : failure.message);
     if (step === 'email' && widget !== null) { token = ''; window.turnstile?.reset(widget); }
   } finally {
     busy = false;
@@ -87,6 +87,6 @@ root.addEventListener('submit', async event => {
 const script = document.createElement('script');
 script.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 script.onload = mountCheck;
-script.onerror = () => error('Security check unavailable. Reload to try again.');
+script.onerror = () => error(loginError('check'));
 document.head.append(script);
 window.addEventListener('pageshow', event => { if (event.persisted) location.reload(); });

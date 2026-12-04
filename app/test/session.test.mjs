@@ -19,6 +19,7 @@ import * as dueUI from '../public/lib/due-ui.js';
 import { editedInstant } from '../public/lib/time.js';
 import { DAY } from '../public/lib/engine.js';
 import { withLogs, plannerFixture, FIXTURE_NOW } from '../scripts/fixtures.mjs';
+import { i18nOf } from '../public/lib/i18n/labels.js';
 
 for (const [name, response] of [
   ['opaque redirect', () => ({ type: 'opaqueredirect', status: 0 })],
@@ -90,8 +91,9 @@ function controller({ online = true, bootstrap = true,consentRequired=false,exis
     nodes['#dialog-root'].querySelectorAll=()=>[];
   }
   let failure = null, registrations = 0;
+  // i18n-4-1: app.js says its words and gives the modules it calls their translator through i18nOf (English here).
   const context = createContext({ parseDecimal, ...render, ...chart, ...dueUI, sessionUI,entryTime,setupUI, planner, plannerUI, logsUI, logsController, jabController,
-    editedInstant, DAY, BRAND: { name: 'Peakfade' }, document, location,history:{replaceState(){}},
+    editedInstant, DAY, i18nOf, BRAND: { name: 'Peakfade' }, document, location,history:{replaceState(){}},
     Date: class extends Date { static now() { return wallTime; } },
     MutationObserver:class{constructor(fn){this.fn=fn;}observe(){observers.add(this.fn);}disconnect(){observers.delete(this.fn);}},
     navigator: { onLine: online, serviceWorker: { async register(url, options) {

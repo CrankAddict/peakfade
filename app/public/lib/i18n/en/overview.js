@@ -92,6 +92,7 @@ export const OVERVIEW=Object.freeze({
   'overview.next.titleName':'Next dose: {name}',
   'overview.note.addDose':'Add note on this dose',
   'overview.note.addPlan':'Add plan note',
+  'overview.note.confirmRemove':'Remove this coach note? It remains in Change history for up to 30 days.',
   'overview.note.dialogAdd':'Add coach note',
   'overview.note.dialogEdit':'Edit coach note',
   'overview.note.dialogSkip':'Skip planned dose',

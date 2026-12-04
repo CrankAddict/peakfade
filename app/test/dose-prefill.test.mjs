@@ -15,6 +15,7 @@ import { parseDecimal } from '../public/lib/decimal.js';
 import { preferredOtherSupplies, usedSupplyIds } from '../public/lib/logs.js';
 import { iuFixture } from '../scripts/iu-previews.mjs';
 import { FIXTURE_NOW } from '../scripts/fixtures.mjs';
+import { i18nOf } from '../public/lib/i18n/labels.js';
 import { saturdayFixture, plannedOccurrence } from '../scripts/log-dose-previews.mjs';
 import { DOSE_PREFILL_NOW as NOW, DOSE_PREFILL_PAGES, VIAL_ID, SEMA_EDIT_ID, TIRZ_EDIT_ID, semaglutideFixture, tirzepatideFixture, firstDoseFixture } from '../scripts/dose-prefill-previews.mjs';
 
@@ -92,7 +93,7 @@ function openEdit(t,data,id,{locale,reply=async()=>({})}={}) {
   const context=createContext({viewer:{followed:false,interactive:true},dataGeneration:0,deletionComplete:false,data,dialogRoot:{innerHTML:'',contains:()=>true},document:{querySelector:()=>dialog},
     Date:class extends Date{static now(){return NOW;}},renderJabForm:render,renderJabSite,renderJabPain,updateDoseLabels,medicationUnit,customDoseUnit,logsUI,parseDecimal,FormData:FormDataDouble,
     jabController:{...jabController,bindSiteManagement(){},bindSupplyManagement(){}},entryTime:{...entryTime,bindTimeFields(){}},api,dueApi:api,load:async()=>{},message(){},draw(){},session:{status:'ready'},
-    setInterval(){return 1;},clearInterval(){},location:{hash:'#jabs'},confirm:()=>true,id});
+    setInterval(){return 1;},clearInterval(){},location:{hash:'#jabs'},confirm:()=>true,id,i18nOf});
   const source=read('../public/app.js'),start=source.indexOf('function openJab('),end=source.indexOf('\nfunction ',start+1);
   runInContext(source.slice(start,end),context);runInContext('openJab(id)',context);
   return {values,error,dialog,requests,submit:()=>form.fire('submit',{preventDefault(){},currentTarget:form})};

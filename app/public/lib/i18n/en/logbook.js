@@ -5,6 +5,7 @@
 // change ({actor}) is the server's text, or a coach's label the owner chose; names are data.
 // logbook.recap: Recap (recap-ui.js), with its period picker and the day grid it draws around Wellness's
 // measurements. recap.js keeps its English for the Worker; these are the same words by code.
+// i18n-4-1: also app.js's dose, entries, feeling-day and Recap period notices and questions.
 export const LOGBOOK=Object.freeze({
   'logbook.all.calendar':'Entry calendar',
   'logbook.all.more':'Show more',
@@ -39,6 +40,7 @@ export const LOGBOOK=Object.freeze({
   'logbook.calendar.thisMonth':'This month',
   'logbook.calendar.yearPicker':'Choose year',
   'logbook.confirm.checkIn':'Delete this check-in?',
+  'logbook.confirm.dose':'Delete this dose?',
   'logbook.confirm.entry':'Delete this entry?',
   'logbook.confirm.value':'Delete this single daily value?',
   'logbook.day.yesterday':'Yesterday',
@@ -392,6 +394,7 @@ export const LOGBOOK=Object.freeze({
   'logbook.history.via.noteRemoved':'Note removed {actor} · {time}',
   'logbook.history.via.reset':'Reset {actor} · {time}',
   'logbook.history.via.skipped':'Skipped {actor} · {time}',
+  'logbook.leave.addSupply':'Leave this unsaved dose to add a pen, vial or pack?',
   'logbook.leave.effects':'Leave this unsaved side effect to manage custom effects?',
   'logbook.leave.sites':'Leave this unsaved dose to manage sites?',
   'logbook.leave.supplies':'Leave this unsaved dose to manage supplies?',
@@ -412,7 +415,11 @@ export const LOGBOOK=Object.freeze({
   'logbook.message.checkInDeleted':'Check-in deleted.',
   'logbook.message.checkInSaved':'Check-in saved.',
   'logbook.message.deleted':'Entry deleted.',
+  'logbook.message.doseDeleted':'Dose deleted.',
+  'logbook.message.doseSaved':'Dose saved.',
+  'logbook.message.entriesDeleted':'All entries deleted.',
   'logbook.message.linked':'Doses linked.',
+  'logbook.message.pastDay':'Choose today or a past day.',
   'logbook.message.saved':'Entry saved.',
   'logbook.message.valueDeleted':'Daily value deleted.',
   'logbook.message.zoneSaved':'Entry time zone saved.',
@@ -484,6 +491,7 @@ export const LOGBOOK=Object.freeze({
   'logbook.recap.noHistory':'No entries yet. Earlier periods and the picker are unavailable.',
   'logbook.recap.none':'No check-ins or side effects logged in this period.',
   'logbook.recap.notReached':Object.freeze({one:'{count} date not reached yet.',other:'{count} dates not reached yet.'}),
+  'logbook.recap.period.changed':'Recap period changed.',
   'logbook.recap.period.label':'Recap period',
   'logbook.recap.period.month':'Month',
   'logbook.recap.period.week':'Week',

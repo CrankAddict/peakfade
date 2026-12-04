@@ -37,6 +37,7 @@ import * as coachNotes from './lib/coach-notes.js';
 import * as coachHistory from './lib/coach-history.js';
 import { renderWellness,loadWellness } from './lib/wellness.js';
 import { hasAppMeasurements } from './lib/metric-ui.js';
+import { i18nOf } from './lib/i18n/labels.js';
 
 document.title = BRAND.name;
 const root = document.querySelector('#app'), dialogRoot = document.querySelector('#dialog-root');
@@ -57,6 +58,9 @@ let supportDraft=null,quickCheckInDraft={};
 // the address it was opened with, so a redraw never applies Recap's period a second time.
 let reportState=null,reportHash=null;
 let dataRequest=0;
+// i18n-4-1: app.js says its own words through the catalog, and gives the modules it calls the translator the other
+// screens use: the loaded data's (i18nOf(data): data.i18n), English without one. Nothing sets data.i18n yet (the
+// language setting). The session and the shared view are made before any data, so they keep English (i18nOf()).
 let averageSave=null, averageRevision=0, lastAverage='off';
 const STALE_VIEW_MS=30*60*1000;
 let loadedAt=null,refreshWanted=false,wakeReading=false,draftObserver=null,lastWakeRead=-Infinity;
@@ -106,7 +110,7 @@ if(deletionChannel)deletionChannel.onmessage=event=>{
 let installPrompt=null,installDone=false;
 const runningInstalled=()=>Boolean(window.matchMedia?.('(display-mode: standalone)')?.matches||globalThis.navigator?.standalone);
 const installState=()=>installDone||runningInstalled()?'installed':installPrompt?'ready':'hint';
-function refreshInstall(){const host=document.querySelector('#install-app');if(host)host.innerHTML=installBody(installState());}
+function refreshInstall(){const host=document.querySelector('#install-app');if(host)host.innerHTML=installBody(installState(),i18nOf(data));}
 function logsDate() {
   if(viewer.followed)return selectedLogDate;
   const date=location.hash.split('/')[1]??'';
@@ -128,7 +132,7 @@ function searchLogs(value) {
 }
 function paintLogs() {
   if(tab!=='all-entries'||!data||!viewer.interactive||session.status!=='ready')return;
-  const content=pageContent(data),html=viewer.followed?coachView.followedShell(content,data.view_context,following,viewer.busy,null,incomingInvitations):content;
+  const content=pageContent(data),html=viewer.followed?coachView.followedShell(content,data.view_context,following,viewer.busy,null,incomingInvitations,i18nOf(data)):content;
   const replace=(selector,markup)=>{const el=root.querySelector(selector);if(el&&markup)el.outerHTML=markup;};
   replace('.page-heading',/<header class="page-heading[^"]*">[\s\S]*?<\/header>/.exec(html)?.[0]);
   for(const id of ['logs-calendar','logs-list'])replace('#'+id,sectionMarkup(html,id));
@@ -141,25 +145,25 @@ function sessionState() {
   if(session.status==='consent-required'){void showConsent();return;}
   if(viewer.followed){viewer.unavailable();return;}
   if (session.status === 'ready') return;
-  if (!data) root.innerHTML = shell(`<section class="empty"><h1>Peakfade</h1>${sessionUI.renderAppState(session.status)}</section>`,'home',{signedIn:false});
-  sessionUI.lockSessionView({ document, root, dialogRoot, status: session.status, loaded: !!data });
+  if (!data) root.innerHTML = shell(`<section class="empty"><h1>Peakfade</h1>${sessionUI.renderAppState(session.status,false,i18nOf(data))}</section>`,'home',{signedIn:false,i18n:i18nOf(data)});
+  sessionUI.lockSessionView({ document, root, dialogRoot, status: session.status, loaded: !!data, i18n: i18nOf(data) });
 }
 async function showConsent() {
   if(consentShown||deletionComplete)return;
   const banner=document.querySelector('#connection-state');
   if(banner){banner.hidden=true;banner.innerHTML='';}
   consentShown=true;clearViewedData();following=[];incomingInvitations=[];actorCoaching=coachUI.newCoachState();actorDisplaySettings=null;
-  dueWatch.stop();root.innerHTML='<main class="login-page" data-consent-screen><p role="status">Loading consent...</p></main>';
+  dueWatch.stop();root.innerHTML=`<main class="login-page" data-consent-screen><p role="status">${i18nOf(data).th('shell.consent.loading')}</p></main>`;
   try{
     const state=await session.api('consent');actorOwn=state.auth_mode==='own';
-    root.innerHTML=renderConsent(state);
+    root.innerHTML=renderConsent({...state,i18n:i18nOf(data)});
     bindConsent(root,{versions:state.consent_versions,api:(...args)=>session.api(...args),accepted:()=>location.reload(),
       signOut:async event=>{
         const button=event.currentTarget;if(button.disabled)return;button.disabled=true;
         try{if(actorOwn)await session.api('auth/sign-out','POST',{});finishDeletion('sign-out');}
         catch(error){root.querySelector('[data-consent-error]').textContent=error.message;button.disabled=false;}
       },deleteAccount:()=>{
-        dialogRoot.innerHTML=logsUI.renderDeleteDialog('account');
+        dialogRoot.innerHTML=logsUI.renderDeleteDialog('account',{i18n:i18nOf(data)});
         const dialog=dialogRoot.querySelector('dialog');dialog.dataset.consentDialog='';
         dialog.querySelector('a[download]')?.closest('p')?.remove();
         dialog.querySelector('[data-action="close"]').addEventListener('click',()=>dialog.close());
@@ -167,10 +171,11 @@ async function showConsent() {
         dialog.showModal();
       }});
   }catch(error){
-    root.innerHTML=`<main class="login-page" data-consent-screen><p role="alert">${escapeHTML(error.message)}</p><a href="/">Reload</a> · <a href="mailto:support@peakfade.com">Support</a></main>`;
+    const {th}=i18nOf(data);
+    root.innerHTML=`<main class="login-page" data-consent-screen><p role="alert">${escapeHTML(error.message)}</p><a href="/">${th('shell.session.reload')}</a> · <a href="mailto:support@peakfade.com">${th('shell.footer.support')}</a></main>`;
   }
 }
-const session = sessionUI.createApiClient({ fetch: (...args) => fetch(...args), now:()=>Date.now(), onState: status => {
+const session = sessionUI.createApiClient({ fetch: (...args) => fetch(...args), now:()=>Date.now(), i18n:i18nOf(), onState: status => {
   if(status==='ready'){sessionUI.unlockSessionView(document);return;}
   if(status==='signed-out'||status==='consent-required')clearWakeRefresh();
   const generation=dataGeneration;sessionState();setTimeout(()=>{if(generation===dataGeneration)sessionState();},0);
@@ -191,7 +196,7 @@ function clearViewedData(){
   document.title=BRAND.name;
 }
 function coverViewedData(checking=false){
-  if(contextCover){contextCover.querySelector('dialog').innerHTML=coachView.coverView(checking);return;}
+  if(contextCover){contextCover.querySelector('dialog').innerHTML=coachView.coverView(checking,i18nOf(data));return;}
   root.hidden=true;dialogRoot.hidden=true;for(const dialog of dialogRoot.querySelectorAll('dialog[open]'))dialog.hidden=true;
   if(switchPrompt)switchPrompt.hidden=true;
   chartObserver?.disconnect();clearTimeout(resizeTimer);clearTimeout(previewTimer);clearTimeout(message.timer);
@@ -199,7 +204,7 @@ function coverViewedData(checking=false){
   // A top-layer cover keeps its recovery control usable even when an existing
   // modal editor/detail makes the rest of the document inert. The old modal
   // stays hidden and intact until a fresh access check permits uncovering.
-  contextCover=document.createElement('div');contextCover.id='coach-cover';contextCover.innerHTML=coachView.coverDialog(false,checking);
+  contextCover=document.createElement('div');contextCover.id='coach-cover';contextCover.innerHTML=coachView.coverDialog(false,checking,i18nOf(data));
   contextCover.addEventListener('click',event=>{if(event.target.closest('[data-view-self]'))viewer.select('self');});
   root.parentNode.insertBefore(contextCover,root);const dialog=contextCover.querySelector('dialog');
   dialog.addEventListener('cancel',event=>event.preventDefault());dialog.showModal();document.title=BRAND.name;
@@ -207,18 +212,19 @@ function coverViewedData(checking=false){
 function uncoverViewedData(){
   root.hidden=false;dialogRoot.hidden=false;for(const dialog of dialogRoot.querySelectorAll('dialog[open]'))dialog.hidden=false;
   if(switchPrompt)switchPrompt.hidden=false;
-  contextCover?.querySelector('dialog')?.close();contextCover?.remove();contextCover=null;document.title=pageTitle(`${root.querySelector?.('h1')?.textContent??tab??'Overview'} · ${coachView.viewedName(data.view_context)}`);
+  const {t}=i18nOf(data);
+  contextCover?.querySelector('dialog')?.close();contextCover?.remove();contextCover=null;document.title=pageTitle(t('coach.view.title',{page:root.querySelector?.('h1')?.textContent??tab??t('shell.menu.overview'),name:coachView.viewedName(data.view_context)}),'',i18nOf(data));
   const chart=document.querySelector(tab==='wellness'?'#weight-chart':'#chart');if(chart)chartObserver?.observe(chart);
 }
 function viewState(){
   if(deletionComplete||consentShown)return;
   if(['loading','connect','unavailable','unknown'].includes(viewer.state)){
-    root.innerHTML=coachView.neutral(viewer.state);document.title=BRAND.name;
+    root.innerHTML=coachView.neutral(viewer.state,i18nOf(data));document.title=BRAND.name;
   }
   for(const button of root.querySelectorAll('[data-view-select], [data-view-self], [data-mode-open]'))button.disabled=viewer.busy;
-  const bar=root.querySelector('.mode-bar');if(bar&&data)bar.outerHTML=viewMode.modeBar({links:following,invitations:incomingInvitations,context:data.view_context,busy:viewer.busy});
+  const bar=root.querySelector('.mode-bar');if(bar&&data)bar.outerHTML=viewMode.modeBar({links:following,invitations:incomingInvitations,context:data.view_context,busy:viewer.busy,i18n:i18nOf(data)});
 }
-function ownPicker(){root.querySelector('.app-shell')?.insertAdjacentHTML('afterbegin',viewMode.modeBar({links:following,invitations:incomingInvitations,busy:viewer.busy}));}
+function ownPicker(){root.querySelector('.app-shell')?.insertAdjacentHTML('afterbegin',viewMode.modeBar({links:following,invitations:incomingInvitations,busy:viewer.busy,i18n:i18nOf(data)}));}
 async function chooseMode(next,destination='') {
   if(next!=='self'&&!following.some(r=>'coach:'+r.id===next))return;
   const switched=await viewer.select(next);
@@ -226,17 +232,18 @@ async function chooseMode(next,destination='') {
   if(destination){history.replaceState(null,'','#'+destination);draw();}
   const heading=root.querySelector(destination==='settings/coaching'?'#coaching-title':'h1');
   if(heading){heading.tabIndex=-1;heading.focus({preventScroll:true});if(destination)heading.scrollIntoView({block:'start'});}
-  message(viewer.followed?'Coach mode · '+coachView.viewedName(data.view_context)+' · '+coachView.viewedRole(data.view_context):'My data');
+  const {t}=i18nOf(data);
+  message(viewer.followed?t('coach.mode.switched',{name:coachView.viewedName(data.view_context),role:coachView.viewedRole(data.view_context,i18nOf(data))}):t('coach.state.myData'));
 }
 function openModeSelector(){
   if(dialogRoot.querySelector('dialog[open]')||!viewer.interactive)return;
   const generation=dataGeneration;
   return viewMode.openSelector({root,host:dialogRoot,choose:chooseMode,invitationAction:selectorInvitation,onClose:()=>{
       const section=root.querySelector('.incoming-invitations');
-      if(section){section.outerHTML=coachUI.renderInvitations(actorCoaching,actorDisplaySettings,{feedback:actorCoaching.incomingFeedback||actorCoaching.loadFailed,empty:tab==='invitations'});bindCoachView();}
+      if(section){section.outerHTML=coachUI.renderInvitations(actorCoaching,actorDisplaySettings,{feedback:actorCoaching.incomingFeedback||actorCoaching.loadFailed,empty:tab==='invitations',i18n:i18nOf(data)});bindCoachView();}
     },
     getState:()=>({links:following,invitations:incomingInvitations,coaching:actorCoaching,settings:actorDisplaySettings,selected:viewer.selected,busy:viewer.busy||actorCoaching.busy}),
-    current:()=>generation===dataGeneration&&viewer.interactive});
+    current:()=>generation===dataGeneration&&viewer.interactive,i18n:i18nOf(data)});
 }
 async function selectorInvitation(action,id) {
   if(invitationSwitch||viewer.busy||actorCoaching.busy||!viewer.interactive||!['accept','decline','refresh'].includes(action))return;
@@ -247,22 +254,24 @@ async function selectorInvitation(action,id) {
     if(viewer.followed||!viewer.interactive)return;
     openModeSelector();
     if(action!=='refresh'&&data.coaching.invitations.find(row=>row.id===id)?.version!==version){
-      data.coaching.incomingFeedback=true;data.coaching.error='This relationship changed. Review the latest name and permission before trying again.';
+      data.coaching.incomingFeedback=true;data.coaching.error=i18nOf(data).t('settings.coaching.changed');
       dialogRoot.querySelector('#mode-selector')?.refreshMode?.();return;
     }
   }
   const generation=dataGeneration;
   await coachUI.coachController({state:data.coaching,api:boundApi(generation),
     canSubmit:()=>!viewer.followed&&viewer.interactive&&session.status==='ready'&&!deletionComplete&&generation===dataGeneration,
-    redraw:()=>{if(generation!==dataGeneration)return;following=data.coaching.following;incomingInvitations=data.coaching.invitations;draw();dialogRoot.querySelector('#mode-selector')?.refreshMode?.();}
+    redraw:()=>{if(generation!==dataGeneration)return;following=data.coaching.following;incomingInvitations=data.coaching.invitations;draw();dialogRoot.querySelector('#mode-selector')?.refreshMode?.();},
+    i18n:i18nOf(data)
   }).action(action,id);
 }
 const viewer=coachContext.createViewContext({api:(...args)=>session.api(...args),clock:monotonic,clear:clearViewedData,cover:coverViewedData,uncover:uncoverViewedData,changed:viewState,load:()=>load().catch(error=>{if(!error.stale)viewer.unavailable(error);}),
-  hasDraft:()=>dirty||!!editor||!!supportDraft?.message||!!data?.coaching?.draft,
+  hasDraft:()=>dirty||!!editor||!!supportDraft?.message||!!data?.coaching?.draft,i18n:i18nOf(),
   confirmDiscard:async next=>{
     if(switchPrompt)return false;
-    const old=viewer.followed?(viewer.interactive?`${coachView.viewedName(data.view_context)} · ${coachView.viewedRole(data.view_context)}`:'the covered shared view'):'My data',row=following.find(r=>'coach:'+r.id===next),name=row?`${coachView.viewedName(row)} · ${row.can_plan?'Planning coach':'Watch only'}`:'My data';
-    const generation=dataGeneration,host=document.createElement('div');switchPrompt=host;host.innerHTML=coachView.switchConfirmation(old,name);root.parentNode.append(host);
+    const {t}=i18nOf(data),person=(name,role)=>t('coach.switch.person',{name,role});
+    const old=viewer.followed?(viewer.interactive?person(coachView.viewedName(data.view_context),coachView.viewedRole(data.view_context,i18nOf(data))):t('coach.switch.covered')):t('coach.state.myData'),row=following.find(r=>'coach:'+r.id===next),name=row?person(coachView.viewedName(row),t(row.can_plan?'coach.role.planning':'coach.role.watch')):t('coach.state.myData');
+    const generation=dataGeneration,host=document.createElement('div');switchPrompt=host;host.innerHTML=coachView.switchConfirmation(old,name,i18nOf(data));root.parentNode.append(host);
     const dialog=host.querySelector('dialog');dialog.showModal();
     return new Promise(resolve=>{
       let settled=false;const finish=value=>{if(settled)return;settled=true;dialog.close();host.remove();if(switchPrompt===host)switchPrompt=null;resolve(value&&generation===dataGeneration);};
@@ -305,8 +314,9 @@ async function refreshDue(){
   if(viewer.followed||wakeReading||refreshWanted||Date.now()-lastWakeRead<5000)return;
   if(loadedAt!==null&&Date.now()-loadedAt>=STALE_VIEW_MS)return wakeSession(true);
   const displayRevision=averageRevision,request=++dataRequest,generation=dataGeneration;let next=await api('bootstrap');
-  if(next.metric_weights_cursor)next=await logsUI.loadMetricWeights(next,api,()=>generation===dataGeneration&&request===dataRequest&&!deletionComplete);
-    if(next.wellness_cursor)next=await loadWellness(next,api,()=>generation===dataGeneration&&request===dataRequest&&!deletionComplete);
+  // The pages are read with the translator; only their rows and cursors join the bootstrap, as in load().
+  if(next.metric_weights_cursor){const read=await logsUI.loadMetricWeights({...next,i18n:i18nOf(data)},api,()=>generation===dataGeneration&&request===dataRequest&&!deletionComplete);next={...next,daily_metric_values:read.daily_metric_values,metric_weights_cursor:read.metric_weights_cursor};}
+    if(next.wellness_cursor){const read=await loadWellness({...next,i18n:i18nOf(data)},api,()=>generation===dataGeneration&&request===dataRequest&&!deletionComplete);next={...next,wellness_values:read.wellness_values,wellness_cursor:read.wellness_cursor};}
   if(request!==dataRequest||generation!==dataGeneration||deletionComplete)return;
   measurementRequest++;measurementPending=null;
   const previous=data.settings.level_average;
@@ -375,11 +385,12 @@ function draw() {
   if (session.status !== 'ready') { sessionState(); return; }
   const restoreLogFocus=document.activeElement?.id==='overview-log-toggle',searching=document.activeElement?.id==='log-search'?document.activeElement:null,caret=searching?.selectionStart;
   chartObserver?.disconnect();clearScrollRows();clearOverviewMenu();clearWeightChart();weightCrosshair=null;
-  if(!viewer.followed&&setupUI.needsSetup(data.settings)&&!following.length&&!location.hash.startsWith('#invitations')){tab='setup';root.innerHTML=shell(setupUI.renderSetup(),'setup');document.title=pageTitle(root.querySelector?.('h1')?.textContent,'setup');ownPicker();return;}
+  const words=i18nOf(data);
+  if(!viewer.followed&&setupUI.needsSetup(data.settings)&&!following.length&&!location.hash.startsWith('#invitations')){tab='setup';root.innerHTML=shell(setupUI.renderSetup(undefined,{i18n:words}),'setup',{i18n:words});document.title=pageTitle(root.querySelector?.('h1')?.textContent,'setup',words);ownPicker();return;}
   let page=logsUI.logTab(canonical.slice(1).split('/')[0]);
   if(viewer.followed&&!coachView.readPage(page))page='home';
   if(page==='invitations'){
-    tab='invitations';root.innerHTML=shell(coachUI.renderIncoming(data.coaching,data.settings),'settings');document.title=pageTitle('Invitations');ownPicker();bindCoachView();return;
+    tab='invitations';root.innerHTML=shell(coachUI.renderIncoming(data.coaching,data.settings,words),'settings',{i18n:words});document.title=pageTitle(words.t('coach.invitations.title'),'',words);ownPicker();bindCoachView();return;
   }
   if(tab==='settings'&&page!=='settings')clearKeySecret(data.api_keys);
   tab = ['home','plan','all-entries','jabs','settings','wellness','recap','vials','sources','support','report'].includes(page) ? page : 'home';
@@ -391,8 +402,8 @@ function draw() {
   if(tab==='support'){
     supportDraft??=supportUI.newSupportDraft();
     if(!supportDraft.request&&!supportDraft.saved&&!supportDraft.busy)supportDraft.details=supportUI.collectAppDetails({userAgent:navigator.userAgent,screen:window.screen,installed:runningInstalled(),theme:document.documentElement.dataset.theme,timezone:data.settings.timezone});
-    root.innerHTML=shell(supportUI.renderSupport(data.account_email,supportDraft),'support');document.title=pageTitle('Support');ownPicker();
-    supportUI.bindSupport(root,{state:supportDraft,api:boundApi(generation),redraw:()=>{if(current())draw();},canSubmit:()=>current()&&session.status==='ready'&&!deletionComplete});return;
+    root.innerHTML=shell(supportUI.renderSupport(data.account_email,supportDraft,{i18n:words}),'support',{i18n:words});document.title=pageTitle(words.t('settings.support.title'),'',words);ownPicker();
+    supportUI.bindSupport(root,{state:supportDraft,api:boundApi(generation),redraw:()=>{if(current())draw();},canSubmit:()=>current()&&session.status==='ready'&&!deletionComplete,i18n:words});return;
   }
   if(tab==='report'){
     // A redraw (a refresh after a long pause) keeps the field in use and what was typed.
@@ -400,10 +411,10 @@ function draw() {
     if(!reportState||reportHash!==location.hash){reportState??=reportUI.newReportState();reportHash=location.hash;reportUI.openReport(reportState,reportHash,data.settings,clock);}
     const at=Date.now(),model=reportUI.reportModel(data,reportState,at);
     // From Settings the report stands under the Settings menu, Report open (Daniel 60776).
-    const subnav=reportState.origin==='settings'?settingsNavigation('report',settingsView(data,{now:at,tab:'report'}).tabs):'';
-    root.innerHTML=shell(reportUI.renderReport(data,reportState,{now:at,model}),'report',{subnav});document.title=pageTitle(reportUI.reportTitle(model));ownPicker();
+    const subnav=reportState.origin==='settings'?settingsNavigation('report',settingsView(data,{now:at,tab:'report'}).tabs,words):'';
+    root.innerHTML=shell(reportUI.renderReport(data,reportState,{now:at,model}),'report',{subnav,i18n:words});document.title=pageTitle(reportUI.reportTitle(model),'',words);ownPicker();
     clearScrollRows=logsUI.bindScrollRows(root);
-    reportUI.bindReport(root,{data,state:reportState,now:()=>Date.now(),current,print:()=>{if(typeof window.print==='function')window.print();else message('This browser cannot print from the page. Use its own menu to print or share.');},retitle:text=>{document.title=pageTitle(text);}});
+    reportUI.bindReport(root,{data,state:reportState,now:()=>Date.now(),current,print:()=>{if(typeof window.print==='function')window.print();else message(words.t('report.options.cannotPrint'));},retitle:text=>{document.title=pageTitle(text,'',words);}});
     if(typing){const field=root.querySelector(`[data-report-field="${typing}"]`);field?.focus?.({preventScroll:true});if(['name','note'].includes(typing))field?.setSelectionRange?.(caret,caret);}
     return;
   }
@@ -416,11 +427,11 @@ function draw() {
     planDay=target.date;
   }
   const content=pageContent(data,clock);
-  root.innerHTML=viewer.followed?coachView.followedShell(content,data.view_context,following,viewer.busy,null,incomingInvitations):content;
+  root.innerHTML=viewer.followed?coachView.followedShell(content,data.view_context,following,viewer.busy,null,incomingInvitations,words):content;
   paintDue();dueWatch.schedule();
-  document.title=pageTitle(root.querySelector?.('h1')?.textContent);
+  document.title=pageTitle(root.querySelector?.('h1')?.textContent,'',words);
   if(viewer.followed){
-    document.title=pageTitle(`${root.querySelector?.('h1')?.textContent??tab} · ${coachView.viewedName(data.view_context)}`);
+    document.title=pageTitle(words.t('coach.view.title',{page:root.querySelector?.('h1')?.textContent??tab,name:coachView.viewedName(data.view_context)}),'',words);
   }else ownPicker();
   if(tab==='settings'&&!viewer.followed)bindSettings(generation,current);
   clearScrollRows=logsUI.bindScrollRows(root);
@@ -442,7 +453,7 @@ function draw() {
     if(canPlan()){
       showPlanningDialog(coachView.planDialog(data,editor,{now}),true);
     }
-    entryTime.bindTimeFields(document.querySelector('#plan-form'),{settings:data.settings,timeName:'local_time',dateName:'start_date',planDates:true});
+    entryTime.bindTimeFields(document.querySelector('#plan-form'),{settings:data.settings,timeName:'local_time',dateName:'start_date',planDates:true,say:words.t});
     // A prefilled Edit plan is complete, so its curve shows at once; Replace from date shows its waiting line until a date is chosen (398a item 4).
     if(editor.id)previewPlan();
   }
@@ -503,19 +514,19 @@ const allPhasesOpen=()=>allPhasesChoice;
 // one section of it before and after its read arrives.
 function pageContent(data,clock=Date.now()) {
   const settings=['all-entries','sources','wellness','recap','vials','home','jabs','plan'].includes(tab)?null:settingsView(data,{now:clock,tab:settingsRoute(location.hash),sitesOpen:location.hash==='#settings/sites',effectsOpen:location.hash==='#settings/effects',install:installState(),extra:plannerUI.renderTextSettings(data)});
-  const content=shell(tab==='all-entries'?logsUI.renderAllLogs(data,{now:clock,filter:logFilter,limit:logLimit,date:logsDate(),month:logsMonth,search:logSearch}):tab==='sources'?sourcesUI.renderSources(data):tab==='wellness'?renderWellness(data,{now,period:recapPeriod,anchor:recapAnchor,periodNow:clock}):tab==='recap'?recapUI.renderRecap(data,{period:recapPeriod,anchor:recapAnchor,now:clock}):tab==='vials'?logsUI.renderVials(data,{now}):tab==='home'?renderHome(data,{now,range,label,crosshair,choosePerson:!viewer.followed&&viewMode.coachLanding(data,following),phasesOpen:allPhasesOpen()}):tab==='jabs'?renderJabs(data,{now,feelingDate}):tab==='plan'?(editor&&!viewer.followed?plannerUI.renderPlanEditor(data,{plan:data.plans?.find(p=>p.id===editor.id),replace:editor.replace,date:editor.date,rule:editor.rule,now}):plannerUI.renderPlan(data,{now,month,selectedDay:plannerUI.planRoute(location.hash).date??selectedPlanDate})):settings.html,tab,settings?{subnav:settingsNavigation(settings.tab,settings.tabs)}:{});
+  const content=shell(tab==='all-entries'?logsUI.renderAllLogs(data,{now:clock,filter:logFilter,limit:logLimit,date:logsDate(),month:logsMonth,search:logSearch}):tab==='sources'?sourcesUI.renderSources(data):tab==='wellness'?renderWellness(data,{now,period:recapPeriod,anchor:recapAnchor,periodNow:clock}):tab==='recap'?recapUI.renderRecap(data,{period:recapPeriod,anchor:recapAnchor,now:clock}):tab==='vials'?logsUI.renderVials(data,{now}):tab==='home'?renderHome(data,{now,range,label,crosshair,choosePerson:!viewer.followed&&viewMode.coachLanding(data,following),phasesOpen:allPhasesOpen()}):tab==='jabs'?renderJabs(data,{now,feelingDate}):tab==='plan'?(editor&&!viewer.followed?plannerUI.renderPlanEditor(data,{plan:data.plans?.find(p=>p.id===editor.id),replace:editor.replace,date:editor.date,rule:editor.rule,now}):plannerUI.renderPlan(data,{now,month,selectedDay:plannerUI.planRoute(location.hash).date??selectedPlanDate})):settings.html,tab,{...settings?{subnav:settingsNavigation(settings.tab,settings.tabs,i18nOf(data))}:{},i18n:i18nOf(data)});
   return viewer.followed?content:coachHistory.ownerAttribution(content,data);
 }
 // Own Settings controls. A fill passes only the ids of the sections it replaced.
 function bindSettings(generation,current,only=null) {
   const live=()=>current()&&!viewer.followed&&session.status==='ready'&&!deletionComplete,has=id=>!only||only.includes(id);
   const referenceAdd=!only&&root.querySelector('[data-reference-add]');
-  if(referenceAdd)bindReferenceAdd(referenceAdd,live);
+  if(referenceAdd)bindReferenceAdd(referenceAdd,live,undefined,i18nOf(data));
   if(has('coaching'))bindCoachView();
   if(has('api-keys'))bindKeys(root,{state:data.api_keys,settings:data.settings,api:boundApi(generation),current:live,garmin:data.garmin_enabled===true,i18n:data.i18n});
   if(!only&&data.garmin_enabled===true)bindGarmin(root,{data,state:data.garmin_ui,api:boundApi(generation),reload:load,current:live});
   if(!only&&data.intervals_enabled===true)bindIntervals(root,{data,state:data.intervals_ui,api:boundApi(generation),reload:load,current:live});
-  if(has('account'))bindAccountEmail(root,{api:boundApi(generation),current:live,reload:async(note='',focus='#account h2',group='change')=>{
+  if(has('account'))bindAccountEmail(root,{api:boundApi(generation),current:live,i18n:i18nOf(data),reload:async(note='',focus='#account h2',group='change')=>{
     await load();if(generation!==dataGeneration||viewer.followed)return;
     const status=root.querySelector(`[data-account-status="${group}"]`);if(status)status.textContent=note;const target=root.querySelector(focus);if(target){if(focus==='#account h2')target.tabIndex=-1;target.focus();}
   }});
@@ -550,7 +561,7 @@ function startOwnReads(next,run) {
     ()=>({coaching:data?.coaching&&!loadingState(data.coaching)?data.coaching:{...coachUI.newCoachState(),loading:true}}),
     // Setup, the coach landing on an empty account and Invitations depend on it.
     setupUI.needsSetup(next.settings)||!viewMode.hasOwnData(next)||page==='invitations');
-  add(async()=>{try{const reminders=await api('reminders');return {reminders,reminder_device:await remindersUI.readPushDevice(reminders)};}catch(error){return {reminders:{error:error.message},reminder_device:undefined};}},
+  add(async()=>{try{const reminders=await api('reminders');return {reminders,reminder_device:await remindersUI.readPushDevice(reminders,globalThis,i18nOf(data))};}catch(error){return {reminders:{error:error.message},reminder_device:undefined};}},
     ()=>data?.reminders&&!loadingState(data.reminders)?{reminders:data.reminders,reminder_device:data.reminder_device}:{reminders:{loading:true},reminder_device:undefined});
   if(next.auth_mode==='own')add(async()=>{try{return {account_email_state:await api('account-email')};}catch(error){return {account_email_state:{error:error.message}};}},
     ()=>({account_email_state:data?.account_email_state&&!loadingState(data.account_email_state)?data.account_email_state:{loading:true}}),location.hash==='#settings/account');
@@ -576,7 +587,7 @@ function keepPlace(above,anchor,change) {
   if(Number.isFinite(from)&&anchor.isConnected){const to=anchor.getBoundingClientRect().top;if(to!==from)window.scrollBy?.(0,to-from);}
 }
 function refreshModeBar(before) {
-  const after=viewMode.modeBar({links:following,invitations:incomingInvitations,busy:viewer.busy});
+  const after=viewMode.modeBar({links:following,invitations:incomingInvitations,busy:viewer.busy,i18n:i18nOf(data)});
   if(after===before||viewer.followed)return;
   const bar=root.querySelector('.mode-bar'),shell=root.querySelector('.app-shell'),active=document.activeElement;
   const focus=active&&active!==document.body&&bar?.contains?.(active)?'[data-mode-open]':null;
@@ -595,7 +606,7 @@ function fillRead(read,run) {
   const replace=shown.filter(section=>section.changed);
   if(replace.length&&(session.status!=='ready'||replace.some(section=>inUse(section.el)))){heldFills.add({read,run,token:dataRequest});return;}
   read.included=true;
-  const bar=patch.coaching?viewMode.modeBar({links:following,invitations:incomingInvitations,busy:viewer.busy}):null;
+  const bar=patch.coaching?viewMode.modeBar({links:following,invitations:incomingInvitations,busy:viewer.busy,i18n:i18nOf(data)}):null;
   for(const [key,value] of Object.entries(patch)){
     const section=shown.find(item=>item.id===FILLS[key]);
     // An unchanged section on the page keeps the state object its controls use.
@@ -635,7 +646,7 @@ async function flushWakeRefresh(){
   clearWakeRefresh();wakeReading=true;lastWakeRead=Date.now();
   try{await load({automatic:true});}
   catch(error){
-    if(!error.stale&&!data&&session.status==='ready'&&!deletionComplete)root.innerHTML=shell(sessionUI.renderLoadError(error.message));
+    if(!error.stale&&!data&&session.status==='ready'&&!deletionComplete)root.innerHTML=shell(sessionUI.renderLoadError(error.message,i18nOf(data)),'home',{i18n:i18nOf(data)});
   }finally{
     wakeReading=false;
     if(refreshWanted)void flushWakeRefresh();
@@ -672,7 +683,7 @@ async function load({automatic=false}={}) {
     const current=()=>generation===dataGeneration&&request===dataRequest&&!deletionComplete;
     if(!followed)reads=startOwnReads(next,run);
     // Weight and wellness pages do not depend on each other: page both at once.
-    const [weights,wellness]=await Promise.allSettled([next.metric_weights_cursor?logsUI.loadMetricWeights(next,api,current):null,next.wellness_cursor?loadWellness(next,api,current):null]);
+    const [weights,wellness]=await Promise.allSettled([next.metric_weights_cursor?logsUI.loadMetricWeights({...next,i18n:i18nOf(data)},api,current):null,next.wellness_cursor?loadWellness({...next,i18n:i18nOf(data)},api,current):null]);
     if(weights.status==='rejected')throw weights.reason;
     if(wellness.status==='rejected')throw wellness.reason;
     if(weights.value)next={...next,daily_metric_values:weights.value.daily_metric_values,metric_weights_cursor:weights.value.metric_weights_cursor};
@@ -695,9 +706,9 @@ async function load({automatic=false}={}) {
   if(!viewer.accept(next,started))return;
   measurementRequest++;measurementPending=null;
   // Garmin Settings state survives reloads; Garmin's redirect back may carry an error.
-  if(next.garmin_enabled===true){next.garmin_ui=data?.garmin_ui??{};const message=callbackMessage(location.hash);if(message){next.garmin_ui.connectError=message;history.replaceState(null,'','#settings/connections');}}
+  if(next.garmin_enabled===true){next.garmin_ui=data?.garmin_ui??{};const message=callbackMessage(location.hash,i18nOf(data));if(message){next.garmin_ui.connectError=message;history.replaceState(null,'','#settings/connections');}}
   // Intervals.icu likewise: its Settings state survives reloads; its redirect back may carry a message.
-  if(next.intervals_enabled===true){next.intervals_ui=data?.intervals_ui??{};const message=intervalsCallbackMessage(location.hash);if(message){next.intervals_ui.connectError=message;history.replaceState(null,'','#settings/connections');}}
+  if(next.intervals_enabled===true){next.intervals_ui=data?.intervals_ui??{};const message=intervalsCallbackMessage(location.hash,i18nOf(data));if(message){next.intervals_ui.connectError=message;history.replaceState(null,'','#settings/connections');}}
   data=logsUI.withEffectiveWeights(next);dueController.reconcile();
   if(averageSave||displayRevision!==averageRevision)data.settings.level_average=averageSave??lastAverage;
   // While Coaching is still loading the picker keeps its people until the read arrives.
@@ -722,7 +733,7 @@ async function load({automatic=false}={}) {
     }
     if(tab==='all-entries')logsUI.refreshLogHeadings(root,data.settings,Date.now(),data.i18n);
   },60000);
-  if(location.hash==='#entries-deleted'){history.replaceState(null,'','#home');message('All entries deleted.');}
+  if(location.hash==='#entries-deleted'){history.replaceState(null,'','#home');message(i18nOf(data).t('logbook.message.entriesDeleted'));}
   // The other reads fill in their sections as they arrive; load() settles after them.
   await Promise.all(reads.filter(read=>!read.included).map(read=>read.promise.then(()=>fillRead(read,run))));
 }
@@ -733,7 +744,7 @@ function bindCoachView() {
     const had=following.length;following=data.coaching.following;incomingInvitations=data.coaching.invitations;
     if(had&&!following.length&&!data.coaching.busy){viewer.select('self',{confirmed:true});return;}
     draw();
-  },canSubmit:()=>session.status==='ready'&&!deletionComplete&&generation===dataGeneration});
+  },canSubmit:()=>session.status==='ready'&&!deletionComplete&&generation===dataGeneration,i18n:i18nOf(data)});
 }
 async function signOut(button) {
   if(deletionComplete||session.status!=='ready'||button.disabled)return;
@@ -746,7 +757,7 @@ function openDeleteData(kind) {
   if(viewer.followed||!viewer.interactive)return;
   const generation=dataGeneration;
   if(!['entries','account'].includes(kind))return;
-  dialogRoot.innerHTML=logsUI.renderDeleteDialog(kind);
+  dialogRoot.innerHTML=logsUI.renderDeleteDialog(kind,{i18n:i18nOf(data)});
   const dialog=document.querySelector('#delete-data-dialog');
   dialog.addEventListener('close',()=>{if(dialogRoot.contains(dialog))dialogRoot.innerHTML='';});
   logsController.bindDeleteDialog(dialog,{kind,api:boundApi(generation),onDeleted:finishDeletion,canSubmit:()=>generation===dataGeneration&&session.status==='ready'&&!deletionComplete});
@@ -761,8 +772,8 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
   let modeTimer;
   dialog.addEventListener('close',()=>{clearInterval(modeTimer);if(dialogRoot.contains(dialog))dialogRoot.innerHTML='';});
   dialog.querySelector('[data-action="close"]').onclick=()=>dialog.close();
-  const timeSettings=entryTime.entrySettings(original??occurrence,data.settings);
-  entryTime.bindTimeFields(dialog.querySelector('form'),{settings:timeSettings,original:original?.occurred_at??occurrence?.scheduled_at});
+  const timeSettings=entryTime.entrySettings(original??occurrence,data.settings),words=i18nOf(data);
+  entryTime.bindTimeFields(dialog.querySelector('form'),{settings:timeSettings,original:original?.occurred_at??occurrence?.scheduled_at,say:words.t});
   jabController.bindSiteManagement(dialog,{i18n:data.i18n,confirmLeave:message=>current()&&confirm(message),navigate:()=>{if(!current())return;if(location.hash==='#settings/sites')draw();else location.hash='#settings/sites';}});
   jabController.bindSupplyManagement(dialog,{i18n:data.i18n,confirmLeave:message=>current()&&confirm(message),navigate:()=>{if(!current())return;if(location.hash==='#supplies')draw();else location.hash='#supplies';}});
   // 438a: "Plan" in the time error opens the Plan page; Log dose cannot save that time.
@@ -777,7 +788,7 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
   dialog.addEventListener('click',event=>{
     if(!current())return;
     if(!event.target.closest('[data-add-pen]'))return;
-    event.preventDefault();if(confirm('Leave this unsaved dose to add a pen, vial or pack?')){dialog.close();location.hash='#supplies';}
+    event.preventDefault();if(confirm(words.t('logbook.leave.addSupply'))){dialog.close();location.hash='#supplies';}
   });
   let injectionSite=original?.site_id??occurrence?.site_id??'',injectionPain=original?.pain??null;
   dialog.querySelector('[name="medication_id"]').addEventListener('change',event=>{
@@ -819,7 +830,7 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
     event.preventDefault();const form=event.currentTarget,button=form.querySelector('[type="submit"]');if(button.disabled||session.status!=='ready')return;button.disabled=true;
     try {
       jabController.clearTimeError(form);
-      const formData=new FormData(form),f=Object.fromEntries(formData),occurred_at=entryTime.entryInstant(original?.occurred_at??occurrence?.scheduled_at,f,timeSettings);
+      const formData=new FormData(form),f=Object.fromEntries(formData),occurred_at=entryTime.entryInstant(original?.occurred_at??occurrence?.scheduled_at,f,timeSettings,timeSettings.timezone,words.t);
       if(form.querySelector('#used-supplies'))f.used_supply_ids=formData.getAll('used_supply_ids');
       const payload={occurred_at,timezone:f.timezone??timeSettings.timezone,medication_id:f.medication_id,...customDoseUnit(data,f.medication_id),dose:parseDecimal(f.dose,{min:.000001}),site_id:f.site_id||null,...(data.choices.find(m=>m.id===f.medication_id)?.route==='By mouth'?{}:{pain:f.pain||null}),notes:f.notes,vial_id:f.vial_id||null,...(f.used_supply_ids!==undefined?{used_supply_ids:f.used_supply_ids}:{})};
       if(!id&&!occurrence){const next=jabController.addition(f,data,Date.now()),link=jabController.plannedDoseLink(form,f,next);
@@ -835,7 +846,7 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
         if(original&&!occurrence&&jabController.tooLateForEdit(Date.parse(occurred_at),Date.parse(original.occurred_at),Date.now()))throw new RangeError(jabController.EDIT_TIME_ERROR);
         await (due?dueApi:api)(occurrence?`occurrences/${occurrence.id}`:`jabs/${id}`,id?'PUT':'POST',occurrence?{jab:payload}:payload);
       }
-      if(!current())return;dialog.close();await load();if(current())message('Dose saved.');
+      if(!current())return;dialog.close();await load();if(current())message(i18nOf(data).t('logbook.message.doseSaved'));
     } catch(error){if(current()&&!error.stale){
       // 438a: a time more than an hour ahead (here or from the server) is shown on the time field;
       // 451a: so is a time Edit dose refuses, in its own words.
@@ -850,7 +861,7 @@ function previewPlan(time=null) {
   try{
     const f=new FormData(form),options={now,oldId:editor?.id,fromDate:f.get('from_date')||null,replace:!!editor?.replace};
     // 398a item 4: Replace from date waits for its date in the list and the curve alike.
-    if(plannerUI.replaceDatePending(data,options)){host.innerHTML=plannerUI.REPLACE_CURVE_PENDING;if(next)next.innerHTML=plannerUI.NEXT_DOSES_PENDING;return;}
+    if(plannerUI.replaceDatePending(data,options)){host.innerHTML=plannerUI.replaceCurvePending(i18nOf(data));if(next)next.innerHTML=plannerUI.nextDosesPending(i18nOf(data));return;}
     const p=plannerUI.readPlanFields(f,data.settings,data);
     // 391a: Next doses reads the same draft, cutoff and time as the curve below.
     if(next)next.innerHTML=plannerUI.renderNextDoses(data,p,options);
@@ -866,7 +877,7 @@ function previewPlan(time=null) {
     });
     if(graph&&time!==null)graph.dataset.time=String(time);
   }
-  catch(error){host.textContent=error.message;if(next)next.innerHTML=plannerUI.NEXT_DOSES_PENDING;}
+  catch(error){host.textContent=error.message;if(next)next.innerHTML=plannerUI.nextDosesPending(i18nOf(data));}
 }
 function paintAverage(){
   const draft=document.querySelector('[data-draft-graph]');
@@ -881,7 +892,7 @@ function paintAverage(){
   button.setAttribute('aria-pressed',String(on));
   button.setAttribute('aria-busy',String(averageSave!==null));
   button.setAttribute('aria-disabled',String(averageSave!==null));
-  button.lastElementChild.textContent=on?'On':'Off';
+  button.lastElementChild.textContent=i18nOf(data).t(on?'overview.graph.on':'overview.graph.off');
   if(session.status!=='ready'){button.dataset.sessionLocked='';button.disabled=true;}
 }
 async function toggleLevelAverage(){
@@ -907,11 +918,12 @@ function moveOccurrence(o) {
   dialogRoot.innerHTML=viewer.followed?coachView.moveDialog(data,o):plannerUI.renderMoveForm(data,o);
   const dialog=document.querySelector('#move-dialog');dialog.showModal();dialog.addEventListener('close',()=>{if(dialogRoot.contains(dialog))dialogRoot.innerHTML='';});
   dialog.querySelector('[data-action="close"]').onclick=()=>dialog.close();
-  entryTime.bindTimeFields(dialog.querySelector('form'),{settings:{...data.settings,timezone:o.timezone},original:o.scheduled_at});
+  const words=i18nOf(data);
+  entryTime.bindTimeFields(dialog.querySelector('form'),{settings:{...data.settings,timezone:o.timezone},original:o.scheduled_at,say:words.t});
   dialog.querySelector('form').addEventListener('submit',async event=>{
     if(!current())return;
     event.preventDefault();const form=event.currentTarget,button=form.querySelector('[type="submit"]');if(button.disabled||session.status!=='ready')return;button.disabled=true;
-    try{const f=Object.fromEntries(new FormData(form));entryTime.clockInstant(f.date,f.time,o.timezone,f.fold);
+    try{const f=Object.fromEntries(new FormData(form));entryTime.clockInstant(f.date,f.time,o.timezone,f.fold,words.t);
       await api(`occurrences/${o.id}`,'PUT',{action:'move',date:f.date,time:f.time,fold:f.fold==='later'?'later':'earlier',...(viewer.followed?{coach_note:f.coach_note}:{})});if(!current())return;dialog.close();await load();}
     catch(error){if(current()&&!error.stale){form.querySelector('[role="alert"]').textContent=error.message;button.disabled=false;}}
   });
@@ -933,7 +945,7 @@ async function openDayView(date,{trigger=null,load=true,current=()=>true}={}){
     for(const day of root.querySelectorAll('[data-calendar-day]')){const selected=day.dataset.calendarDay===date;day.setAttribute('aria-pressed',String(selected));day.classList?.toggle('selected',selected);}
   }
   const content=dayView.renderDayView(data,date,{now:clock});
-  dialogRoot.innerHTML=viewer.followed?coachView.readOnlyMarkup(content,canPlan()).replace('<div class="dialog-heading">',coachView.banner(data.view_context)+'<div class="dialog-heading">'):content;
+  dialogRoot.innerHTML=viewer.followed?coachView.readOnlyMarkup(content,canPlan(),i18nOf(data)).replace('<div class="dialog-heading">',coachView.banner(data.view_context,i18nOf(data))+'<div class="dialog-heading">'):content;
   const dialog=document.querySelector('#day-view');if(!dialog)return;
   const close=dialog.querySelector('.dialog-heading [data-action="close"]');
   if(close)close.onclick=()=>dialog.close();
@@ -954,7 +966,7 @@ function showPlanEditor(){
 function openMonthPicker(title,year,focus){
   const heading=title.closest('.month-heading'),host=heading.parentElement;
   host.querySelector('.month-picker')?.remove();host.querySelector('.month-grid').hidden=true;title.setAttribute('aria-expanded','true');
-  heading.insertAdjacentHTML('afterend',logsUI.renderMonthPicker(title.dataset.shownMonth,year,monthToday(),title.dataset.monthPicker));
+  heading.insertAdjacentHTML('afterend',logsUI.renderMonthPicker(title.dataset.shownMonth,year,monthToday(),title.dataset.monthPicker,{i18n:i18nOf(data)}));
   const picker=heading.nextElementSibling;(focus&&picker.querySelector(focus+':not([disabled])')||picker.querySelector('[aria-current]')||picker.querySelector('[data-picker-month]')).focus();
 }
 function closeMonthPicker(title){
@@ -964,7 +976,7 @@ function closeMonthPicker(title){
 function openYearPicker(title,start,focus){
   const heading=title.closest('.month-heading'),host=heading.parentElement;
   host.querySelector('.month-picker')?.remove();host.querySelector('.month-grid').hidden=true;title.setAttribute('aria-expanded','true');
-  heading.insertAdjacentHTML('afterend',logsUI.renderYearPicker(Number(title.dataset.shownMonth.slice(0,4)),start,monthToday(),title.dataset.monthPicker));
+  heading.insertAdjacentHTML('afterend',logsUI.renderYearPicker(Number(title.dataset.shownMonth.slice(0,4)),start,monthToday(),title.dataset.monthPicker,{i18n:i18nOf(data)}));
   const picker=heading.nextElementSibling;(focus&&picker.querySelector(focus+':not([disabled])')||picker.querySelector('[aria-current]')||picker.querySelector('[data-picker-year]')).focus();
 }
 const pickerTitle=kind=>document.querySelector(`[data-month-picker="${kind}"]`);
@@ -1016,7 +1028,7 @@ async function pageClick(event){
   const button=event.target.closest('button');if(!button||!data)return;
   try {
     if(button.hasAttribute('data-level-average')){await toggleLevelAverage();return;}
-    if(button.hasAttribute('data-list-toggle')){event.preventDefault();logsController.toggleList(root,button);return;}
+    if(button.hasAttribute('data-list-toggle')){event.preventDefault();logsController.toggleList(root,button,i18nOf(data));return;}
     if(!viewer.followed&&button.dataset.dueMore!==undefined){dueController.expand();logsController.focusListToggle(root.querySelector('[data-due-more]'));return;}
     if(!viewer.followed&&button.dataset.dueId){await dueController.answer(button.dataset.dueId,button.dataset.dueAction,button.dataset.dueJab);return;}
     if(!viewer.followed&&button.dataset.dueUndo){await dueController.undo(button.dataset.dueUndo);return;}
@@ -1027,18 +1039,18 @@ async function pageClick(event){
     if(button.dataset.noteAction){
       const kind=button.dataset.noteKind,id=button.dataset.noteId;
       if(button.dataset.noteAction==='remove'){
-        if(!confirm('Remove this coach note? It remains in Change history for up to 30 days.'))return;
+        if(!confirm(i18nOf(data).t('overview.note.confirmRemove')))return;
         await api((kind==='plan'?'plans/':'occurrences/')+id,'PUT',{action:'note',coach_note:''});if(current())await load();
       }else if(canPlan())showPlanningDialog(coachView.planningDialog(data,coachNotes.noteDialog(data,kind,id)));
       return;
     }
     if(canPlan()&&button.hasAttribute('data-coach-medication')){
       const id=button.dataset.coachMedication,dialog=showPlanningDialog(coachView.medicationDialog(data,id));
-      if(!id)bindReferenceAdd(dialog,()=>dialog.open&&current()&&canPlan()&&session.status==='ready');
+      if(!id)bindReferenceAdd(dialog,()=>dialog.open&&current()&&canPlan()&&session.status==='ready',undefined,i18nOf(data));
       return;
     }
     if(canPlan()&&button.hasAttribute('data-coach-taxonomy')){showPlanningDialog(coachView.taxonomyDialog(data,button.dataset.coachTaxonomy));return;}
-    if(canPlan()&&button.dataset.planEnd){if(!confirm(`End this plan for ${coachView.viewedName(data.view_context)}? Logged doses stay unchanged.`))return;await api('plans/'+button.dataset.planEnd,'PUT',{action:'end'});if(current())await load();return;}
+    if(canPlan()&&button.dataset.planEnd){if(!confirm(i18nOf(data).t('coach.dialog.endPlan',{name:coachView.viewedName(data.view_context)})))return;await api('plans/'+button.dataset.planEnd,'PUT',{action:'end'});if(current())await load();return;}
     if(button.dataset.signOut!==undefined&&data.auth_mode==='own'){await signOut(button);return;}
     if(button.dataset.deleteData){openDeleteData(button.dataset.deleteData);return;}
     if(button.dataset.installApp){const prompt=installPrompt;installPrompt=null;refreshInstall();if(prompt){await prompt.prompt();const choice=await prompt.userChoice;if(choice?.outcome==='accepted')installDone=true;refreshInstall();}return;}
@@ -1048,13 +1060,13 @@ async function pageClick(event){
       ({period:recapPeriod,anchor:recapAnchor}=recapUI.changeRecap(data,{period:recapPeriod,anchor:recapAnchor,now:Date.now()},action,button.dataset.recapPeriod??button.dataset.recapStep));
       draw();const selector=action==='mode'?`[data-recap-period="${recapPeriod}"]`:action==='step'?`[data-recap-step="${button.dataset.recapStep}"]:not(:disabled)`:'[data-recap-picker]';
       (root.querySelector(selector)??root.querySelector('[data-recap-picker]'))?.focus({preventScroll:true});
-      message(root.querySelector('#recap-period-title')?.textContent?.replace('▾','').trim()??'Recap period changed.');return;
+      message(root.querySelector('#recap-period-title')?.textContent?.replace('▾','').trim()??i18nOf(data).t('logbook.recap.period.changed'));return;
     }
     if(button.hasAttribute('data-recap-picker')){
-      recapUI.openRecapPicker({data,period:recapPeriod,anchor:recapAnchor,now:Date.now(),dialogRoot,trigger:button,current:()=>current()&&viewer.interactive,identity:viewer.followed?coachView.banner(data.view_context):'',onSelect:day=>{
+      recapUI.openRecapPicker({data,period:recapPeriod,anchor:recapAnchor,now:Date.now(),dialogRoot,trigger:button,current:()=>current()&&viewer.interactive,identity:viewer.followed?coachView.banner(data.view_context,i18nOf(data)):'',onSelect:day=>{
         if(!current()||!viewer.interactive)return;
         ({period:recapPeriod,anchor:recapAnchor}=recapUI.changeRecap(data,{period:recapPeriod,anchor:recapAnchor,now:Date.now()},'pick',day));
-        draw();root.querySelector('[data-recap-picker]')?.focus({preventScroll:true});message(root.querySelector('#recap-period-title')?.textContent?.replace('▾','').trim()??'Recap period changed.');
+        draw();root.querySelector('[data-recap-picker]')?.focus({preventScroll:true});message(root.querySelector('#recap-period-title')?.textContent?.replace('▾','').trim()??i18nOf(data).t('logbook.recap.period.changed'));
       }});return;
     }
     if(button.hasAttribute('data-measurements-retry')){if(data.metric_period?.reload)await load();else{data={...data,metric_period:null};draw();}return;}
@@ -1092,7 +1104,7 @@ async function pageClick(event){
     if(button.hasAttribute('data-logs-newest')){openLogs();return;}
     if(button.hasAttribute('data-logs-clear')){const field=root.querySelector('#log-search');if(field)field.value='';searchLogs('');field?.focus?.();return;}
     
-    if(button.hasAttribute('data-plans-all')){const expanded=button.getAttribute('aria-expanded')!=='true';button.setAttribute('aria-expanded',String(expanded));button.textContent=expanded?'Show fewer':`Show all ${button.dataset.plansAll}`;logsController.focusListToggle(button);return;}
+    if(button.hasAttribute('data-plans-all')){const expanded=button.getAttribute('aria-expanded')!=='true',{t}=i18nOf(data);button.setAttribute('aria-expanded',String(expanded));button.textContent=expanded?t('common.list.showFewer'):t('common.list.showAll',{count:button.dataset.plansAll});logsController.focusListToggle(button);return;}
     if(button.dataset.dayLog){document.querySelector('#day-view')?.close();openJab(null,null,button.dataset.dayLog);return;}
     if(button.dataset.dayPlan){document.querySelector('#day-view')?.close();editor={date:button.dataset.dayPlan,rule:button.dataset.dayRule};showPlanEditor();return;}
     if(button.dataset.entryZone){document.querySelector('#day-view')?.close();logsController.openEntryZone(button.dataset.entryZone,button.dataset.id,{data,dialogRoot,api:boundApi(generation),load:()=>current()?load():undefined,message:text=>{if(current())message(text);}});return;}
@@ -1100,7 +1112,7 @@ async function pageClick(event){
     if(await logsController.logClick(button,{data,dialogRoot,quickCheckInDraft,manageEffects:{confirmLeave:message=>current()&&viewer.interactive&&confirm(message),navigate:()=>{if(!current()||!viewer.interactive)return;if(location.hash==='#settings/effects')draw();else location.hash='#settings/effects';}},onEffectSaved:effect=>{if(current())effectSaved(effect);},api:boundApi(generation),load:()=>current()?load():undefined,message:text=>{if(current())message(text);},canSubmit:()=>current()&&session.status==='ready'&&!deletionComplete}))return;
     if(!current())return;
     if(button.dataset.planEdit||button.dataset.planReplace){document.querySelector('#day-view')?.close();editor={id:button.dataset.planEdit??button.dataset.planReplace,replace:!!button.dataset.planReplace};showPlanEditor();return;}
-    if(button.dataset.planDelete){if(!confirm('Delete the future plan? Earlier entries and logged doses stay unchanged.'))return;await api(`plans/${button.dataset.planDelete}`,'DELETE');await load();return;}
+    if(button.dataset.planDelete){if(!confirm(i18nOf(data).t('plan.confirm.delete')))return;await api(`plans/${button.dataset.planDelete}`,'DELETE');await load();return;}
     if(button.dataset.month){const d=new Date(`${month}-01`);d.setUTCMonth(d.getUTCMonth()+Number(button.dataset.month));month=d.toISOString().slice(0,7);draw();return;}
     if(button.dataset.occurrence){
       const id=button.dataset.occurrence,action=button.dataset.occAction;document.querySelector('#day-view')?.close();
@@ -1113,13 +1125,13 @@ async function pageClick(event){
     if(button.dataset.editorAdd){const form=button.closest('form'),date=button.dataset.stepDate;plannerUI.clearSaveNotice(form);
       // 391a: Change dose from here presets that slot's date; a row already on that date is focused instead.
       const existing=date&&plannerUI.doseInputFor(form,date);if(existing){existing.focus();return;}
-      document.querySelector(button.dataset.editorAdd==='step'?'#plan-doses':'#plan-dates').insertAdjacentHTML('beforeend',button.dataset.editorAdd==='step'?plannerUI.stepRow(date??'','',medicationUnit(data,form.elements.medication_id.value),{settings:data.settings,now:Date.now(),i18n:data.i18n}):plannerUI.dateRow());previewPlan();
+      document.querySelector(button.dataset.editorAdd==='step'?'#plan-doses':'#plan-dates').insertAdjacentHTML('beforeend',button.dataset.editorAdd==='step'?plannerUI.stepRow(date??'','',medicationUnit(data,form.elements.medication_id.value),{settings:data.settings,now:Date.now(),i18n:data.i18n}):plannerUI.dateRow('',i18nOf(data)));previewPlan();
       if(date)document.querySelector('#plan-doses')?.lastElementChild?.querySelector('[name="step_dose"]')?.focus();return;}
     if(button.hasAttribute('data-editor-remove')){plannerUI.clearSaveNotice(button.closest('form'));button.closest('.editor-row,.dose-row').remove();previewPlan();return;}
     if(button.dataset.range){label=button.dataset.range;range=rangeFor(label,now,engineJabs(data));crosshair=null;draw();return;}
     if(button.dataset.edit){document.querySelector('#day-view')?.close();openJab(button.dataset.edit);return;}
-    if(button.dataset.delete){if(!confirm('Delete this dose?'))return;await api(`jabs/${button.dataset.delete}`,'DELETE');await load();message('Dose deleted.');return;}
-    if(button.dataset.medDelete){const id=button.dataset.medDelete;if(!confirm('Reset this model to its defaults, or delete this custom medication if unused?'))return;await api(`medications/${id}`,'DELETE');await load();message('Medication updated.');return;}
+    if(button.dataset.delete){if(!confirm(i18nOf(data).t('logbook.confirm.dose')))return;await api(`jabs/${button.dataset.delete}`,'DELETE');await load();message(i18nOf(data).t('logbook.message.doseDeleted'));return;}
+    if(button.dataset.medDelete){const id=button.dataset.medDelete;if(!confirm(i18nOf(data).t('medicines.confirm.reset')))return;await api(`medications/${id}`,'DELETE');await load();message(i18nOf(data).t('medicines.message.updated'));return;}
     const action=button.dataset.action;
     if(action==='plan-new'){editor={id:null,replace:false};draw();return;}
     if(action==='plan-cancel'){editor=null;draw();return;}
@@ -1139,19 +1151,19 @@ for(const target of [root,dialogRoot])target.addEventListener('submit',async eve
   if(!viewer.interactive||viewer.followed&&(!canPlan()||event.target.id!=='plan-form'&&!event.target.dataset.coachForm)){event.preventDefault();return;}
   const generation=dataGeneration,current=()=>generation===dataGeneration;
   if(viewer.followed&&event.target.dataset.coachForm){
-    event.preventDefault();const form=event.target,button=form.querySelector('[type="submit"]');if(button.disabled||session.status!=='ready')return;const label=button.textContent;button.disabled=true;button.textContent='Saving…';
+    event.preventDefault();const form=event.target,button=form.querySelector('[type="submit"]');if(button.disabled||session.status!=='ready')return;const label=button.textContent;button.disabled=true;button.textContent=i18nOf(data).t('common.saving');
     try{const f=Object.fromEntries(new FormData(form)),kind=form.dataset.coachForm,id=form.dataset.id;
       if(kind==='note')await api((form.dataset.noteKind==='plan'?'plans/':'occurrences/')+id,'PUT',{action:form.dataset.noteOperation,coach_note:f.coach_note});
-      else await api(kind==='medication'?(id?'medications/'+id:'medications'):kind,id?'PUT':'POST',kind==='medication'?medicationPayload(f):{name:f.name});
+      else await api(kind==='medication'?(id?'medications/'+id:'medications'):kind,id?'PUT':'POST',kind==='medication'?medicationPayload(f,i18nOf(data)):{name:f.name});
       if(!current())return;form.closest('dialog').close();await load();
     }catch(error){if(current()&&!error.stale){form.querySelector('[role="alert"]').textContent=error.message;button.disabled=false;button.textContent=label;}}return;
   }
   if(event.target.id==='plan-form'){
-    event.preventDefault();const form=event.target,button=form.querySelector('[type="submit"]'),label=button.textContent;button.disabled=true;if(viewer.followed)button.textContent='Saving…';
+    event.preventDefault();const form=event.target,button=form.querySelector('[type="submit"]'),label=button.textContent;button.disabled=true;if(viewer.followed)button.textContent=i18nOf(data).t('common.saving');
     try{const f=new FormData(form),p=plannerUI.readPlanFields(f,data.settings,data),note=viewer.followed?String(f.get('coach_note')??''):'';
       // 375a: an untouched prefilled form saves nothing, so no revision ends and every move and skip stays.
       if(editor?.id&&!note.trim()&&plannerUI.samePlan(data.plans?.find(plan=>plan.id===editor.id),p)){
-        if(viewer.followed)event.target.closest('dialog')?.close();editor=null;dirty=false;draw();message('No changes to save.');return;
+        if(viewer.followed)event.target.closest('dialog')?.close();editor=null;dirty=false;draw();message(i18nOf(data).t('plan.message.noChanges'));return;
       }
       const payload=editor?.id?{plan:editor.replace?plannerUI.replacementDoses(p,f.get('from_date')):p,...(editor.replace?{from_date:f.get('from_date')}:{})}:p;
       // 390a: moves and skips the new schedule cannot keep are named first; Save anyway or Cancel.
@@ -1161,7 +1173,7 @@ for(const target of [root,dialogRoot])target.addEventListener('submit',async eve
       }
       if(viewer.followed)payload.coach_note=note;
       await api(editor?.id?`plans/${editor.id}`:'plans',editor?.id?'PUT':'POST',payload);
-      if(!current())return;if(viewer.followed)event.target.closest('dialog')?.close();editor=null;await load();if(current())message('Plan saved.');
+      if(!current())return;if(viewer.followed)event.target.closest('dialog')?.close();editor=null;await load();if(current())message(i18nOf(data).t('plan.message.saved'));
     }catch(error){if(current()&&!error.stale){document.querySelector('#plan-error').textContent=error.message;button.disabled=false;button.textContent=label;}}return;
   }
   if(event.target.dataset?.form==='effect-rename'){event.preventDefault();await logsController.saveOwnEffect(event.target,{data,api:boundApi(generation),onEffectSaved:effect=>{if(current())effectSaved(effect);}});return;}
@@ -1171,12 +1183,12 @@ for(const target of [root,dialogRoot])target.addEventListener('submit',async eve
     if(form.dataset.form==='setup'){await api('setup','POST',setupUI.setupPayload(f,event.submitter?.name==='skip'));await load();return;}
     if(form.dataset.form==='settings')await api('settings','PUT',f);
     if(form.dataset.form==='main-source')await api('metric-preferences/main','PUT',{source_id:f.source_id||null});
-    if(form.dataset.form==='profile'){const {setup_completed_at,...settings}=data.settings;await api('settings','PUT',{...settings,...logsController.profilePayload(f,data.settings)});}
-    if(form.dataset.form==='effect-type'){const effect=await logsController.saveEffectType(api,{id,name:f.name,active:f.active===undefined?1:Number(f.active)});if(current()){effectSaved(effect);message('Effect saved.');}return;}
+    if(form.dataset.form==='profile'){const {setup_completed_at,...settings}=data.settings;await api('settings','PUT',{...settings,...logsController.profilePayload(f,data.settings,i18nOf(data))});}
+    if(form.dataset.form==='effect-type'){const effect=await logsController.saveEffectType(api,{id,name:f.name,active:f.active===undefined?1:Number(f.active)},i18nOf(data));if(current()){effectSaved(effect);message(i18nOf(data).t('medicines.message.effectSaved'));}return;}
     if(form.dataset.form==='phase-text')await api(`phase-texts/${id}`,'PUT',plannerUI.phaseTextPayload(data,id,f));
-    if(form.dataset.form==='medication')await api(id?`medications/${id}`:'medications',id?'PUT':'POST',medicationPayload(f));
+    if(form.dataset.form==='medication')await api(id?`medications/${id}`:'medications',id?'PUT':'POST',medicationPayload(f,i18nOf(data)));
     if(form.dataset.form==='site')await api(id?`sites/${id}`:'sites',id?'PUT':'POST',{name:f.name,position:+f.position,active:f.active===undefined?1:+f.active});
-    if(!current())return;await load();if(current())message('Settings saved.');
+    if(!current())return;await load();if(current())message(i18nOf(data).t('settings.message.saved'));
   }catch(error){if(current()&&!error.stale){message(error.message);button.disabled=false;}}
 });
 for(const target of [root,dialogRoot])target.addEventListener('input',event=>{if(event.target.closest('form'))dirty=true;const section=event.target.closest?.(FILL_SELECTOR);if(section)editedSections.add(section);});
@@ -1210,11 +1222,11 @@ root.addEventListener('change',event=>{
     label.hidden=!chosen;input.disabled=!chosen;input.required=chosen;
   }
   if(event.target.name==='log_filter'){logFilter=event.target.value;logLimit=40;draw();root.querySelector?.('select[name="log_filter"]')?.focus?.();return;}
-  if(event.target.name==='weight_unit'&&event.target.closest('[data-form="setup"]')){const form=event.target.closest('form');if([...form.querySelectorAll('[data-setup-profile] input')].some(input=>input.value)&&!confirm('Change units and clear the height and weight fields?')){event.target.value=event.target.value==='kg'?'lb':'kg';return;}form.querySelector('[data-setup-profile]').innerHTML=setupUI.setupProfileFields(event.target.value);}
+  if(event.target.name==='weight_unit'&&event.target.closest('[data-form="setup"]')){const form=event.target.closest('form');if([...form.querySelectorAll('[data-setup-profile] input')].some(input=>input.value)&&!confirm(i18nOf(data).t('shell.setup.changeUnits'))){event.target.value=event.target.value==='kg'?'lb':'kg';return;}form.querySelector('[data-setup-profile]').innerHTML=setupUI.setupProfileFields(event.target.value,i18nOf(data));}
 
   if(event.target.name==='feeling_date'){
     const date=event.target.value;
-    if(!planner.validDate(date)||date>planner.localDate(Date.now(),data.settings.timezone)){event.target.value=feelingDate??planner.localDate(Date.now(),data.settings.timezone);message('Choose today or a past day.');return;}
+    if(!planner.validDate(date)||date>planner.localDate(Date.now(),data.settings.timezone)){event.target.value=feelingDate??planner.localDate(Date.now(),data.settings.timezone);message(i18nOf(data).t('logbook.message.pastDay'));return;}
     feelingDate=date;draw();
   }
 });
@@ -1254,10 +1266,10 @@ if (typeof navigator !== 'undefined' && navigator.onLine === false) session.offl
 // 104b: if the loading screen from index.html is still up about 8 s after the page
 // started, show the load error with Reload instead (styles.css stops animating then).
 // The first draw still replaces it if the data arrives later.
-setTimeout(()=>{if(!data&&!deletionComplete&&!consentShown&&root.querySelector?.('.boot'))root.innerHTML=shell(sessionUI.renderLoadError('Peakfade is taking longer than usual to start.'));},Math.max(0,8000-(Number.isFinite(monotonic())?monotonic():0)));
+setTimeout(()=>{if(!data&&!deletionComplete&&!consentShown&&root.querySelector?.('.boot'))root.innerHTML=shell(sessionUI.renderLoadError(i18nOf(data).t('shell.session.slowStart'),i18nOf(data)),'home',{i18n:i18nOf(data)});},Math.max(0,8000-(Number.isFinite(monotonic())?monotonic():0)));
 load().catch(error=>{
   if(error.stale)return;
   if(viewer.followed){viewer.unavailable(error);return;}
   if(session.status!=='ready'){sessionState();return;}
-  root.innerHTML=shell(sessionUI.renderLoadError(error.message));
+  root.innerHTML=shell(sessionUI.renderLoadError(error.message,i18nOf(data)),'home',{i18n:i18nOf(data)});
 });

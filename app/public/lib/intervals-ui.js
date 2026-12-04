@@ -60,13 +60,13 @@ function when(at,settings,now,t){
 function facts(rows){return `<dl class="garmin-facts">${rows.map(([k,v])=>`<dt>${e(k)}</dt><dd>${v}</dd>`).join('')}</dl>`;}
 // i18n-3-8: Settings > Intervals.icu, its disconnect question and delete dialog and the results of the redirect
 // back say their words through the catalog (settings.intervals.*, and settings.connection.* shared with Garmin).
-// The connect consent stays English (round 4, with consent); so do the attribution lines (partner wording check).
+// The attribution lines stay as they are (partner wording check). i18n-4-1: the connect consent is the catalog's too
+// (settings.intervals.consent), in unchanged words.
 const METRIC_KEYS={sleep_hours:'settings.connection.metric.sleep',hrv:'settings.connection.metric.hrv',resting_hr:'settings.connection.metric.restingHr',weight:'settings.connection.metric.weight'};
 const lastValues=(g,settings,{t,th})=>g.last_day?`${e(dateText(g.last_day,settings.locale))}${g.last_received?.length?' · '+['sleep_hours','hrv','resting_hr','weight'].filter(m=>g.last_received.includes(m)).map(m=>t(METRIC_KEYS[m])).join(', '):''}`:th('settings.connection.nothingYet');
 
 // One explicit consent at connect (GDPR Art. 9(2)(a)), as for Garmin.
-const CONSENT='I consent to Peakfade reading and storing my health data from Intervals.icu: weight, resting heart rate, HRV and sleep time from my wellness records, as described in the';
-const consentBox=checked=>`<label class="consent-choice"><input type="checkbox" name="intervals_consent"${checked?' checked':''}><span>${e(CONSENT)} <a href="${PRIVACY}" target="_blank" rel="noreferrer">privacy policy</a>. I can disconnect at any time.</span></label>`;
+const consentBox=(checked,{th})=>`<label class="consent-choice"><input type="checkbox" name="intervals_consent"${checked?' checked':''}><span>${th('settings.intervals.consent',{link:html=>`<a href="${PRIVACY}" target="_blank" rel="noreferrer">${html}</a>`})}</span></label>`;
 // 514a/517a/520a/521a: which devices reach Intervals.icu (official direct list; companion app for the rest): settings.intervals.worksText.
 // 524a (wording Daniel 59952): once connected, one short line links to the homepage device list instead of the full Works with row.
 const DEVICES='https://peakfade.com/#devices';
@@ -90,7 +90,7 @@ export function renderIntervalsSettings(data,{now=Date.now(),ui={},i18n=i18nOf(d
   const keys=[t('settings.keys.title'),`${th('settings.intervals.keysIncluded')} · <a href="#settings/api-keys">${th('settings.keys.title')}</a>`];
   const lastChecked=[t('settings.intervals.lastChecked'),e(g.last_sync_at?when(g.last_sync_at,settings,now,t):t('settings.intervals.notYet'))];
   const notConnected=ui.connectError?`<p class="notice" role="alert"><strong>${th('settings.intervals.notConnected')}</strong> ${e(ui.connectError)}</p>`:'';
-  const connectForm=(busy=false)=>`<form data-form="intervals-connect">${consentBox(busy||!!ui.consent)}${busy?`<div class="button-row"><button class="primary" type="submit" disabled>${th('settings.intervals.opening')}</button></div>`:actions({disconnect:false,del:false,connect:ui.consent?true:'disabled'})}</form>`;
+  const connectForm=(busy=false)=>`<form data-form="intervals-connect">${consentBox(busy||!!ui.consent,i18n)}${busy?`<div class="button-row"><button class="primary" type="submit" disabled>${th('settings.intervals.opening')}</button></div>`:actions({disconnect:false,del:false,connect:ui.consent?true:'disabled'})}</form>`;
   const confirm=ui.mode==='disconnect'?disconnectConfirm(i18n):actions();
   // 190a: switched on while any of the four secrets is missing (or before migration
   // 0031), the server reports configured false: one calm line, no Connect button.
@@ -108,7 +108,7 @@ export function renderIntervalsSettings(data,{now=Date.now(),ui={},i18n=i18nOf(d
   if(g.state==='disconnected'&&notYet)return `${head}<p class="garmin-state">${th('settings.connection.notConnected')}</p>${notice}${kept}<p class="fine">${stays}</p>${NOT_YET}${actions({disconnect:false})}${error}</section>`;
   if(['none','disconnected'].includes(g.state)&&ui.mode==='connecting')return `${head}${intro}${connectForm(true)}<p role="status">${th('settings.intervals.openingStatus')}</p>${signIn}</section>`;
   if(g.state==='none')return `${head}${notConnected}${intro}${facts([[t('settings.intervals.works'),th('settings.intervals.worksText')],reads,[t('settings.connection.from'),th('settings.intervals.fromText')],shownAs])}<p class="fine">${th('settings.connection.oneValue')}</p>${connectForm(false)}${error}${signIn}<p class="fine">${th('settings.intervals.aiLine')}</p></section>`;
-  if(g.state==='disconnected')return `${head}<p class="garmin-state">${th('settings.connection.notConnected')}</p>${notice}${notConnected}${kept}<p class="fine">${stays} ${th('settings.intervals.connectAgainHint')}</p><form data-form="intervals-connect">${consentBox(!!ui.consent)}${actions({disconnect:false,del:true,connect:ui.consent?true:'disabled'})}</form>${error}</section>`;
+  if(g.state==='disconnected')return `${head}<p class="garmin-state">${th('settings.connection.notConnected')}</p>${notice}${notConnected}${kept}<p class="fine">${stays} ${th('settings.intervals.connectAgainHint')}</p><form data-form="intervals-connect">${consentBox(!!ui.consent,i18n)}${actions({disconnect:false,del:true,connect:ui.consent?true:'disabled'})}</form>${error}</section>`;
   if(g.state==='needs_reconnect')return `${head}<p class="garmin-state">${th('settings.connection.connectAgain')}</p><div class="notice" role="status"><p>${e(t(RECONNECT[g.reconnect_reason]??RECONNECT.token))}</p><p>${soon?'':`${th(notYet?'settings.intervals.notAvailable':'settings.intervals.continue')} `}${th('settings.intervals.importedStay')}</p></div>${facts([source,[t('settings.connection.connected'),e(dayOf(g.connected_at,settings.timezone??'UTC',settings.locale))],lastChecked,[t('settings.intervals.importedSoFar'),received]])}${ui.mode==='disconnect'?disconnectConfirm(i18n):actions({again:!notYet&&!soon})}${error}</section>`;
   if(g.state==='importing')return `${head}<p class="garmin-state">${th('settings.intervals.importing')}</p><p role="status">${th('settings.intervals.importingStatus')}</p>${facts([source,[t('settings.connection.connected'),e(when(g.connected_at,settings,now,t))],[t('settings.intervals.importing'),g.import_from?th('settings.intervals.importFrom',{},{date:dateText(g.import_from,settings.locale)}):th('settings.intervals.last90')],reads,keys])}${confirm}${error}</section>`;
   const floor=g.import_floor?`<p class="fine">${th('settings.intervals.floor',{},{date:dateText(g.import_floor,settings.locale)})}</p>`:'';

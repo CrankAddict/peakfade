@@ -2,8 +2,8 @@ import { escapeHTML } from './chart.js';
 import { english } from './i18n/translator.js';
 // i18n-3-9: the load, offline and signed-out states and refusals say their words through the catalog
 // (shell.session.*), in the translator passed as i18n; without one they are English, and so are these exports.
-// Not here: the consent-required refusal (consent, round 4), and "The selected view changed.", which no screen
-// shows (every caller drops an error marked stale).
+// i18n-4-1: also the consent-required refusal (shell.consent.required). Not here: "The selected view changed.", which no
+// screen shows (every caller drops an error marked stale).
 export const SIGNED_OUT = english.t('shell.session.signedOut');
 export const COLD_OFFLINE = english.t('shell.session.coldOffline');
 // Local reading/navigation can use an already loaded app without another API
@@ -44,7 +44,7 @@ export function createApiClient({ fetch, onState = () => {}, now = Date.now, i18
     if (status !== 'signed-out') { status = next; generation++; }
     onState(status);
   };
-  const blocked = () => new Error(status === 'signed-out' ? t('shell.session.signedOut') : status==='consent-required'?'Please review the terms and health data consent.':t('shell.session.offline'));
+  const blocked = () => new Error(status === 'signed-out' ? t('shell.session.signedOut') : status==='consent-required'?t('shell.consent.required'):t('shell.session.offline'));
   return {
     get status() { return status; },
     offline() { stop('offline'); },

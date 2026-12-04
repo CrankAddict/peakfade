@@ -102,7 +102,7 @@ test('Page titles come from the page, not from the words of its heading',()=>{
   for(const text of ['Set up Peakfade','Welcome to Peakfade'].map(pseudoText)){assert.equal(pageTitle(text,'setup'),'Set up · Peakfade');assert.equal(pageTitle(text,'login'),'Sign in · Peakfade');}
   assert.equal(pageTitle('Check your email',''),'Check your email · Peakfade');assert.equal(pageTitle(pseudoText('Plan')),pseudoText('Plan')+' · Peakfade');
   for(const value of [undefined,'','Peakfade'])assert.equal(pageTitle(value),'Peakfade');assert.equal(pageTitle('Plan','toString'),'Plan · Peakfade');
-  assert.match(read('../public/app.js'),/pageTitle\(root\.querySelector\?\.\('h1'\)\?\.textContent,'setup'\)/);
+  assert.match(read('../public/app.js'),/pageTitle\(root\.querySelector\?\.\('h1'\)\?\.textContent,'setup',words\)/);
   assert.match(read('../public/login.js'),/pageTitle\(root\.querySelector\('h1'\)\?\.textContent, step === 'email' \? 'login' : ''\)/);
 });
 

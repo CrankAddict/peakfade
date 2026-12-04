@@ -1,5 +1,6 @@
 import { medicationUnit, customDoseUnit } from '../public/lib/catalog.js';
 import { updateDoseLabels } from '../public/lib/medication-ui.js';
+import { i18nOf } from '../public/lib/i18n/labels.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
@@ -168,7 +169,7 @@ function jabHarness(data,t,id=null) {
   const requests=[],oldFormData=globalThis.FormData;globalThis.FormData=FormDataDouble;t.after(()=>{globalThis.FormData=oldFormData;});
   const context=createContext({viewer:{followed:false,interactive:true},dataGeneration:0,deletionComplete:false,boundApi:()=>context.api,data,dialogRoot:{innerHTML:'',contains:()=>true},document:{querySelector:()=>dialog},Date:class extends Date{static now(){return FIXTURE_NOW;}},
     renderJabForm,renderJabSite,renderJabPain,updateDoseLabels,medicationUnit,customDoseUnit,logsUI,jabController:{...jabController,bindSiteManagement(){},bindSupplyManagement(){}},entryTime:{...entryTime,bindTimeFields(){}},FormData:FormDataDouble,parseDecimal,
-    api:async(...args)=>{requests.push(args);return {kind:'logged'};},load:async()=>{},message(){},session:{status:'ready'},setInterval(){},clearInterval(){},location:{hash:'#doses'},confirm:()=>true});
+    api:async(...args)=>{requests.push(args);return {kind:'logged'};},load:async()=>{},message(){},session:{status:'ready'},setInterval(){},clearInterval(){},location:{hash:'#doses'},confirm:()=>true,i18nOf});
   const source=read('../public/app.js'),start=source.indexOf('function openJab('),end=source.indexOf('\nfunction ',start+1);
   runInContext(source.slice(start,end),context);context.target=id;runInContext('openJab(target)',context);
   return {controls,form,dialog,requests,med:controls['[name="medication_id"]']};

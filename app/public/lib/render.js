@@ -198,8 +198,8 @@ export function settingsView(data,{tab='general',now=Date.now(),sitesOpen=false,
     // i18n-3-8: the Connections tab's sections, and the reviewer demo account's note, through the catalog.
     connections:owner?(data.reviewer_demo?`<section class="panel"><h2>${th('settings.demo.title')}</h2><p>${th('settings.demo.text')}</p></section>`:renderGarminSettings(data,{now,ui:data.garmin_ui,i18n})+renderIntervalsSettings(data,{now,ui:data.intervals_ui,i18n}))+renderMetricSettings(data,{now,i18n})+(data.api_enabled===true?renderKeySettings(data.api_keys,data.settings,{now,garmin:data.garmin_enabled===true,i18n}):'')+renderCoachSettings(data.coaching,data.settings,{now,apiEnabled:data.api_enabled===true,i18n}):'',
     report:owner?reportSettings(i18n):'',
-    // The Account tab's sign-in and backup email are round 4 (69a); its Support panel is the catalog's.
-    account:renderAccountEmail(data,{now})+(owner?exportSettings(data.consent,{garmin:data.garmin_enabled===true&&(data.metric_sources??[]).some(s=>s.id==='garmin'),i18n})+`<section class="panel settings-support"><h2>${th('settings.support.title')}</h2><p>${th('settings.support.text',{link:html=>`<a href="#support">${html}</a>`})}</p></section>`:''),
+    // The Account tab's sign-in and backup email (i18n-4-1, 69a) and its Support panel are the catalog's.
+    account:renderAccountEmail(data,{now,i18n})+(owner?exportSettings(data.consent,{garmin:data.garmin_enabled===true&&(data.metric_sources??[]).some(s=>s.id==='garmin'),i18n})+`<section class="panel settings-support"><h2>${th('settings.support.title')}</h2><p>${th('settings.support.text',{link:html=>`<a href="#support">${html}</a>`})}</p></section>`:''),
   };
   const tabs=settingsTabs(i18n).filter(([id])=>parts[id]),shown=tabs.some(([id])=>id===tab)?tab:tabs[0]?.[0]??null;
   return {tab:shown,tabs,html:`<header class="page-heading"><h1>${th('settings.title')}</h1></header>${tabs.map(([id])=>`<div class="settings-tab" id="settings-tab-${id}" data-settings-tab="${id}"${id===shown?'':' hidden'}>${parts[id]}</div>`).join('')}`};

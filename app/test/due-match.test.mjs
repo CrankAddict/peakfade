@@ -4,6 +4,7 @@ import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 import { matchingJab, matchLimit, dueOccurrences } from '../public/lib/due.js';
+import { i18nOf } from '../public/lib/i18n/labels.js';
 import { renderDueCard } from '../public/lib/due-ui.js';
 import { renderJabForm, renderJabSite, renderJabPain } from '../public/lib/render.js';
 import * as jabController from '../public/lib/jab-controller.js';
@@ -210,7 +211,7 @@ async function addDose(h,values,t) {
       requests.push([path,method,body===undefined?undefined:JSON.stringify(body)]);
       const result=await h.call(path,method,body);if(result.status>=400)throw Object.assign(new Error(result.data.error),{status:result.status});return result.data;
     },
-    load:async()=>{context.data=(await h.call('bootstrap')).data;},message(){},session:{status:'ready'},setInterval(){},clearInterval(){},location:{hash:'#overview'},confirm:()=>true});
+    load:async()=>{context.data=(await h.call('bootstrap')).data;},message(){},session:{status:'ready'},setInterval(){},clearInterval(){},location:{hash:'#overview'},confirm:()=>true,i18nOf});
   const source=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),start=source.indexOf('function openJab('),end=source.indexOf('\nfunction ',start+1);
   runInContext(source.slice(start,end),context);runInContext('openJab()',context);
   return {state,form,dialog,controls,med:controls['[name="medication_id"]'],writes:()=>requests.filter(r=>r[1]!=='GET'),
@@ -357,5 +358,5 @@ test('due-match-1 previews: three standalone pages show the card with Taken and 
   }
 });
 test('due-match-1 shell: the version is bumped and the changed modules stay in the shell',()=>{
-  assert.equal(SHELL_VERSION,'i18n-3-10');for(const path of ['/lib/due.js','/lib/due-ui.js','/lib/jab-controller.js','/app.js'])assert.ok(SHELL_PATHS.includes(path),path);
+  assert.equal(SHELL_VERSION,'i18n-4-1');for(const path of ['/lib/due.js','/lib/due-ui.js','/lib/jab-controller.js','/app.js'])assert.ok(SHELL_PATHS.includes(path),path);
 });

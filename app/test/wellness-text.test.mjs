@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createContext,runInContext } from 'node:vm';
 import { renderWellness,loadWellness } from '../public/lib/wellness.js';
+import { i18nOf } from '../public/lib/i18n/labels.js';
 import { wellnessFixture,WELLNESS_NOW,WELLNESS_PAGE_KINDS } from '../scripts/wellness-fixtures.mjs';
 import { calendarLogsFixture,FIXTURE_NOW } from '../scripts/fixtures.mjs';
 import { hasAppMeasurements } from '../public/lib/metric-ui.js';
@@ -45,9 +46,9 @@ function openAndClose(html,{total,id,label}){
 }
 
 test('Wellness text 1: shell version and the shared disclosure are unchanged apart from the version bump',()=>{
-  assert.equal(SHELL_VERSION,'i18n-3-10');
+  assert.equal(SHELL_VERSION,'i18n-4-1');
   assert.equal(listRemainder('sample-more',7,'<p>rest</p>'),'<div class="list-remainder" id="sample-more" hidden><p>rest</p></div><button type="button" class="disclosure-toggle" data-list-toggle="7" aria-controls="sample-more" aria-expanded="false">Show all 7</button>');
-  assert.match(read('../public/app.js'),/if\(button\.hasAttribute\('data-list-toggle'\)\)\{event\.preventDefault\(\);logsController\.toggleList\(root,button\);return;\}/,'every list button uses the shared toggle');
+  assert.match(read('../public/app.js'),/if\(button\.hasAttribute\('data-list-toggle'\)\)\{event\.preventDefault\(\);logsController\.toggleList\(root,button,i18nOf\(data\)\);return;\}/,'every list button uses the shared toggle');
   // The Wellness-only relabel is gone, with no option left behind for it.
   for(const file of ['../public/lib/wellness.js','../public/lib/logs-ui.js']){const source=read(file);assert.doesNotMatch(source,/showMore|'Show more'/,file);}
   // i18n-3-1: that button's words are the catalog's logbook.all.more.
@@ -142,7 +143,7 @@ function wellnessApp(data){
       if(html.includes('id="weight-chart"'))nodes['#weight-chart']=host();
       if(html.includes('id="weight-readout"'))nodes['#weight-readout']={innerHTML:''};
     }};
-  const context=createContext({renderWellness,loadWellness,hasAppMeasurements,...render,logsUI,planner,coachView,coachHistory,data,root,tab:null,now:WELLNESS_NOW,range:null,label:'1m',crosshair:null,
+  const context=createContext({renderWellness,loadWellness,hasAppMeasurements,i18nOf,...render,logsUI,planner,coachView,coachHistory,data,root,tab:null,now:WELLNESS_NOW,range:null,label:'1m',crosshair:null,
     weightCrosshair:null,clearWeightChart:()=>{},chartObserver:null,clearScrollRows:()=>{},clearOverviewMenu:()=>{},resizeTimer:null,
     dataGeneration:1,deletionComplete:false,session:{status:'ready'},viewer:{followed:!!data.view_context,interactive:true,busy:false},
     setupUI:{needsSetup:()=>false},location:{hash:'#wellness'},history:{replaceState(){}},

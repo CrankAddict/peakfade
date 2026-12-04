@@ -1,6 +1,7 @@
 import test from 'node:test';
 import { renderWellness,loadWellness } from '../public/lib/wellness.js';
 import { hasAppMeasurements } from '../public/lib/metric-ui.js';
+import { i18nOf } from '../public/lib/i18n/labels.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
@@ -131,7 +132,7 @@ function appHarness(role){
       if(html.includes('id="weight-chart"'))nodes['#weight-chart']=chartHost(data);
       if(html.includes('id="weight-readout"'))nodes['#weight-readout']={innerHTML:logsUI.renderWeightReadout(data)};
     }};
-  const context=createContext({renderWellness,loadWellness,hasAppMeasurements,...render,logsUI,planner,coachView,coachHistory,data,root,tab:null,now,range:null,label:'1m',crosshair:null,
+  const context=createContext({renderWellness,loadWellness,hasAppMeasurements,i18nOf,...render,logsUI,planner,coachView,coachHistory,data,root,tab:null,now,range:null,label:'1m',crosshair:null,
     weightCrosshair:null,clearWeightChart:()=>{},chartObserver:null,clearScrollRows:()=>{},clearOverviewMenu:()=>{},resizeTimer:null,
     dataGeneration:1,deletionComplete:false,session:{status:'ready'},viewer:{followed:role!=='self',interactive:true,busy:false},
     setupUI:{needsSetup:()=>false},location:{hash:'#weight'},history:{replaceState(){}},

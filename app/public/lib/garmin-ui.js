@@ -21,9 +21,10 @@ export const GARMIN_COUNTS=Object.freeze({
 const ENGLISH_RULES=new Intl.PluralRules('en');
 // i18n-3-2: the cycle day of the day view (renderCycleDay) and Garmin's phase names, likewise.
 // i18n-3-8: Settings > Garmin, its disconnect question and delete dialog, the results of Garmin's redirect
-// back and the Garmin switch of a key, likewise. The connect consent (round 4, with consent), the cycle panel
-// and the attribution line (partner wording check) and the Garmin sharing consent of keys and AI connections
+// back and the Garmin switch of a key, likewise. The cycle panel and the attribution line (partner wording check)
 // stay as they are.
+// i18n-4-1: also the connect consent and the Garmin data-sharing consent of keys and AI connections (79a:
+// GARMIN_CREATE, garminKeyConfirm, garminConsentFieldset, GARMIN_LEAVES), in unchanged words.
 export const GARMIN_TEXT=Object.freeze({
   'common.cancel':'Cancel',
   'common.closeDialog':'Close dialog',
@@ -59,12 +60,18 @@ export const GARMIN_TEXT=Object.freeze({
   'settings.garmin.checkingStatus':'Garmin connected. Peakfade is checking with Garmin what you chose to share. Values Garmin sends meanwhile are kept and added once Garmin confirms.',
   'settings.garmin.confirmDelete':'To remove them too, use Delete my Garmin data.',
   'settings.garmin.confirmLabel':'Confirm disconnecting Garmin',
+  'settings.garmin.confirmShareLabel':'Confirm sharing Garmin data',
+  'settings.garmin.confirmShareOff':'You can turn this off at any time. Copies {name} already has are not removed.',
+  'settings.garmin.confirmShareRead':'{name} will be able to read your resting heart rate, overnight HRV, sleep and scale weight from Garmin, wellness signals based on them, and your cycle and pregnancy data from Garmin. Each value is marked Garmin, and {name} is asked to keep that.',
+  'settings.garmin.confirmShareTerms':'{name} processes what it receives under its own terms and may store it outside the EU. {terms}',
+  'settings.garmin.confirmShareTitle':'Share Garmin data with {name}?',
   'settings.garmin.confirmText':'Peakfade stops receiving new values, including cycle data, and ends its access at Garmin. Values already received stay in Peakfade as your data, still marked Garmin.',
   'settings.garmin.confirmTitle':'Disconnect Garmin?',
   'settings.garmin.connect':'Connect Garmin',
   'settings.garmin.connectAgain':'Connect Garmin again',
   'settings.garmin.connectAgainHint':'To connect again, tick the box and choose Connect Garmin.',
   'settings.garmin.connectedNew':'Garmin connected. Values arrive after your watch or scale next syncs with Garmin Connect.',
+  'settings.garmin.consent':'I consent to Peakfade receiving and storing my health data from Garmin: resting heart rate, overnight HRV, sleep duration and weight from my Garmin scale and, if I allow cycle sharing in Garmin Connect, my menstrual cycle and pregnancy data, as described in the <link>privacy policy</link>. I can disconnect at any time.',
   'settings.garmin.cycle.notShared':'Not shared by Garmin',
   'settings.garmin.cycle.notSharedText':'Garmin shares cycle data only if you allow cycle sharing for Peakfade in Garmin Connect. Once you do, Wellness and Recap show it next to your check-ins.',
   'settings.garmin.cycle.paused':'Garmin is not sharing cycle data with Peakfade at the moment. Cycle sharing for Peakfade is turned off in Garmin Connect.',
@@ -91,6 +98,7 @@ export const GARMIN_TEXT=Object.freeze({
   'settings.garmin.keySharedSince':'Shared since {date}',
   'settings.garmin.kept':'{received} · {cycles}, all marked Garmin',
   'settings.garmin.keysLink':'Change in Keys and AI connections',
+  'settings.garmin.leaves':'Garmin data, including cycle and pregnancy data, is included only for keys and AI connections where you turned on Share Garmin data. Values from Garmin are marked Garmin.',
   'settings.garmin.notConnected':'Garmin was not connected.',
   'settings.garmin.notShared':'Not shared with any',
   'settings.garmin.opening':'Opening Garmin…',
@@ -101,10 +109,17 @@ export const GARMIN_TEXT=Object.freeze({
   'settings.garmin.reconnectNext':'Connect again to continue. Values already received stay.',
   'settings.garmin.sends':'What Garmin sends',
   'settings.garmin.sendsText':'Resting heart rate, overnight HRV, sleep duration and scale weight, once a day after your watch or scale syncs',
+  'settings.garmin.shareKey':'Share my Garmin data with this key',
+  'settings.garmin.shareKeyText':'Off unless you tick it, and it needs Read. Anything that uses this key, including an AI tool, then receives your resting heart rate, overnight HRV, sleep and scale weight from Garmin, wellness signals based on them, and your cycle and pregnancy data from Garmin, each marked Garmin. {terms}',
+  'settings.garmin.shareLegend':'Garmin data',
+  'settings.garmin.shareOff':'Off unless you tick it. {name} receives Garmin values marked Garmin and is asked to keep that. {terms} You can turn this off at any time in Peakfade Settings.',
+  'settings.garmin.shareWhat':'Resting heart rate, overnight HRV, sleep and scale weight, wellness signals based on them, and cycle and pregnancy data, all from Garmin. Needs Read.',
+  'settings.garmin.shareWith':'Share my Garmin data with {name}',
   'settings.garmin.sharedWith':'Shared with {shared} of {total}',
   'settings.garmin.shownAsText':'Garmin, once under the title of each screen with Garmin values',
   'settings.garmin.signIn':'You sign in at Garmin and choose what to share there. Peakfade never sees your Garmin password.',
   'settings.garmin.syncNote':'Garmin sends new values after your watch or scale syncs. Days before {date} are not sent.',
+  'settings.garmin.terms':"Peakfade's terms forbid using Garmin data, or chats based on it, to train or evaluate AI models or build knowledge bases.",
   'settings.keys.title':'Keys and AI connections',
   'values.today':'Today',
   'wellness.cycle.day':'Day {day}',
@@ -133,9 +148,11 @@ export const GARMIN_TEXT=Object.freeze({
   'wellness.cycle.title':'Menstrual cycle',
 });
 const fill=(text,values,value=String)=>text.replace(/\{([a-z][A-Za-z]*)\}/g,(all,name)=>Object.hasOwn(values,name)?value(values[name]):all);
-// th as the translator writes it: the text keeps its apostrophes, the values are escaped.
+// th as the translator writes it: the text keeps its apostrophes, the values are escaped. i18n-4-1: a <tag> of the
+// text (the connect consent's link) comes from the code, with its escaped text inside, as translate.js does.
 const textHTML=text=>text.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
-const ENGLISH_COUNTS=Object.freeze({locale:undefined,t:(key,values={})=>fill(GARMIN_TEXT[key],values),th:(key,tags={},values={})=>fill(textHTML(GARMIN_TEXT[key]),values,e),
+const tagged=(html,tags)=>html.replace(/&lt;([a-z][A-Za-z]*)&gt;([\s\S]*?)&lt;\/\1&gt;/g,(all,tag,inner)=>Object.hasOwn(tags,tag)?tags[tag](inner):inner);
+const ENGLISH_COUNTS=Object.freeze({locale:undefined,t:(key,values={})=>fill(GARMIN_TEXT[key],values),th:(key,tags={},values={})=>fill(tagged(textHTML(GARMIN_TEXT[key]),tags),values,e),
   tn:(key,count)=>{const entry=GARMIN_COUNTS[key],form=Number(count)<0?'other':ENGLISH_RULES.select(Number(count));return (entry[form]??entry.other).replace('{count}',count);}});
 const counter=(data,i18n)=>i18n??data?.i18n??ENGLISH_COUNTS;
 
@@ -179,8 +196,7 @@ function facts(rows,cls='garmin-facts'){
   return `<dl class="${cls}">${rows.map(([k,v])=>`<dt>${e(k)}</dt><dd>${v}</dd>`).join('')}</dl>`;
 }
 // One explicit consent at connect (GDPR Art. 9(2)(a)) covers all Garmin data.
-const CONSENT='I consent to Peakfade receiving and storing my health data from Garmin: resting heart rate, overnight HRV, sleep duration and weight from my Garmin scale and, if I allow cycle sharing in Garmin Connect, my menstrual cycle and pregnancy data, as described in the';
-const consentBox=checked=>`<label class="consent-choice"><input type="checkbox" name="garmin_consent"${checked?' checked':''}><span>${e(CONSENT)} <a href="${PRIVACY}" target="_blank" rel="noreferrer">privacy policy</a>. I can disconnect at any time.</span></label>`;
+const consentBox=(checked,{th}=ENGLISH_COUNTS)=>`<label class="consent-choice"><input type="checkbox" name="garmin_consent"${checked?' checked':''}><span>${th('settings.garmin.consent',{link:html=>`<a href="${PRIVACY}" target="_blank" rel="noreferrer">${html}</a>`})}</span></label>`;
 // The measurements Garmin last sent, in the order Wellness shows them.
 const METRIC_KEYS={sleep_hours:'settings.connection.metric.sleep',hrv:'settings.connection.metric.hrv',resting_hr:'settings.connection.metric.restingHr',weight:'settings.connection.metric.weight'};
 
@@ -211,13 +227,13 @@ export function renderGarminSettings(data,{now=Date.now(),ui={},i18n}={}){
   const link=`<a href="#settings/api-keys">${th('settings.garmin.keysLink')}</a>`,sharedWith=()=>th('settings.garmin.sharedWith',{},{shared:g.shared_with,total:g.grants});
   const keys=[t('settings.keys.title'),`${g.shared_with?sharedWith():th('settings.garmin.notShared')} · ${link}`];
   const error=ui.error?`<p class="form-error" role="alert">${e(ui.error)}</p>`:'',signIn=`<p class="fine">${th('settings.garmin.signIn')}</p>`;
-  const connectForm=(checked=false)=>`<form data-form="garmin-connect">${consentBox(checked||!!ui.consent)}${checked?`<div class="button-row"><button class="primary" type="submit" disabled>${th('settings.garmin.opening')}</button></div>`:actions({disconnect:false,del:false,connect:ui.consent?true:'disabled'})}</form>`;
+  const connectForm=(checked=false)=>`<form data-form="garmin-connect">${consentBox(checked||!!ui.consent,count)}${checked?`<div class="button-row"><button class="primary" type="submit" disabled>${th('settings.garmin.opening')}</button></div>`:actions({disconnect:false,del:false,connect:ui.consent?true:'disabled'})}</form>`;
   const sends=[t('settings.garmin.sends'),th('settings.garmin.sendsText')],source=[t('settings.connection.source'),'Garmin'];
   const last=[t('settings.connection.lastReceived'),e(g.last_received_at?lastReceived(g,settings,now,t):t('settings.connection.nothingYet'))];
   const connected=at=>[t('settings.connection.connected'),e(at)],confirm=()=>ui.mode==='disconnect'?disconnectConfirm(count):actions();
   if(['none','disconnected'].includes(g.state)&&ui.mode==='connecting')return `${head}${intro}${connectForm(true)}<p role="status">${th('settings.garmin.openingStatus')}</p>${signIn}</section>`;
   if(g.state==='none')return `${head}${ui.connectError?`<p class="notice" role="alert"><strong>${th('settings.garmin.notConnected')}</strong> ${e(ui.connectError)}</p>`:''}${intro}${facts([sends,[t('settings.garmin.cycleData'),th('settings.garmin.cycleDataText')],[t('settings.connection.from'),th('settings.garmin.fromText')],[t('settings.connection.shownAs'),th('settings.garmin.shownAsText')]])}<p class="fine">${th('settings.connection.oneValue')}</p>${connectForm(false)}${error}${signIn}<p class="fine">${th('settings.garmin.aiLine')}</p></section>`;
-  if(g.state==='disconnected')return `${head}<p class="garmin-state">${th('settings.connection.notConnected')}</p>${ui.notice?`<p role="status">${e(ui.notice)}</p>`:''}${facts([[t('settings.connection.disconnected'),e(g.disconnected_at?when(g.disconnected_at,settings,now,t):t('settings.connection.notRecorded'))],[t('settings.connection.kept'),th('settings.garmin.kept',{},{received,cycles:tn('counts.cycle',g.cycles)})]])}<p class="fine">${th('settings.connection.staysYours')} ${th('settings.garmin.connectAgainHint')}</p><form data-form="garmin-connect">${consentBox(!!ui.consent)}${actions({disconnect:false,del:true,connect:ui.consent?true:'disabled'})}</form>${error}</section>`;
+  if(g.state==='disconnected')return `${head}<p class="garmin-state">${th('settings.connection.notConnected')}</p>${ui.notice?`<p role="status">${e(ui.notice)}</p>`:''}${facts([[t('settings.connection.disconnected'),e(g.disconnected_at?when(g.disconnected_at,settings,now,t):t('settings.connection.notRecorded'))],[t('settings.connection.kept'),th('settings.garmin.kept',{},{received,cycles:tn('counts.cycle',g.cycles)})]])}<p class="fine">${th('settings.connection.staysYours')} ${th('settings.garmin.connectAgainHint')}</p><form data-form="garmin-connect">${consentBox(!!ui.consent,count)}${actions({disconnect:false,del:true,connect:ui.consent?true:'disabled'})}</form>${error}</section>`;
   if(g.state==='needs_reconnect')return `${head}<p class="garmin-state">${th('settings.connection.connectAgain')}</p><div class="notice" role="status"><p>${th('settings.garmin.reconnect')}</p><p>${th('settings.garmin.reconnectNext')}</p></div>${facts([source,connected(dayOf(g.connected_at,settings.timezone??'UTC',settings.locale)),last,[t('settings.connection.receivedSoFar'),received]])}${actions({again:true})}${error}</section>`;
   // Permissions not confirmed by Garmin yet: never shown as Paused, no cycle state claimed.
   if(g.state==='checking')return `${head}<p class="garmin-state">${th('settings.garmin.checking')}</p><p role="status">${th('settings.garmin.checkingStatus')}</p>${facts([source,connected(when(g.connected_at,settings,now,t)),last,sends,keys])}${confirm()}${error}</section>`;
@@ -245,22 +261,28 @@ export function renderGarminDeleteDialog(g,{staticOpen=false,connected=true,i18n
 }
 
 // Keys and AI connections: ONE Garmin switch per key or connection. Its words follow the viewer's
-// translator (option i18n); the consent to share (GARMIN_CREATE, garminKeyConfirm, garminConsentFieldset,
-// GARMIN_LEAVES) stays English with the AI connection approval page and consent.
-const WHAT='your resting heart rate, overnight HRV, sleep and scale weight from Garmin, wellness signals based on them, and your cycle and pregnancy data from Garmin';
-const TERMS="Peakfade's terms forbid using Garmin data, or chats based on it, to train or evaluate AI models or build knowledge bases.";
+// translator (option i18n); so, since i18n-4-1, does the consent to share (garminCreate, garminKeyConfirm,
+// garminConsentFieldset, garminLeaves), in unchanged words. GARMIN_CREATE and GARMIN_LEAVES stay its English.
+const terms=({t})=>t('settings.garmin.terms');
 export function garminKeyControl(row,settings,{disabled=false,i18n}={}){
   const {t,th}=counter(null,i18n),reads=!!row.can_read,shared=reads&&row.share_garmin?row.share_garmin_at:null;
   const state=!reads?t('settings.garmin.keyNeedsRead'):shared?t('settings.garmin.keySharedSince',{date:dayOf(shared,settings.timezone??'UTC',settings.locale)}):t('settings.garmin.keyNotShared');
   return `<fieldset class="key-rights key-garmin"><legend>${th('settings.garmin.keyLegend',{},{name:row.name})}</legend><label><input type="checkbox" name="share_garmin" data-key-garmin="${e(row.id)}"${shared?' checked':''}${reads&&!disabled?'':' disabled'}> ${th('settings.garmin.keyShare')}</label></fieldset><p class="fine key-garmin-state">${e(state)}</p>`;
 }
-export const GARMIN_CREATE=`<fieldset class="key-rights key-garmin"><legend>Garmin data</legend><label><input type="checkbox" name="share_garmin"> Share my Garmin data with this key</label></fieldset><p class="fine">Off unless you tick it, and it needs Read. Anything that uses this key, including an AI tool, then receives ${e(WHAT)}, each marked Garmin. ${e(TERMS)}</p>`;
-export function garminKeyConfirm(name){
-  return `<section class="notice key-garmin-confirm" role="region" aria-label="Confirm sharing Garmin data"><p><strong>Share Garmin data with ${e(name)}?</strong></p><p>${e(name)} will be able to read ${e(WHAT)}. Each value is marked Garmin, and ${e(name)} is asked to keep that.</p><p>${e(name)} processes what it receives under its own terms and may store it outside the EU. ${e(TERMS)}</p><p>You can turn this off at any time. Copies ${e(name)} already has are not removed.</p><div class="button-row"><button type="button" class="primary" data-key-action="confirm-garmin">Share Garmin data</button><button type="button" data-key-action="cancel-garmin">Go back</button></div></section>`;
+export function garminCreate(i18n){
+  const say=counter(null,i18n),{th}=say;
+  return `<fieldset class="key-rights key-garmin"><legend>${th('settings.garmin.shareLegend')}</legend><label><input type="checkbox" name="share_garmin"> ${th('settings.garmin.shareKey')}</label></fieldset><p class="fine">${th('settings.garmin.shareKeyText',{},{terms:terms(say)})}</p>`;
 }
-export const GARMIN_LEAVES='<p>Garmin data, including cycle and pregnancy data, is included only for keys and AI connections where you turned on Share Garmin data. Values from Garmin are marked Garmin.</p>';
-export function garminConsentFieldset(client){
-  return `<fieldset><legend>Garmin data</legend><label class="oauth-check"><input type="checkbox" name="share_garmin" value="1"><span><strong>Share my Garmin data with ${e(client)}</strong> Resting heart rate, overnight HRV, sleep and scale weight, wellness signals based on them, and cycle and pregnancy data, all from Garmin. Needs Read.</span></label></fieldset><p class="fine">Off unless you tick it. ${e(client)} receives Garmin values marked Garmin and is asked to keep that. ${e(TERMS)} You can turn this off at any time in Peakfade Settings.</p>`;
+export const GARMIN_CREATE=garminCreate();
+export function garminKeyConfirm(name,i18n){
+  const say=counter(null,i18n),{th}=say;
+  return `<section class="notice key-garmin-confirm" role="region" aria-label="${th('settings.garmin.confirmShareLabel')}"><p><strong>${th('settings.garmin.confirmShareTitle',{},{name})}</strong></p><p>${th('settings.garmin.confirmShareRead',{},{name})}</p><p>${th('settings.garmin.confirmShareTerms',{},{name,terms:terms(say)})}</p><p>${th('settings.garmin.confirmShareOff',{},{name})}</p><div class="button-row"><button type="button" class="primary" data-key-action="confirm-garmin">${th('settings.garmin.keyShare')}</button><button type="button" data-key-action="cancel-garmin">${th('common.goBack')}</button></div></section>`;
+}
+export const garminLeaves=i18n=>`<p>${counter(null,i18n).th('settings.garmin.leaves')}</p>`;
+export const GARMIN_LEAVES=garminLeaves();
+export function garminConsentFieldset(client,i18n){
+  const say=counter(null,i18n),{th}=say;
+  return `<fieldset><legend>${th('settings.garmin.shareLegend')}</legend><label class="oauth-check"><input type="checkbox" name="share_garmin" value="1"><span><strong>${th('settings.garmin.shareWith',{},{name:client})}</strong> ${th('settings.garmin.shareWhat')}</span></label></fieldset><p class="fine">${th('settings.garmin.shareOff',{},{name:client,terms:terms(say)})}</p>`;
 }
 
 // Women's Health displays, as context next to check-ins and side effects.

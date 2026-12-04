@@ -4,6 +4,8 @@
 // i18n-3-8: also the coach mode bar, its role line and the data selector (view-mode.js), and the incoming
 // invitations of the selector, Settings and the Invitations page (coach-ui.js).
 // i18n-3-9: also the shared view's two refusals (coach-context.js).
+// i18n-4-1: also app.js's words for the coach view: its page title, the names of the views the switch question
+// names, the coach mode notice and the question before ending a plan.
 export const COACH=Object.freeze({
   'coach.banner.back':'Back to my data',
   'coach.banner.label':'Whose data you are viewing',
@@ -40,6 +42,7 @@ export const COACH=Object.freeze({
   'coach.detail.titleWeight':'Weight',
   'coach.detail.type':'Type',
   'coach.detail.weight':'Weight',
+  'coach.dialog.endPlan':'End this plan for {name}? Logged doses stay unchanged.',
   'coach.dialog.savingFor':'Saving for {name} · Planning coach',
   'coach.invitations.accept':'Accept',
   'coach.invitations.accepted':'Invitation accepted: {name} · {code} · {role}',
@@ -71,6 +74,7 @@ export const COACH=Object.freeze({
   'coach.mode.rolePlanning':'Planning coach: you can plan, edit custom medications and add names; entries are view only.',
   'coach.mode.roleWatch':'Watch only: you can view, not change.',
   'coach.mode.search':'Name or code',
+  'coach.mode.switched':'Coach mode · {name} · {role}',
   'coach.mode.wait':'Saving… Wait before switching data.',
   'coach.readOnly.weight':'Weight',
   'coach.role.planning':'Planning coach',
@@ -88,10 +92,13 @@ export const COACH=Object.freeze({
   'coach.state.unknownTitle':'Save not confirmed',
   'coach.switch.cancel':'Keep editing',
   'coach.switch.confirm':'Discard and switch',
+  'coach.switch.covered':'the covered shared view',
+  'coach.switch.person':'{name} · {role}',
   'coach.switch.text':'Leave {current} and switch to {next}? Your unsaved edit will be discarded.',
   'coach.switch.title':'Discard unsaved changes?',
   'coach.taxonomy.add':'Add name',
   'coach.taxonomy.effect':'Add side-effect type',
   'coach.taxonomy.name':'Name',
   'coach.taxonomy.site':'Add injection site',
+  'coach.view.title':'{page} · {name}',
 });

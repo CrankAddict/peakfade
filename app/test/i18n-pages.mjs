@@ -181,7 +181,8 @@ export function convertedPages(i18n) {
     'Supply choices':`<select>${fromOptions(oral,'ozempic',{vial_id:'synthetic-empty'},now)}</select>`+penField(oral,'mounjaro',null,false,now)+penField(logs,'mounjaro',fromVial,false,now,'')+penField(empty,'ozempic',null,false,now)+usedSupplyField(supplies,'ozempic',null,false,now)+supplyFields('Vial',null,'IU','.',i18n),
     'Link earlier doses':renderSupplyLinkDialog(linkable,pen,{now,selectedIds:ozempic})+renderSupplyLinkDialog(linkable,{...pen,total_mg:1},{now,selectedIds:ozempic})+renderSupplyLinkDialog(oral,{...pen,active:0},{now})+renderSupplyLinkDialog({...oral,vials:oral.vials.map(v=>v.id===pen.id?{...v,type:'Pack'}:v)},{...pen,type:'Pack'},{now})+renderSupplyLinkDialog({...oral,jabs:[]},pen,{now}),
     'Log forms':['weight','effect','vial'].map(kind=>renderLogForm(kind,oral,{now})).join('')+renderLogForm('weight',oral,{now,quick:true})+renderLogForm('weight',oral,{now,item:oral.weights[0]})+renderLogForm('weight',corrected,{now,item:corrected.weights.at(-1)})+renderLogForm('effect',oral,{now,item:oral.side_effects[0],effectAddOpen:true})+renderLogForm('vial',oral,{now,item:oral.vials[0]})+renderLogForm('vial',supplies,{now,supplyType:'Other'})+renderLogForm('vial',oral,{now,item:pen})+renderEntryZoneForm('weight',oral,oral.weights[0],now),
-    'Your data':without(exportSettings(null,{garmin:true,i18n}),[consentLine(null)])+without(renderDeleteDialog('entries',{i18n})+renderDeleteDialog('account',{i18n}),[e(DELETED_DATA)]),
+    // i18n-4-1: the policy links of Your data are the catalog's (consent.js), so they are no longer cut out.
+    'Your data':exportSettings(null,{garmin:true,i18n})+without(renderDeleteDialog('entries',{i18n})+renderDeleteDialog('account',{i18n}),[e(DELETED_DATA)]),
     'List control':listRemainder('x',5,'',{i18n})+listRemainder('x',5,'',{expanded:true,i18n}),
     'Logbook menu':shell('','vials',{i18n}).match(/<nav class="log-navigation"[\s\S]*?<\/nav>/)[0],
   };
@@ -713,17 +714,16 @@ export async function runtimeTexts7(i18n) {
 // sources, Keys and AI connections, Coaching and incoming invitations), the demo account's Connections note, the
 // Account tab's Support panel, and the coach mode bar with its role line and data selector. People's names,
 // emails, labels and the server's messages are Greek, so they are data. What stays English is cut out by its exact
-// markup (settingsLater): the connect consents (round 4, with consent), the push and email texts of the reminder
-// preview (round 4, push and email), the Garmin sharing consent in Keys and AI connections (consent), and the label
-// the Coaching code finds its confirmation by (round 4). i18n-3-9: What leaves Peakfade's texts are the catalog's
-// now (shared with the AI connection approval page), so they are no longer cut out.
+// markup (settingsLater): the push and email texts of the reminder preview (round 4 part 3, push and email) and the
+// label the Coaching code finds its confirmation by (round 4 part 2). i18n-3-9: What leaves Peakfade's texts are the
+// catalog's now (shared with the AI connection approval page), so they are no longer cut out. i18n-4-1: nor are the
+// connect consents and the Garmin sharing consent in Keys and AI connections (79a), which are the catalog's now.
 import { bindReminders, enableDevicePush, pushAvailability, readPushDevice } from '../public/lib/reminders-ui.js';
 import { REMINDER_DEFAULTS } from '../public/lib/reminders.js';
-import { bindGarmin, callbackMessage as garminCallback, GARMIN_CREATE, GARMIN_LEAVES, garminKeyConfirm, garminKeyControl } from '../public/lib/garmin-ui.js';
+import { bindGarmin, callbackMessage as garminCallback, garminKeyControl } from '../public/lib/garmin-ui.js';
 import { bindIntervals, callbackMessage as intervalsCallback } from '../public/lib/intervals-ui.js';
 import { renderMetricSettings } from '../public/lib/metric-ui.js';
 import { renderKeySettings } from '../public/lib/api-keys-ui.js';
-import { appSentences } from '../public/lib/oauth-consent.js';
 import { coachController, newCoachState, renderCoachSettings, renderIncoming, renderInvitations } from '../public/lib/coach-ui.js';
 import { modeBar, roleLine, selector } from '../public/lib/view-mode.js';
 import { followedShell } from '../public/lib/coach-view.js';
@@ -735,8 +735,7 @@ const DAY8=86400000,AWAY='America/New_York',HOME='Europe/Copenhagen',MCP='https:
 // quotation marks around Intervals.icu's note are written as entities, which are markup, not words.
 export const settingsTexts=()=>['Intervals.icu',MCP,readableZone(AWAY),zoneOptionLabel(HOME,FIXTURE_NOW),'key replaced','permissions changed','DELETE','&ldquo;','&rdquo;'];
 // The parts that stay English, by their exact markup.
-export const settingsLater=html=>html.replace(/<label class="consent-choice">[\s\S]*?<\/label>/g,'').replace(/<div class="lock-note">[\s\S]*?<\/div><\/div>/g,'').replace(/<div class="mail-note">[\s\S]*?<\/div>/g,'')
-  .split(GARMIN_LEAVES).join('').split(GARMIN_CREATE).join('').split(appSentences(garminKeyConfirm('Κλειδί'))).join('')
+export const settingsLater=html=>html.replace(/<div class="lock-note">[\s\S]*?<\/div><\/div>/g,'').replace(/<div class="mail-note">[\s\S]*?<\/div>/g,'')
   .split(' aria-label="Confirm relationship action"').join('');
 const settings8=i18n=>({timezone:HOME,time_format:'24',weight_unit:'kg',...(i18n?{locale:i18n.locale}:{})});
 // Push devices as the server lists them: one without a date, and a family the app has no word for.
@@ -925,14 +924,14 @@ export async function runtimeTexts8(i18n) {
 // states with the shared view's and weight history's refusals. People's emails, names, labels and messages are
 // Greek, so they are data. Also data (part9Texts): the browser and system names of the app details, the citations'
 // names and the MCP address. What stays English is cut out by its exact markup (part9Later): DELETED_DATA on Facts
-// and sources (as decided), and the Garmin data-sharing consent of the approval page (consent, round 4, 79a).
+// and sources (as decided). i18n-4-1: the Garmin data-sharing consent of the approval page (79a) is the catalog's now,
+// so it is no longer cut out.
 import { bindSupport, detailsText, newSupportDraft, renderSupport } from '../public/lib/support-ui.js';
 import { BROWSERS, SYSTEMS } from '../public/lib/support.js';
 import { REFERENCES, renderSources } from '../public/lib/sources.js';
 import { renderSetup } from '../public/lib/setup.js';
 import { pageTitle } from '../public/lib/brand.js';
 import { consentDocument, DEVICE_APP, renderConsent } from '../public/lib/oauth-consent.js';
-import { garminConsentFieldset } from '../public/lib/garmin-ui.js';
 import { createApiClient, lockSessionView, renderAppState, renderLoadError } from '../public/lib/session.js';
 import { createViewContext } from '../public/lib/coach-context.js';
 import { loadMetricWeights } from '../public/lib/daily-metrics.js';
@@ -943,7 +942,7 @@ export const DETAILS9=Object.freeze([
 // The browser and system names, without the two "Unknown" values, which are labels.
 export const part9Texts=()=>[...[...BROWSERS,...SYSTEMS].filter(name=>!name.startsWith('Unknown ')),...Object.values(REFERENCES).map(ref=>ref.name),MCP];
 const CLIENT9='Κλωντ';
-export const part9Later=html=>html.split(`<p>${e(DELETED_DATA)}</p>`).join('').split(appSentences(garminConsentFieldset(CLIENT9))).join('').split(GARMIN_LEAVES).join('');
+export const part9Later=html=>html.split(`<p>${e(DELETED_DATA)}</p>`).join('');
 function supportPages(i18n) {
   const page=change=>renderSupport('άλφα@δοκιμή',{...newSupportDraft(),details:DETAILS9[0],...change},{i18n});
   return [page({}),page({topic:'bug',message:'Μήνυμα '.repeat(600),includeDetails:true}),page({details:DETAILS9[1],includeDetails:true}),page({topic:'general',error:'Σφάλμα',busy:true}),page({uncertain:true,topic:'privacy',message:'Μήνυμα'}),
@@ -1010,5 +1009,76 @@ export async function runtimeTexts9(i18n) {
   // Weight history: a cursor seen before, and measurements that changed meanwhile.
   for(const page of [{metric_version:1,daily_metric_values:[],metric_weights_cursor:'c1'},{metric_version:2,daily_metric_values:[]}])
     try{await loadMetricWeights({metric_weights_cursor:'c1',api_enabled:true,metric_version:1,daily_metric_values:[],...(i18n?{i18n}:{})},async()=>page);}catch(error){said.push(e(error.message));}
+  return said.map(text=>`<p>${text}</p>`).join('');
+}
+
+// i18n-4-1: app.js's own words; the sign-in page (drawn by the server) with its recovery state and login.js's messages;
+// Settings > Account sign-in and backup email with the undo page (drawn by the server) and account-undo.js's message;
+// and the consent screen with the policy links, the agreed line and the session's consent refusal. The connect
+// consents and the Garmin data-sharing consent (79a) are drawn on the part 8 and part 9 pages, now whole. People's
+// emails, names, dates and the server's messages are Greek, so they are data. app.js is the page's own script and
+// cannot be drawn here: its words are drawn by their keys, in the markup and with the values app.js gives them, and
+// test/i18n.test.mjs checks app.js's source.
+import { english } from '../public/lib/i18n/translator.js';
+import { loginDocument, loginError, renderLogin, renderLoginRecovery } from '../public/lib/login-ui.js';
+import { bindAccountEmail, renderAccountEmail, renderUndo, undoDocument, undoUnconfirmed } from '../public/lib/account-email-ui.js';
+import { renderConsent as renderTermsConsent } from '../public/lib/consent.js';
+import { viewedName } from '../public/lib/coach-view.js';
+const ACCOUNT41={auth_mode:'own',account_email:'άλφα@δοκιμή'};
+const ACCOUNT_STATES41=[{email:'άλφα@δοκιμή'},{email:'άλφα@δοκιμή',backup_email:'βήτα@δοκιμή'},{loading:true},{error:'Σφάλμα'},
+  {email:'άλφα@δοκιμή',backup_email:'βήτα@δοκιμή',backup_login:true,cooldown_until:FIXTURE_NOW+DAY8,pending:[{purpose:'change',email:'γάμμα@δοκιμή'},{purpose:'backup',email:'δέλτα@δοκιμή'}],feedback:{change:{message:'Μήνυμα'},backup:{error:'Σφάλμα'}}}];
+export const CONSENT_RECORD41=Object.freeze({policy_version:'2026-11-18',terms_version:'2026-11-18',accepted_at:'2026-11-18T10:00:00.000Z'});
+const COACHED41={id:'coach:41',role:'planning',shared_name:'Κάπα',coach_rename:null,picker_code:'K4P8'};
+// app.js's notices, questions and page titles, its switch question's two views, the consent screen's loading and error
+// states and the slow start, as app.js draws them.
+function appWords41(i18n) {
+  const {t,th}=i18n,name=viewedName(COACHED41),person=(who,role)=>t('coach.switch.person',{name:who,role});
+  const texts=[t('coach.mode.switched',{name,role:viewedRole(COACHED41,i18n)}),t('coach.state.myData'),t('settings.coaching.changed'),t('report.options.cannotPrint'),
+    t('logbook.message.entriesDeleted'),t('logbook.leave.addSupply'),t('logbook.message.doseSaved'),t('overview.graph.on'),t('overview.graph.off'),t('overview.note.confirmRemove'),
+    t('coach.dialog.endPlan',{name}),t('logbook.recap.period.changed'),t('common.list.showFewer'),t('common.list.showAll',{count:4}),t('plan.confirm.delete'),
+    t('logbook.confirm.dose'),t('logbook.message.doseDeleted'),t('medicines.confirm.reset'),t('medicines.message.updated'),t('common.saving'),t('plan.message.noChanges'),
+    t('plan.message.saved'),t('medicines.message.effectSaved'),t('settings.message.saved'),t('shell.setup.changeUnits'),t('logbook.message.pastDay'),
+    pageTitle(t('coach.invitations.title'),'',i18n),pageTitle(t('settings.support.title'),'',i18n),pageTitle(t('coach.view.title',{page:'Ψ',name}),'',i18n),
+    pageTitle(t('coach.view.title',{page:t('shell.menu.overview'),name}),'',i18n)];
+  return p(texts.map(e))+switchConfirmation(person(name,viewedRole(COACHED41,i18n)),person('Ωμέγα · Q7R2',t('coach.role.watch')),i18n)+switchConfirmation(t('coach.switch.covered'),t('coach.state.myData'),i18n)
+    +`<main class="login-page" data-consent-screen><p role="status">${th('shell.consent.loading')}</p></main>`
+    +`<main class="login-page" data-consent-screen><p role="alert">${e('Σφάλμα')}</p><a href="/">${th('shell.session.reload')}</a> · <a href="mailto:support@peakfade.com">${th('shell.footer.support')}</a></main>`
+    +renderLoadError(t('shell.session.slowStart'),i18n);
+}
+export function convertedPages41(i18n) {
+  const account=state=>renderAccountEmail({...ACCOUNT41,account_email_state:state},{now:FIXTURE_NOW,i18n}),email='άλφα@δοκιμή';
+  return {
+    'Consent screen':[renderTermsConsent({i18n}),renderTermsConsent({consent:{...CONSENT_RECORD41,policy_version:'Ε'},error:'Σφάλμα',i18n}),consentLine(null,i18n),consentLine(CONSENT_RECORD41,i18n)].join(''),
+    'Sign-in page':[renderLogin({i18n}),renderLogin({email,preview:true,i18n}),renderLogin({step:'code',email,i18n}),renderLogin({step:'reviewer',email,i18n}),loginDocument('κλειδί',i18n)].join(''),
+    'Sign-in recovery':['valid','restored','expired','taken','error','άγνωστο'].map(state=>renderLoginRecovery({state,changedAt:'Ημερομηνία',i18n})).join(''),
+    'Account sign-in and backup email':ACCOUNT_STATES41.map(account).join(''),
+    'Undo page':['loading','valid','expired','taken','restored','άγνωστο'].map(state=>renderUndo(state,i18n)).join('')+undoDocument(i18n),
+    'app.js words':appWords41(i18n??english),
+  };
+}
+// The words of these areas at run time: login.js's refusals (loginError) and account-undo.js's message; Settings >
+// Account's saved notices without a server message and its unknown result (bindAccountEmail); and the session's
+// consent refusal after the server asked for consent (createApiClient).
+export async function runtimeTexts41(i18n) {
+  const said=[];
+  for(const code of ['check','checkFirst','reload','retry','offline'])said.push(e(loginError(code,i18n)));
+  said.push(e(undoUnconfirmed(i18n)));
+  const node=(values={})=>({handlers:{},textContent:'',dataset:{},addEventListener(type,run){this.handlers[type]=run;},append(){},focus(){},...values});
+  const OldFormData=globalThis.FormData;
+  globalThis.FormData=class{[Symbol.iterator](){return [][Symbol.iterator]();}};
+  try {
+    for(const [purpose,action,via,fail] of [['change','confirm','submit'],['backup','confirm','submit'],['backup','remove','click'],['change','cancel','click'],['backup','request','submit',true]]) {
+      const errorRegion=node(),created=[],notes=[];
+      const panel=node({querySelector:selector=>selector.startsWith('[data-account-error')?errorRegion:null,querySelectorAll:()=>[],ownerDocument:{createElement:()=>{const button=node();created.push(button);return button;}}});
+      bindAccountEmail({querySelector:()=>panel},{api:async()=>{if(fail)throw new Error('Σφάλμα');return {};},reload:async note=>{notes.push(note);},current:()=>true,i18n});
+      const found=via==='submit'?{dataset:{accountForm:purpose,accountAction:action},reportValidity:()=>true}:{dataset:{accountPurpose:purpose,accountAction:action}};
+      panel.handlers[via]({target:{closest:selector=>selector===(via==='submit'?'[data-account-form]':'[data-account-purpose]')?found:null},preventDefault(){},stopPropagation(){}});
+      for(let i=0;i<4;i++)await new Promise(resolve=>setTimeout(resolve,0));
+      said.push(...notes.map(e),e(errorRegion.textContent),...created.map(button=>e(button.textContent)));
+    }
+  } finally {globalThis.FormData=OldFormData;}
+  const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
+  const client=createApiClient({fetch:async()=>json({code:'CONSENT_REQUIRED',error:'Σφάλμα'},403),i18n});
+  for(const path of ['bootstrap','bootstrap'])try{await client.api(path);}catch(error){said.push(e(error.message));}
   return said.map(text=>`<p>${text}</p>`).join('');
 }

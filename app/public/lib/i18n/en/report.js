@@ -121,6 +121,7 @@ export const REPORT=Object.freeze({
   'report.medicines.since':Object.freeze({one:'Since {date}, {count} dose',other:'Since {date}, {count} doses'}),
   'report.metric.hrv':'HRV ({type})',
   'report.noteTitle':'Note for the doctor or coach',
+  'report.options.cannotPrint':'This browser cannot print from the page. Use its own menu to print or share.',
   'report.options.from':'From',
   'report.options.medicines':'Medicines',
   'report.options.name':'Name on the report',

@@ -1,12 +1,13 @@
 import { escapeHTML as e } from './chart.js';
 import { zoneOptionLabel } from './entry-time.js';
-import { garminConsentFieldset,GARMIN_LEAVES } from './garmin-ui.js';
+import { garminConsentFieldset,garminLeaves } from './garmin-ui.js';
 // i18n-3-9: the AI connection approval page (settings.approval.*) and the texts it shares with Settings > Keys and
 // AI connections (settings.keys.*). The Worker draws this page and reaches no catalog, so its words come from the
 // model's translator (i18n) and without one from this English copy, which test/i18n.test.mjs holds equal to the
-// catalog. As they are: the Garmin data-sharing consent (garminConsentFieldset, GARMIN_LEAVES: consent, round 4),
-// the error page's message and the people's labels (the server's words, round 4), the brand and the document's
-// language mark.
+// catalog. As they are: the error page's message and the people's labels (the server's words, round 4 part 2), the
+// brand and the document's language mark.
+// i18n-4-1: the Garmin data-sharing consent (garminConsentFieldset, garminLeaves; 79a) follows the same translator,
+// with garmin-ui.js's English copy without one; it names an app on this device by its label.
 export const APPROVAL_TEXT=Object.freeze({
   'settings.approval.allow':'Allow connection',
   'settings.approval.back':'Back to Peakfade',
@@ -57,7 +58,8 @@ export const DEVICE_APP='an app on this device';
 export const appTitle=(label,i18n)=>label===DEVICE_APP?words(i18n).t('settings.keys.deviceApp'):label;
 // The same stored label inside a sentence ("Remove an app on this device").
 export const appName=(label,i18n)=>label===DEVICE_APP?words(i18n).t('settings.keys.deviceAppName'):label;
-// For the Garmin consent's English sentences (round 4), which name an app by its stored label.
+// For the Garmin consent's sentences, which name an app by its label: in English a sentence or line that starts with it
+// takes a capital (i18n-4-1: the Spanish rounds need their own rule).
 export const appSentences=html=>html.replaceAll('. '+DEVICE_APP,'. '+appTitle(DEVICE_APP)).replaceAll('>'+DEVICE_APP,'>'+appTitle(DEVICE_APP));
 export const unverifiedTag=i18n=>` <span class="pill">${words(i18n).th('settings.keys.unverified')}</span>`;
 export const UNVERIFIED_TAG=unverifiedTag();
@@ -72,8 +74,8 @@ export function renderConsent({client_label,client_host,redirect_host,unverified
   <form method="post" action="/connect/authorize"><input type="hidden" name="request_id" value="${e(request_id)}"><input type="hidden" name="csrf" value="${e(csrf)}">
   <fieldset><legend>${th('settings.approval.whoseData')}</legend>${people.map(p=>`<label class="oauth-check"><input type="checkbox" name="people" value="${e(p.context)}"${selected.includes(p.context)?' checked':''}> <span>${e(p.label)}</span></label>`).join('')}</fieldset><p class="fine">${th('settings.approval.peopleHelp')}</p>
   <fieldset><legend>${th('settings.approval.permissions')}</legend>${CHOICES.map(([bit,right,detail])=>`<label class="oauth-check"><input type="checkbox" name="can_${bit}" value="1"${bit==='read'&&scopes.includes('peakfade:read')?' checked':''}${scopes.includes('peakfade:'+bit)?'':' disabled'}><span><strong>${th(right)}</strong> ${th(detail)}${scopes.includes('peakfade:'+bit)?'':` ${th('settings.approval.notRequested')}`}</span></label>`).join('')}</fieldset>
-  ${garmin?appSentences(garminConsentFieldset(name)):''}<p class="fine">${th('settings.approval.readOnly')}</p>
-  <section class="notice"><h2>${th('settings.keys.leaves')}</h2><p>${th('settings.keys.dataLeaves')}</p>${people.some(p=>p.context!=='self')?`<p>${th('settings.keys.whoseDataLeaves')}</p>`:''}${garmin?GARMIN_LEAVES:''}<p>${th('settings.approval.unticked')}</p></section>
+  ${garmin?appSentences(garminConsentFieldset(appName(name,i18n),i18n)):''}<p class="fine">${th('settings.approval.readOnly')}</p>
+  <section class="notice"><h2>${th('settings.keys.leaves')}</h2><p>${th('settings.keys.dataLeaves')}</p>${people.some(p=>p.context!=='self')?`<p>${th('settings.keys.whoseDataLeaves')}</p>`:''}${garmin?garminLeaves(i18n):''}<p>${th('settings.approval.unticked')}</p></section>
   <label class="oauth-expiry">${th('settings.approval.expiry')}<input type="date" name="expiry_date"></label><p class="fine">${th('settings.approval.expiryHelp',{},{zone:zoneOptionLabel(timezone,now)})}</p>
   <p>${th('settings.approval.later')}</p><div class="button-row"><button name="decision" value="deny" formnovalidate>${th('settings.approval.deny')}</button><button class="primary" name="decision" value="allow">${th('settings.approval.allow')}</button></div></form><p class="fine">${th('settings.approval.signedIn',{},{email})}</p></main>`;
 }

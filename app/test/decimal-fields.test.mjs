@@ -228,8 +228,8 @@ test('467a an untouched weight saves exactly the stored kg, in kg and lb, in eit
 });
 
 test('467a an untouched profile saves exactly the stored height and goal, in kg and lb, in either mark, through the server',async t=>{
-  // The Settings submit in app.js.
-  assert.ok(read('../public/app.js').includes("const {setup_completed_at,...settings}=data.settings;await api('settings','PUT',{...settings,...logsController.profilePayload(f,data.settings)});"));
+  // The Settings submit in app.js (i18n-4-1: with the data's translator for its refusal).
+  assert.ok(read('../public/app.js').includes("const {setup_completed_at,...settings}=data.settings;await api('settings','PUT',{...settings,...logsController.profilePayload(f,data.settings,i18nOf(data))});"));
   const h=await serverCase(t);
   for(const unit of ['kg','lb'])for(const [height_cm,goal_weight_kg] of [[172.5,84.9],[100.125,172.5],[180,84.95],[200.000001,60.000001]]){
     await h.ok('settings','PUT',{timezone:ZONE,time_format:'24',weight_unit:unit,height_cm,goal_weight_kg});const before=h.settings();
@@ -310,13 +310,13 @@ test('467a no decimal input in the app fills a number without the device mark',(
   assert.deepEqual(found.sort(),['lib/logs-ui.js ${unit===\'IU\'?\'total_iu\':\'total_mg\'}','lib/logs-ui.js goal_weight','lib/logs-ui.js height_cm','lib/logs-ui.js height_inches','lib/logs-ui.js mg_per_tablet','lib/logs-ui.js price','lib/logs-ui.js tablets_per_pack','lib/logs-ui.js total_ml','lib/logs-ui.js weight','lib/logs-ui.js weight',
     'lib/medication-ui.js F','lib/medication-ui.js halfLife','lib/medication-ui.js tmax','lib/planner-ui.js dose','lib/planner-ui.js step_dose','lib/render.js dose','lib/setup.js ${name}','lib/setup.js height_cm','lib/setup.js height_inches','lib/wellness.js value'].sort());
   // The app's own calls pass no locale, so the mark is the device's. i18n-3-7: the medication dialog gets the
-  // viewer's translator, and still no locale.
-  for(const [file,call] of [['app.js','bindReferenceAdd(referenceAdd,live)'],['app.js','settingsView(data,{now:clock,tab:settingsRoute(location.hash)'],['app.js','coachView.medicationDialog(data,id)'],['lib/logs-controller.js','renderLogForm(kind,data,{item,quick,now:openedAt})'],['lib/wellness.js','renderWellnessForm(data,{metric,item})'],['lib/medication-ui.js',"insertAdjacentHTML('beforeend',renderMedicationDialog({i18n}))"],['lib/medication-ui.js','bindReferenceAdd(dialog,()=>dialog.open&&current(),undefined,i18n)']])
+  // viewer's translator, and still no locale. i18n-4-1: so does app.js's medicine search (the data's translator).
+  for(const [file,call] of [['app.js','bindReferenceAdd(referenceAdd,live,undefined,i18nOf(data))'],['app.js','settingsView(data,{now:clock,tab:settingsRoute(location.hash)'],['app.js','coachView.medicationDialog(data,id)'],['lib/logs-controller.js','renderLogForm(kind,data,{item,quick,now:openedAt})'],['lib/wellness.js','renderWellnessForm(data,{metric,item})'],['lib/medication-ui.js',"insertAdjacentHTML('beforeend',renderMedicationDialog({i18n}))"],['lib/medication-ui.js','bindReferenceAdd(dialog,()=>dialog.open&&current(),undefined,i18n)']])
     assert.ok(readFileSync(new URL(file,dir),'utf8').includes(call),call);
 });
 
 test('decimal-fields-1: the shell version; nothing under server/ names the mark',()=>{
-  assert.equal(SHELL_VERSION,'i18n-3-10');assert.equal(SHELL_PATHS.length,89);
+  assert.equal(SHELL_VERSION,'i18n-4-1');assert.equal(SHELL_PATHS.length,89);
   for(const path of ['decimal','logs-ui','medication-ui','planner-ui','reference-ui','settings-ui','coach-view','wellness','render'])assert.ok(SHELL_PATHS.includes(`/lib/${path}.js`),path);
   for(const name of readdirSync(new URL('../server/',import.meta.url),{recursive:true}).filter(n=>n.endsWith('.js')))assert.doesNotMatch(read('../server/'+name),/decimalMark|decimalText/,name);
 });

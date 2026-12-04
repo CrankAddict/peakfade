@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
 import { createApp } from '../server/worker.js';
 import { database } from './d1.mjs';
+import { i18nOf } from '../public/lib/i18n/labels.js';
 import * as jabController from '../public/lib/jab-controller.js';
 import * as entryTime from '../public/lib/entry-time.js';
 import * as logsUI from '../public/lib/logs-ui.js';
@@ -101,7 +102,7 @@ function openPlanned(t,data,o,{locale,due=false,reply=async()=>({logged_jab_id:'
   const context=createContext({viewer:{followed:false,interactive:true},dataGeneration:0,deletionComplete:false,data,dialogRoot:{innerHTML:'',contains:()=>true},document:{querySelector:()=>dialog},
     Date:class extends Date{static now(){return NOW;}},renderJabForm:render,renderJabSite,renderJabPain,updateDoseLabels,medicationUnit,customDoseUnit,logsUI,parseDecimal,FormData:FormDataDouble,
     jabController:{...jabController,bindSiteManagement(){},bindSupplyManagement(){}},entryTime:{...entryTime,bindTimeFields(){}},api,dueApi:api,load:async()=>{},message(){},draw(){},session:{status:'ready'},
-    setInterval(){return 1;},clearInterval(){},location:{hash:'#plan'},confirm:()=>true,o});
+    setInterval(){return 1;},clearInterval(){},location:{hash:'#plan'},confirm:()=>true,o,i18nOf});
   const source=read('../public/app.js'),start=source.indexOf('function openJab('),end=source.indexOf('\nfunction ',start+1);
   runInContext(source.slice(start,end),context);runInContext(`openJab(null,o,null,false,${due})`,context);
   return {values,error,dialog,requests,submit:()=>form.fire('submit',{preventDefault(){},currentTarget:form})};
@@ -198,7 +199,7 @@ test('462a no dose field is filled from the person\'s own amount with "." on a c
 });
 
 test('planned-decimal-1: the shell version',()=>{
-  assert.equal(SHELL_VERSION,'i18n-3-10');assert.equal(SHELL_PATHS.length,89);
+  assert.equal(SHELL_VERSION,'i18n-4-1');assert.equal(SHELL_PATHS.length,89);
   assert.ok(SHELL_PATHS.includes('/lib/render.js')&&SHELL_PATHS.includes('/lib/planner-ui.js'));
 });
 
