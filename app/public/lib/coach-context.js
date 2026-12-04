@@ -1,4 +1,8 @@
+import { english } from './i18n/translator.js';
 export const LEASE_MS=30000, CHECK_MS=15000, HIDDEN_MAX_MS=15*60*1000;
+// i18n-3-9: the two refusals a person can meet are the catalog's (coach.context.*), in the translator passed as
+// i18n; without one they are English. "The selected view changed." is never shown: every caller drops an error
+// marked stale.
 export const staleError=()=>Object.assign(new Error('The selected view changed.'),{stale:true});
 export function validContext(value,id) {
   return value?.id===id&&typeof value.shared_name==='string'&&typeof value.picker_code==='string'&&
@@ -7,7 +11,7 @@ export function validContext(value,id) {
 }
 // No DOM, storage or URLs. A tab owns its context and monotonic display lease.
 export function createViewContext({api,clear,cover,uncover,changed=()=>{},load,confirmDiscard=()=>true,hasDraft=()=>false,
-  clock=()=>performance.now(),timer=setTimeout,cancel=clearTimeout,Abort=globalThis.AbortController}) {
+  clock=()=>performance.now(),timer=setTimeout,cancel=clearTimeout,Abort=globalThis.AbortController,i18n:{t}=english}) {
   let selected='self',generation=0,state='self',metadata=null,deadline=0,writes=0,hidden=false,leaseSuspended=false;
   let hiddenDeadline=0,hiddenTimer,leaseTimer,checkTimer,check=null,checkSequence=0;const reads=new Set();
   const current=g=>g===generation;
@@ -22,7 +26,7 @@ export function createViewContext({api,clear,cover,uncover,changed=()=>{},load,c
   }
   async function request(path,method='GET',body,{valid=()=>true,source}={}){
     const g=generation,context=selected,write=method!=='GET';
-    if(write&&context!=='self'&&(metadata?.role!=='planning'||state!=='ready'||hidden||clock()>=deadline||writes))throw Object.assign(new Error('This action is not available while viewing shared data.'),{status:403,code:'COACH_ACTION_DENIED'});
+    if(write&&context!=='self'&&(metadata?.role!=='planning'||state!=='ready'||hidden||clock()>=deadline||writes))throw Object.assign(new Error(t('coach.context.notAvailable')),{status:403,code:'COACH_ACTION_DENIED'});
     const expected=metadata,requestId=write&&context!=='self'?globalThis.crypto.randomUUID():null;
     const writeHeaders={...(source?{'X-Peakfade-Source':source}:{}),...(requestId?{'X-Peakfade-Request':requestId,'X-Peakfade-Link-Version':String(expected.link_version),'X-Peakfade-Revision':String(expected.subject_revision)}:{})};
     if(write){writes++;if(requestId){checkSequence++;check=null;}changed();}
@@ -43,7 +47,7 @@ export function createViewContext({api,clear,cover,uncover,changed=()=>{},load,c
         }else throw error;
       }
       if(!current(g)||!valid())throw staleError();
-      if(context!=='self'&&!validContext(result?.view_context,context))throw Object.assign(new Error('Access is no longer available'),{code:'COACH_CONTEXT_UNAVAILABLE'});
+      if(context!=='self'&&!validContext(result?.view_context,context))throw Object.assign(new Error(t('coach.context.noAccess')),{code:'COACH_CONTEXT_UNAVAILABLE'});
       if(requestId){
         const next=result.view_context;
         if(['id','link_version','role','shared_name','coach_rename','picker_code'].some(k=>next[k]!==expected[k])){unavailable();throw staleError();}

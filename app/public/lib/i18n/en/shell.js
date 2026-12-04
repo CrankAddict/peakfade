@@ -1,4 +1,7 @@
 // The app shell: main menu and footer.
+// i18n-3-9: also first-run setup (setup.js), the page titles (brand.js, which keeps an English copy because the
+// Worker bundles it; test/i18n.test.mjs holds the two equal) and the load, offline and signed-out states
+// (session.js). The brand name Peakfade stays as it is.
 export const SHELL=Object.freeze({
   'shell.footer.calculators':'Calculators',
   'shell.footer.dataInEU':'Data stored in the EU',
@@ -15,4 +18,28 @@ export const SHELL=Object.freeze({
   'shell.menu.overview':'Overview',
   'shell.menu.plan':'Plan',
   'shell.menu.settings':'Settings',
+  'shell.session.coldOffline':"You're offline. Connect to load your data.",
+  'shell.session.connectToCheck':'Connect to check access',
+  'shell.session.loadFailed':'Could not load data. Please reload.',
+  'shell.session.loadNext':'Reload when access is ready.',
+  'shell.session.loadTitle':'Could not load data',
+  'shell.session.offline':'Offline',
+  'shell.session.reload':'Reload',
+  'shell.session.saveFailed':'Could not save. Please try again.',
+  'shell.session.signIn':'Sign in again',
+  'shell.session.signedOut':'Signed out. Sign in again',
+  'shell.setup.currentWeight':'Current weight ({unit}, optional)',
+  'shell.setup.example':'e.g. {number}',
+  'shell.setup.goalWeight':'Goal weight ({unit}, optional)',
+  'shell.setup.heightCm':'Height (cm, optional)',
+  'shell.setup.heightFt':'Height (ft, optional)',
+  'shell.setup.heightIn':'Height (in, optional)',
+  'shell.setup.note':'Everything stays editable in Settings. Current weight is logged at the time you save.',
+  'shell.setup.skip':'Skip for now',
+  'shell.setup.time12':'12-hour',
+  'shell.setup.time24':'24-hour',
+  'shell.setup.title':'Set up Peakfade',
+  'shell.title.login':'Sign in',
+  'shell.title.page':'{title} · {brand}',
+  'shell.title.setup':'Set up',
 });

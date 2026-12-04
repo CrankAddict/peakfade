@@ -2,7 +2,7 @@
 globalThis.PeakfadeShellCache = (() => {
   // Bump with every shell release. This list contains public, non-personalized
   // files only; API URLs and arbitrary navigation paths are never cache keys.
-  const SHELL_VERSION = 'i18n-3-8';
+  const SHELL_VERSION = 'i18n-3-9';
   const CACHE_PREFIX = 'peakfade-shell-';
   const CACHE_NAME = CACHE_PREFIX + SHELL_VERSION;
   const SHELL_PATHS = Object.freeze([
@@ -28,7 +28,7 @@ globalThis.PeakfadeShellCache = (() => {
     '/lib/i18n/translator.js', '/lib/i18n/labels.js', '/lib/i18n/en/index.js', '/lib/i18n/en/common.js', '/lib/i18n/en/counts.js',
     '/lib/i18n/en/errors.js', '/lib/i18n/en/medicines.js', '/lib/i18n/en/settings.js', '/lib/i18n/en/shell.js', '/lib/i18n/en/values.js',
     '/lib/weight-chart.js', '/lib/i18n/translate.js', '/lib/i18n/en/chart.js', '/lib/i18n/en/logbook.js', '/lib/i18n/en/overview.js',
-    '/lib/i18n/en/wellness.js', '/lib/i18n/en/coach.js', '/lib/i18n/en/plan.js', '/lib/i18n/en/report.js',
+    '/lib/i18n/en/wellness.js', '/lib/i18n/en/coach.js', '/lib/i18n/en/plan.js', '/lib/i18n/en/report.js', '/lib/i18n/en/sources.js',
     '/icons/icon-192.png', '/icons/icon-512.png', '/icons/icon-maskable-512.png',
     '/icons/apple-touch-icon.png',
   ]);

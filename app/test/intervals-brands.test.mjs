@@ -4,6 +4,8 @@ import { readFileSync } from 'node:fs';
 import { renderIntervalsSettings } from '../public/lib/intervals-ui.js';
 import { INTERVALS_GARMIN_NOTE } from '../server/intervals/core.js';
 import { intervalsStatus, INTERVALS_NOW } from '../scripts/intervals-fixtures.mjs';
+import { renderSources } from '../public/lib/sources.js';
+import { oralFixture } from '../scripts/fixtures.mjs';
 
 // 514a/517a/520a/521a: before connecting, Settings > Intervals.icu says which devices reach it.
 const settings={timezone:'Europe/Copenhagen',time_format:'24'};
@@ -35,7 +37,10 @@ test('Intervals.icu Devices row: only once connected, links to the homepage devi
 
 // 525a: Facts and sources > Wellness names weight and both connections and links to the device list.
 test('Facts and sources Wellness sentence: weight, Garmin or Intervals.icu, link to the homepage device list',()=>{
-  const src=readFileSync(new URL('../public/lib/sources.js',import.meta.url),'utf8');
-  assert.ok(src.includes('<p>Weight, resting heart rate, HRV and sleep can be entered by hand or come from Garmin or Intervals.icu. <a href="https://peakfade.com/#devices" target="_blank" rel="noreferrer">See which devices work</a>.</p>'));
-  assert.ok(!src.includes('come from a connected source'));
+  // i18n-3-9: the sentence is the catalog's (sources.wellness.sources, its link a tag); sources.js supplies the address.
+  const src=readFileSync(new URL('../public/lib/sources.js',import.meta.url),'utf8'),catalog=readFileSync(new URL('../public/lib/i18n/en/sources.js',import.meta.url),'utf8');
+  assert.ok(catalog.includes("'sources.wellness.sources':'Weight, resting heart rate, HRV and sleep can be entered by hand or come from Garmin or Intervals.icu. <link>See which devices work</link>.'"));
+  assert.ok(src.includes('<a href="https://peakfade.com/#devices" target="_blank" rel="noreferrer">${html}</a>'));
+  assert.ok(renderSources(oralFixture()).includes('<p>Weight, resting heart rate, HRV and sleep can be entered by hand or come from Garmin or Intervals.icu. <a href="https://peakfade.com/#devices" target="_blank" rel="noreferrer">See which devices work</a>.</p>'));
+  assert.ok(!src.includes('come from a connected source')&&!catalog.includes('come from a connected source'));
 });

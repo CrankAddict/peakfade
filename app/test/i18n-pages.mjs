@@ -714,15 +714,16 @@ export async function runtimeTexts7(i18n) {
 // Account tab's Support panel, and the coach mode bar with its role line and data selector. People's names,
 // emails, labels and the server's messages are Greek, so they are data. What stays English is cut out by its exact
 // markup (settingsLater): the connect consents (round 4, with consent), the push and email texts of the reminder
-// preview (round 4, push and email), the AI connection approval page's texts and the Garmin sharing consent in Keys
-// and AI connections (part 9 and consent), and the label the Coaching code finds its confirmation by (round 4).
+// preview (round 4, push and email), the Garmin sharing consent in Keys and AI connections (consent), and the label
+// the Coaching code finds its confirmation by (round 4). i18n-3-9: What leaves Peakfade's texts are the catalog's
+// now (shared with the AI connection approval page), so they are no longer cut out.
 import { bindReminders, enableDevicePush, pushAvailability, readPushDevice } from '../public/lib/reminders-ui.js';
 import { REMINDER_DEFAULTS } from '../public/lib/reminders.js';
 import { bindGarmin, callbackMessage as garminCallback, GARMIN_CREATE, GARMIN_LEAVES, garminKeyConfirm, garminKeyControl } from '../public/lib/garmin-ui.js';
 import { bindIntervals, callbackMessage as intervalsCallback } from '../public/lib/intervals-ui.js';
 import { renderMetricSettings } from '../public/lib/metric-ui.js';
 import { renderKeySettings } from '../public/lib/api-keys-ui.js';
-import { appSentences, DATA_LEAVES, WHOSE_DATA_LEAVES } from '../public/lib/oauth-consent.js';
+import { appSentences } from '../public/lib/oauth-consent.js';
 import { coachController, newCoachState, renderCoachSettings, renderIncoming, renderInvitations } from '../public/lib/coach-ui.js';
 import { modeBar, roleLine, selector } from '../public/lib/view-mode.js';
 import { followedShell } from '../public/lib/coach-view.js';
@@ -735,7 +736,7 @@ const DAY8=86400000,AWAY='America/New_York',HOME='Europe/Copenhagen',MCP='https:
 export const settingsTexts=()=>['Intervals.icu',MCP,readableZone(AWAY),zoneOptionLabel(HOME,FIXTURE_NOW),'key replaced','permissions changed','DELETE','&ldquo;','&rdquo;'];
 // The parts that stay English, by their exact markup.
 export const settingsLater=html=>html.replace(/<label class="consent-choice">[\s\S]*?<\/label>/g,'').replace(/<div class="lock-note">[\s\S]*?<\/div><\/div>/g,'').replace(/<div class="mail-note">[\s\S]*?<\/div>/g,'')
-  .split(`<p>${DATA_LEAVES}</p><p>${WHOSE_DATA_LEAVES}</p>`).join('').split(GARMIN_LEAVES).join('').split(GARMIN_CREATE).join('').split(appSentences(garminKeyConfirm('Κλειδί'))).join('')
+  .split(GARMIN_LEAVES).join('').split(GARMIN_CREATE).join('').split(appSentences(garminKeyConfirm('Κλειδί'))).join('')
   .split(' aria-label="Confirm relationship action"').join('');
 const settings8=i18n=>({timezone:HOME,time_format:'24',weight_unit:'kg',...(i18n?{locale:i18n.locale}:{})});
 // Push devices as the server lists them: one without a date, and a family the app has no word for.
@@ -916,5 +917,98 @@ export async function runtimeTexts8(i18n) {
   coachFail=Object.assign(new Error('Ψ'),{status:409});await coachControl.toggle('l1',false);record(coach.error);coachFail=null;
   for(const [name,id] of [['resend','i0'],['leave','f1'],['remove','l1'],['remove','i0']]){await coachControl.action(name,id);record(coach.confirm.text);await coachControl.action('cancel-confirm');}
   await coachControl.submit('invite','',{email:'ω@δοκιμή',shared_name:'Ω',private_label:'',can_plan:true});record(coach.confirm.text);
+  return said.map(text=>`<p>${text}</p>`).join('');
+}
+
+// i18n-3-9: the Support page, Facts and sources, first-run setup, the page titles, the AI connection approval page
+// (drawn by the server) with the texts it shares with Keys and AI connections, and the load, offline and signed-out
+// states with the shared view's and weight history's refusals. People's emails, names, labels and messages are
+// Greek, so they are data. Also data (part9Texts): the browser and system names of the app details, the citations'
+// names and the MCP address. What stays English is cut out by its exact markup (part9Later): DELETED_DATA on Facts
+// and sources (as decided), and the Garmin data-sharing consent of the approval page (consent, round 4, 79a).
+import { bindSupport, detailsText, newSupportDraft, renderSupport } from '../public/lib/support-ui.js';
+import { BROWSERS, SYSTEMS } from '../public/lib/support.js';
+import { REFERENCES, renderSources } from '../public/lib/sources.js';
+import { renderSetup } from '../public/lib/setup.js';
+import { pageTitle } from '../public/lib/brand.js';
+import { consentDocument, DEVICE_APP, renderConsent } from '../public/lib/oauth-consent.js';
+import { garminConsentFieldset } from '../public/lib/garmin-ui.js';
+import { createApiClient, lockSessionView, renderAppState, renderLoadError } from '../public/lib/session.js';
+import { createViewContext } from '../public/lib/coach-context.js';
+import { loadMetricWeights } from '../public/lib/daily-metrics.js';
+export const DETAILS9=Object.freeze([
+  {app_version:'v9',browser:'Firefox',browser_version:'135.0',os:'Android',screen_width:390,screen_height:844,display_mode:'installed app',theme:'dark',timezone:'UTC'},
+  {app_version:'v9',browser:'Unknown browser',browser_version:'',os:'Unknown OS',screen_width:0,screen_height:0,display_mode:'browser tab',theme:'light',timezone:'UTC'},
+]);
+// The browser and system names, without the two "Unknown" values, which are labels.
+export const part9Texts=()=>[...[...BROWSERS,...SYSTEMS].filter(name=>!name.startsWith('Unknown ')),...Object.values(REFERENCES).map(ref=>ref.name),MCP];
+const CLIENT9='Κλωντ';
+export const part9Later=html=>html.split(`<p>${e(DELETED_DATA)}</p>`).join('').split(appSentences(garminConsentFieldset(CLIENT9))).join('').split(GARMIN_LEAVES).join('');
+function supportPages(i18n) {
+  const page=change=>renderSupport('άλφα@δοκιμή',{...newSupportDraft(),details:DETAILS9[0],...change},{i18n});
+  return [page({}),page({topic:'bug',message:'Μήνυμα '.repeat(600),includeDetails:true}),page({details:DETAILS9[1],includeDetails:true}),page({topic:'general',error:'Σφάλμα',busy:true}),page({uncertain:true,topic:'privacy',message:'Μήνυμα'}),
+    ...[{email_state:'sent',copy_sent:true},{email_state:'sent',copy_sent:false},{email_state:'failed'},{email_state:'sending'}].map(saved=>page({saved:{id:'r',...saved}})),page({saved:{id:'r',email_state:'failed'},busy:true,error:'Σφάλμα'})].join('');
+}
+function sourcesPages(i18n) {
+  const language=data=>({...data,i18n,settings:{...data.settings,...(i18n?{locale:i18n.locale}:{})}});
+  const own=[{substance_key:'semaglutide',phase:'Rising',now_text:'Σ',watch_text:'Τ\nΥ',tip_text:'Φ'}],coach={id:'coach:x',role:'watch',shared_name:'Κάπα'};
+  return renderSources(language(oralFixture()))+renderSources({...language(logsFixture()),phase_text_overrides:own})+renderSources({...language(logsFixture()),view_context:coach,phase_text_overrides:own});
+}
+const APPROVAL_NOW=Date.parse('2030-03-14T12:00:00Z');
+function approvalPages(i18n) {
+  const base={request_id:'ι',csrf:'κ',timezone:'UTC',email:'άλφα@δοκιμή',now:APPROVAL_NOW,people:[{context:'self',label:'Δικά μου'},{context:'coach:1',label:'Πελάτης'}],selected:['self'],i18n};
+  const verified={...base,client_label:CLIENT9,client_host:'κλωντ.δοκιμή',redirect_host:'κλωντ.δοκιμή'};
+  return [renderConsent({...verified,scopes:['peakfade:read','peakfade:write','peakfade:delete']}),renderConsent({...verified,scopes:['peakfade:read'],people:[base.people[0]]}),
+    renderConsent({...base,unverified:true,redirect_host:'εφαρμογή.δοκιμή',client_label:'εφαρμογή.δοκιμή',scopes:['peakfade:read']}),renderConsent({...base,unverified:true,device:true,redirect_host:'δοκιμή:/',client_label:DEVICE_APP,scopes:['peakfade:write']}),
+    renderConsent({...verified,scopes:['peakfade:read'],garmin:true}),renderConsent({error:'Σφάλμα',i18n}),consentDocument({...verified,scopes:['peakfade:read']})].join('');
+}
+// Settings > Keys and AI connections with two unverified connections: one that returns to this device, one to a web address.
+const UNVERIFIED9=[{id:'u1',kind:'oauth',unverified:1,name:DEVICE_APP,client_host:'δοκιμή:',can_read:1,can_write:0,can_delete:0,ceiling_read:1,ceiling_write:0,ceiling_delete:0,people:KEY_PEOPLE,used:3,limited:0,last_used_at:FIXTURE_NOW-3600000,created_at:FIXTURE_NOW-DAY8,version:1},
+  {id:'u2',kind:'oauth',unverified:1,name:'εφαρμογή.δοκιμή',client_host:'εφαρμογή.δοκιμή',can_read:1,can_write:1,can_delete:1,ceiling_read:1,ceiling_write:1,ceiling_delete:1,people:KEY_PEOPLE,used:0,limited:0,last_used_at:null,created_at:FIXTURE_NOW-DAY8,version:1}];
+const unverifiedKeys=i18n=>renderKeySettings(keyUIState({grants:UNVERIFIED9,usage:{reset_at:FIXTURE_NOW+3600000,used:2,remaining:1998},counters:{minute:1,hour:2},available_people:KEY_PEOPLE}),{timezone:'UTC',time_format:'24',...(i18n?{locale:i18n.locale}:{})},{now:FIXTURE_NOW,i18n});
+export function convertedPages9(i18n) {
+  return Object.fromEntries(Object.entries({
+    'Support page':supportPages(i18n),
+    'Facts and sources':sourcesPages(i18n),
+    'First-run setup':renderSetup({timezone:'UTC',time_format:'24',weight_unit:'kg'},{now:FIXTURE_NOW,i18n})+renderSetup({timezone:'UTC',time_format:'12',weight_unit:'lb'},{now:FIXTURE_NOW,i18n}),
+    'Page titles':p([pageTitle('Ψ','',i18n),pageTitle('Ψ','setup',i18n),pageTitle('Ψ','login',i18n),pageTitle('Peakfade','',i18n)].map(e)),
+    'AI connection approval page':approvalPages(i18n),
+    'Keys, unverified connections':unverifiedKeys(i18n),
+    'Load and offline states':['offline','signed-out'].flatMap(status=>[false,true].map(loaded=>renderAppState(status,loaded,i18n))).join('')+renderLoadError('Σφάλμα',i18n),
+  }).map(([name,html])=>[name,part9Later(html)]));
+}
+// The words of these areas at run time: the Support page's refusals, saved states and live count (bindSupport); the
+// session's banner, dialog notice and refusals (lockSessionView, createApiClient); the shared view's refusals
+// (createViewContext); and weight history's refusals (loadMetricWeights).
+export async function runtimeTexts9(i18n) {
+  const said=[];
+  const element=values=>({handlers:{},focus(){},addEventListener(type,run){this.handlers[type]=run;},async fire(type){return this.handlers[type]?.({preventDefault(){}});},...values});
+  const send=async(values,api)=>{
+    const draft={...newSupportDraft(),details:DETAILS9[0]},form=element({elements:{topic:{value:values.topic??''},message:{value:values.message??''},include_app_details:{checked:false}}});
+    const controls={'#support-form':form,'#support-count':element(),'#support-error':element(),'[data-support-retry]':element(),'[data-support-new]':element(),'[data-support-result]':element(),'[name="topic"]':element()};
+    bindSupport({querySelector:selector=>controls[selector]??null},{state:draft,api,redraw(){},uuid:()=>'00000000-0000-4000-8000-000000000001',i18n});
+    await form.fire(values.input?'input':'submit');
+    return [draft.error,controls['#support-count'].textContent??''];
+  };
+  const wait=async()=>({id:'r',email_state:'failed',retry_after:30}),lost=async()=>{throw new Error('Ψ');};
+  for(const [values,api] of [[{message:'Μήνυμα μήνυμα'}],[{topic:'bug',message:'Μ'}],[{topic:'bug',message:'Μ'.repeat(4001)}],[{topic:'bug',message:'Μήνυμα μήνυμα\u0000'}],[{topic:'bug',message:'Μήνυμα μήνυμα'},wait],[{topic:'bug',message:'Μήνυμα μήνυμα'},lost],[{topic:'bug',message:'Μ'.repeat(3600),input:true}]])
+    said.push(...(await send(values,api??wait)).filter(Boolean).map(e));
+  said.push(e(detailsText(DETAILS9[1],i18n)));
+  // The session: the banner and an open dialog's notice while offline, and each refusal it words.
+  const banner={hidden:true,innerHTML:''},notices=[];
+  lockSessionView({document:{querySelector:selector=>selector==='#connection-state'?banner:null,querySelectorAll:()=>[],createElement:()=>({dataset:{},innerHTML:''}),body:{querySelectorAll:()=>[]}},root:{},dialogRoot:{querySelectorAll:()=>[{querySelector:()=>null,append:el=>notices.push(el)}]},status:'offline',loaded:true,i18n});
+  said.push(banner.innerHTML,...notices.map(el=>el.innerHTML));
+  const json=(body,status=200)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
+  for(const [responses,options] of [[[()=>{throw new TypeError('x');}]],[[()=>{throw new TypeError('x');}],{context:'coach:1'}],[[()=>new Response('x',{headers:{'Content-Type':'application/json'}})]],[[()=>json({},500)]],[[()=>json({},401)]]]){
+    let call=0;const client=createApiClient({fetch:async()=>responses[Math.min(call++,responses.length-1)](),i18n});
+    try{await client.api('bootstrap','GET',undefined,options);}catch(error){said.push(e(error.message));}
+  }
+  // The shared view: an action a coach without planning cannot take, and a view that no longer answers as itself.
+  const viewer=createViewContext({api:async()=>({view_context:null}),clear(){},cover(){},uncover(){},changed(){},load:async()=>{},clock:()=>1,timer:()=>0,cancel(){},Abort:null,i18n});
+  await viewer.select('coach:00000000-0000-4000-8000-000000000001');
+  for(const [path,method] of [['plans','POST'],['coach-context','GET']])try{await viewer.request(path,method,{});}catch(error){said.push(e(error.message));}
+  // Weight history: a cursor seen before, and measurements that changed meanwhile.
+  for(const page of [{metric_version:1,daily_metric_values:[],metric_weights_cursor:'c1'},{metric_version:2,daily_metric_values:[]}])
+    try{await loadMetricWeights({metric_weights_cursor:'c1',api_enabled:true,metric_version:1,daily_metric_values:[],...(i18n?{i18n}:{})},async()=>page);}catch(error){said.push(e(error.message));}
   return said.map(text=>`<p>${text}</p>`).join('');
 }

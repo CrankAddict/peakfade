@@ -87,6 +87,14 @@ export function weightEntries(data){
 }
 export const hasImportedMeasurements=data=>data.api_enabled!==false?(data.metric_summary?!!data.metric_summary.has_imports:(data.daily_metric_values??[]).some(r=>r.source_kind!=='manual'))
   :[...(data.daily_metric_values??[]),...(data.metric_summary?.latest??[])].some(r=>providerShown(data,r));
+// i18n-3-9: the refusals of loading weight history, as loadWellness words its own (wellness.error.*). The Worker and
+// the AI chart bundle this module and reach no catalog, so they come from the data's translator (data.i18n), and
+// without one from this English copy, which test/i18n.test.mjs holds equal to the catalog.
+export const METRIC_LOAD_TEXT=Object.freeze({
+  'wellness.error.reload':'Measurements changed. Reload the view.',
+  'wellness.error.stale':'The selected view changed.',
+  'wellness.error.weightHistory':'Weight history could not be loaded.',
+});
 // Bootstrap carries one bounded weight page. Finish history before adapting it,
 // so an older manual/imported entry is never silently lost from a weight view.
 // 16a: also while the API is off, when Garmin or Intervals.icu is enabled; the later
@@ -94,12 +102,13 @@ export const hasImportedMeasurements=data=>data.api_enabled!==false?(data.metric
 export async function loadMetricWeights(data,api,current=()=>true){
   if(!data.metric_weights_cursor||!data.api_enabled&&!providersEnabled(data))return data;
   const values=[...(data.daily_metric_values??[])],seen=new Set();let cursor=data.metric_weights_cursor;
+  const say=key=>data.i18n?data.i18n.t(key):METRIC_LOAD_TEXT[key];
   while(cursor){
-    if(!current())throw Object.assign(new Error('The selected view changed.'),{stale:true});
-    if(seen.has(cursor))throw new Error('Weight history could not be loaded.');seen.add(cursor);
+    if(!current())throw Object.assign(new Error(say('wellness.error.stale')),{stale:true});
+    if(seen.has(cursor))throw new Error(say('wellness.error.weightHistory'));seen.add(cursor);
     const page=await api('measurements?cursor='+encodeURIComponent(cursor),'GET',undefined,{valid:current});
-    if(!current())throw Object.assign(new Error('The selected view changed.'),{stale:true});
-    if(page.metric_version!==data.metric_version||data.view_context&&['id','link_version','subject_revision','role','shared_name','coach_rename','picker_code'].some(k=>page.view_context?.[k]!==data.view_context[k]))throw new Error('Measurements changed. Reload the view.');
+    if(!current())throw Object.assign(new Error(say('wellness.error.stale')),{stale:true});
+    if(page.metric_version!==data.metric_version||data.view_context&&['id','link_version','subject_revision','role','shared_name','coach_rename','picker_code'].some(k=>page.view_context?.[k]!==data.view_context[k]))throw new Error(say('wellness.error.reload'));
     values.push(...page.daily_metric_values.filter(r=>data.api_enabled||providerShown(data,r)));cursor=page.metric_weights_cursor;
   }
   return {...data,daily_metric_values:values,metric_weights_cursor:null};

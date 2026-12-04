@@ -10,6 +10,8 @@
 // i18n-3-7: the Plan tab page, the phase texts, the "Add your own medication" dialog and the amount question.
 // i18n-3-8: Settings > Reminders, Connections and Coaching, the demo account's note, the Support panel, and the
 // coach mode bar with its role line and data selector.
+// i18n-3-9: the Support page, Facts and sources, first-run setup and page titles, the AI connection approval page,
+// and the load, offline and signed-out states with their refusals.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -25,14 +27,21 @@ import { profileSettings, renderAllLogs, renderMonthPicker, renderVials, renderW
 import { REFERENCE } from '../public/lib/reference.js';
 import { settingsLayoutFixture } from '../scripts/settings-layout-fixtures.mjs';
 import { catalogProblems, leftoverEnglish, pluralForms, pseudoCatalog, pseudoText, usageProblems } from './i18n-check.mjs';
-import { codePages, connectionCounts, convertedPages, convertedPages2, convertedPages3, convertedPages4, convertedPages5, convertedPages6, convertedPages7, convertedPages8, dataTexts, historyTexts, mixedPages, reminderData, reportTexts, runtimeTexts, runtimeTexts3, runtimeTexts4, runtimeTexts5, runtimeTexts6, runtimeTexts7, runtimeTexts8, settingsTexts, typedTexts, zoneNames } from './i18n-pages.mjs';
+import { codePages, connectionCounts, convertedPages, convertedPages2, convertedPages3, convertedPages4, convertedPages5, convertedPages6, convertedPages7, convertedPages8, convertedPages9, dataTexts, DETAILS9, historyTexts, mixedPages, part9Texts, reminderData, reportTexts, runtimeTexts, runtimeTexts3, runtimeTexts4, runtimeTexts5, runtimeTexts6, runtimeTexts7, runtimeTexts8, runtimeTexts9, settingsTexts, typedTexts, zoneNames } from './i18n-pages.mjs';
+import { SUPPORT_FAILED, SUPPORT_NOTE, SUPPORT_PROBLEMS, SUPPORT_TOPICS, SUPPORT_WAIT, appDetailsText } from '../public/lib/support.js';
+import { detailsText, renderSupport } from '../public/lib/support-ui.js';
+import { CHECKED, DELETED_DATA, WEIGHT_FACT_KEYS, WEIGHT_FACTS, checkedText, renderSources } from '../public/lib/sources.js';
+import { BRAND_TEXT, pageTitle } from '../public/lib/brand.js';
+import { APPROVAL_TEXT, DATA_LEAVES, UNVERIFIED_TAG, WHOSE_DATA_LEAVES, consentDocument, renderConsent } from '../public/lib/oauth-consent.js';
+import { METRIC_LOAD_TEXT } from '../public/lib/daily-metrics.js';
+import { COLD_OFFLINE, SIGNED_OUT } from '../public/lib/session.js';
 import { PREVIEW_DAYS, REMINDER_UNCONFIRMED, renderReminders } from '../public/lib/reminders-ui.js';
 import { PUSH_DEVICE_LABELS } from '../public/lib/reminders.js';
 import { MAIN_SOURCE_TEXT, SOURCE_RULE_TEXT } from '../public/lib/metric-ui.js';
 import { PEOPLE_HELP, PEOPLE_LABEL } from '../public/lib/api-keys-ui.js';
 import { PLANNING_HELP, renderCoachSettings } from '../public/lib/coach-ui.js';
 import { QUESTION, readAmount } from '../public/lib/amount-field.js';
-import { GARMIN_COUNTS, GARMIN_TEXT, renderGarminSettings } from '../public/lib/garmin-ui.js';
+import { GARMIN_COUNTS, GARMIN_LEAVES, GARMIN_TEXT, renderGarminSettings } from '../public/lib/garmin-ui.js';
 import { LEVEL_TEXT } from '../public/lib/chart.js';
 import { ENTRY_TEXT } from '../public/lib/entry-time.js';
 import { SIGNAL_HELP, SOURCE_HINT_TEXT } from '../public/lib/metric-ui.js';
@@ -221,7 +230,10 @@ const REPORTED=reportTexts(),REPORT_PAGES=['Report','Report, heavy data','Report
 // i18n-3-8: the Settings pages also show the partner's name, the MCP address, the tz database's place names, the
 // server's codes of key events and the word DELETE (i18n-pages settingsTexts).
 const SETTINGS8=settingsTexts(),SETTINGS_PAGES=['Reminders','Garmin','Intervals.icu','Measurements and sources','Keys and AI connections','Coaching','Invitations','Coach mode bar','Demo account and Support','Settings tabs'];
-const leftArea=(html,name='')=>leftoverEnglish(html,[...DATA,...SYMBOLS,...TYPED,...(name==='Your data'?['DELETE']:[]),...(HISTORY_PAGES.includes(name)?HISTORY:[]),...(ZONE_PAGES.includes(name)?ZONES:[]),...(REPORT_PAGES.includes(name)?REPORTED:[]),...(SETTINGS_PAGES.includes(name)?SETTINGS8:[])]);
+// i18n-3-9: the Support page, Facts and sources and Keys also show the browser and system names of the app details, the
+// citations' names and the MCP address (i18n-pages part9Texts).
+const PART9=part9Texts(),PART9_PAGES=['Support page','Facts and sources','Keys, unverified connections','Run time 9'];
+const leftArea=(html,name='')=>leftoverEnglish(html,[...DATA,...SYMBOLS,...TYPED,...(name==='Your data'?['DELETE']:[]),...(HISTORY_PAGES.includes(name)?HISTORY:[]),...(ZONE_PAGES.includes(name)?ZONES:[]),...(REPORT_PAGES.includes(name)?REPORTED:[]),...(SETTINGS_PAGES.includes(name)?SETTINGS8:[]),...(PART9_PAGES.includes(name)?PART9:[])]);
 
 test('Pseudo-language: the converted areas hold no literal English, and every key is drawn',async()=>{
   const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=new Set();
@@ -246,7 +258,9 @@ test('Pseudo-language: the converted areas hold no literal English, and every ke
   // with the question and the dialog's button at run time.
   // i18n-3-8: also Settings > Reminders, Connections and Coaching with the incoming invitations, the demo account's
   // note, the Support panel and the coach mode bar, with the Settings controls' words at run time.
-  for(const [name,html] of Object.entries({...convertedPages(recording),...convertedPages2(recording),...convertedPages3(recording),...convertedPages4(recording),...convertedPages5(recording),...convertedPages6(recording),...convertedPages7(recording),...convertedPages8(recording),'Run time':await runtimeTexts(recording),'Run time 3':await runtimeTexts3(recording),'Run time 4':await runtimeTexts4(recording),'Run time 5':await runtimeTexts5(recording),'Run time 6':await runtimeTexts6(recording),'Run time 7':await runtimeTexts7(recording),'Run time 8':await runtimeTexts8(recording)})) {
+  // i18n-3-9: also the Support page, Facts and sources, first-run setup, the page titles, the AI connection approval
+  // page, Keys' unverified connections and the load and offline states, with their refusals at run time.
+  for(const [name,html] of Object.entries({...convertedPages(recording),...convertedPages2(recording),...convertedPages3(recording),...convertedPages4(recording),...convertedPages5(recording),...convertedPages6(recording),...convertedPages7(recording),...convertedPages8(recording),...convertedPages9(recording),'Run time':await runtimeTexts(recording),'Run time 3':await runtimeTexts3(recording),'Run time 4':await runtimeTexts4(recording),'Run time 5':await runtimeTexts5(recording),'Run time 6':await runtimeTexts6(recording),'Run time 7':await runtimeTexts7(recording),'Run time 8':await runtimeTexts8(recording),'Run time 9':await runtimeTexts9(recording)})) {
     assert.deepEqual(leftArea(html,name),[],name);
     assert.doesNotMatch(html,/\{[a-z][A-Za-z]*\}|undefined|\[object|NaN/,name+': every placeholder is filled');
     assert.ok(html.includes('ō'),name+' is drawn from the catalog');
@@ -336,7 +350,9 @@ test('59a: "1 cycle", and the two sentences of logs.js and phases.js choose thei
   assert.equal(english.tn('overview.phases.pattern',3,{name:'nausea',day:3,hits:2}),dayPatternText('nausea',3,2,3));
   // The English copies kept beside modules that reach no catalog equal the catalog: Garmin's texts, the
   // level graph's and the date and time fields'.
-  for(const [key,text] of Object.entries({...GARMIN_TEXT,...LEVEL_TEXT,...ENTRY_TEXT}))assert.equal(text,EN[key],key);
+  // i18n-3-9: also the page titles' (brand.js), the AI connection approval page's (oauth-consent.js) and weight
+  // history's refusals (daily-metrics.js).
+  for(const [key,text] of Object.entries({...GARMIN_TEXT,...LEVEL_TEXT,...ENTRY_TEXT,...BRAND_TEXT,...APPROVAL_TEXT,...METRIC_LOAD_TEXT}))assert.equal(text,EN[key],key);
 });
 test('i18n-3-2 controls: a removed key, literals put back and pages without their translator are found',()=>{
   const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=convertedPages2(pseudo);
@@ -516,11 +532,55 @@ test('i18n-3-8 controls: literals put back, removed keys, data elsewhere, dates 
   for(const [kind,label] of Object.entries(PUSH_DEVICE_LABELS))assert.equal(english.t(`settings.reminders.kind.${kind}`),label,kind);
   assert.equal(english.t('settings.reminders.none',{days:PREVIEW_DAYS}),'No dose is planned in the next 60 days.');
 });
+test('i18n-3-9 controls: literals put back, removed keys, dates in British English, the parts still English, pages without their translator and the English copies are found',async()=>{
+  const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=convertedPages9(pseudo);
+  const put=(page,key,literal)=>{const text=pseudo.th(key);assert.ok(drawn[page].includes(text),key);return leftArea(drawn[page].replace(text,literal),page);};
+  assert.deepEqual(put('Support page','settings.support.about','What is it about?'),['What','is','it','about']);
+  assert.deepEqual(put('Support page','settings.support.topic.bug','Bug report'),['Bug','report']);
+  assert.deepEqual(put('Facts and sources','sources.values.title','Medicine values'),['Medicine','values']);
+  assert.deepEqual(put('Facts and sources','sources.weight.bmi.title','BMI'),['BMI']);
+  assert.deepEqual(put('First-run setup','shell.setup.skip','Skip for now'),['Skip','for','now']);
+  assert.deepEqual(put('Page titles','shell.title.setup','Set up'),['Set','up']);
+  assert.deepEqual(put('AI connection approval page','settings.approval.notRequested','Not requested.'),['Not','requested']);
+  assert.deepEqual(put('AI connection approval page','settings.keys.leaves','What leaves Peakfade'),['What','leaves']);
+  assert.deepEqual(put('Keys, unverified connections','settings.keys.unverified','Unverified'),['Unverified']);
+  assert.deepEqual(put('Load and offline states','shell.session.loadTitle','Could not load data'),['Could','not','load','data']);
+  // A removed key shows English: a sentence with its link, one with a value, a label with its unit, the approval page and at run time.
+  const without=key=>{const {[key]:gone,...missing}=pseudoCatalog();assert.ok(gone,key);return createTranslator('xx',missing,LOCALE);};
+  assert.ok(leftArea(convertedPages9(without('settings.support.preferEmail'))['Support page'],'Support page').includes('Prefer'));
+  assert.ok(leftArea(convertedPages9(without('sources.wellness.together'))['Facts and sources'],'Facts and sources').includes('Logbook'));
+  assert.ok(leftArea(convertedPages9(without('shell.setup.heightIn'))['First-run setup'],'First-run setup').includes('Height'));
+  assert.ok(leftArea(convertedPages9(without('settings.approval.returnTo'))['AI connection approval page'],'AI connection approval page').includes('Return'));
+  assert.ok(leftArea(await runtimeTexts9(without('settings.support.problem.short')),'Run time 9').includes('Write'));
+  assert.ok(leftArea(await runtimeTexts9(without('shell.session.connectToCheck')),'Run time 9').includes('Connect'));
+  assert.ok(leftArea(await runtimeTexts9(without('wellness.error.weightHistory')),'Run time 9').includes('Weight'),'daily-metrics.js with a translator');
+  // With a British locale the checked dates are English; the citations' names are allowed on their pages alone.
+  assert.ok(leftArea(convertedPages9(createTranslator('xx',pseudoCatalog(),'en-GB'))['Facts and sources'],'Facts and sources').includes('Nov'));
+  assert.ok(leftArea(drawn['Facts and sources'],'Weight').includes('DailyMed'));
+  // What stays English is on the page before its cut-out: DELETED_DATA (as decided), the Garmin data-sharing consent of
+  // the approval page (round 4), and the server's message on the approval page's error page.
+  assert.ok(renderSources({...oralFixture(),i18n:pseudo}).includes(`<p>${DELETED_DATA}</p>`));
+  assert.ok(renderConsent({client_label:'Κλωντ',client_host:'κ',redirect_host:'κ',scopes:['peakfade:read'],garmin:true,i18n:pseudo}).includes(GARMIN_LEAVES));
+  assert.match(renderConsent({error:'The request is invalid, expired or unavailable. No access was granted.',i18n:pseudo}),/<p role="alert">The request is invalid/);
+  for(const [name,html] of Object.entries({...convertedPages9(),'Run time 9':await runtimeTexts9()}))assert.ok(leftArea(html,name).length>0,name);
+  // The English that support.js, sources.js, oauth-consent.js and session.js keep for the server, the emails and other code equals the catalog's.
+  for(const [code,label] of Object.entries(SUPPORT_TOPICS))assert.equal(english.t(`settings.support.topic.${code}`),label,code);
+  for(const [code,text] of Object.entries(SUPPORT_PROBLEMS))assert.equal(english.t(`settings.support.problem.${code}`),text,code);
+  assert.deepEqual([SUPPORT_FAILED,SUPPORT_WAIT,SUPPORT_NOTE],['settings.support.failed','settings.support.wait','settings.support.note'].map(key=>english.t(key)));
+  for(const d of DETAILS9)assert.equal(detailsText(d,english),appDetailsText(d));
+  for(const [key,fact] of Object.entries(WEIGHT_FACTS)){const [title,text,on]=WEIGHT_FACT_KEYS[key];assert.deepEqual([english.t(title),english.t(text),checkedText(on)],[fact.title,fact.text,fact.checked??CHECKED],key);}
+  assert.equal(checkedText(),CHECKED);
+  assert.deepEqual([DATA_LEAVES,WHOSE_DATA_LEAVES,UNVERIFIED_TAG],[english.t('settings.keys.dataLeaves'),english.t('settings.keys.whoseDataLeaves'),` <span class="pill">${english.th('settings.keys.unverified')}</span>`]);
+  assert.deepEqual([SIGNED_OUT,COLD_OFFLINE],[english.t('shell.session.signedOut'),english.t('shell.session.coldOffline')]);
+  assert.equal(pageTitle('Ψ','setup'),pageTitle('Ψ','setup',english));assert.equal(consentDocument({}),consentDocument({i18n:english}));
+  assert.equal(renderSupport('α@δ'),renderSupport('α@δ',undefined,{i18n:english}));
+});
 test('English is the default everywhere, byte for byte, and the tab pairs keep their shape',async()=>{
   const named=pages(english),bare=pages(undefined);
   for(const name of Object.keys(named))assert.equal(bare[name],named[name],name);
-  const converted={...convertedPages(english),...convertedPages2(english),...convertedPages3(english),...convertedPages4(english),...convertedPages5(english),...convertedPages6(english),...convertedPages7(english),...convertedPages8(english)},plain={...convertedPages(undefined),...convertedPages2(undefined),...convertedPages3(undefined),...convertedPages4(undefined),...convertedPages5(undefined),...convertedPages6(undefined),...convertedPages7(undefined),...convertedPages8(undefined)};
+  const converted={...convertedPages(english),...convertedPages2(english),...convertedPages3(english),...convertedPages4(english),...convertedPages5(english),...convertedPages6(english),...convertedPages7(english),...convertedPages8(english),...convertedPages9(english)},plain={...convertedPages(undefined),...convertedPages2(undefined),...convertedPages3(undefined),...convertedPages4(undefined),...convertedPages5(undefined),...convertedPages6(undefined),...convertedPages7(undefined),...convertedPages8(undefined),...convertedPages9(undefined)};
   for(const name of Object.keys(converted))assert.equal(plain[name],converted[name],name);
+  assert.equal(await runtimeTexts9(),await runtimeTexts9(english));
   assert.equal(await runtimeTexts8(),await runtimeTexts8(english));
   assert.equal(await runtimeTexts7(),await runtimeTexts7(english));
   assert.equal(await runtimeTexts(),await runtimeTexts(english));
@@ -533,8 +593,9 @@ test('English is the default everywhere, byte for byte, and the tab pairs keep t
   assert.equal(weightRecency({occurred_at:'2026-11-29T08:00:00.000Z',kg:80,timezone:'UTC'},'UTC',NOW),'2 days ago');
 });
 test('The shell caches and preloads every catalog file under the new version',()=>{
+  // i18n-3-9: 19 files, with sources.js (Facts and sources).
   const files=listJs('../public/lib/i18n/').map(name=>'/lib/i18n/'+name),html=read('../public/index.html');
-  assert.equal(files.length,18);assert.equal(SHELL_PATHS.filter(path=>path.startsWith('/lib/i18n/')).length,18);
+  assert.equal(files.length,19);assert.equal(SHELL_PATHS.filter(path=>path.startsWith('/lib/i18n/')).length,19);
   for(const path of files){assert.ok(SHELL_PATHS.includes(path),path);assert.ok(html.includes(`<link rel="modulepreload" href="${path}">`),path);assert.ok(existsSync(at('../public'+path)));}
   // Test-only: the pseudo-language is not shipped.
   for(const path of files)assert.doesNotMatch(read('../public'+path),/pseudo/i,path);

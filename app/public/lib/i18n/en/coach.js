@@ -3,11 +3,14 @@
 // A coach's name, label and code, and the names app.js gives the views it switches between, are values.
 // i18n-3-8: also the coach mode bar, its role line and the data selector (view-mode.js), and the incoming
 // invitations of the selector, Settings and the Invitations page (coach-ui.js).
+// i18n-3-9: also the shared view's two refusals (coach-context.js).
 export const COACH=Object.freeze({
   'coach.banner.back':'Back to my data',
   'coach.banner.label':'Whose data you are viewing',
   'coach.banner.shared':'Shared as {name} · {role}',
   'coach.banner.viewing':'Viewing {name}',
+  'coach.context.noAccess':'Access is no longer available',
+  'coach.context.notAvailable':'This action is not available while viewing shared data.',
   'coach.cover.checking':'Checking access…',
   'coach.cover.covered':'Shared view covered',
   'coach.cover.label':'Shared view access check',

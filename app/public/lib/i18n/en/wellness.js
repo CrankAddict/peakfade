@@ -1,6 +1,7 @@
 // Body status, the body values and Garmin's cycle day (metric-ui.js, garmin-ui.js): on Overview and
 // in the day view. Status words are labels of codes. garmin-ui.js keeps an English copy of its texts
 // (GARMIN_TEXT), because the Worker bundles it; test/i18n.test.mjs holds the two equal.
+// i18n-3-9: also the refusals of loading weight history (daily-metrics.js, with its English copy METRIC_LOAD_TEXT).
 export const WELLNESS=Object.freeze({
   'wellness.above':'{amount} above',
   'wellness.below':'{amount} below',
@@ -46,6 +47,7 @@ export const WELLNESS=Object.freeze({
   'wellness.error.sleepMax':'Sleep cannot be more than 24 hours.',
   'wellness.error.sleepWhole':'Enter whole hours from 0 to 24 and minutes from 0 to 59.',
   'wellness.error.stale':'The selected view changed.',
+  'wellness.error.weightHistory':'Weight history could not be loaded.',
   'wellness.error.wholeBeats':'Enter whole beats per minute.',
   'wellness.form.chooseType':'Choose type',
   'wellness.form.dateFixed':'To change the date, delete this value and add it again.',

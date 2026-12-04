@@ -1,8 +1,14 @@
 import { amountWithUnit, keepMg, escapeHTML as e } from './chart.js';
+import { dateFormat } from './time.js';
 import { WATCH, WATCH_SETTLING, DEFAULT_TIPS } from './phases.js';
-import { SIGNAL_HELP } from './metric-ui.js';
 import { i18nOf, phaseLabel, routeLabel } from './i18n/labels.js';
 
+// i18n-3-9: the Facts and sources page says its words through the catalog (sources.*), in the translator the
+// data carries; without one it is English. The checked dates follow settings.locale. Data, not catalog text: the
+// medical texts of phases.js (Watch lists, the settling line, the tips), the citations' names and sections, the
+// medicines' names, sources and warnings, and DELETED_DATA (as decided). CHECKED, DELETED_DATA, REFERENCES and
+// WEIGHT_FACTS keep their English exports for the code and the website build that use them; test/i18n.test.mjs
+// holds WEIGHT_FACTS and the checked dates equal to the catalog.
 export const CHECKED = 'Checked 11 Nov 2026';
 export const DELETED_DATA = "Deleting an entry removes it straight away. When you delete a single item, what it contained can stay in your own change history for up to 30 days, visible only to you; after that only a note that it was deleted remains. Delete all entries removes your entries and that history straight away. Delete account removes your account data, including that history, straight away. Cloudflare also keeps a recovery history of the database (D1 Time Travel) for up to 30 days, so deleted data can remain there until it expires. Copies you have downloaded or that another service has received cannot be recalled.";
 // Fact mappings supplied by Daniel and Coach after their source audit.
@@ -41,12 +47,33 @@ export const WATCH_SOURCES = {
 export const TIP_SOURCES = [[['sick','']],[['constipation','']],[['vomiting','']],[['nutrition','']],
   [['wegovyEU','4.4'],['zepboundUS','17'],['constipation','']]];
 const link=([key,section])=>{const ref=REFERENCES[key];return `<a href="${e(ref.url)}" target="_blank" rel="noopener noreferrer">${e(ref.name)}${section?` ${e(section)}`:''}</a>`;};
-const citations=(refs,checked=CHECKED)=>`${refs.length?`<ul class="source-links">${refs.map(ref=>`<li>${link(ref)}</li>`).join('')}</ul>`:''}<p class="fine">${checked}</p>`;
-const fact=(title,text,refs,checked)=>`<article class="source-fact"><h3>${e(keepMg(title))}</h3><p>${e(text)}</p>${citations(refs,checked)}</article>`;
+// The day each fact was checked; CHECKED and WEIGHT_FACTS say the same days in English.
+const CHECKED_ON='2026-11-11';
+export const checkedText=(on=CHECKED_ON,{t}=i18nOf(),locale)=>t('sources.checked',{date:dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:'UTC'},locale).format(new Date(on+'T12:00:00Z'))});
 const medicineName=(data,id)=>data.substances.find(s=>s.id===id)?.name??id;
 function ownTexts(data,key) {
-  return (data.phase_text_overrides??[]).filter(o=>o[key]).map(o=>`<article class="source-fact"><h3>${e(keepMg(medicineName(data,o.substance_key)))} · ${e(phaseLabel(o.phase,i18nOf(data)))}</h3><p class="fine">${data.view_context?'Saved text':'Your text'}</p>${o[key].split('\n').map(line=>`<p>${e(keepMg(line))}</p>`).join('')}</article>`).join('');
+  return (data.phase_text_overrides??[]).filter(o=>o[key]).map(o=>`<article class="source-fact"><h3>${e(keepMg(medicineName(data,o.substance_key)))} · ${e(phaseLabel(o.phase,i18nOf(data)))}</h3><p class="fine">${i18nOf(data).th(data.view_context?'medicines.phaseTexts.saved':'overview.phases.yourText')}</p>${o[key].split('\n').map(line=>`<p>${e(keepMg(line))}</p>`).join('')}</article>`).join('');
 }
+// The medicine values' facts: title and text keys, citations and the day checked.
+const VALUE_FACTS=Object.freeze([
+  ['sources.values.semaglutide.halfLife.title','sources.values.semaglutide.halfLife.text',[['wegovyEU','5.2']]],
+  ['sources.values.semaglutide.peak.title','sources.values.semaglutide.peak.text',[['ozempicUS','12.3']]],
+  ['sources.values.semaglutide.bioavailability.title','sources.values.semaglutide.bioavailability.text',[['wegovyEU','5.2']]],
+  ['sources.values.tirzepatide.halfLife.title','sources.values.tirzepatide.halfLife.text',[['mounjaroEU','5.2'],['zepboundUS','12.3']]],
+  ['sources.values.tirzepatide.peak.title','sources.values.tirzepatide.peak.text',[['mounjaroEU','5.2'],['zepboundUS','12.3']]],
+  ['sources.values.tirzepatide.bioavailability.title','sources.values.tirzepatide.bioavailability.text',[['mounjaroEU','5.2'],['zepboundUS','12.3']]],
+  ['sources.values.retatrutide.halfLife.title','sources.values.retatrutide.halfLife.text',[['urva','']]],
+  ['sources.values.retatrutide.assumed.title','sources.values.retatrutide.assumed.text',[]],
+]);
+// Your data's facts, after the account line. The text of Deleted data is DELETED_DATA (null here).
+const DATA_FACTS=Object.freeze([
+  ['sources.data.checkIns.title','sources.data.checkIns.text',[],'2026-11-13'],
+  ['sources.data.stored.title','sources.data.stored.text',[['cloudflareD1','']]],
+  ['sources.data.deleted.title',null,[['cloudflareTimeTravel','']],'2026-11-12'],
+  ['sources.data.email.title','sources.data.email.text',[],'2026-11-16'],
+  ['sources.data.support.title','sources.data.support.text',[],'2026-11-13'],
+  ['sources.data.reminders.title','sources.data.reminders.text',[],'2026-11-15'],
+]);
 export function sourceTarget(hash) {
   const group=hash.split('/')[1];
   return ['medicine-values','side-effects',...Object.keys(WATCH).map(id=>`side-effects-${id}`),'tips','phases','wellness','weight-and-bmi','your-data',...Object.keys(WEIGHT_FACTS)].includes(group)?`source-${group}`:'source-top';
@@ -67,6 +94,18 @@ export const WEIGHT_FACTS = {
   'weight-bmi':{title:'BMI',text:'Weight in kg divided by height in metres squared. Current BMI uses the latest weight entry and start BMI uses the start weight; change is current minus start, before rounding. The same saved height is used for both. These WHO definitions apply to adults only: overweight is a BMI of 25 or more and obesity is 30 or more. Children need age-specific references.',refs:[['whoBMI','']]},
   'weight-goal':{title:'Goal difference',text:'Latest weight minus your saved goal weight, converted to your display unit. At or below the goal, the difference is zero and the page says Goal reached. Clearing the goal removes the goal display.'},
 };
+// The page's words for WEIGHT_FACTS: title and text keys, and the day checked when it is not CHECKED's.
+export const WEIGHT_FACT_KEYS = Object.freeze({
+  'weight-same-day':['sources.weight.sameDay.title','sources.weight.sameDay.text','2026-11-13'],
+  'weight-since-first':['sources.weight.sinceStart.title','sources.weight.sinceStart.text'],
+  'weight-four-weeks':['sources.weight.fourWeeks.title','sources.weight.fourWeeks.text'],
+  'weight-percent':['sources.weight.percent.title','sources.weight.percent.text'],
+  'weight-weekly':['sources.weight.weekly.title','sources.weight.weekly.text'],
+  'weight-average-7d':['sources.weight.average7d.title','sources.weight.average7d.text','2026-11-21'],
+  'weight-trend-28d':['sources.weight.trend28d.title','sources.weight.trend28d.text','2026-11-21'],
+  'weight-bmi':['sources.weight.bmi.title','sources.weight.bmi.text'],
+  'weight-goal':['sources.weight.goal.title','sources.weight.goal.text'],
+});
 // 166a: with a unit, the number keeps the value size and the unit follows in
 // smaller type; the two never split. The name says the spoken unit ("kg per week" for "kg/week").
 export function weightFactLink(key,text,label,unit='',spoken=unit,{th}=i18nOf()) {
@@ -74,25 +113,21 @@ export function weightFactLink(key,text,label,unit='',spoken=unit,{th}=i18nOf())
   return `<a class="weight-result" href="#sources/${key}" aria-label="${th('logbook.weight.factLink',{},{label,value:unit?`${text} ${spoken}`:text})}">${shown}</a>`;
 }
 export function renderSources(data) {
-  return `<header class="page-heading"><h1 id="source-top" tabindex="-1">Facts and sources</h1></header>
-    <section class="panel sources-purpose"><h2>What Peakfade does</h2><p>Peakfade is a precise record of your treatment and how your body responds: doses, plans, supplies, weight, side effects and how you feel. For medicines with published values, Peakfade draws the expected level curve from your own entries, using the half-life, time to peak and bioavailability from the product label or published studies, with every source linked. Your data stays yours: download it any time, share it with a coach, or connect your own AI.</p><p>Peakfade records, calculates and shows. It doesn't prescribe: doses and timing are decided by you and your prescriber.</p></section>
-    <section class="panel sources-group"><h2 id="source-medicine-values" tabindex="-1">Medicine values</h2><p class="fine">These are default model values. ${data.view_context?'Saved overrides':'Your saved overrides'} remain in Settings.</p>
-    ${fact('Semaglutide · half-life','About one week; the model uses 168 hours.',[['wegovyEU','5.2']])}
-    ${fact('Semaglutide · time to peak','Reported peak 1–3 days; the model uses 48 hours.',[['ozempicUS','12.3']])}
-    ${fact('Semaglutide · bioavailability','89%.',[['wegovyEU','5.2']])}
-    ${fact('Tirzepatide · half-life','About 5 days in the EU information and 5–6 days in overweight or obesity in the US information. The model uses 132 hours (5.5 days).',[['mounjaroEU','5.2'],['zepboundUS','12.3']])}
-    ${fact('Tirzepatide · time to peak','Reported peak 8–72 hours, with a median of 24 hours; the model uses 24 hours.',[['mounjaroEU','5.2'],['zepboundUS','12.3']])}
-    ${fact('Tirzepatide · bioavailability','80%.',[['mounjaroEU','5.2'],['zepboundUS','12.3']])}
-    ${fact('Retatrutide · half-life','Approximately 6 days; the model uses 144 hours.',[['urva','']])}
-    <article class="source-fact"><h3>Retatrutide · time to peak and bioavailability</h3><p>Investigational. Peak 24 h and bioavailability 100% are unverified assumptions.</p><p class="fine">${CHECKED}</p></article>
-    ${data.substances.filter(s=>!s.custom&&s.route==='By mouth').map(s=>`<article class="source-fact"><h3>${e(keepMg(s.name))} · ${e(routeLabel('By mouth',i18nOf(data)))}</h3><p>Default half-life ${s.defaults?.halfLife??s.halfLife} h · time to peak ${s.defaults?.tmax??s.tmax} h · bioavailability ${100*(s.defaults?.F??s.F)}%.</p><p>${e(keepMg(s.source))}</p>${citations((s.id==='semaglutide-oral'?['wegovyTabletsUS','rybelsusUS']:s.id==='semaglutide-oral-3-7-14'?['rybelsusUS']:['foundayoUS']).map(key=>[key,'12.3']),'Checked 12 Nov 2026')}<p>${e(s.warning)}</p></article>`).join('')}
-    <article class="source-fact"><h3>Related product information</h3>${citations([['mounjaroUS','']])}</article></section>
-    <section class="panel sources-group"><h2 id="source-side-effects" tabindex="-1">Side effects</h2><p class="fine">Default Watch text applies to the substance, including every brand and generic name.</p>
-    ${Object.entries(WATCH).map(([id,text])=>`<div id="source-side-effects-${id}" tabindex="-1">${fact(medicineName(data,id),text,WATCH_SOURCES[id],id==='retatrutide'?'Checked 12 Nov 2026':CHECKED)}</div>`).join('')}
-    ${fact('Starting the medicine or increasing the dose',WATCH_SETTLING,WATCH_SOURCES.settling)}${ownTexts(data,'watch_text')}</section>
-    <section class="panel sources-group"><h2 id="source-tips" tabindex="-1">Tips</h2><p class="fine">The same five default tips apply to semaglutide, tirzepatide and retatrutide. Overview shows a tip only when it fits a side effect you logged in the last 2 days, or when you or your coach saved one for that phase.</p>${DEFAULT_TIPS.map((tip,i)=>fact(`Tip ${i+1}`,tip.text,TIP_SOURCES[i])).join('')}${ownTexts(data,'tip_text')}</section>
-    <section class="panel sources-group"><h2 id="source-phases" tabindex="-1">Phases</h2><p>Calculated by Peakfade from the curve</p><p>The phase and Now times describe the estimated curve, not how you feel.</p><p class="fine">${CHECKED}</p>${ownTexts(data,'now_text')}</section>
-    <section class="panel sources-group"><h2 id="source-wellness" tabindex="-1">Wellness</h2><p>Logbook &gt; Wellness brings together check-ins, weight, resting heart rate, HRV and sleep. You can also check in on Overview. Side effects stay with Doses.</p><p>Weight, resting heart rate, HRV and sleep can be entered by hand or come from Garmin or Intervals.icu. <a href="https://peakfade.com/#devices" target="_blank" rel="noreferrer">See which devices work</a>.</p><p>${e(SIGNAL_HELP)}</p></section>
-    <section class="panel sources-group"><h2 id="source-weight-and-bmi" tabindex="-1">Weight and BMI</h2><p class="fine">Calculated by Peakfade from ${data.view_context?'the recorded':'your'} entries. Results are rounded only for display.</p>${Object.entries(WEIGHT_FACTS).map(([key,f])=>`<div id="source-${key}" tabindex="-1">${fact(f.title,f.text,f.refs??[],f.checked)}</div>`).join('')}</section>
-    <section class="panel sources-group"><h2 id="source-your-data" tabindex="-1">Your data</h2><p>Accounts are deleted after 2 years without use, with warning emails 30 and 7 days before deletion.</p>${fact('Check-ins','Feel, Hunger, Cravings and Readiness are your own ratings. Recap counts each distinct answer on each calendar day in the Settings time zone. Different answers on one day each count, so counts can overlap. Missing answers are not the same as None. Tap a day for its exact entries.',[],'Checked 13 Nov 2026')}${fact('Where your data is stored',"Your data is stored in the EU. Peakfade's database runs in Cloudflare's EU jurisdiction. The app reaches you through the Cloudflare data centre nearest to you, which can be outside the EU depending on where you are.",[['cloudflareD1','']])}${fact('Deleted data',DELETED_DATA,[['cloudflareTimeTravel','']],'Checked 12 Nov 2026')}${fact('Your email address',`Your sign-in email receives invitations, support replies and reminders you choose. Change it in Settings after confirming the new address. The old address and any confirmed backup receive a seven-day undo link. A confirmed backup can also sign you in; Support cannot restore accounts. Codes and account notices use SMTP2GO.`,[],'Checked 16 Nov 2026')}${fact('Support messages',"Your support messages are saved in Peakfade's database in the EU and sent by email through SMTP2GO to Peakfade's support inbox, with a copy to your sign-in email after the support email is accepted. Deleting your account removes the database copies; emails already sent remain in the support inbox and your own inbox.",[],'Checked 13 Nov 2026')}${fact('Reminders and notifications',"Peakfade stores your preferences, a push subscription for each enabled device and a sent log kept for 90 days. Minimal duplicate-prevention keys and supply first-use markers remain until you delete all entries or your account. Push messages pass through your browser maker's push service. Emails go through SMTP2GO and always use neutral text. Push can show full details only if you switch that on. Exports include preferences, never push endpoints or keys. Sign out removes this device's subscription; Delete all entries and account deletion remove all reminder data.",[],'Checked 15 Nov 2026')}</section>`;
+  const i18n=i18nOf(data),{t,th}=i18n,locale=data.settings?.locale;
+  const citations=(refs,on)=>`${refs.length?`<ul class="source-links">${refs.map(ref=>`<li>${link(ref)}</li>`).join('')}</ul>`:''}<p class="fine">${e(checkedText(on,i18n,locale))}</p>`;
+  const fact=(title,text,refs,on)=>`<article class="source-fact"><h3>${e(keepMg(title))}</h3><p>${e(text)}</p>${citations(refs,on)}</article>`;
+  return `<header class="page-heading"><h1 id="source-top" tabindex="-1">${th('sources.title')}</h1></header>
+    <section class="panel sources-purpose"><h2>${th('sources.purpose.title')}</h2><p>${th('sources.purpose.record')}</p><p>${th('sources.purpose.noPrescribe')}</p></section>
+    <section class="panel sources-group"><h2 id="source-medicine-values" tabindex="-1">${th('sources.values.title')}</h2><p class="fine">${th(data.view_context?'sources.values.noteCoach':'sources.values.note')}</p>
+    ${VALUE_FACTS.map(([title,text,refs])=>fact(t(title),t(text),refs)).join('\n    ')}
+    ${data.substances.filter(s=>!s.custom&&s.route==='By mouth').map(s=>`<article class="source-fact"><h3>${e(keepMg(s.name))} · ${e(routeLabel('By mouth',i18n))}</h3><p>${th('sources.values.oral',{},{halfLife:`${s.defaults?.halfLife??s.halfLife}`,peak:`${s.defaults?.tmax??s.tmax}`,percent:`${100*(s.defaults?.F??s.F)}`})}</p><p>${e(keepMg(s.source))}</p>${citations((s.id==='semaglutide-oral'?['wegovyTabletsUS','rybelsusUS']:s.id==='semaglutide-oral-3-7-14'?['rybelsusUS']:['foundayoUS']).map(key=>[key,'12.3']),'2026-11-12')}<p>${e(s.warning)}</p></article>`).join('')}
+    <article class="source-fact"><h3>${th('sources.values.related')}</h3>${citations([['mounjaroUS','']])}</article></section>
+    <section class="panel sources-group"><h2 id="source-side-effects" tabindex="-1">${th('sources.effects.title')}</h2><p class="fine">${th('sources.effects.note')}</p>
+    ${Object.entries(WATCH).map(([id,text])=>`<div id="source-side-effects-${id}" tabindex="-1">${fact(medicineName(data,id),text,WATCH_SOURCES[id],id==='retatrutide'?'2026-11-12':undefined)}</div>`).join('')}
+    ${fact(t('sources.effects.settling'),WATCH_SETTLING,WATCH_SOURCES.settling)}${ownTexts(data,'watch_text')}</section>
+    <section class="panel sources-group"><h2 id="source-tips" tabindex="-1">${th('sources.tips.title')}</h2><p class="fine">${th('sources.tips.note')}</p>${DEFAULT_TIPS.map((tip,i)=>fact(t('sources.tips.tip',{number:i+1}),tip.text,TIP_SOURCES[i])).join('')}${ownTexts(data,'tip_text')}</section>
+    <section class="panel sources-group"><h2 id="source-phases" tabindex="-1">${th('sources.phases.title')}</h2><p>${th('sources.phases.calculated')}</p><p>${th('sources.phases.text')}</p><p class="fine">${e(checkedText(undefined,i18n,locale))}</p>${ownTexts(data,'now_text')}</section>
+    <section class="panel sources-group"><h2 id="source-wellness" tabindex="-1">${th('sources.wellness.title')}</h2><p>${th('sources.wellness.together',{},{separator:'>'})}</p><p>${th('sources.wellness.sources',{link:html=>`<a href="https://peakfade.com/#devices" target="_blank" rel="noreferrer">${html}</a>`})}</p><p>${e(t('wellness.signalHelp'))}</p></section>
+    <section class="panel sources-group"><h2 id="source-weight-and-bmi" tabindex="-1">${th('sources.weight.title')}</h2><p class="fine">${th(data.view_context?'sources.weight.noteCoach':'sources.weight.note')}</p>${Object.entries(WEIGHT_FACTS).map(([key,f])=>`<div id="source-${key}" tabindex="-1">${fact(t(WEIGHT_FACT_KEYS[key][0]),t(WEIGHT_FACT_KEYS[key][1]),f.refs??[],WEIGHT_FACT_KEYS[key][2])}</div>`).join('')}</section>
+    <section class="panel sources-group"><h2 id="source-your-data" tabindex="-1">${th('sources.data.title')}</h2><p>${th('sources.data.inactive')}</p>${DATA_FACTS.map(([title,text,refs,on])=>fact(t(title),text?t(text):DELETED_DATA,refs,on)).join('')}</section>`;
 }

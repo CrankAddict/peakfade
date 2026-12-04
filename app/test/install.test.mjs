@@ -17,7 +17,7 @@ import * as sessionUI from '../public/lib/session.js';
 import * as jabController from '../public/lib/jab-controller.js';
 import * as sourcesUI from '../public/lib/sources.js';
 import {DAY} from '../public/lib/engine.js';
-import {calendarLogsFixture,logsFixture,FIXTURE_NOW} from '../scripts/fixtures.mjs';
+import {calendarLogsFixture,logsFixture,oralFixture,FIXTURE_NOW} from '../scripts/fixtures.mjs';
 const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
 const opts={now:FIXTURE_NOW};
 const empty=()=>({...calendarLogsFixture(),jabs:[],weights:[],side_effects:[],feelings:[],vials:[],plans:[],occurrence_overrides:[]});
@@ -111,7 +111,9 @@ test('Footer keeps the disclaimer and adds open source, AGPL-3.0 licence, source
   assert.equal((html.match(/<footer>/g) || []).length, 1);
   // The licence file comes with the clean public snapshot at launch, not this private source.
   assert.throws(() => read('../LICENSE'), /ENOENT/);
-  assert.match(read('../public/lib/sources.js'), /id="source-your-data"[^]*Your data is stored in the EU\./);
+  // i18n-3-9: Facts and sources says its words through the catalog (sources.data.stored.text); the page draws the sentence under Your data.
+  assert.match(sourcesUI.renderSources(oralFixture()), /id="source-your-data"[^]*Your data is stored in the EU\./);
+  assert.match(read('../public/lib/i18n/en/sources.js'), /'sources\.data\.stored\.text':"Your data is stored in the EU\./);
   for (const rule of ['.footer-links{display:flex;flex-wrap:wrap;row-gap:2px}', '.footer-links>span::before{content:"·";display:inline-block;width:15px;text-align:center}']) assert.ok(read('../public/styles.css').includes(rule), rule);
 });
 

@@ -16,10 +16,19 @@ export const SYSTEMS = Object.freeze(['Android','iOS','Windows','macOS','ChromeO
 export function appDetailsText(d) {
   return `Peakfade ${d.app_version}, ${d.browser}${d.browser_version ? ' '+d.browser_version : ''} on ${d.os}, ${d.screen_width} × ${d.screen_height}, ${d.display_mode}, ${d.theme} theme, time zone ${d.timezone}`;
 }
-export function supportValidation(topic, message) {
-  if (!Object.hasOwn(SUPPORT_TOPICS, topic)) return 'Choose a topic.';
-  if (typeof message !== 'string' || Array.from(message.trim()).length < 10) return 'Write at least 10 characters.';
-  if (Array.from(message.trim()).length > 4000) return 'Keep your message to 4,000 characters.';
-  if (message.includes('\u0000')) return 'Remove the null character from your message.';
+// i18n-3-9: the Worker and the support emails use this module, which reaches no catalog: the topics, the
+// texts above and these refusals stay English here (the server's 400 and the emails), and the Support page
+// says them through the catalog (settings.support.*) by topic and by problem code. test/i18n.test.mjs holds
+// the two equal. SUPPORT_LIMITED is the server's 429 and stays a server text.
+export const SUPPORT_PROBLEMS = Object.freeze({topic:'Choose a topic.',short:'Write at least 10 characters.',long:'Keep your message to 4,000 characters.',null:'Remove the null character from your message.'});
+export function supportProblem(topic, message) {
+  if (!Object.hasOwn(SUPPORT_TOPICS, topic)) return 'topic';
+  if (typeof message !== 'string' || Array.from(message.trim()).length < 10) return 'short';
+  if (Array.from(message.trim()).length > 4000) return 'long';
+  if (message.includes('\u0000')) return 'null';
   return '';
+}
+export function supportValidation(topic, message) {
+  const problem = supportProblem(topic, message);
+  return problem ? SUPPORT_PROBLEMS[problem] : '';
 }
