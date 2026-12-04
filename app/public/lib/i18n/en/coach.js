@@ -9,7 +9,7 @@ export const COACH=Object.freeze({
   'coach.banner.label':'Whose data you are viewing',
   'coach.banner.shared':'Shared as {name} · {role}',
   'coach.banner.viewing':'Viewing {name}',
-  'coach.context.noAccess':'Access is no longer available',
+  'coach.context.noAccess':'Access is no longer available.',
   'coach.context.notAvailable':'This action is not available while viewing shared data.',
   'coach.cover.checking':'Checking access…',
   'coach.cover.covered':'Shared view covered',

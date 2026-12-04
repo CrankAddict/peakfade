@@ -68,8 +68,12 @@ const FIELDS={coach_note:'logbook.history.field.coachNote',name:'logbook.history
   custom_id:'logbook.history.field.medication',medication_id:'logbook.history.field.medication',substance_id:'logbook.history.field.substance',effect_id:'logbook.history.field.sideEffectType',
   first_used_override:'logbook.history.field.firstUsed',position:'logbook.history.field.order'};
 // Stored codes a fact shows by their label: a plan's rule and repeated clock hour, a planned dose's status,
-// and the reminder channel and theme. Another code is shown as it is stored.
+// the reminder channel and theme, the switches (stored 0 or 1) and the time format. Another code is shown
+// as it is stored.
+const SWITCH={0:'logbook.history.value.off',1:'logbook.history.value.on',false:'logbook.history.value.off',true:'logbook.history.value.on'};
 const VALUES={rule:{interval:'logbook.history.value.ruleInterval',weekdays:'logbook.history.value.ruleWeekdays',single:'logbook.history.value.ruleSingle'},
+  enabled:SWITCH,again:SWITCH,full_details:SWITCH,coach_changes:SWITCH,supply_low:SWITCH,manual_override:SWITCH,
+  time_format:{12:'shell.setup.time12',24:'shell.setup.time24'},
   fold:{earlier:'logbook.history.value.foldEarlier',later:'logbook.history.value.foldLater'},
   status:{planned:'logbook.history.value.statusPlanned',skipped:'logbook.history.value.statusSkipped',done:'logbook.history.value.statusDone'},
   channel:{push:'logbook.history.value.channelPush',email:'logbook.history.value.channelEmail',both:'logbook.history.value.channelBoth'},

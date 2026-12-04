@@ -26,8 +26,10 @@ const sha=text=>createHash('sha256').update(text).digest('hex').slice(0,16);
 
 // --- Numbers stay (constraint) ---
 // Every word and number of the sheet outside the graphs and their keys; only "Dots mark doses taken." went with its chart.
+// 66a (i18n-3-10): the sleep line reads "3 under 7 h (1 under 5 h)"; restoring its earlier words reproduces the digests.
 const figures=html=>html.replace(/<figure class="report-timeline">[\s\S]*?<\/figure>/g,' ').replace(/<svg[\s\S]*?<\/svg>/g,' ').replace(/<div class="report-key">[\s\S]*?<\/div>(?:<p class="fine">[\s\S]*?<\/p>)?/g,' ')
-  .replace('Dots mark doses taken. ','').replace(/<[^>]+>/g,' ').replace(/\bSept\b/g,'Sep').replace(/\s+/g,' ').trim();
+  .replace('Dots mark doses taken. ','').replace(/<[^>]+>/g,' ').replace(/\bSept\b/g,'Sep').replace(/\s+/g,' ').trim()
+  .replace(/(\d+) under 7 h \((\d+) under 5 h\)/g,'$1 under 7 h, $2 of them under 5 h');
 // Taken from the round before this one (api-off-fixes-1): the figures, and the wide timeline as the screen shows it.
 const BEFORE=[
   ['full',{},'62e007c8db9376e2','618abf0faed9c4d6'],

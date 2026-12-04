@@ -31,8 +31,9 @@ export function keyUIState(model={}) {return {model,mode:'list',once:null,onceDe
 export function clearKeySecret(state) {if(state){state.once=null;state.onceDetails=null;state.onceReplaced=null;if(state.mode==='once')state.mode='list';}}
 // Replace is for API keys that can still be used and still reach someone; AI connections reconnect instead.
 export const replaceable=row=>row.kind!=='oauth'&&!row.expired&&(row.people?.length??0)>0;
-// "A, B and C": the joined list's last ", " becomes the language's "and" (settings.keys.and), as before.
-const andList=(items,{t}=english)=>{const joined=items.join(', '),last=/, ([^,]*)$/.exec(joined);return last?t('settings.keys.and',{list:joined.slice(0,last.index),last:last[1]}):joined;};
+// "A, B and C": the language's "and" (settings.keys.and) joins the last item to the others, as before. The
+// items are joined as a list, so a name holding ", " ("Smith, Ann") stays one name (80a).
+const andList=(items,{t}=english)=>items.length>1?t('settings.keys.and',{list:items.slice(0,-1).join(', '),last:items.at(-1)}):items.join(', ');
 const eventAction=v=>{try{if(v.action==='created'&&JSON.parse(v.after_json??'null')?.replaced)return 'key replaced';}catch{/* Older rows have no details. */}return v.action.replaceAll('_',' ');};
 // Routing is hash based, so the guide is reached through a Settings route rather than its bare id.
 export const CONNECT_GUIDE_ROUTE='#settings/connect';

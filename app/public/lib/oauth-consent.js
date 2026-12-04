@@ -12,7 +12,7 @@ export const APPROVAL_TEXT=Object.freeze({
   'settings.approval.back':'Back to Peakfade',
   'settings.approval.delete':'Remove individual items.',
   'settings.approval.deny':'Deny',
-  'settings.approval.documentTitle':'Peakfade · AI connection',
+  'settings.approval.documentTitle':'AI connection · Peakfade',
   'settings.approval.expiry':'Connection expiry (optional)',
   'settings.approval.expiryHelp':'Works through the chosen day, until the next midnight in {zone}. Leave blank for no chosen connection expiry. You will reconnect after at most 365 days; unused refresh access ends after 90 days.',
   'settings.approval.failedNext':'Return to the app you came from and start connecting again.',

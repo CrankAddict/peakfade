@@ -73,6 +73,6 @@ test('offline check-in drafts stay only in the open window and explicit retry re
 test('Next dose is inside Level immediately after Last dose, before check-ins, in the shared phone/laptop DOM',()=>{
   const data=appetiteFixture();for(const width of [320,350,1136]){const html=renderHome(data,{...opts,chartWidth:width}),last=html.indexOf('class="last-jab-line"'),next=html.indexOf('class="next-plans"'),check=html.indexOf('class="feeling-panel checkin-panel"');assert.ok(last<next&&next<check);assert.ok(html.indexOf('</section>',last)>next);assert.equal((html.match(/class="next-plans"/g)||[]).length,1);}
   assert.match(exportSettings(),/check-ins.csv" download>Check-ins · CSV/);
-  assert.equal(SHELL_VERSION,'i18n-3-9');for(const path of ['/lib/check-ins.js','/lib/check-ins-ui.js']){assert.ok(SHELL_PATHS.includes(path));assert.equal(shellPath(path,'https://peakfade.test'),path);}
+  assert.equal(SHELL_VERSION,'i18n-3-10');for(const path of ['/lib/check-ins.js','/lib/check-ins-ui.js']){assert.ok(SHELL_PATHS.includes(path));assert.equal(shellPath(path,'https://peakfade.test'),path);}
   for(const path of ['/api/check-ins','/api/export/check-ins.csv','/lib/check-ins.js?user=abc'])assert.equal(shellPath(path,'https://peakfade.test'),null);
 });

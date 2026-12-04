@@ -490,7 +490,7 @@ test('i18n-3-7 controls: literals put back, removed keys, weekdays in British En
   // The exported question keeps the catalog's English, and readAmount keeps a range message in English for code that reads it.
   assert.equal(QUESTION,english.t('common.amount.question'));
   const weightInput={name:'weight',value:'1.000',defaultValue:'',getAttribute:()=>'decimal',closest:()=>null};
-  assert.deepEqual(readAmount(weightInput),{kind:'range',message:english.t('common.amount.weight')});
+  assert.deepEqual(readAmount(weightInput),{kind:'range',message:english.t('common.amount.weight',{min:20,max:400,unit:'kg'})});
 });
 test('i18n-3-8 controls: literals put back, removed keys, data elsewhere, dates in British English, the parts still English, pages without their translator and the English constants are found',async()=>{
   const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=convertedPages8(pseudo);

@@ -17,7 +17,8 @@ const ANNOUNCE_MS=100;
 const within=(min,max)=>value=>value>=min&&value<=max;
 const above0=max=>value=>value>0&&value<=max;
 const whole=(min,max)=>value=>Number.isInteger(value)&&value>=min&&value<=max;
-const weight=key=>({fits:(value,unit)=>{const kg=unitToKg(value,unit);return kg>=20&&kg<=400;},range:(unit,{t}=english)=>t(key)});
+// The message names the field's unit: 45 and 881 lb are the whole pounds inside the same 20 to 400 kg check.
+const weight=key=>({fits:(value,unit)=>{const kg=unitToKg(value,unit);return kg>=20&&kg<=400;},range:(unit,{t}=english)=>t(key,unit==='lb'?{min:45,max:881,unit:'lb'}:{min:20,max:400,unit:'kg'})});
 const count=(min,max)=>({fits:whole(min,max),range:(unit,{t}=english)=>t('common.amount.whole',{min,max})});
 // The field's own hard limits, as its validator and the server have them: {fits, range}.
 // range(unit, translator): the field's error when neither reading fits, English without a translator.

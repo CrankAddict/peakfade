@@ -105,7 +105,7 @@ test('D: shared count helper handles zero, singular, plural and irregular entry 
   assert.equal(calendarLogLabel({weight:1,jab:2}),', 2 logged doses, 1 weight entry');
   const data=round5Fixture();data.plans[0].interval_days=1;
   const plan=renderPlan(data,{...opts,month:'2026-11'});
-  assert.match(plan,/Every 1 day</);assert.match(plan,/, 1 planned entry:/);assert.doesNotMatch(plan,/1 planned entries|Every 1 days/);
+  assert.match(plan,/Every day</);assert.match(plan,/, 1 planned entry:/);assert.doesNotMatch(plan,/1 planned entries|Every 1 days/);
   data.vials=[{id:'single-pack',active:1,type:'Pack',name:'Single tablet',medication_id:'tirzepatide',brand_id:'tirzepatide',substance_id:'tirzepatide',tablets_per_pack:1,mg_per_tablet:1,total_mg:1,total_ml:1}];
   data.jabs=[];data.plans=[];
   const supplies=renderVials(data,opts);assert.match(supplies,/1 tablet per pack/);assert.match(supplies,/1 tablet left/);

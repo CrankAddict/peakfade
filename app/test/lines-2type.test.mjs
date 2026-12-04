@@ -100,7 +100,7 @@ test('Lines 2type: the thick line sits on the footer, the submenu and the menu-a
   for(const rule of ['.reminders-panel .reminder-other{min-width:0;padding:8px 0;border-top:1px solid var(--border)}','.page-settings .panel details{border-top:1px solid var(--border);padding:4px 0}','.mode-coach{background:var(--accent);color:var(--on-accent)}'])assert.ok(css.includes(rule),rule);
   assert.match(css,/\.wellness-tile\{[^}]*;border:1px solid var\(--border\);/);
   assert.doesNotMatch(css,/\.log-day>\.log-entry\{|\.page-settings :is\(\.coach-row,\.key-row,\.reminder-plan\)\{|\.page-settings :is\(\.site-form,\.list-name,\.own-effect-row\)\{/,'rules that only set the hairline are gone');
-  assert.equal(SHELL_VERSION,'i18n-3-9');
+  assert.equal(SHELL_VERSION,'i18n-3-10');
 });
 
 test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages cover tablet and 130% text at 360 px',()=>{
@@ -165,7 +165,13 @@ test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages
       // 391a (plan-next-doses-1): remove only the Next doses section under the Doses list.
       .replace(/\n\s*<section class="next-doses" aria-labelledby="plan-next-doses-title">[\s\S]*?<\/section>/g,'')
       .replace(/<h2 id="plan-doses-title">Doses<\/h2><p class="fine">Each dose applies from its date until the next one, for example when your dose goes up every 4 weeks\.<\/p>\s*<ol id="plan-doses" class="dose-list" aria-labelledby="plan-doses-title"><li class="dose-row" data-dose-row="start"><p class="dose-date">[\s\S]*?<\/p>(<label class="dose-amount">[\s\S]*?<\/label>)<\/li>([\s\S]*?)<\/ol><button type="button" data-editor-add="step">New dose from a date<\/button>([\s\S]*?)(?=<p class="fine">Plans use)/g,
-        (_,dose,steps,between)=>dose+between+'<h2>Dose steps</h2><p class="fine">Each step applies from its date. Enter every amount.</p>'+steps.replaceAll('<label class="dose-date">From<','<label>From date<')+'<button>Add dose step</button>');
+        (_,dose,steps,between)=>dose+between+'<h2>Dose steps</h2><p class="fine">Each step applies from its date. Enter every amount.</p>'+steps.replaceAll('<label class="dose-date">From<','<label>From date<')+'<button>Add dose step</button>')
+      // 66a (i18n-3-10): the approved English fixes on these pages are "Every day" in plan rows and details, the
+      // coaching labels' brackets in lower case, a saved dose note's date in the app's date format and the signed-out
+      // state's final period. Restoring exactly those earlier words reproduces both digests.
+      .replaceAll('Every day','Every 1 day').replaceAll('(the coach sees this)','(The coach sees this)').replaceAll('(only you see this)','(Only you see this)')
+      .replace(/Original planned date: (\d{1,2}) ([A-Z][a-z]{2}) (\d{4})/g,(_,d,m,y)=>`Original planned date: ${y}-${String('JanFebMarAprMayJunJulAugSepOctNovDec'.indexOf(m)/3+1).padStart(2,'0')}-${d.padStart(2,'0')}`)
+      .replaceAll('Signed out. Sign in again.','Signed out. Sign in again');
     const text=markup=>name+'\n'+markup.replace(/<[^>]*>/g,' ').replace(/\s+/g,' ').trim().replaceAll(SHELL_VERSION,'{SHELL_VERSION}')+'\n';
     hash.update(text(original));
     // Reinsert only the removed second date in these old one-day weight fixtures.

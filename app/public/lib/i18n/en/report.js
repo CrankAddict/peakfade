@@ -33,7 +33,7 @@ export const REPORT=Object.freeze({
   'report.body.statusStrain':Object.freeze({one:'Strain on {count} day',other:'Strain on {count} days'}),
   'report.body.statusWatch':Object.freeze({one:'Watch on {count} day',other:'Watch on {count} days'}),
   'report.body.under7':Object.freeze({one:'{count} under 7 h',other:'{count} under 7 h'}),
-  'report.body.under7Under5':Object.freeze({one:'{count} under 7 h, {far} of them under 5 h',other:'{count} under 7 h, {far} of them under 5 h'}),
+  'report.body.under7Under5':Object.freeze({one:'{count} under 7 h ({far} under 5 h)',other:'{count} under 7 h ({far} under 5 h)'}),
   'report.body.veryHigh':Object.freeze({one:'{count} very high',other:'{count} very high'}),
   'report.body.veryLow':Object.freeze({one:'{count} very low',other:'{count} very low'}),
   'report.brand':'{name} report',

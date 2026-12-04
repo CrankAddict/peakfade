@@ -13,7 +13,7 @@ test('Settings has always-visible Coach, exact owner wording, default watch, cur
   const empty=renderCoachSettings(coachFixture('empty'));
   assert.match(empty,/<h3>Coach<\/h3>/);assert.match(empty,/You have no coaches yet/);assert.doesNotMatch(empty,/Following|checked/);
   assert.match(empty,/Coaches can see all your entries and notes\. Peakfade never shows your email to coaches\./);
-  assert.match(empty,/Your name \(The coach sees this\)<input name="shared_name" required value=""/);assert.match(empty,/Private coach nickname \(Only you see this\)<input name="private_label"/);
+  assert.match(empty,/Your name \(the coach sees this\)<input name="shared_name" required value=""/);assert.match(empty,/Private coach nickname \(only you see this\)<input name="private_label"/);
   assert.ok(empty.includes(PLANNING_HELP.replaceAll("'",'&#39;')));
   const all=renderCoachSettings(coachFixture());
   for(const word of ['Email sent','Email could not be sent','Email delivery unconfirmed','Pending acceptance. App access may need approval.','Watch only','Planning coach','Resend','Remove','Edit'])assert.ok(all.includes(word),word);
@@ -108,7 +108,7 @@ test('changed acceptance terms trigger readback and another explicit acceptance;
   await c.controls.action('cancel-confirm');assert.equal(c.state.confirm,null);assert.equal(c.calls.filter(c=>c.method==='DELETE').length,0);
 });
 test('shell caches new code only; invitation and relationship URLs stay excluded',()=>{
-  assert.equal(SHELL_VERSION,'i18n-3-9');assert.ok(SHELL_PATHS.includes('/lib/coach-ui.js'));
+  assert.equal(SHELL_VERSION,'i18n-3-10');assert.ok(SHELL_PATHS.includes('/lib/coach-ui.js'));
   for(const url of ['/api/coaches','/api/coach-inbox','/api/following','/api/coach-invites/'+crypto.randomUUID(),'/lib/coach-ui.js?name=Alex'])assert.equal(shellPath(url,'https://peakfade.test'),null);
   const app=readFileSync(new URL(previewName('../public/app.js'),import.meta.url),'utf8');
   assert.ok(app.indexOf('if(setupUI.needsSetup')<app.indexOf("if(page==='invitations')"));

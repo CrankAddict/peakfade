@@ -216,7 +216,7 @@ test('weight, height, goal, resting heart rate and HRV offer the one amount that
   await press(h.$('[data-log-new="weight"]'));let form=h.$('#log-dialog form');
   assert.equal((await answered(h,form,h.$('[name="weight"]',form),'85.500',['Use 85.5 kg'],0)).body.kg,85.5);
   await press(h.$('[data-log-new="weight"]'));form=h.$('#log-dialog form');const before=h.writes().length;type(h.$('[name="weight"]',form),'500,000');await submit(form);
-  assert.equal(h.writes().length,before,'nothing is sent');assert.equal(plain(h.$('[data-amount-error]',form).textContent),'Invalid weight (20 to 400 kg).');h.$('[data-action="close"]',form).click();
+  assert.equal(h.writes().length,before,'nothing is sent');assert.equal(plain(h.$('[data-amount-error]',form).textContent),'Enter a weight from 20 to 400 kg.');h.$('[data-action="close"]',form).click();
   await press(h.$('[data-wellness-new="resting_hr"]'));form=h.$('#wellness-dialog form');assert.equal((await answered(h,form,h.$('[name="value"]',form),'58.000',['Use 58 bpm'],0)).body.value,58);
   await press(h.$('[data-wellness-new="hrv"]'));form=h.$('#wellness-dialog form');choose(h.$('[name="type"]',form),'RMSSD');assert.equal((await answered(h,form,h.$('[name="value"]',form),'45,125',['Use 45.125 ms'],0)).body.value,45.125);
   // Untouched, the saved 45.125 stays exact on a comma device.

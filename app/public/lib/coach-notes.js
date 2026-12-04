@@ -29,10 +29,12 @@ export function renderDoseNotes(data,o,{showPlan=true,...options}={}){
   // A plan note belongs to its plan; the second note is specific to this slot.
   return (showPlan?renderCoachNote(data,'plan',o.plan_id,{...options,add:false}):'')+renderCoachNote(data,'occurrence',o.id,options);
 }
-// i18n-3-7: the Plan details' saved notes of planned doses. The original date is shown as it is stored.
+// i18n-3-7: the Plan details' saved notes of planned doses. The original date, a calendar day, is written in the
+// app's date format (76a).
 export function savedDoseNotes(data,planId){
   const notes=(data.coach_notes??[]).filter(n=>n.plan_id===planId&&n.original_date),{th}=i18nOf(data);
-  return notes.length?`<details><summary>${th('overview.note.saved')}</summary>${notes.map(n=>`<p class="fine">${th('overview.note.originalDate',{},{date:n.original_date})}</p>${renderCoachNote(data,'occurrence',`${n.plan_id}:${n.original_date}`,{editable:false})}`).join('')}</details>`:'';
+  const day=value=>dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:'UTC'},data.settings.locale).format(new Date(value+'T12:00:00Z'));
+  return notes.length?`<details><summary>${th('overview.note.saved')}</summary>${notes.map(n=>`<p class="fine">${th('overview.note.originalDate',{},{date:day(n.original_date)})}</p>${renderCoachNote(data,'occurrence',`${n.plan_id}:${n.original_date}`,{editable:false})}`).join('')}</details>`:'';
 }
 export function noteDialog(data,kind,id,{staticOpen=false,action='note'}={}){
   const i18n=i18nOf(data),{th}=i18n,note=itemNote(data,kind,id),title=action==='skip'?'overview.note.dialogSkip':note?'overview.note.dialogEdit':'overview.note.dialogAdd';
