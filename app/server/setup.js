@@ -11,7 +11,8 @@ export async function completeSetup(db,uid,body,now) {
   let profile;
   try{profile=validateProfile({height_cm:body.skip?null:body.height_cm??null,goal_weight_kg:body.skip?null:body.goal_weight_kg??null});}catch(error){throw new HttpError(400,error.message,error.code);}
   const kg=body.skip?null:body.current_weight_kg??null;
-  if(kg!==null&&(typeof kg!=='number'||!Number.isFinite(kg)||kg<20||kg>400))throw new HttpError(400,'Weight must be 20 to 400 kg.','setup_weight');
+  // 95a: the weight field's own sentence in kg (common.amount.weight); the same values pass.
+  if(kg!==null&&(typeof kg!=='number'||!Number.isFinite(kg)||kg<20||kg>400))throw new HttpError(400,'Enter a weight from 20 to 400 kg.','setup_weight');
   const stmt=(sql,...args)=>db.prepare(sql).bind(...args);
   // Both statements share one transaction. Repeated saves cannot create a
   // second initial weight or change preferences after setup is completed.

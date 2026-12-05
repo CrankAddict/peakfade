@@ -7,6 +7,8 @@ import { occurrences } from './planner.js';
 import { BRAND } from './brand.js';
 import { medicationUnit } from './catalog.js';
 import { reminderPreferences,neutralReminder,pushBody } from './reminders.js';
+import { errorText } from './session.js';
+// i18n-4-2b: the server's refusals on this panel are said by their codes (session.js errorText).
 // i18n-3-8: Settings > Reminders says its words through the catalog (settings.reminders.*), in the
 // translator the loaded data carries; without one they are English. What a reminder itself says (the
 // push text, the email's subject, text and link in the preview) is push and email: round 4.
@@ -222,7 +224,7 @@ export function bindReminders(root,{data,api,reload,current=()=>true,scope=globa
         if(button.dataset.reminderDevice==='on')await enableDevicePush(state,api,scope,current,i18n);else await removeDevicePush(api,scope);
         await writes.queue;
         if(current()){await reload();root.querySelector?.('[data-reminder-device]')?.focus?.();}
-      }catch(failure){if(current()&&error)error.textContent=failure.message;}
+      }catch(failure){if(current()&&error)error.textContent=errorText(failure,i18n);}
       finally{if(current())button.disabled=false;}
     };
   };
@@ -256,7 +258,7 @@ export function bindReminders(root,{data,api,reload,current=()=>true,scope=globa
         state.devices=(state.devices??[]).filter(d=>d!==id);state.device_list=(state.device_list??[]).filter(d=>d.id!==id);saved=true;
       }catch(failure){
         if(!current()||failure?.stale)return;
-        if(refused(failure))message=failure.message;else{stop.devices.add(id);message=UNCONFIRMED;}
+        if(refused(failure))message=errorText(failure,i18n);else{stop.devices.add(id);message=UNCONFIRMED;}
       }finally{
         removing.delete(id);
         if(current()){
@@ -309,7 +311,7 @@ export function bindReminders(root,{data,api,reload,current=()=>true,scope=globa
         Object.assign(state,result?.preferences?result:{preferences:body});saved='saved';
       }catch(failure){
         if(!current()||failure?.stale)return;
-        if(refused(failure))error=failure.message;else{stop.preferences=true;error=UNCONFIRMED;}
+        if(refused(failure))error=errorText(failure,i18n);else{stop.preferences=true;error=UNCONFIRMED;}
       }finally{
         pending.set(key,pending.get(key)-1);
         if(current()){

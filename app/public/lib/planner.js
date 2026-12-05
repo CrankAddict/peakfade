@@ -15,6 +15,7 @@ export const addDays = (date, count) => new Date(Date.parse(date) + count * DAY)
 export const dateDistance = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
 // i18n-4-2: validatePlan's refusals by key and code, in the translator passed as i18n (its t). The server and the
 // website pass none and say this English copy, which test/i18n.test.mjs holds equal to the catalog.
+// i18n-4-2b (95b): the time zone refusal is the one time zone sentence the server also says.
 export const PLAN_TEXT = Object.freeze({
   'errors.plan.count': 'Count must be 1 to 10000.',
   'errors.plan.dates': 'Use valid dates from 1900 to 2199, with end on or after start.',
@@ -29,7 +30,7 @@ export const PLAN_TEXT = Object.freeze({
   'errors.plan.singleDates': 'Use up to 366 distinct dates within the plan.',
   'errors.plan.steps': 'Use up to 100 dated steps with positive doses.',
   'errors.plan.time': 'Use a valid local time.',
-  'errors.plan.timezone': 'Use an IANA timezone.',
+  'errors.plan.timezone': 'Choose a valid time zone.',
   'errors.plan.weekday': 'Choose at least one weekday.',
   'errors.plan.weekdays': 'Use distinct weekdays.',
   'errors.plan.window': 'Plan window must be at most 3660 days.',

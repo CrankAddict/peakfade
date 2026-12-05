@@ -20,19 +20,20 @@ export async function metricState(db,uid){
 }
 
 export const APP_METRIC_LIMITS=Object.freeze({weights:256,wellness:256,period:2048,sources:256,latest:1280});
-const fail=(status,message)=>{throw new HttpError(status,message);};
+// Round 4 part 2b: the app's measurement reads refuse with stable codes too (no screen shows these sentences today).
+const fail=(status,message,code)=>{throw new HttpError(status,message,code);};
 export function appMetricRequest(url){
   const p=url.searchParams,keys=[...p.keys()];
-  if(keys.some(key=>!['from','to','cursor','wellness_cursor','version'].includes(key)||p.getAll(key).length!==1))fail(400,'Invalid measurement filter.');
+  if(keys.some(key=>!['from','to','cursor','wellness_cursor','version'].includes(key)||p.getAll(key).length!==1))fail(400,'Invalid measurement filter.','measurement_filter');
   if(p.has('cursor')||p.has('wellness_cursor')){
     const key=p.has('wellness_cursor')?'wellness_cursor':'cursor';
-    if(keys.length!==1||p.get(key).length>512)fail(400,'Invalid measurement cursor.');
-    let cursor;try{cursor=JSON.parse(p.get(key));}catch{fail(400,'Invalid measurement cursor.');}
-    if(!Array.isArray(cursor)||cursor.length!==3||typeof cursor[0]!=='string'||cursor[0].length>100||!validDate(cursor[1])||typeof cursor[2]!=='string'||!cursor[2]||cursor[2].length>100)fail(400,'Invalid weight cursor.');
+    if(keys.length!==1||p.get(key).length>512)fail(400,'Invalid measurement cursor.','measurement_cursor');
+    let cursor;try{cursor=JSON.parse(p.get(key));}catch{fail(400,'Invalid measurement cursor.','measurement_cursor');}
+    if(!Array.isArray(cursor)||cursor.length!==3||typeof cursor[0]!=='string'||cursor[0].length>100||!validDate(cursor[1])||typeof cursor[2]!=='string'||!cursor[2]||cursor[2].length>100)fail(400,'Invalid weight cursor.','weight_cursor');
     return {kind:key==='wellness_cursor'?'wellness':'weights',version:cursor[0],after:cursor.slice(1)};
   }
   const from=p.get('from'),to=p.get('to'),version=p.get('version');
-  if(!validDate(from)||!validDate(to)||from>to||(Date.parse(to)-Date.parse(from))/86400000>=31||version!==null&&version.length>100)fail(400,'Choose at most 31 measurement days.');
+  if(!validDate(from)||!validDate(to)||from>to||(Date.parse(to)-Date.parse(from))/86400000>=31||version!==null&&version.length>100)fail(400,'Choose at most 31 measurement days.','measurement_days');
   return {kind:'period',from,to,version};
 }
 export function appMetricQueries(db,scope,request={kind:'bootstrap'}){
@@ -60,10 +61,10 @@ export function appMetricQueries(db,scope,request={kind:'bootstrap'}){
 export function appMetricProjection(queries,results,request={kind:'bootstrap'}){
   const rows=Object.fromEntries(queries.map((q,i)=>{
     const values=results[i].results;
-    if(!['daily_metric_values','wellness_values'].includes(q.key)&&values.length>q.limit)fail(503,'Too many measurement sources or values for this view.');
+    if(!['daily_metric_values','wellness_values'].includes(q.key)&&values.length>q.limit)fail(503,'Too many measurement sources or values for this view.','measurement_too_many');
     return [q.key,values];
   })),meta=rows.metric_meta[0];
-  if(request.version&&request.version!==meta.version)fail(409,'Measurements changed. Reload the view.');
+  if(request.version&&request.version!==meta.version)fail(409,'Measurements changed. Reload the view.','measurements_changed');
   if(request.kind==='period')return {recap_metric_values:rows.recap_metric_values,metric_preferences:rows.metric_preferences,metric_version:meta.version,metric_period:{from:request.from,to:request.to,status:'ready'}};
   let wellness={};
   if(rows.wellness_values){

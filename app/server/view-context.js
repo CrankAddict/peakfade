@@ -3,7 +3,8 @@ import { operationCandidates, classifyOperation, OPERATION_CLASSES } from './ope
 import { plannerState } from './planner-api.js';
 import { occurrence } from '../public/lib/planner.js';
 
-export const unavailable = () => { throw Object.assign(new HttpError(404,'Access is no longer available'),{code:'COACH_CONTEXT_UNAVAILABLE'}); };
+// 95c: with its final period, the app's coach.context.noAccess, which the app now says by this code.
+export const unavailable = () => { throw Object.assign(new HttpError(404,'Access is no longer available.'),{code:'COACH_CONTEXT_UNAVAILABLE'}); };
 export const denied = () => { throw Object.assign(new HttpError(403,'This action is not available while viewing shared data.'),{code:'COACH_ACTION_DENIED'}); };
 const fail=(status,message,code)=>{throw new HttpError(status,message,code);};
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);

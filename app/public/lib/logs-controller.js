@@ -12,7 +12,10 @@ import { activeCheckIn, CHECK_IN_ROWS, saveCheckIn } from './check-ins.js';
 import { bindEffectManagement } from './jab-controller.js';
 import { i18nOf, supplyLabel } from './i18n/labels.js';
 import { english } from './i18n/translator.js';
+import { errorText } from './session.js';
 // i18n-4-2: the shared checks (logs.js) say their refusals in the same translator.
+// i18n-4-2b: so do the server's refusals on these forms and dialogs, by their codes (session.js errorText); an unknown
+// code, or none, shows the message as before.
 export function profilePayload(fields,settings,i18n=english) {
   const unit=settings.weight_unit??'kg',old=cmToFeetInches(settings.height_cm,2),{t}=i18n;
   let height_cm=null;
@@ -51,7 +54,7 @@ export function openEntryZone(kind,id,{data,dialogRoot,api,load,message}) {
   form.addEventListener('submit',async event=>{
     event.preventDefault();const button=form.querySelector('[type="submit"]');button.disabled=true;
     try{await api(`${kind==='jab'?'jabs':resources[kind]}/${id}`,'PUT',zonePayload(kind,item,Object.fromEntries(new FormData(form)),data));dialog.close();await load();message(i18nOf(data).t('logbook.message.zoneSaved'));}
-    catch(error){form.querySelector('[role="alert"]').textContent=keepAmountUnits(error.message);button.disabled=false;}
+    catch(error){form.querySelector('[role="alert"]').textContent=keepAmountUnits(errorText(error,i18nOf(data)));button.disabled=false;}
   });
 }
 export function vialBody(v) {
@@ -96,7 +99,7 @@ export function bindEffectPicker(form,{data,api,onEffectSaved=()=>{}}) {
       picker.outerHTML=effectPicker(data,{effect_id:effect.id});
       onEffectSaved(effect);
       form.querySelector('.effect-picker input:checked')?.focus();
-    }catch(e){error.textContent=e.message;}
+    }catch(e){error.textContent=errorText(e,i18nOf(data));}
     finally{busy=false;button.disabled=false;}
   };
   form.addEventListener('click',event=>{
@@ -122,7 +125,7 @@ export async function saveOwnEffect(form,{data,api,onEffectSaved=()=>{}}) {
   const effect=data.effect_types.find(t=>t.id===form.dataset.id),buttons=[...form.querySelectorAll('button')],error=form.querySelector('[role="alert"]');
   form.dataset.saving='true';buttons.forEach(b=>b.disabled=true);error.textContent='';
   try{const saved=await saveEffectType(api,{id:effect.id,name:form.querySelector('[name="name"]').value,active:effect.active},i18nOf(data));rememberEffectType(data,saved);onEffectSaved(saved);}
-  catch(e){error.textContent=e.message;}
+  catch(e){error.textContent=errorText(e,i18nOf(data));}
   finally{delete form.dataset.saving;buttons.forEach(b=>b.disabled=false);}
 }
 export function openLog(kind,id,{data,dialogRoot,api,load,message,onEffectSaved,manageEffects},quick=false,showZone=false) {
@@ -138,7 +141,7 @@ export function openLog(kind,id,{data,dialogRoot,api,load,message,onEffectSaved,
     if(checkInDraft.busy||checkInDraft.pending||!confirm(t('logbook.confirm.checkIn')))return;
     deleteCheckIn.disabled=true;
     try{await api(`check-ins/${encodeURIComponent(id)}`,'DELETE');dialog.close();await load();message(t('logbook.message.checkInDeleted'));}
-    catch(error){form.querySelector('[role="alert"]').textContent=error.message;deleteCheckIn.disabled=false;}
+    catch(error){form.querySelector('[role="alert"]').textContent=errorText(error,i18n);deleteCheckIn.disabled=false;}
   };
   if(kind!=='vial')bindTimeFields(form,{settings:entrySettings(item,data.settings),original:item?.date_only?null:item?.occurred_at,say:i18nOf(data).t});
   const addingEffect=kind==='effect'?bindEffectPicker(form,{data,api,onEffectSaved}):()=>false;
@@ -193,7 +196,7 @@ export function openLog(kind,id,{data,dialogRoot,api,load,message,onEffectSaved,
       const path=`${resources[kind]}${id?'/'+encodeURIComponent(id):''}`,method=id?'PUT':'POST';
       if(kind==='checkin')await saveCheckIn(checkInDraft,api,path,method,payload);else await api(path,method,payload);
       dialog.close();await load();message(t('logbook.message.saved'));
-    }catch(error){form.querySelector(kind==='effect'?':scope > [role="alert"]':'[role="alert"]').textContent=keepAmountUnits(error.message)+(checkInDraft.pending?' '+t('logbook.error.draftKept'):'');button.disabled=false;if(checkInDraft.pending){for(const input of form.querySelectorAll('input, select'))input.disabled=true;button.textContent=t('logbook.error.retrySave');}}
+    }catch(error){form.querySelector(kind==='effect'?':scope > [role="alert"]':'[role="alert"]').textContent=keepAmountUnits(errorText(error,i18n))+(checkInDraft.pending?' '+t('logbook.error.draftKept'):'');button.disabled=false;if(checkInDraft.pending){for(const input of form.querySelectorAll('input, select'))input.disabled=true;button.textContent=t('logbook.error.retrySave');}}
   });
 }
 export async function logClick(button,context) {
@@ -210,7 +213,7 @@ export async function logClick(button,context) {
     }else{
       const buttons=[...row.querySelectorAll('button')],error=row.querySelector('[role="alert"]');buttons.forEach(b=>b.disabled=true);error.textContent='';
       try{const saved=await saveEffectType(context.api,{id,name:effect.name,active:effect.active?0:1},i18nOf(context.data));rememberEffectType(context.data,saved);context.onEffectSaved?.(saved);}
-      catch(e){error.textContent=e.message;}
+      catch(e){error.textContent=errorText(e,i18nOf(context.data));}
       finally{buttons.forEach(b=>b.disabled=false);}
     }
     return true;
@@ -227,7 +230,7 @@ export async function logClick(button,context) {
     try{
       await saveCheckIn(draft,context.api,'check-ins','POST',{mode:'quick',[d.checkin]:value});
       await context.load();context.message(t('logbook.message.checkInSaved'));
-    }catch(error){if(draft.pending)throw new Error(error.message+' '+t('logbook.error.tapAgain'));throw error;
+    }catch(error){if(draft.pending)throw new Error(errorText(error,i18nOf(context.data))+' '+t('logbook.error.tapAgain'));throw error;
     }finally{button.disabled=false;}
     return true;
   }
@@ -258,7 +261,7 @@ export function bindSupplyLinkDialog(dialog,{data,supply,api,onLinked,canSubmit=
     if(busy||!canSubmit()||!valid(ids)){refresh();return;}
     busy=true;refresh();error.textContent='';
     try{const result=await api('link-jabs','POST',{vial_id:supply.id,jab_ids:ids});await onLinked(result);}
-    catch(e){error.textContent=e.message;busy=false;refresh();}
+    catch(e){error.textContent=errorText(e,i18nOf(data));busy=false;refresh();}
   });
 }
 export function openSupplyLink(id,{data,dialogRoot,api,load,message,canSubmit}) {
@@ -295,7 +298,7 @@ export function bindOverviewLogMenu(root,{document=root.ownerDocument,canOpen=()
   return ()=>{host.removeEventListener('click',click);host.removeEventListener('keydown',key);document.removeEventListener('click',outside);document.removeEventListener('focusin',outside);};
 }
 // Exact typed confirmation is checked here and independently by the API.
-export function bindDeleteDialog(dialog,{kind,api,onDeleted,canSubmit=()=>true}) {
+export function bindDeleteDialog(dialog,{kind,api,onDeleted,canSubmit=()=>true,i18n=english}) {
   const form=dialog.querySelector('form'),input=form.querySelector('[name="confirmation"]'),button=form.querySelector('[type="submit"]'),error=form.querySelector('[role="alert"]');
   let busy=false;
   const refresh=()=>{button.disabled=busy||!canSubmit()||input.value!=='DELETE';};
@@ -306,6 +309,6 @@ export function bindDeleteDialog(dialog,{kind,api,onDeleted,canSubmit=()=>true})
     event.preventDefault();if(busy||!canSubmit()||input.value!=='DELETE'){refresh();return;}
     busy=true;refresh();error.textContent='';
     try{await api(kind==='account'?'delete-account':'delete-entries','POST',{confirmation:input.value});onDeleted(kind);}
-    catch(e){error.textContent=e.message;busy=false;refresh();}
+    catch(e){error.textContent=errorText(e,i18n);busy=false;refresh();}
   });
 }

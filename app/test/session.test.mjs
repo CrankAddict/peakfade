@@ -46,6 +46,34 @@ test('network failure locks saves without persisting, retrying or queueing', asy
   assert.equal(calls, 1); assert.equal(sessionUI.appState(client.status, true), 'Offline');
   assert.equal(sessionUI.appState(client.status, false), sessionUI.COLD_OFFLINE);
 });
+// 96 (i18n-4-2b): Settings > Account's 403 for an address the private test has not approved is the form's refusal, said from
+// the catalog by its code; every real sign-out still signs out (401, Access or other redirects, non-JSON or uncoded 403s,
+// and a 403 with any other code).
+test('96: an address not approved for the private test is the form\'s refusal, and real sign-outs still sign out', async () => {
+  const approve = 'During the private test, this email must be approved first. Write to support@peakfade.com.';
+  const decide = async response => {
+    const states = [], client = sessionUI.createApiClient({ onState: value => states.push(value), fetch: async () => response() });
+    let caught = null; try { await client.api('account-email/change', 'POST', { action: 'request' }); } catch (error) { caught = error; }
+    return { status: client.status, states, message: caught?.message ?? null, code: caught?.code ?? null, shown: caught ? sessionUI.errorText(caught) : null };
+  };
+  const refusal = await decide(() => Response.json({ error: approve, code: 'email_not_approved' }, { status: 403 }));
+  assert.deepEqual(refusal, { status: 'ready', states: [], message: approve, code: 'email_not_approved', shown: approve });
+  for (const [name, response] of [
+    ['401', () => Response.json({ error: 'Signed out. Sign in again.', code: 'signed_out' }, { status: 401 })],
+    ['Access redirect', () => ({ type: 'opaqueredirect', status: 0 })],
+    ['302', () => Response.redirect('https://synthetic-login.test/')],
+    ['followed redirect', () => ({ redirected: true })],
+    ['403 without JSON', () => new Response('<html>Forbidden</html>', { status: 403, headers: { 'Content-Type': 'text/html' } })],
+    ['403 JSON without a code', () => Response.json({ error: approve }, { status: 403 })],
+    ['403 JSON with another code', () => Response.json({ error: 'Key management requires your signed-in owner session.', code: 'key_owner_session' }, { status: 403 })],
+  ]) {
+    const decision = await decide(response);
+    assert.deepEqual([decision.status, decision.states, decision.message], ['signed-out', ['signed-out'], sessionUI.SIGNED_OUT], name);
+  }
+  // The other listed 403s are unchanged: the shared view's denial and the demo account's refusal (with its demo_code).
+  const demo = await decide(() => Response.json({ error: 'The demo account cannot be deleted.', code: 'demo_restricted', demo_code: 'demo_delete' }, { status: 403 }));
+  assert.deepEqual([demo.status, demo.code, demo.shown], ['ready', 'demo_restricted', 'The demo account cannot be deleted.']);
+});
 test('ordinary validation errors do not sign out and successful JSON remains usable', async () => {
   let response = Response.json({ error: 'Invalid date.' }, { status: 400 });
   const client = sessionUI.createApiClient({ fetch: async () => response });

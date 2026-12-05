@@ -9,7 +9,8 @@ import { permissionStatus } from './push.js';
 import { outboxStatement } from './outbox.js';
 
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
-const fail=(status,message)=>{throw new HttpError(status,message);};
+// Round 4 part 2b: every refusal keeps its English and gains a stable code, which Settings > Connections says from the catalog.
+const fail=(status,message,code)=>{throw new HttpError(status,message,code);};
 const LIVE=['active','paused','needs_reconnect'];
 const json=async response=>{try{return await response.json();}catch{return null;}};
 
@@ -73,13 +74,13 @@ async function sealedTokens(config,garminUserId,tokens,at){
 
 // Connect: explicit consent, capacity, PKCE and state. Returns Garmin's URL.
 export async function startConnect({db,uid,body,env,at,sessionHash}){
-  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length!==1||body.consent!==true)fail(400,'Tick the box to consent before connecting Garmin.');
+  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length!==1||body.consent!==true)fail(400,'Tick the box to consent before connecting Garmin.','garmin_consent');
   const config=garminConfig(env);
-  if(!tokensConfigured(config))fail(503,'Garmin is not available right now.');
+  if(!tokensConfigured(config))fail(503,'Garmin is not available right now.','garmin_unavailable');
   const existing=await stmt(db,'SELECT status FROM garmin_connections WHERE user_id=?',uid).first();
-  if(existing&&['active','paused','disconnecting'].includes(existing.status))fail(409,'Garmin is already connected.');
+  if(existing&&['active','paused','disconnecting'].includes(existing.status))fail(409,'Garmin is already connected.','garmin_connected');
   const live=await stmt(db,`SELECT COUNT(*) AS n FROM garmin_connections WHERE status IN ('active','paused','needs_reconnect') AND user_id<>?`,uid).first();
-  if(live.n>=config.maxConnections)fail(503,'Garmin connections are full for now. Try again later.');
+  if(live.n>=config.maxConnections)fail(503,'Garmin connections are full for now. Try again later.','garmin_full');
   const id=crypto.randomUUID(),state=randomToken(32),{verifier,challenge}=await pkcePair(),sealed=await seal(config,verifier,verifierAad(id));
   await db.batch([
     stmt(db,'DELETE FROM garmin_oauth_requests WHERE user_id=? AND (expires_at<=? OR id NOT IN (SELECT id FROM garmin_oauth_requests WHERE user_id=? ORDER BY expires_at DESC LIMIT 4))',uid,at,uid),
@@ -93,7 +94,7 @@ export async function startConnect({db,uid,body,env,at,sessionHash}){
 const settingsRedirect=hash=>new Response(null,{status:303,headers:{Location:'/#settings/'+hash,'Cache-Control':'no-store','Referrer-Policy':'no-referrer'}});
 // Callback: same signed-in session, single-use state, server-side code exchange.
 export async function finishConnect({request,db,uid,env,at,sessionHash,fetcher,wait=ms=>new Promise(resolve=>setTimeout(resolve,ms)),log=logLine}){
-  if(request.method!=='GET')fail(405,'Method not allowed.');
+  if(request.method!=='GET')fail(405,'Method not allowed.','method_not_allowed');
   const p=new URL(request.url).searchParams,state=p.get('state');
   if(!state||state.length>200)return settingsRedirect('garmin-error');
   const row=(await stmt(db,'DELETE FROM garmin_oauth_requests WHERE state_hash=? RETURNING *',await sha256hex(state)).all()).results[0];
@@ -171,10 +172,10 @@ const endLocally=(db,uid,at,by)=>[
   stmt(db,'DELETE FROM garmin_tokens WHERE user_id=?',uid),stmt(db,'DELETE FROM garmin_pending WHERE user_id=?',uid),stmt(db,'DELETE FROM garmin_summaries WHERE user_id=?',uid)];
 
 export async function disconnect({db,uid,body,env,at,fetcher}){
-  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>k!=='version')||!Number.isSafeInteger(body.version)||body.version<1)fail(400,'Reload to get the current version.');
+  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>k!=='version')||!Number.isSafeInteger(body.version)||body.version<1)fail(400,'Reload to get the current version.','reload_version');
   const config=garminConfig(env);
   const claimed=(await stmt(db,`UPDATE garmin_connections SET status='disconnecting',version=version+1,updated_at=? WHERE user_id=? AND version=? AND status IN ('active','paused','needs_reconnect') RETURNING version`,at,uid,body.version).all()).results[0];
-  if(!claimed)fail(409,'Garmin changed. Reload and try again.');
+  if(!claimed)fail(409,'Garmin changed. Reload and try again.','garmin_changed');
   // Intake stops now: pushes are only stored for active or paused connections.
   let ok=false;
   const token=tokensConfigured(config)?await accessToken(db,config,uid,{fetcher,at}):null;
@@ -195,7 +196,7 @@ export function garminDataDeletion(db,uid,at){
   ];
 }
 export async function deleteGarminData({db,uid,body,at}){
-  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>k!=='confirmation')||body.confirmation!=='DELETE')fail(400,'Type DELETE to confirm.');
+  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>k!=='confirmation')||body.confirmation!=='DELETE')fail(400,'Type DELETE to confirm.','type_delete');
   const connection=await stmt(db,'SELECT status FROM garmin_connections WHERE user_id=?',uid).first();
   const gone=!connection||!LIVE.includes(connection.status);
   const ops=garminDataDeletion(db,uid,at);
@@ -206,13 +207,13 @@ export async function deleteGarminData({db,uid,body,at}){
   return {deleted:counts,garmin:await garminStatus(db,uid,at)};
 }
 export async function deleteCycle({db,uid,id,at}){
-  if(typeof id!=='string'||!/^garmin-cycle-\d{4}-\d{2}-\d{2}$/.test(id))fail(404,'Cycle not found.');
+  if(typeof id!=='string'||!/^garmin-cycle-\d{4}-\d{2}-\d{2}$/.test(id))fail(404,'Cycle not found.','cycle_not_found');
   const result=await db.batch([stmt(db,'DELETE FROM cycle_days WHERE user_id=? AND cycle_id=?',uid,id),stmt(db,'DELETE FROM cycle_records WHERE user_id=? AND id=?',uid,id),
     stmt(db,`UPDATE cycle_records SET cycle_length_days=(SELECT CASE WHEN d BETWEEN 1 AND 365 THEN d ELSE NULL END FROM
       (SELECT CAST(julianday(MIN(n.period_start_date))-julianday(cycle_records.period_start_date) AS INTEGER) AS d FROM cycle_records n
        WHERE n.user_id=cycle_records.user_id AND n.source_id=cycle_records.source_id AND n.period_start_date>cycle_records.period_start_date)) WHERE user_id=?`,uid),
     ...feedStatements(db,uid,{kind:'metrics',at,invalidate:['daily_metrics','period']})]);
-  if(!result[1].meta.changes)fail(404,'Cycle not found.');
+  if(!result[1].meta.changes)fail(404,'Cycle not found.','cycle_not_found');
   return {deleted:true};
 }
 
@@ -220,11 +221,11 @@ export async function deleteCycle({db,uid,id,at}){
 // /api/garmin/delete-data, /api/garmin-cycles/:id. Owner only.
 export async function garminApi({request,db,uid,resource,id,body,env,at,fetcher,sessionHash}){
   const method=request.method;
-  if(resource==='garmin-cycles'){if(method!=='DELETE'||!id)fail(405,'Method not allowed.');return deleteCycle({db,uid,id,at});}
-  if(!id){if(method!=='GET')fail(405,'Method not allowed.');return garminStatus(db,uid,at,{config:garminConfig(env)});}
-  if(method!=='POST')fail(405,'Method not allowed.');
+  if(resource==='garmin-cycles'){if(method!=='DELETE'||!id)fail(405,'Method not allowed.','method_not_allowed');return deleteCycle({db,uid,id,at});}
+  if(!id){if(method!=='GET')fail(405,'Method not allowed.','method_not_allowed');return garminStatus(db,uid,at,{config:garminConfig(env)});}
+  if(method!=='POST')fail(405,'Method not allowed.','method_not_allowed');
   if(id==='connect')return startConnect({db,uid,body,env,at,sessionHash});
   if(id==='disconnect')return disconnect({db,uid,body,env,at,fetcher});
   if(id==='delete-data')return deleteGarminData({db,uid,body,at});
-  fail(404,'Not found.');
+  fail(404,'Not found.','not_found');
 }

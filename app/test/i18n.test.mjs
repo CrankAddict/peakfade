@@ -33,7 +33,9 @@ import { settingsLayoutFixture } from '../scripts/settings-layout-fixtures.mjs';
 import { catalogProblems, leftoverEnglish, pluralForms, pseudoCatalog, pseudoText, usageProblems } from './i18n-check.mjs';
 import { codePages, connectionCounts, convertedPages, convertedPages2, convertedPages3, convertedPages4, convertedPages5, convertedPages6, convertedPages7, convertedPages8, convertedPages9, convertedPages41, CONSENT_RECORD41, dataTexts, DETAILS9, historyTexts, mixedPages, part9Texts, reminderData, reportTexts, runtimeTexts, runtimeTexts3, runtimeTexts4, runtimeTexts5, runtimeTexts6, runtimeTexts7, runtimeTexts8, runtimeTexts9, runtimeTexts41, settingsTexts, typedTexts, zoneNames } from './i18n-pages.mjs';
 import { ACCOUNT_CODES42, ACTORS42, convertedPages42, LOGIN_CODES42, runtimeTexts42 } from './i18n-pages.mjs';
-import { ERROR_KEYS, errorText } from '../public/lib/session.js';
+import { demoRefusal, runtimeTexts42b } from './i18n-pages.mjs';
+import { completeSetup } from '../server/setup.js';
+import { DEMO_KEYS, ERROR_KEYS, errorText } from '../public/lib/session.js';
 import { loginRefusal } from '../public/lib/login-ui.js';
 import { TIME_TEXT } from '../public/lib/time.js';
 import { PLAN_TEXT } from '../public/lib/planner.js';
@@ -255,7 +257,9 @@ const PART9=part9Texts(),PART9_PAGES=['Support page','Facts and sources','Keys, 
 // i18n-4-2: the feet and inches symbols the code gives the height message in feet and inches (87b), on the pages that
 // show it, and the Keys pages' data (settingsTexts) on the part's Keys page.
 const FEET=['ft','in'],FEET_PAGES=['Server refusals','Run time 4-2'];
-const leftArea=(html,name='')=>leftoverEnglish(html,[...DATA,...SYMBOLS,...TYPED,...(name==='Your data'?['DELETE']:[]),...(HISTORY_PAGES.includes(name)?HISTORY:[]),...(ZONE_PAGES.includes(name)?ZONES:[]),...(REPORT_PAGES.includes(name)?REPORTED:[]),...([...SETTINGS_PAGES,'Keys, access history and limit line'].includes(name)?SETTINGS8:[]),...(PART9_PAGES.includes(name)?PART9:[]),...(FEET_PAGES.includes(name)?FEET:[])]);
+// i18n-4-2b: also the word DELETE, which a person types to confirm, in the server's refusal of another word (type_delete).
+const DELETE_PAGES=['Server refusals','Run time 4-2b'];
+const leftArea=(html,name='')=>leftoverEnglish(html,[...DATA,...SYMBOLS,...TYPED,...(name==='Your data'||DELETE_PAGES.includes(name)?['DELETE']:[]),...(HISTORY_PAGES.includes(name)?HISTORY:[]),...(ZONE_PAGES.includes(name)?ZONES:[]),...(REPORT_PAGES.includes(name)?REPORTED:[]),...([...SETTINGS_PAGES,'Keys, access history and limit line'].includes(name)?SETTINGS8:[]),...(PART9_PAGES.includes(name)?PART9:[]),...(FEET_PAGES.includes(name)?FEET:[])]);
 
 test('Pseudo-language: the converted areas hold no literal English, and every key is drawn',async()=>{
   const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=new Set();
@@ -288,7 +292,7 @@ test('Pseudo-language: the converted areas hold no literal English, and every ke
   // i18n-4-2: also the server's refusals by their codes (app.js, sign-in, Settings > Account, the consent screen and the
   // Support page), the approval page's error page and Your data, Keys' access history and limit line, change history's
   // and coach notes' actors, and the shared checks' refusals at run time; Coaching's confirmation label is drawn whole.
-  for(const [name,html] of Object.entries({...convertedPages(recording),...convertedPages2(recording),...convertedPages3(recording),...convertedPages4(recording),...convertedPages5(recording),...convertedPages6(recording),...convertedPages7(recording),...convertedPages8(recording),...convertedPages9(recording),...convertedPages41(recording),...convertedPages42(recording),'Run time':await runtimeTexts(recording),'Run time 3':await runtimeTexts3(recording),'Run time 4':await runtimeTexts4(recording),'Run time 5':await runtimeTexts5(recording),'Run time 6':await runtimeTexts6(recording),'Run time 7':await runtimeTexts7(recording),'Run time 8':await runtimeTexts8(recording),'Run time 9':await runtimeTexts9(recording),'Run time 4-1':await runtimeTexts41(recording),'Run time 4-2':await runtimeTexts42(recording)})) {
+  for(const [name,html] of Object.entries({...convertedPages(recording),...convertedPages2(recording),...convertedPages3(recording),...convertedPages4(recording),...convertedPages5(recording),...convertedPages6(recording),...convertedPages7(recording),...convertedPages8(recording),...convertedPages9(recording),...convertedPages41(recording),...convertedPages42(recording),'Run time':await runtimeTexts(recording),'Run time 3':await runtimeTexts3(recording),'Run time 4':await runtimeTexts4(recording),'Run time 5':await runtimeTexts5(recording),'Run time 6':await runtimeTexts6(recording),'Run time 7':await runtimeTexts7(recording),'Run time 8':await runtimeTexts8(recording),'Run time 9':await runtimeTexts9(recording),'Run time 4-1':await runtimeTexts41(recording),'Run time 4-2':await runtimeTexts42(recording),'Run time 4-2b':await runtimeTexts42b(recording)})) {
     assert.deepEqual(leftArea(html,name),[],name);
     assert.doesNotMatch(html,/\{[a-z][A-Za-z]*\}|undefined|\[object|NaN/,name+': every placeholder is filled');
     assert.ok(html.includes('ō'),name+' is drawn from the catalog');
@@ -704,7 +708,8 @@ test('i18n-4-2 controls: literals put back, removed keys, codes the app does not
   assert.equal(errorText({code:'unknown_code',message:'Some refusal.'},pseudo),'Some refusal.');assert.equal(errorText({message:'Some refusal.'},pseudo),'Some refusal.');
   assert.equal(errorText({code:'toString',message:'x'},pseudo),'x');assert.equal(errorText({code:'not_found',message:'Ψ'},pseudo),pseudo.t('errors.server.notFound'));
   assert.equal(errorText({code:'demo_restricted',message:'The demo account cannot send support email.'},pseudo),'The demo account cannot send support email.','its words depend on the screen');
-  assert.equal(errorText({code:'COACH_CONTEXT_UNAVAILABLE',message:'Access is no longer available'},pseudo),'Access is no longer available','left as it is');
+  // i18n-4-2b (95c): the shared view's refusal has its period now and is said by its code; a demo refusal by its demo_code.
+  assert.equal(errorText({code:'COACH_CONTEXT_UNAVAILABLE',message:'Access is no longer available.'},pseudo),pseudo.t('coach.context.noAccess'));
   // Sign-in and Settings > Account say the same codes as the app (session.js); without a translator, the server's English.
   for(const code of LOGIN_CODES42){assert.equal(loginRefusal({code,error:'Ψ'},pseudo),errorText({code,message:'Ψ'},pseudo),code);assert.equal(loginRefusal({code,error:'Ψ'}),'Ψ',code);}
   assert.equal(loginRefusal({}),'Sign-in could not be completed. Please try again.');
@@ -724,12 +729,53 @@ test('i18n-4-2 controls: literals put back, removed keys, codes the app does not
   for(const name of ['time.js','planner.js','jab-flow.js','decimal.js','logs.js'])assert.doesNotMatch(read('../public/lib/'+name),/from '\.\/i18n\//,name);
 });
 const e42=text=>String(text).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+test('i18n-4-2b controls: literals put back, removed keys, unknown demo codes, the page without its translator and the approved sentences are found',async()=>{
+  const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=await runtimeTexts42b(pseudo),page='Run time 4-2b';
+  const put=(key,literal,values={})=>{const text=pseudo.t(key,values);assert.ok(drawn.includes(e42(text)),key);return leftArea(drawn.replace(e42(text),literal),page);};
+  assert.deepEqual(put('errors.server.manualWeightOnly','Only manual weight entry is available.'),['Only','manual','weight','entry','is','available']);
+  assert.deepEqual(put('settings.keys.coachingClient','Coaching client'),['Coaching','client']);
+  assert.deepEqual(put('errors.server.demoDelete','The demo account cannot be deleted.'),['The','demo','account','cannot','be','deleted']);
+  assert.deepEqual(put('errors.server.metricInvalidMetricValue','invalid metric value'),['invalid','metric','value']);
+  assert.deepEqual(put('errors.server.typeDelete','Type DELETE to confirm.',{word:'DELETE'}),['Type','to','confirm']);
+  // A removed key shows English: one per screen group of the part.
+  const without=key=>{const {[key]:gone,...missing}=pseudoCatalog();assert.ok(gone,key);return createTranslator('xx',missing,LOCALE);};
+  for(const [key,word] of [['errors.server.ianaTimeZone','zone'],['errors.server.checkInNotFound','Check'],['errors.server.builtinEffect','Built'],['errors.server.doseAlreadyLinked','linked'],
+    ['errors.server.keyPermissions','permission'],['errors.server.keyOwnerSession','owner'],['errors.server.coachNameLength','characters'],['errors.server.emailDeliveryUnavailable','delivery'],
+    ['errors.server.reminderLead','planned'],['errors.server.demoPushOnly','push'],['errors.server.intervalsChanged','Reload'],['errors.server.pkRange','PK'],['errors.server.routeInUse','Route'],
+    ['errors.server.occurrenceLinked','occurrence'],['errors.server.emailNotApproved','approved'],['coach.context.noAccess','Access'],['errors.metric.manualExists','Manual']])
+    assert.ok(leftArea(await runtimeTexts42b(without(key)),page).includes(word),key);
+  // A demo refusal without a demo_code the app knows, or a demo_code without the demo code, shows the server's English.
+  assert.equal(errorText({code:'demo_restricted',demo_code:'άγνωστο',message:'Some refusal.'},pseudo),'Some refusal.');
+  assert.equal(errorText({code:'demo_restricted',demo_code:'toString',message:'Some refusal.'},pseudo),'Some refusal.');
+  assert.equal(errorText({code:'other',demo_code:'demo_delete',message:'Some refusal.'},pseudo),'Some refusal.');
+  // A screen's own key still wins (Support, Settings > Account), and every demo_code is said by its own key.
+  assert.equal(errorText(demoRefusal('demo_coaching'),pseudo,{demo_restricted:'errors.server.demoSupport'}),pseudo.t('errors.server.demoSupport'));
+  for(const [demo,key] of Object.entries(DEMO_KEYS)){assert.equal(errorText(demoRefusal(demo),pseudo),pseudo.t(key),demo);assert.equal(errorText(demoRefusal(demo)),english.t(key),demo);}
+  // Without a translator the page is English.
+  assert.ok(leftArea(await runtimeTexts42b(),page).length>0);
+  // 95b, 95c and 95d: the approved sentences, in the catalog and in the shared check's English copy.
+  for(const key of ['errors.plan.timezone','errors.server.ianaTimezone','errors.server.ianaTimeZone','errors.server.invalidTimezone'])assert.equal(english.t(key),'Choose a valid time zone.',key);
+  assert.equal(PLAN_TEXT['errors.plan.timezone'],'Choose a valid time zone.');assert.equal(english.t('errors.server.invalidTimeSettings'),'Invalid timezone or time format.','kept and listed');
+  assert.equal(english.t('coach.context.noAccess'),'Access is no longer available.');assert.equal(english.t('coach.state.unavailableTitle'),'Access is no longer available','a heading keeps its form');
+  for(const key of ['errors.check.midnight','errors.server.replacementMidnight'])assert.equal(english.t(key),'Replacement midnight does not exist in this time zone. Choose another date.',key);
+  // 95a (Daniel, 5 Dec): setup's weight refusal says the weight field's own sentence in kg, with its code (setup_weight).
+  assert.equal(english.t('errors.server.setupWeight'),'Enter a weight from 20 to 400 kg.');
+  assert.equal(english.t('errors.server.setupWeight'),english.t('common.amount.weight',{min:20,max:400,unit:'kg'}),'the field\'s sentence');
+  assert.equal(errorText({code:'setup_weight',message:'Ψ'}),'Enter a weight from 20 to 400 kg.');
+  assert.equal(errorText({code:'setup_weight',message:'Ψ'},pseudo),pseudo.t('errors.server.setupWeight'));
+  // The same values are accepted and refused as before: 20 and 400 pass, just outside them and a non-number do not.
+  const setupDb={prepare:()=>({bind:(...args)=>({args})}),batch:async statements=>statements.map(()=>({results:[],meta:{changes:1}}))};
+  const setup=async kg=>{try{await completeSetup(setupDb,'u',{skip:false,time_format:'24',weight_unit:'kg',timezone:'UTC',current_weight_kg:kg},Date.parse('2030-03-14T12:00:00Z'));return 'accepted';}catch(error){return `${error.status} ${error.code} ${error.message}`;}};
+  for(const kg of [20,20.0001,80,399.9999,400,null])assert.equal(await setup(kg),'accepted',String(kg));
+  for(const kg of [19.9999,400.0001,0,-1,Infinity,'80'])assert.equal(await setup(kg),'400 setup_weight Enter a weight from 20 to 400 kg.',String(kg));
+});
 test('English is the default everywhere, byte for byte, and the tab pairs keep their shape',async()=>{
   const named=pages(english),bare=pages(undefined);
   for(const name of Object.keys(named))assert.equal(bare[name],named[name],name);
   const converted={...convertedPages(english),...convertedPages2(english),...convertedPages3(english),...convertedPages4(english),...convertedPages5(english),...convertedPages6(english),...convertedPages7(english),...convertedPages8(english),...convertedPages9(english),...convertedPages41(english),...convertedPages42(english)},plain={...convertedPages(undefined),...convertedPages2(undefined),...convertedPages3(undefined),...convertedPages4(undefined),...convertedPages5(undefined),...convertedPages6(undefined),...convertedPages7(undefined),...convertedPages8(undefined),...convertedPages9(undefined),...convertedPages41(undefined),...convertedPages42(undefined)};
   for(const name of Object.keys(converted))assert.equal(plain[name],converted[name],name);
   assert.equal(await runtimeTexts42(),await runtimeTexts42(english));
+  assert.equal(await runtimeTexts42b(),await runtimeTexts42b(english));
   assert.equal(await runtimeTexts41(),await runtimeTexts41(english));
   assert.equal(await runtimeTexts9(),await runtimeTexts9(english));
   assert.equal(await runtimeTexts8(),await runtimeTexts8(english));

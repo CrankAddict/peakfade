@@ -47,14 +47,15 @@ export const ACCOUNT_DELETE_TABLES=Object.freeze([...OWNED_TABLES,...LOGIN_USER_
 export const ENTRY_DELETE_TABLES=Object.freeze(ACCOUNT_DELETE_TABLES.filter(table=>!ENTRY_KEEP_TABLES.includes(table)));
 
 export async function deleteData({request,db,email,body,account,authenticatedUid=null,transactionGuard=null,garminReason='account_deletion',at=Date.now()}) {
-  if(request.method!=='POST')throw new HttpError(405,'Method not allowed.');
+  // Round 4 part 2b: the refusals keep their English and gain stable codes (the app says them from its catalog).
+  if(request.method!=='POST')throw new HttpError(405,'Method not allowed.','method_not_allowed');
   if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(key=>key!=='confirmation')||body.confirmation!=='DELETE')
-    throw new HttpError(400,'Type DELETE to confirm.');
+    throw new HttpError(400,'Type DELETE to confirm.','type_delete');
   // Resolve only the authenticated email. Never provision or reseed an account
   // on a destructive request, including a retry after a lost success response.
   const user=await (authenticatedUid?db.prepare('SELECT user_id FROM users WHERE email=? AND user_id=?').bind(email,authenticatedUid):db.prepare('SELECT user_id FROM users WHERE email=?').bind(email)).first();
   const tables=account?ACCOUNT_DELETE_TABLES:ENTRY_DELETE_TABLES;
-  if (account && user?.user_id === REVIEWER_ID) refuseDemo('The demo account cannot be deleted.');
+  if (account && user?.user_id === REVIEWER_ID) refuseDemo('The demo account cannot be deleted.','demo_delete');
   const counts=Object.fromEntries([...tables,...(account?LOGIN_EMAIL_TABLES:[]),
     ...(account?[...Object.keys(COACH_TABLE_POLICIES),...Object.keys(API_TABLE_POLICIES)]:['coach_change_events'])].map(table=>[table,0]));
   const result={deleted:account?'account':'entries',counts,scrubbed:{coach_change_events:0},updated:{coach_subject_versions:0}};

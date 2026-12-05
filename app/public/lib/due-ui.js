@@ -8,6 +8,7 @@ import { shortZone } from './entry-time.js';
 import { wallInstant } from './planner.js';
 import { toggleText } from './list-disclosure.js';
 import { i18nOf, occurrenceLabel } from './i18n/labels.js';
+import { errorText } from './session.js';
 
 const name=(data,o)=>data.choices.find(m=>m.id===o.medication_id)?.name??o.medication_id;
 export function renderDueCard(data,{now=Date.now(),expanded=false,busy=false,receipts=[],error=''}={}) {
@@ -36,8 +37,9 @@ export function createDueController({getData,api,refresh,openJab,changed,canSubm
   async function run(work) {
     if(state.busy||!canSubmit())return;
     state.busy=true;state.error='';changed();
+    // i18n-4-2b: the server's refusal by its code, in the loaded data's translator (session.js errorText).
     try{await work();}
-    catch(error){state.error=error.message;}
+    catch(error){state.error=errorText(error,i18nOf(getData()));}
     finally{state.busy=false;changed();}
   }
   return {state,

@@ -5,6 +5,7 @@ export function validZone(value) {
 }
 export function entryZone(value,fallback) {
   const zone=value===undefined?fallback:value;
-  if(!validZone(zone))throw new HttpError(400,'Use a valid IANA time zone.','iana_time_zone');
+  // 95b: the one time zone sentence (the same zones are accepted).
+  if(!validZone(zone))throw new HttpError(400,'Choose a valid time zone.','iana_time_zone');
   return zone;
 }

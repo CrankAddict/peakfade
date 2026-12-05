@@ -146,12 +146,13 @@ const visibleSQL=`CASE WHEN entity_kind='metric-preferences' THEN COALESCE(entit
 export function historyQuery(db,scope,url,at=Date.now()){
   const source=historySource(scope,at,{notes:true});
   const allowed=['before','limit','request_id'];
-  if([...url.searchParams.keys()].some(k=>!allowed.includes(k)||url.searchParams.getAll(k).length!==1))fail(400,'Invalid history filter.');
+  // Round 4 part 2b: the history filters' refusals carry stable codes (the panel shows its own words for a failed load).
+  if([...url.searchParams.keys()].some(k=>!allowed.includes(k)||url.searchParams.getAll(k).length!==1))fail(400,'Invalid history filter.','history_filter');
   const raw=url.searchParams.get('limit')??'50',limit=Number(raw);
-  if(!/^\d+$/.test(raw)||!Number.isSafeInteger(limit)||limit<1||limit>50)fail(400,'Use a history limit from 1 to 50.');
+  if(!/^\d+$/.test(raw)||!Number.isSafeInteger(limit)||limit<1||limit>50)fail(400,'Use a history limit from 1 to 50.','history_limit');
   let where='',values=[];const before=url.searchParams.get('before'),requestId=url.searchParams.get('request_id');
-  if(before){const match=/^(\d+):([0-9a-f-]{36})$/.exec(before);if(!match||!Number.isSafeInteger(+match[1]))fail(400,'Invalid history cursor.');where+=' AND (occurred_at<? OR (occurred_at=? AND id<?))';values.push(+match[1],+match[1],match[2]);}
-  if(requestId){if(!/^[0-9a-f-]{36}$/.test(requestId))fail(400,'Invalid request reference.');where+=' AND request_id=?';values.push(requestId);}
+  if(before){const match=/^(\d+):([0-9a-f-]{36})$/.exec(before);if(!match||!Number.isSafeInteger(+match[1]))fail(400,'Invalid history cursor.','history_cursor');where+=' AND (occurred_at<? OR (occurred_at=? AND id<?))';values.push(+match[1],+match[1],match[2]);}
+  if(requestId){if(!/^[0-9a-f-]{36}$/.test(requestId))fail(400,'Invalid request reference.','request_reference');where+=' AND request_id=?';values.push(requestId);}
   const owner=scope.subject==='?';
   // Only a first page counts; later pages and request receipts keep their
   // exact replies. Only measurement rows can carry a metric in their identity

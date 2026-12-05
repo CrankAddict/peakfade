@@ -10,13 +10,18 @@ export const pushDeviceLabel = kind => Object.hasOwn(PUSH_DEVICE_LABELS, kind) ?
 export function reminderPreferences(value={}) {
   return Object.fromEntries(REMINDER_FIELDS.map(k=>[k,value[k]??REMINDER_DEFAULTS[k]]));
 }
+// i18n-4-2b: the server's check (reminders-api.js) refuses with these sentences and their codes, which the app says from
+// its catalog (test/i18n-codes.test.mjs holds each one equal to the catalog's English). Only the server calls it.
+export const REMINDER_REFUSALS=Object.freeze({reminder_fields:'Invalid reminder fields.',choose_on_off:'Choose on or off.',reminder_channel:'Choose Push, Email or both.',
+  reminder_lead:'Choose the planned time, 15 minutes before or 1 hour before.',reminder_text:'Choose a reminder text.'});
+const refuse=code=>Object.assign(new RangeError(REMINDER_REFUSALS[code]),{code});
 export function validateReminders(value) {
-  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!REMINDER_FIELDS.includes(k)))throw new RangeError('Invalid reminder fields.');
+  if(!value||typeof value!=='object'||Array.isArray(value)||Object.keys(value).some(k=>!REMINDER_FIELDS.includes(k)))throw refuse('reminder_fields');
   const p=reminderPreferences(value);
-  for(const key of ['enabled','again','full_details','coach_changes','supply_low'])if(![0,1].includes(p[key]))throw new RangeError('Choose on or off.');
-  if(!['push','email','both'].includes(p.channel))throw new RangeError('Choose Push, Email or both.');
-  if(![0,15,60].includes(p.lead_minutes))throw new RangeError('Choose the planned time, 15 minutes before or 1 hour before.');
-  if(!Number.isInteger(p.text_index)||p.text_index<0||p.text_index>=REMINDER_TEXTS.length)throw new RangeError('Choose a reminder text.');
+  for(const key of ['enabled','again','full_details','coach_changes','supply_low'])if(![0,1].includes(p[key]))throw refuse('choose_on_off');
+  if(!['push','email','both'].includes(p.channel))throw refuse('reminder_channel');
+  if(![0,15,60].includes(p.lead_minutes))throw refuse('reminder_lead');
+  if(!Number.isInteger(p.text_index)||p.text_index<0||p.text_index>=REMINDER_TEXTS.length)throw refuse('reminder_text');
   return p;
 }
 export function neutralReminder(kind,prefs) {

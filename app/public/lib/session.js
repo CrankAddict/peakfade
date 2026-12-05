@@ -12,6 +12,11 @@ export const COLD_OFFLINE = english.t('shell.session.coldOffline');
 // A key with values is [key, values]. Not here: future_log, which the dose form shows with its link (jab-controller.js);
 // demo_restricted, whose sentence depends on the screen (support-ui.js, account-email-ui.js); and COACH_CONTEXT_UNAVAILABLE,
 // whose server sentence has no final period where the app's own has one (REPORT: left as it is).
+// i18n-4-2b: also the refusals of the screens with their own error path (Logbook forms, Keys, Coaching, Reminders, Garmin,
+// Intervals.icu, the medication form, Wellness and measurements, delete data, link doses, check-ins, history filters, a
+// coach's reads). The measurement API's codes come as metric_<code> with its words as the server sends them (worker.js),
+// apart from the app's own names. COACH_CONTEXT_UNAVAILABLE is said by its code now that its sentence has its period (95c);
+// demo_restricted by the screen's own key (own) or by the server's demo_code (DEMO_ERRORS).
 const SERVER_ERRORS = Object.freeze({
   account_email_unconfigured:'errors.server.accountEmailUnconfigured',account_own_sign_in:'errors.server.accountOwnSignIn',
   account_paused:'errors.server.accountPaused',account_too_many:'errors.server.accountTooMany',builtin_effect:'errors.server.builtinEffect',
@@ -67,12 +72,78 @@ const SERVER_ERRORS = Object.freeze({
   goal_weight_range:['common.amount.goalWeight',{min:20,max:400,unit:'kg'}],inches_range:'common.amount.inches',feet_whole:'errors.profile.feetInches',
   weight_start:'errors.profile.weightStart',cycle_count:'errors.check.cycles',log_filter:'errors.check.logFilter',log_date:'errors.check.chooseDate',
   log_batch:'errors.check.batch',log_month:'errors.check.month',midnight_missing:'errors.check.midnight',
+  // i18n-4-2b. The Logbook forms (logs-api.js), with supplies and price.
+  instant_range:'errors.server.instantRange',invalid_supplies:'errors.server.invalidSupplies',supply_item_not_found:'errors.server.supplyItemNotFound',
+  supply_item_kind:'errors.server.supplyItemKind',supply_item_active:'errors.server.supplyItemActive',check_ins_moved:'errors.server.checkInsMoved',
+  supply_mark_empty:'errors.server.supplyMarkEmpty',builtin_effect_kept:'errors.server.builtinEffectKept',date_not_future:'errors.server.dateNotFuture',
+  same_local_day:'errors.server.sameLocalDay',manual_weight_only:'errors.server.manualWeightOnly',invalid_effect:'errors.server.invalidEffect',
+  choose_active_effect:'errors.server.chooseActiveEffect',choose_severity:'errors.server.chooseSeverity',how_many_adding:'errors.server.howManyAdding',
+  how_many_range:'errors.server.howManyRange',invalid_supply_type:'errors.server.invalidSupplyType',other_supply_pieces:'errors.server.otherSupplyPieces',
+  pieces_other_only:'errors.server.piecesOtherOnly',other_supply_linked:'errors.server.otherSupplyLinked',iu_supply_kind:'errors.server.iuSupplyKind',
+  supply_unit_mismatch:'errors.server.supplyUnitMismatch',medication_linked:'errors.server.medicationLinked',first_used_date:'errors.server.firstUsedDate',
+  invalid_pieces:'errors.server.invalidPieces',pieces_whole:'errors.server.piecesWhole',pack_no_fluid:'errors.server.packNoFluid',
+  invalid_tablets_per_pack:'errors.server.invalidTabletsPerPack',tablets_whole:'errors.server.tabletsWhole',invalid_mg_per_tablet:'errors.server.invalidMgPerTablet',
+  invalid_total_medication:'errors.server.invalidTotalMedication',pack_total:'errors.server.packTotal',tablet_fields_packs:'errors.server.tabletFieldsPacks',
+  invalid_total_fluid:'errors.server.invalidTotalFluid',strength_positive:'errors.server.strengthPositive',invalid_name:'errors.server.invalidName',
+  price_supplies_only:'errors.server.priceSuppliesOnly',
+  // Keys (api-keys.js, api-access-db.js) and Coaching (coaches.js); a name field's two refusals each name the field.
+  unknown_key_fields:'errors.server.unknownKeyFields',key_permissions:'errors.server.keyPermissions',unknown_key_action:'errors.server.unknownKeyAction',
+  reload_version:'errors.server.reloadVersion',key_not_found:'errors.server.keyNotFound',key_not_replaceable:'errors.server.keyNotReplaceable',
+  key_expired:'errors.server.keyExpired',key_no_people:'errors.server.keyNoPeople',garmin_share_choice:'errors.server.garminShareChoice',
+  garmin_needs_read:'errors.server.garminNeedsRead',key_owner_session:'errors.server.keyOwnerSession',key_people:'errors.server.keyPeople',
+  key_expiry_date:'errors.server.keyExpiryDate',key_expiry_past:'errors.server.keyExpiryPast',reconnect_ai:'errors.server.reconnectAi',
+  key_name_plain:'errors.server.keyNamePlain',key_name_length:'errors.server.keyNameLength',access_changed:'errors.server.accessChanged',
+  relationship_changed:'errors.server.relationshipChanged',relationship_not_found:'errors.server.relationshipNotFound',coach_name_plain:'errors.server.coachNamePlain',
+  coach_name_length:'errors.server.coachNameLength',coach_nickname_plain:'errors.server.coachNicknamePlain',coach_nickname_length:'errors.server.coachNicknameLength',
+  coach_rename_plain:'errors.server.coachRenamePlain',coach_rename_length:'errors.server.coachRenameLength',coach_planning_choice:'errors.server.coachPlanningChoice',
+  relationship_self:'errors.server.relationshipSelf',invite_wait:'errors.server.inviteWait',email_delivery_unavailable:'errors.server.emailDeliveryUnavailable',
+  invitation_reference:'errors.server.invitationReference',invite_self:'errors.server.inviteSelf',coach_limit:'errors.server.coachLimit',coach_api_choice:'errors.server.coachApiChoice',
+  // Reminders (reminders-api.js, reminders.js validateReminders); push's device limit is server/reminders.js RUN_LIMITS.devices.
+  reminder_fields:'errors.server.reminderFields',choose_on_off:'errors.server.chooseOnOff',reminder_channel:'errors.server.reminderChannel',
+  reminder_lead:'errors.server.reminderLead',reminder_text:'errors.server.reminderText',push_unconfigured:'errors.server.pushUnconfigured',
+  push_subscription_invalid:'errors.server.pushSubscriptionInvalid',push_devices:['errors.server.pushDevices',{count:5}],
+  // Garmin and Intervals.icu (garmin/connection.js, intervals/connection.js); DELETE is the word a person types.
+  garmin_consent:'errors.server.garminConsent',garmin_unavailable:'errors.server.garminUnavailable',garmin_connected:'errors.server.garminConnected',
+  garmin_full:'errors.server.garminFull',garmin_changed:'errors.server.garminChanged',type_delete:['errors.server.typeDelete',{word:'DELETE'}],
+  cycle_not_found:'errors.server.cycleNotFound',intervals_soon:'errors.server.intervalsSoon',intervals_consent:'errors.server.intervalsConsent',
+  intervals_unavailable:'errors.server.intervalsUnavailable',intervals_connected:'errors.server.intervalsConnected',intervals_full:'errors.server.intervalsFull',
+  intervals_changed:'errors.server.intervalsChanged',
+  // The medication form: engine.js validatePK's sentence, whose < and > are values (the catalog keeps them for tags).
+  pk_range:['errors.server.pkRange',{greater:'>',less:'<'}],
+  // Wellness and measurements: the measurement API's words (worker.js), and the measurement reads (metric-data.js).
+  metric_invalid_fields:'errors.server.metricInvalidFields',metric_unknown_metric:'errors.server.metricUnknownMetric',
+  metric_invalid_metric_value:'errors.server.metricInvalidMetricValue',metric_invalid_metric_unit:'errors.server.metricInvalidMetricUnit',
+  metric_hrv_type_required:'errors.server.metricHrvTypeRequired',metric_invalid_measurement_date:'errors.server.metricInvalidMeasurementDate',
+  metric_measurement_day_mismatch:'errors.server.metricMeasurementDayMismatch',metric_record_unavailable:'errors.server.metricRecordUnavailable',
+  metric_hrv_type_conflict:'errors.server.metricHrvTypeConflict',metric_measurement_identity_changed:'errors.server.metricMeasurementIdentityChanged',
+  metric_manual_metric_exists:'errors.server.metricManualMetricExists',metric_state_changed:'errors.server.metricStateChanged',
+  metric_method_not_allowed:'errors.server.metricMethodNotAllowed',metric_metric_preferences_replaced:'errors.server.metricPreferencesReplaced',
+  metric_source_unavailable:'errors.server.metricSourceUnavailable',measurement_filter:'errors.server.measurementFilter',
+  measurement_cursor:'errors.server.measurementCursor',weight_cursor:'errors.server.weightCursor',measurement_days:'errors.server.measurementDays',
+  measurement_too_many:'errors.server.measurementTooMany',measurements_changed:'errors.server.measurementsChanged',
+  // Link doses (link-jabs.js), check-ins (check-ins.js), history filters (change-history.js) and a coach's reads (subject-reads.js).
+  link_choose:'errors.server.linkChoose',dose_already_linked:'errors.server.doseAlreadyLinked',link_changed:'errors.server.linkChanged',
+  check_in_not_found:'errors.server.checkInNotFound',check_in_reference:'errors.server.checkInReference',check_in_mode:'errors.server.checkInMode',
+  check_in_values:'errors.server.checkInValues',check_in_quick_time:'errors.server.checkInQuickTime',save_reference_used:'errors.server.saveReferenceUsed',
+  check_in_date:'errors.server.checkInDate',check_in_time:'errors.server.checkInTime',check_in_all_values:'errors.server.checkInAllValues',
+  check_in_one_value:'errors.server.checkInOneValue',check_in_changed:'errors.server.checkInChanged',history_filter:'errors.server.historyFilter',
+  history_limit:'errors.server.historyLimit',history_cursor:'errors.server.historyCursor',request_reference:'errors.server.requestReference',
+  local_date_invalid:'errors.server.localDateInvalid',
+  // 95c: the shared view's "no longer available", the app's own sentence.
+  COACH_CONTEXT_UNAVAILABLE:'coach.context.noAccess',
 });
 // The codes and their catalog keys, for the checks that hold the server's English equal to the catalog.
 export const ERROR_KEYS = SERVER_ERRORS;
+// i18n-4-2b: demo_restricted has one sentence per screen; the server names it with demo_code (reviewer.js refuseDemo).
+// The public API keeps {code, message}, so its words are unchanged.
+const DEMO_ERRORS = Object.freeze({demo_shared:'errors.server.demoShared',demo_account_email:'errors.server.demoAccountEmail',demo_support:'errors.server.demoSupport',
+  demo_coaching:'errors.server.demoCoaching',demo_connections:'errors.server.demoConnections',demo_invited:'errors.server.demoInvited',demo_delete:'errors.server.demoDelete',
+  demo_push_only:'errors.server.demoPushOnly'});
+export const DEMO_KEYS = DEMO_ERRORS;
 // own: a screen's own keys for codes whose words depend on the screen (demo_restricted).
 export function errorText(error, { t } = english, own = {}) {
-  const code = error?.code ?? '', entry = Object.hasOwn(own, code) ? own[code] : Object.hasOwn(SERVER_ERRORS, code) ? SERVER_ERRORS[code] : null;
+  const code = error?.code ?? '', demo = code === 'demo_restricted' && Object.hasOwn(DEMO_ERRORS, error?.demo_code ?? '') ? DEMO_ERRORS[error.demo_code] : null;
+  const entry = Object.hasOwn(own, code) ? own[code] : demo ?? (Object.hasOwn(SERVER_ERRORS, code) ? SERVER_ERRORS[code] : null);
   if (!entry) return String(error?.message ?? '');
   const [key, values = {}] = Array.isArray(entry) ? entry : [entry];
   return t(key, values);
@@ -155,8 +226,10 @@ export function createApiClient({ fetch, onState = () => {}, now = Date.now, i18
         if(response.status===403&&domain?.code==='CONSENT_REQUIRED'){
           stop('consent-required');throw Object.assign(new Error(domain.error),{status:403,code:domain.code});
         }
-        if(response.status===403&&['COACH_ACTION_DENIED','demo_restricted'].includes(domain?.code)||response.status===404&&domain?.code==='COACH_CONTEXT_UNAVAILABLE')
-          throw Object.assign(new Error(domain.error),{status:response.status,code:domain.code});
+        // 96: Settings > Account's refusal of an address the private test has not approved (account-email.js) is the form's
+        // to show, not a sign-out. Any other 403, and every 401 and redirect, still signs out below.
+        if(response.status===403&&['COACH_ACTION_DENIED','demo_restricted','email_not_approved'].includes(domain?.code)||response.status===404&&domain?.code==='COACH_CONTEXT_UNAVAILABLE')
+          throw Object.assign(new Error(domain.error),{status:response.status,code:domain.code,...(typeof domain.demo_code==='string'?{demo_code:domain.demo_code}:{})});
       }
       if (response.type === 'opaqueredirect' || response.type === 'opaque' || response.redirected ||
           [401, 403].includes(response.status) || (response.status >= 300 && response.status < 400) ||
@@ -180,7 +253,7 @@ export function createApiClient({ fetch, onState = () => {}, now = Date.now, i18
       }
       if(!isCurrent())throw Object.assign(new Error('The selected view changed.'),{stale:true});
       if (!allowed()) throw blocked();
-      if (!response.ok) throw Object.assign(new Error(result.error ?? t('shell.session.saveFailed')),{status:response.status,code:result.code});
+      if (!response.ok) throw Object.assign(new Error(result.error ?? t('shell.session.saveFailed')),{status:response.status,code:result.code,...(typeof result.demo_code==='string'?{demo_code:result.demo_code}:{})});
       return result;
     },
   };

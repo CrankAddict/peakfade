@@ -75,9 +75,10 @@ function positive(value, name, code) {
   if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > 1e6) fail(400, `Invalid ${name}.`, code);
   return value;
 }
+// Round 4 part 2b: engine.js's one refusal keeps its English (the website copies engine.js unchanged) and gains its code here.
 function pkInput(body) {
   try { return validatePK({ halfLife: body.halfLife, tmax: body.tmax, F: body.F ?? 1 }); }
-  catch (e) { fail(400, e.message); }
+  catch (e) { fail(400, e.message, 'pk_range'); }
 }
 function customPK(body) {
   const values=[body.halfLife,body.tmax,body.F];
@@ -167,11 +168,11 @@ export async function api(request, env, email, now, authenticatedUid = null, sup
   const consentException=!context.link&&(['consent','support','delete-account'].includes(resource));
   const actorUid=existingActor?.user_id??(!context.link&&![...COACH_RESOURCES,'delete-entries','delete-account'].includes(resource)?await accountIdentity(db,email,authenticatedUid,now()):null);
   if (actorUid === REVIEWER_ID) {
-    if (context.link) refuseDemo('Shared accounts are unavailable in the demo.');
-    if (method !== 'GET' && resource === 'account-email') refuseDemo('The demo account email addresses cannot be changed.');
-    if (resource === 'support' && method === 'POST') refuseDemo('The demo account cannot send support email.');
-    if (COACH_RESOURCES.includes(resource) && method !== 'GET') refuseDemo('Coach invitations are unavailable in the demo account.');
-    if (['garmin','intervals','garmin-cycles'].includes(resource) && method !== 'GET') refuseDemo(DEMO_CONNECTION_MESSAGE);
+    if (context.link) refuseDemo('Shared accounts are unavailable in the demo.', 'demo_shared');
+    if (method !== 'GET' && resource === 'account-email') refuseDemo('The demo account email addresses cannot be changed.', 'demo_account_email');
+    if (resource === 'support' && method === 'POST') refuseDemo('The demo account cannot send support email.', 'demo_support');
+    if (COACH_RESOURCES.includes(resource) && method !== 'GET') refuseDemo('Coach invitations are unavailable in the demo account.', 'demo_coaching');
+    if (['garmin','intervals','garmin-cycles'].includes(resource) && method !== 'GET') refuseDemo(DEMO_CONNECTION_MESSAGE, 'demo_connections');
   }
   const consent=actorUid?await consentRecord(db,actorUid):null;
   if(!consentException&&!consentCurrent(consent))consentRequired();
@@ -223,8 +224,10 @@ export async function api(request, env, email, now, authenticatedUid = null, sup
     // a key or AI connection, and everything else here, stays absent with the API.
     const offered=method==='PUT'&&id===MAIN_SOURCE_KEY&&providerShown({garmin_enabled:garmin.enabled===true,intervals_enabled:intervals.enabled===true},{source_id:body?.source_id});
     if(resource==='metric-preferences'&&!metricsEnabled&&!offered)fail(404,'Not found.','not_found');
+    // Round 4 part 2b: the measurement API's code, named apart from the app's own codes (metric_...), so a generic name such as
+    // invalid_fields keeps its words ("invalid fields") here; the sentence is unchanged.
     try{return json(await appMetricMutation({db,uid,resource,id,method,body,at:now()}));}
-    catch(error){if(error instanceof ApiError)fail(error.status,error.code.replaceAll('_',' '));throw error;}
+    catch(error){if(error instanceof ApiError)fail(error.status,error.code.replaceAll('_',' '),'metric_'+error.code);throw error;}
   }
   if(resource==='access-grants')return json(await manageKeys({request,db,uid,id,body,at:now(),garmin:garmin.enabled===true}));
   // Garmin: owner only, absent (404 below) while the switch is off.
@@ -287,8 +290,10 @@ export async function mutateRecord({request,db,uid,resource,id,body,now,changes=
           ...feedStatements(db,uid,{kind:'settings',at:now(),invalidate:['settings']})]);
         return json(await getSettings(db, uid));
       }
-      const timezone = text(body.timezone, 'timezone', 100, true, 'invalid_timezone');
-      try { new Intl.DateTimeFormat('en', { timeZone: timezone }); } catch { fail(400, 'Use a valid IANA timezone.', 'iana_timezone'); }
+      // 95b: one time zone sentence, for a missing or overlong value as for an unknown zone (the same values are refused).
+      if (typeof body.timezone !== 'string' || body.timezone.length > 100 || !body.timezone.trim()) fail(400, 'Choose a valid time zone.', 'invalid_timezone');
+      const timezone = body.timezone.trim();
+      try { new Intl.DateTimeFormat('en', { timeZone: timezone }); } catch { fail(400, 'Choose a valid time zone.', 'iana_timezone'); }
       if (/^[+-]/.test(timezone) || !['24', '12'].includes(body.time_format)) fail(400, 'Invalid timezone or time format.', 'invalid_time_settings');
       const theme = body.theme === undefined ? (await getSettings(db, uid)).theme : body.theme;
       if (!['system', 'light', 'dark'].includes(theme)) fail(400, 'Invalid theme.', 'invalid_theme');
@@ -451,7 +456,7 @@ export function createApp({ authenticate = productionIdentity, now = Date.now, l
         const user=own?identity:await first(env.DB,'SELECT user_id FROM users WHERE email=?',identity.email);
         if(!user)throw signedOut();
         if(!own)await activityStatement(env.DB,now(),'user_id=?',user.user_id).run();
-        if (user.user_id === REVIEWER_ID) refuseDemo(DEMO_CONNECTION_MESSAGE);
+        if (user.user_id === REVIEWER_ID) refuseDemo(DEMO_CONNECTION_MESSAGE, 'demo_connections');
         response=await finishConnect({request,db:env.DB,uid:user.user_id,env,at:now(),sessionHash:own?await sessionDigest(request):'access:'+user.user_id,fetcher:garmin.fetcher,wait:garmin.wait});
       } else if(intervals.enabled&&pathname==='/intervals/callback'){
         // Intervals.icu's redirect back: the same signed-in person, as for Garmin.
@@ -460,7 +465,7 @@ export function createApp({ authenticate = productionIdentity, now = Date.now, l
         const user=own?identity:await first(env.DB,'SELECT user_id FROM users WHERE email=?',identity.email);
         if(!user)throw signedOut();
         if(!own)await activityStatement(env.DB,now(),'user_id=?',user.user_id).run();
-        if (user.user_id === REVIEWER_ID) refuseDemo(DEMO_CONNECTION_MESSAGE);
+        if (user.user_id === REVIEWER_ID) refuseDemo(DEMO_CONNECTION_MESSAGE, 'demo_connections');
         response=await finishIntervalsConnect({request,db:env.DB,uid:user.user_id,env,at:now(),now,sessionHash:own?await sessionDigest(request):'access:'+user.user_id,fetcher:intervals.fetcher,defer});
       } else if(own&&pathname==='/account-undo'){
         if(request.method!=='GET')fail(405,'Method not allowed.','method_not_allowed');
@@ -508,7 +513,7 @@ export function createApp({ authenticate = productionIdentity, now = Date.now, l
       }
     } catch (e) {
       if (!(e instanceof HttpError)) logUnexpected(e, { request, where: 'app' });
-      response = json({ error: e instanceof HttpError ? e.message : 'Request could not be completed.',...(e instanceof HttpError&&e.code?{code:e.code}:{}) }, e instanceof HttpError ? e.status : 500);
+      response = json({ error: e instanceof HttpError ? e.message : 'Request could not be completed.',...(e instanceof HttpError&&e.code?{code:e.code}:{}),...(e instanceof HttpError&&e.demo_code?{demo_code:e.demo_code}:{}) }, e instanceof HttpError ? e.status : 500);
     }
     const headers = new Headers(response.headers);
     if (renewedCookie && !headers.has('Set-Cookie')) headers.set('Set-Cookie', renewedCookie);

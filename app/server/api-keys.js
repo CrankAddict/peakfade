@@ -60,11 +60,12 @@ export async function keySettings(db,uid,at,{garmin=false}={}) {
     counters:{minute:rate.minute_count,hour:rate.hour_count},zone_transition:!!rate.zone_transition,
     last_limit:rate.last_limited_at===null?null:{at:rate.last_limited_at,windows:rate.limiting_windows,name:rate.last_limited_name??'Removed key',...limitCode},events:result[7].results.map(({device,...event})=>device?{...event,label_code:'device_app'}:event)};
 }
+// Round 4 part 2b: every refusal here keeps its English and gains a stable code, which Settings > Keys says from the catalog.
 function fields(body,keys) {
-  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!keys.includes(k)))fail(400,'Unknown or invalid key fields.');
+  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!keys.includes(k)))fail(400,'Unknown or invalid key fields.','unknown_key_fields');
 }
 function rights(body) {
-  for(const k of ['can_read','can_write','can_delete'])if(typeof body[k]!=='boolean')fail(400,'Choose each key permission.');
+  for(const k of ['can_read','can_write','can_delete'])if(typeof body[k]!=='boolean')fail(400,'Choose each key permission.','key_permissions');
   return ['can_read','can_write','can_delete'].map(k=>Number(body[k]));
 }
 async function newSecret() {
@@ -81,18 +82,18 @@ const allowedSubject=`(a.context='self' OR EXISTS(SELECT 1 FROM coach_links l JO
 // old key stops when the new one starts, and any guard failure leaves the old key unchanged.
 async function replaceKey({db,uid,id,body,at}) {
   fields(body,['action','version']);
-  if(body.action!=='replace')fail(400,'Unknown key action.');
-  if(!Number.isSafeInteger(body.version)||body.version<1)fail(400,'Reload to get the current version.');
+  if(body.action!=='replace')fail(400,'Unknown key action.','unknown_key_action');
+  if(!Number.isSafeInteger(body.version)||body.version<1)fail(400,'Reload to get the current version.','reload_version');
   const old=await stmt(db,`SELECT ${columns},k.display_suffix,c.grant_id AS connection FROM api_grants g
     LEFT JOIN api_key_secrets k ON k.grant_id=g.id LEFT JOIN api_oauth_connections c ON c.grant_id=g.id
     WHERE g.id=? AND g.actor_id=? AND g.revoked_at IS NULL`,id,uid).first();
-  if(!old)fail(404,'Key not found.');
-  if(old.connection||!old.display_suffix)fail(400,'Only API keys can be replaced. AI connections reconnect in the AI service.');
-  if(old.expires_at!==null&&old.expires_at<=at)fail(409,'This key has expired. Remove it and create a new one.');
+  if(!old)fail(404,'Key not found.','key_not_found');
+  if(old.connection||!old.display_suffix)fail(400,'Only API keys can be replaced. AI connections reconnect in the AI service.','key_not_replaceable');
+  if(old.expires_at!==null&&old.expires_at<=at)fail(409,'This key has expired. Remove it and create a new one.','key_expired');
   const subjects=(await stmt(db,`SELECT a.context,l.shared_name,CASE WHEN ${allowedSubject} THEN 1 ELSE 0 END AS allowed
     FROM api_grant_subjects a LEFT JOIN coach_links l ON l.id=a.coach_link_id WHERE a.grant_id=? ORDER BY a.context`,uid,id).all()).results;
   const kept=subjects.filter(s=>s.allowed),dropped=subjects.filter(s=>!s.allowed);
-  if(!kept.length)fail(409,'No one this key could reach still allows access. Remove this key instead.');
+  if(!kept.length)fail(409,'No one this key could reach still allows access. Remove this key instead.','key_no_people');
   const {publicId,key,digest}=await newSecret(),subject=`EXISTS(SELECT 1 FROM api_grant_subjects a WHERE a.grant_id=? AND a.context=? AND ${allowedSubject})`;
   await accessBatch(db,[actorGuard(db,uid),
     accessGuard(db,`EXISTS(SELECT 1 FROM api_grants g JOIN api_key_secrets k ON k.grant_id=g.id WHERE g.id=? AND g.actor_id=? AND g.version=?
@@ -106,17 +107,18 @@ async function replaceKey({db,uid,id,body,at}) {
     accessEvent(db,{uid,grant:id,label:old.name,action:'created',before:{key_ending:old.display_suffix,last_used_at:old.last_used_at},
       after:{replaced:true,key_ending:publicId.slice(-6),can_read:!!old.can_read,can_write:!!old.can_write,can_delete:!!old.can_delete,people:kept.map(s=>s.context),dropped:dropped.map(s=>s.context),expires_at:old.expires_at},at}),
     ...feedStatements(db,uid,{kind:'api_access',at,visibility:'owner'})]);
-  return {id,key,dropped:dropped.map(s=>({context:s.context,label:s.shared_name??'Coaching client'}))};
+  // Round 4 part 2b: a dropped client without a shared name is named by the app (label_code coaching_client); the label stays.
+  return {id,key,dropped:dropped.map(s=>({context:s.context,label:s.shared_name??'Coaching client',...(s.shared_name==null?{label_code:'coaching_client'}:{})}))};
 }
 // One "Share Garmin data" switch per key or AI connection: off by default,
 // needs Read, explicit owner action, versioned and logged (Garmin's AI rule).
 async function shareGarmin({db,uid,id,body,at}) {
-  if(typeof body.share_garmin!=='boolean')fail(400,'Choose whether to share Garmin data.');
+  if(typeof body.share_garmin!=='boolean')fail(400,'Choose whether to share Garmin data.','garmin_share_choice');
   const old=await stmt(db,`SELECT ${columns},g.share_garmin,c.ceiling_read FROM api_grants g LEFT JOIN api_oauth_connections c ON c.grant_id=g.id
     WHERE g.id=? AND g.actor_id=? AND g.revoked_at IS NULL`,id,uid).first();
-  if(!old)fail(404,'Key not found.');
-  if(old.expires_at!==null&&old.expires_at<=at)fail(409,'This key has expired. Remove it and create a new one.');
-  if(body.share_garmin&&(!old.can_read||old.ceiling_read===0))fail(400,'Garmin data needs Read.');
+  if(!old)fail(404,'Key not found.','key_not_found');
+  if(old.expires_at!==null&&old.expires_at<=at)fail(409,'This key has expired. Remove it and create a new one.','key_expired');
+  if(body.share_garmin&&(!old.can_read||old.ceiling_read===0))fail(400,'Garmin data needs Read.','garmin_needs_read');
   await accessBatch(db,[actorGuard(db,uid),accessGuard(db,'EXISTS(SELECT 1 FROM api_grants WHERE id=? AND actor_id=? AND version=? AND revoked_at IS NULL)',id,uid,body.version),
     stmt(db,'UPDATE api_grants SET share_garmin=?,share_garmin_at=?,version=version+1 WHERE id=?',Number(body.share_garmin),body.share_garmin?at:null,id),
     accessEvent(db,{uid,grant:id,label:old.name,action:'rights_changed',before:{share_garmin:!!old.share_garmin},after:{share_garmin:body.share_garmin},at}),
@@ -125,18 +127,18 @@ async function shareGarmin({db,uid,id,body,at}) {
 }
 export async function manageKeys({request,db,uid,id,body,at,garmin=false}) {
   const url=new URL(request.url),context=request.headers.get('X-Peakfade-Context');
-  if(url.search||(context!==null&&context!=='self')||request.headers.has('Authorization'))fail(403,'Key management requires your signed-in owner session.');
+  if(url.search||(context!==null&&context!=='self')||request.headers.has('Authorization'))fail(403,'Key management requires your signed-in owner session.','key_owner_session');
   if(request.method==='GET'&&!id)return keySettings(db,uid,at,{garmin});
   if(request.method==='POST'&&!id) {
     fields(body,['name','can_read','can_write','can_delete','people','expiry_date',...(garmin?['share_garmin']:[])]);
-    const name=coachText(body.name,'Name',60),bits=rights({...body,can_delete:body.can_delete??false});
+    const name=coachText(body.name,'Name',60,true,'key_name'),bits=rights({...body,can_delete:body.can_delete??false});
     if(!bits.some(Boolean))fail(400,'Choose at least one permission.','no_permission');
-    if(body.share_garmin!==undefined&&typeof body.share_garmin!=='boolean')fail(400,'Choose whether to share Garmin data.');
-    if(body.share_garmin&&!bits[0])fail(400,'Garmin data needs Read.');
-    if(!Array.isArray(body.people)||!body.people.length||body.people.length>100||new Set(body.people).size!==body.people.length||body.people.some(c=>typeof c!=='string'||!/^self$|^coach:[0-9a-f-]{36}$/.test(c)))fail(400,'Choose your data and/or allowed coaching clients.');
+    if(body.share_garmin!==undefined&&typeof body.share_garmin!=='boolean')fail(400,'Choose whether to share Garmin data.','garmin_share_choice');
+    if(body.share_garmin&&!bits[0])fail(400,'Garmin data needs Read.','garmin_needs_read');
+    if(!Array.isArray(body.people)||!body.people.length||body.people.length>100||new Set(body.people).size!==body.people.length||body.people.some(c=>typeof c!=='string'||!/^self$|^coach:[0-9a-f-]{36}$/.test(c)))fail(400,'Choose your data and/or allowed coaching clients.','key_people');
     const settings=await stmt(db,'SELECT timezone FROM settings WHERE user_id=?',uid).first();if(!settings)throw signedOut();
-    let expires=null;try{if(body.expiry_date){dayBoundary(body.expiry_date,settings.timezone);expires=expiryAt(body.expiry_date,settings.timezone);}}catch{fail(400,'Choose a valid expiry date.');}
-    if(expires!==null&&expires<=at)fail(400,'Choose today or a future expiry date.');
+    let expires=null;try{if(body.expiry_date){dayBoundary(body.expiry_date,settings.timezone);expires=expiryAt(body.expiry_date,settings.timezone);}}catch{fail(400,'Choose a valid expiry date.','key_expiry_date');}
+    if(expires!==null&&expires<=at)fail(400,'Choose today or a future expiry date.','key_expiry_past');
     const id=crypto.randomUUID(),{publicId,key,digest}=await newSecret();
     await accessBatch(db,[actorGuard(db,uid),accessGuard(db,'(SELECT count(*) FROM api_grants WHERE actor_id=? AND revoked_at IS NULL)<100',uid),
       accessGuard(db,'EXISTS(SELECT 1 FROM settings WHERE user_id=? AND timezone=?)',uid,settings.timezone),
@@ -151,18 +153,18 @@ export async function manageKeys({request,db,uid,id,body,at,garmin=false}) {
     return {id,key};
   }
   if(request.method==='POST'&&id)return replaceKey({db,uid,id,body,at});
-  if(!id||!['PUT','DELETE'].includes(request.method))fail(405,'Method not allowed.');
+  if(!id||!['PUT','DELETE'].includes(request.method))fail(405,'Method not allowed.','method_not_allowed');
   const garminSwitch=garmin&&request.method==='PUT'&&body&&typeof body==='object'&&Object.hasOwn(body,'share_garmin');
   fields(body,request.method==='PUT'?(garminSwitch?['version','share_garmin']:['version','can_read','can_write','can_delete']):['version']);
-  if(!Number.isSafeInteger(body.version)||body.version<1)fail(400,'Reload to get the current version.');
+  if(!Number.isSafeInteger(body.version)||body.version<1)fail(400,'Reload to get the current version.','reload_version');
   if(garminSwitch)return shareGarmin({db,uid,id,body,at});
   const old=await stmt(db,`SELECT ${columns},c.ceiling_read,c.ceiling_write,c.ceiling_delete,c.client_host FROM api_grants g
     LEFT JOIN api_oauth_connections c ON c.grant_id=g.id WHERE g.id=? AND g.actor_id=? AND g.revoked_at IS NULL`,id,uid).first();
-  if(!old)fail(404,'Key not found.');
+  if(!old)fail(404,'Key not found.','key_not_found');
   const guard=accessGuard(db,'EXISTS(SELECT 1 FROM api_grants WHERE id=? AND actor_id=? AND version=? AND revoked_at IS NULL)',id,uid,body.version);
   if(request.method==='PUT') {
-    const bits=rights(body);if(old.expires_at!==null&&old.expires_at<=at)fail(409,'This key has expired. Remove it and create a new one.');
-    if(old.client_host&&bits.some((v,i)=>v>old[['ceiling_read','ceiling_write','ceiling_delete'][i]]))fail(403,'Reconnect in the AI service to allow this permission.');
+    const bits=rights(body);if(old.expires_at!==null&&old.expires_at<=at)fail(409,'This key has expired. Remove it and create a new one.','key_expired');
+    if(old.client_host&&bits.some((v,i)=>v>old[['ceiling_read','ceiling_write','ceiling_delete'][i]]))fail(403,'Reconnect in the AI service to allow this permission.','reconnect_ai');
     await accessBatch(db,[actorGuard(db,uid),guard,stmt(db,'UPDATE api_grants SET can_read=?,can_write=?,can_delete=?,version=version+1 WHERE id=?',...bits,id),
       // Without Read the Garmin switch turns off too; turning Read on again needs a fresh confirmation.
       ...(garmin&&!bits[0]?[stmt(db,'UPDATE api_grants SET share_garmin=0,share_garmin_at=NULL WHERE id=?',id)]:[]),

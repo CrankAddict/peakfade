@@ -331,10 +331,12 @@ export function renderCycleDay(data,d){
 }
 
 // Settings controller: connect, disconnect, Delete my Garmin data.
-export function bindGarmin(root,{data,api,reload,current=()=>true,state}){
+// i18n-4-2b: the Worker bundles this module, so it reaches no catalog of its own: the app passes its errorText (session.js),
+// which says the server's refusals by their codes; without one they are the server's English, as before.
+export function bindGarmin(root,{data,api,reload,current=()=>true,state,errorText=error=>error.message}){
   const host=()=>root.querySelector('#garmin');if(!host())return;
   const redraw=()=>{const h=host();if(!h||!current())return;h.outerHTML=renderGarminSettings(data,{ui:state});bind();};
-  const {t}=counter(data),fail=error=>{state.error=error.message||t('settings.garmin.failed');state.mode=null;redraw();};
+  const {t}=counter(data),fail=error=>{state.error=errorText(error)||t('settings.garmin.failed');state.mode=null;redraw();};
   function bind(){
     const h=host();if(!h)return;
     const form=h.querySelector('[data-form="garmin-connect"]'),box=form?.querySelector('[name="garmin_consent"]');
@@ -361,7 +363,7 @@ export function bindGarmin(root,{data,api,reload,current=()=>true,state}){
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     dialog.querySelector('form').onsubmit=async event=>{
       event.preventDefault();if(input.value!=='DELETE')return;submit.disabled=true;
-      try{await api('garmin/delete-data','POST',{confirmation:'DELETE'});dialog.close();await reload();}catch(e2){error.textContent=e2.message;submit.disabled=false;}
+      try{await api('garmin/delete-data','POST',{confirmation:'DELETE'});dialog.close();await reload();}catch(e2){error.textContent=errorText(e2);submit.disabled=false;}
     };
     dialog.showModal();
   }

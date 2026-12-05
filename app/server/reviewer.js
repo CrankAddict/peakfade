@@ -11,7 +11,10 @@ export function reviewerConfig(env) {
   try { return {email:normalizeEmail(env.REVIEWER_EMAIL), code:env.REVIEWER_CODE}; }
   catch { return null; }
 }
-export function refuseDemo(message) {
-  throw Object.assign(new HttpError(403, message), {code:'demo_restricted'});
+// Round 4 part 2b: demo_restricted has one sentence per screen, so each refusal also names its own (demo_code), which the
+// Worker adds to the app's own JSON refusal and the app says from its catalog. The public API (api-writes.js) and MCP
+// keep {code, message} as before.
+export function refuseDemo(message, demoCode) {
+  throw Object.assign(new HttpError(403, message), {code:'demo_restricted', ...(demoCode ? {demo_code:demoCode} : {})});
 }
 export const DEMO_CONNECTION_MESSAGE = 'Device connections are unavailable in the demo account.';

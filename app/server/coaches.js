@@ -10,30 +10,32 @@ export const COACH_RESOURCES = Object.freeze(['coaches','coach-invites','coach-i
 export const INVITE_MS = 14 * 86400000;
 export const SEND_LIMITS = Object.freeze([['inviter-hour',5,3600000],['inviter-day',20,86400000],['pair-day',3,86400000],['recipient-day',10,86400000]]);
 const stmt = (db,sql,...args) => db.prepare(sql).bind(...args);
-const fail = (status,message) => { throw new HttpError(status,message); };
-const conflict = () => fail(409,'This relationship changed or is unavailable. Reload and review it again.');
-const unavailable = () => fail(404,'Relationship not found.');
+// Round 4 part 2b: every refusal here keeps its English and gains a stable code, which Settings > Coaching says from the catalog.
+const fail = (status,message,code) => { throw new HttpError(status,message,code); };
+const conflict = () => fail(409,'This relationship changed or is unavailable. Reload and review it again.','relationship_changed');
+const unavailable = () => fail(404,'Relationship not found.','relationship_not_found');
 const uuid = value => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(value);
 function fields(body,allowed) {
-  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(k=>!allowed.includes(k))) fail(400,'Unknown or invalid fields.');
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(k=>!allowed.includes(k))) fail(400,'Unknown or invalid fields.','unknown_fields');
 }
 function version(body) {
-  if (!Number.isSafeInteger(body.version) || body.version < 1) fail(400,'Reload to get the current version.');
+  if (!Number.isSafeInteger(body.version) || body.version < 1) fail(400,'Reload to get the current version.','reload_version');
   return body.version;
 }
-export function coachText(value,label,max,required=true) {
-  if (typeof value !== 'string' || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}<>]/u.test(value) || /@|\b[a-z][a-z0-9+.-]*:[^\s]|www\.|\b[\p{L}\p{N}-]+\.[\p{L}]{2,}(?:\b|\/)|\]\s*\(/iu.test(value)) fail(400,`${label} must be plain, single-line text without links or email addresses.`);
+// A field's two refusals are code+'_plain' and code+'_length'; each field and limit has its own whole sentence.
+export function coachText(value,label,max,required=true,code) {
+  if (typeof value !== 'string' || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}<>]/u.test(value) || /@|\b[a-z][a-z0-9+.-]*:[^\s]|www\.|\b[\p{L}\p{N}-]+\.[\p{L}]{2,}(?:\b|\/)|\]\s*\(/iu.test(value)) fail(400,`${label} must be plain, single-line text without links or email addresses.`,code&&code+'_plain');
   const clean=value.trim().normalize('NFC');
-  if ((required&&!clean) || Array.from(clean).length > max) fail(400,`${label} must be ${required?'1-':''}${max} characters${required?'':' or fewer'}.`);
+  if ((required&&!clean) || Array.from(clean).length > max) fail(400,`${label} must be ${required?'1-':''}${max} characters${required?'':' or fewer'}.`,code&&code+'_length');
   return clean;
 }
 function names(body) {
-  if (typeof body.can_plan !== 'boolean') fail(400,'Choose whether to allow planning edits.');
-  return {shared_name:coachText(body.shared_name,'Your name',40),private_label:coachText(body.private_label===undefined?'':body.private_label,'Private coach nickname',60,false),can_plan:Number(body.can_plan)};
+  if (typeof body.can_plan !== 'boolean') fail(400,'Choose whether to allow planning edits.','coach_planning_choice');
+  return {shared_name:coachText(body.shared_name,'Your name',40,true,'coach_name'),private_label:coachText(body.private_label===undefined?'':body.private_label,'Private coach nickname',60,false,'coach_nickname'),can_plan:Number(body.can_plan)};
 }
 function selfContext(request) {
   const url=new URL(request.url),context=request.headers.get('X-Peakfade-Context');
-  if ((context!==null&&context!=='self') || url.search) fail(400,'Relationship management requires self context and no query fields.');
+  if ((context!==null&&context!=='self') || url.search) fail(400,'Relationship management requires self context and no query fields.','relationship_self');
 }
 // A failed guard raises inside the batch, rolling back every earlier statement.
 // No ignored zero-row "guard" is treated as authorization.
@@ -83,10 +85,10 @@ async function lists(db,uid,email,resource,at) {
 async function sendInvite({db,uid,email,id,env,now,fetcher}) {
   const row=await inviteRead(db,id,uid);if(!row)unavailable();
   if (await stmt(db,'SELECT 1 FROM users WHERE user_id=? AND email=?',REVIEWER_ID,row.invited_email).first())
-    refuseDemo('The demo account cannot receive coach invitations.');
+    refuseDemo('The demo account cannot receive coach invitations.','demo_invited');
   const at=now();
   if(row.state!=='pending'||row.expires_at<=at)conflict();
-  if(row.last_attempt_at!==null&&row.last_attempt_at>at-60000)fail(429,'Wait 60 seconds before sending again.');
+  if(row.last_attempt_at!==null&&row.last_attempt_at>at-60000)fail(429,'Wait 60 seconds before sending again.','invite_wait');
   const buckets=SEND_LIMITS.map(([bucket,max,window])=>({bucket,max,window,
     subject:bucket==='recipient-day'?row.invited_email:bucket==='pair-day'?JSON.stringify([uid,row.invited_email]):uid,
     inviter:bucket==='recipient-day'?null:uid,recipient:bucket.includes('day')&&['pair-day','recipient-day'].includes(bucket)?row.invited_email:null}));
@@ -97,7 +99,7 @@ async function sendInvite({db,uid,email,id,env,now,fetcher}) {
       ON CONFLICT(bucket,subject) DO UPDATE SET count=CASE WHEN expires_at<=? THEN 1 ELSE count+1 END,
       expires_at=CASE WHEN expires_at<=? THEN excluded.expires_at ELSE expires_at END`,b.bucket,b.subject,b.inviter,b.recipient,at+b.window,at,at)),
     stmt(db,"UPDATE coach_invites SET email_state='sending',attempt_count=attempt_count+1,last_attempt_at=? WHERE id=? AND owner_id=? RETURNING *",at,id,uid),
-  ],()=>fail(429,'Email delivery is unavailable. Please try again later.'));
+  ],()=>fail(429,'Email delivery is unavailable. Please try again later.','email_delivery_unavailable'));
   const attempt=claimed.at(-1).results[0];
   const state=await sendCoachInviteEmail(env,attempt.invited_email,attempt,fetcher);
   await stmt(db,"UPDATE coach_invites SET email_state=?,emailed_at=? WHERE id=? AND owner_id=? AND state='pending' AND email_state='sending' AND attempt_count=? AND last_attempt_at=?",
@@ -108,11 +110,11 @@ async function sendInvite({db,uid,email,id,env,now,fetcher}) {
 async function createInvite(args) {
   const {db,uid,email,body,now}=args;
   fields(body,['request_id','email','shared_name','private_label','can_plan']);
-  if(!uuid(body.request_id))fail(400,'Invalid invitation reference.');
+  if(!uuid(body.request_id))fail(400,'Invalid invitation reference.','invitation_reference');
   const recipient=normalizeEmail(body.email),values=names(body),id=body.request_id;
-  if(recipient===email)fail(400,'You cannot invite yourself.');
+  if(recipient===email)fail(400,'You cannot invite yourself.','invite_self');
   if (await stmt(db,'SELECT 1 FROM users WHERE user_id=? AND email=?',REVIEWER_ID,recipient).first())
-    refuseDemo('The demo account cannot receive coach invitations.');
+    refuseDemo('The demo account cannot receive coach invitations.','demo_invited');
   const digest=await hash(JSON.stringify([recipient,values.shared_name,values.private_label,values.can_plan]));
   const replay=async()=>{
     const row=await inviteRead(db,id,uid);
@@ -122,7 +124,7 @@ async function createInvite(args) {
   const existing=await stmt(db,'SELECT id FROM coach_invites WHERE id=?',id).first();
   if(existing)return replay();
   const at=now();
-  if((await stmt(db,`SELECT ${capSQL} AS n`,uid,uid,at).first()).n>=10)fail(409,'You can have at most 10 pending or active coaches.');
+  if((await stmt(db,`SELECT ${capSQL} AS n`,uid,uid,at).first()).n>=10)fail(409,'You can have at most 10 pending or active coaches.','coach_limit');
   const result=await transaction(db,[actorGuard(db,uid,email),
     stmt(db,"UPDATE coach_invites SET state='expired',closed_at=?,version=version+1 WHERE owner_id=? AND state='pending' AND expires_at<=?",at,uid,at),
     guard(db,'NOT EXISTS(SELECT 1 FROM users WHERE user_id=? AND email=?)',REVIEWER_ID,recipient),
@@ -136,7 +138,8 @@ async function createInvite(args) {
   if(result.replay)return result.replay;
   // Saving is independent of delivery. Quota failures preserve the pending row.
   try {return await sendInvite({...args,id});}
-  catch(error) {if(error instanceof HttpError&&error.status===429)return {...ownerInvite(await inviteRead(db,id,uid),now()),delivery_notice:'Email delivery is unavailable. Please try again later.'};throw error;}
+  // The saved invitation's delivery notice carries its code too (delivery_notice_code), as its refusal does.
+  catch(error) {if(error instanceof HttpError&&error.status===429)return {...ownerInvite(await inviteRead(db,id,uid),now()),delivery_notice:'Email delivery is unavailable. Please try again later.',delivery_notice_code:'email_delivery_unavailable'};throw error;}
 }
 async function acceptInvite({db,uid,email,id,body,now}) {
   fields(body,['version']);const expected=version(body);
@@ -173,24 +176,24 @@ export async function coachApi({request,db,email,authenticatedUid,resource,id,bo
   const uid=user.user_id,method=request.method,args={request,db,uid,email,id,body,env,now,fetcher};
   await cleanup(db,uid,email,now());
   if(['coaches','coach-inbox'].includes(resource)||(resource==='following'&&!id)){
-    if(id)unavailable();if(method!=='GET')fail(405,'Method not allowed.');
+    if(id)unavailable();if(method!=='GET')fail(405,'Method not allowed.','method_not_allowed');
     return lists(db,uid,email,resource,now());
   }
-  if(resource==='coach-invites'&&!id){if(method!=='POST')fail(405,'Method not allowed.');return createInvite(args);}
+  if(resource==='coach-invites'&&!id){if(method!=='POST')fail(405,'Method not allowed.','method_not_allowed');return createInvite(args);}
   if(!uuid(id))unavailable();
-  if(resource==='coach-invite-send'){if(method!=='POST')fail(405,'Method not allowed.');fields(body,[]);return sendInvite(args);}
-  if(resource==='coach-accept'){if(method!=='POST')fail(405,'Method not allowed.');return acceptInvite(args);}
+  if(resource==='coach-invite-send'){if(method!=='POST')fail(405,'Method not allowed.','method_not_allowed');fields(body,[]);return sendInvite(args);}
+  if(resource==='coach-accept'){if(method!=='POST')fail(405,'Method not allowed.','method_not_allowed');return acceptInvite(args);}
   if(resource==='coach-decline'){
-    if(method!=='POST')fail(405,'Method not allowed.');fields(body,['version']);const expected=version(body),at=now();
+    if(method!=='POST')fail(405,'Method not allowed.','method_not_allowed');fields(body,['version']);const expected=version(body),at=now();
     await transaction(db,[actorGuard(db,uid,email),guard(db,"EXISTS(SELECT 1 FROM coach_invites WHERE id=? AND invited_email=? AND state='pending' AND version=? AND expires_at>?)",id,email,expected,at),
       ...feedStatements(db,(await stmt(db,'SELECT owner_id FROM coach_invites WHERE id=? AND invited_email=?',id,email).first())?.owner_id??null,{kind:'coaching',at,visibility:'owner'}),
       stmt(db,"UPDATE coach_invites SET state='declined',closed_at=?,version=version+1 WHERE id=? AND invited_email=?",at,id,email)]);
     return {declined:true};
   }
-  if(!['PUT','DELETE'].includes(method))fail(405,'Method not allowed.');
+  if(!['PUT','DELETE'].includes(method))fail(405,'Method not allowed.','method_not_allowed');
   const following=resource==='following',invite=resource==='coach-invites';
   fields(body,method==='DELETE'?['version']:following?['version','rename']:['version','shared_name','private_label','can_plan',...(!invite?['allow_api']:[])]);
-  if(Object.hasOwn(body,'allow_api')&&typeof body.allow_api!=='boolean')fail(400,'Choose whether to allow API/AI access.');
+  if(Object.hasOwn(body,'allow_api')&&typeof body.allow_api!=='boolean')fail(400,'Choose whether to allow API/AI access.','coach_api_choice');
   const expected=version(body),at=now(),table=invite?'coach_invites':'coach_links',side=following?'coach_id':'owner_id';
   const condition=`id=? AND ${side}=? AND version=?`+(invite?" AND state='pending' AND expires_at>?":'');
   const bindings=[id,uid,expected,...(invite?[at]:[])];
@@ -202,7 +205,7 @@ export async function coachApi({request,db,email,authenticatedUid,resource,id,bo
     if(invite)statements.push(stmt(db,"UPDATE coach_invites SET state='cancelled',closed_at=?,version=version+1 WHERE id=? AND owner_id=?",at,id,uid));
     else statements.push(...removeCoachApi(db,id,at),stmt(db,'DELETE FROM coach_link_preferences WHERE link_id=?',id),stmt(db,`DELETE FROM coach_links WHERE id=? AND ${side}=?`,id,uid));
   } else if(following) {
-    const rename=body.rename===null?null:coachText(body.rename,'Rename',40);
+    const rename=body.rename===null?null:coachText(body.rename,'Rename',40,true,'coach_rename');
     statements.push(rename===null?stmt(db,'DELETE FROM coach_link_preferences WHERE link_id=?',id):
       stmt(db,'INSERT INTO coach_link_preferences(link_id,coach_rename) VALUES(?,?) ON CONFLICT(link_id) DO UPDATE SET coach_rename=excluded.coach_rename',id,rename),
       stmt(db,'UPDATE coach_links SET version=version+1 WHERE id=? AND coach_id=?',id,uid));

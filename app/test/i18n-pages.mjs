@@ -1199,3 +1199,103 @@ export async function runtimeTexts42(i18n) {
   }
   return said.map(text=>`<p>${e(text)}</p>`).join('');
 }
+
+// i18n-4-2b: the screens with their own error path, each driven at run time with the translator passed and a refusal the
+// server sends with its code and English (as refusal() makes it): the Logbook forms and dialogs (logs-controller.js: a
+// weight, an entry's time zone, a check-in's delete and quick save, an own effect's rename, link doses and delete data),
+// Keys (a row's refusal, a reload, and a replaced key's client without a shared name), Coaching (a refusal, a reload and the
+// delivery notice), Reminders (a refused change and a refused removal), Garmin and Intervals.icu (a refused disconnect), the
+// medication form (its own PK check and the dialog's refusal), the due card, Wellness (the measurement API's words, the
+// form's own four sentences and the form's refusal), the demo account's refusals by their demo_code, and the session
+// client's refusals that are no sign-out (96: an address the private test has not approved; 95c: the shared view's).
+import { bindDeleteDialog, saveOwnEffect } from '../public/lib/logs-controller.js';
+import { medicationPayload } from '../public/lib/medication-ui.js';
+import { DEMO_KEYS } from '../public/lib/session.js';
+// The server's demo refusal, as the session client gives it (code demo_restricted and the screen's demo_code).
+export const demoRefusal=demo=>Object.assign(new Error(english.t(DEMO_KEYS[demo])),{status:403,code:'demo_restricted',demo_code:demo});
+export async function runtimeTexts42b(i18n) {
+  const said=[],settle=async()=>{for(let i=0;i<4;i++)await new Promise(resolve=>setTimeout(resolve,0));};
+  const shown=error=>errorText(error,i18n),old={document:globalThis.document,FormData:globalThis.FormData,confirm:globalThis.confirm};
+  // The Logbook forms and dialogs, on stand-ins for the page (as runtimeTexts draws them).
+  const data={...logsFixture(),i18n,effect_types:[...logsFixture().effect_types,{id:'own-1',name:'Ίδιο',active:1,builtin:0}]},error={textContent:''};
+  const button={disabled:false,textContent:'',setAttribute(){},getAttribute:()=>'false',dataset:{},focus(){},scrollIntoView(){}};
+  let values={},failure=null;
+  const form={listeners:{},addEventListener(name,run){this.listeners[name]=run;},querySelectorAll:()=>[],querySelector:s=>s==='[name="timezone"]'?{focus(){}}:s.startsWith('[name=')?null:(s==='[role="alert"]'||s===':scope > [role="alert"]')?error:s==='[data-link-total]'?{innerHTML:''}:button};
+  const dialog={showModal(){},close(){},addEventListener(){},querySelector:s=>s==='form'?form:button,querySelectorAll:()=>[]};
+  const context={data,dialogRoot:{innerHTML:'',contains:()=>true,querySelector:()=>dialog},api:async()=>{if(failure)throw failure;return {};},load:async()=>{},message:text=>said.push(text),quickCheckInDraft:{}};
+  try {
+    Object.assign(globalThis,{document:{querySelector:()=>dialog},FormData:class{constructor(){this.entries=Object.entries(values);}[Symbol.iterator](){return this.entries[Symbol.iterator]();}},confirm:()=>true});
+    failure=refusal('manual_weight_only');openLog('weight',null,context);values={date:'2030-03-14',time:'10:00',fold:'reject',weight:'80',notes:''};await form.listeners.submit({preventDefault(){}});said.push(error.textContent);
+    failure=refusal('iana_time_zone');openEntryZone('weight',data.weights[0].id,context);values={date:'2030-03-14',time:'10:00',fold:'reject',timezone:'Europe/Copenhagen'};await form.listeners.submit({preventDefault(){}});said.push(error.textContent);
+    failure=refusal('check_in_not_found',404);openLog('checkin',data.check_ins[0].id,context);await button.onclick();said.push(error.textContent);
+    // A quick check-in refused: app.js shows the refusal (sessionUI.errorText).
+    failure=refusal('check_in_changed',409);try{await logClick({dataset:{checkin:'feeling',rating:'Good'}},context);}catch(caught){said.push(shown(caught));}
+    const ownError={textContent:''},own={dataset:{id:'own-1'},querySelectorAll:()=>[],querySelector:s=>s==='[role="alert"]'?ownError:{value:'Νέο'}};
+    failure=refusal('builtin_effect');await saveOwnEffect(own,{data,api:context.api});said.push(ownError.textContent);
+    // Link doses: one dose in the past, refused because it was linked meanwhile.
+    const past={...data.jabs[0],id:'past-dose',vial_id:null,occurred_at:'2020-01-01T10:00:00.000Z'};
+    form.querySelectorAll=selector=>selector==='[name="jab_ids"]'?[{checked:true,value:past.id,disabled:false}]:[];
+    failure=refusal('dose_already_linked',409);openSupplyLink('synthetic-pen',{...context,data:{...data,jabs:[past]},canSubmit:()=>true});await form.listeners.submit({preventDefault(){}});said.push(error.textContent);form.querySelectorAll=()=>[];
+    // Delete data: the demo account's refusal and the typed word's.
+    const deleteError={textContent:''},input={value:'DELETE',addEventListener(){}},deleteForm={listeners:{},addEventListener(name,run){this.listeners[name]=run;},querySelector:s=>s==='[name="confirmation"]'?input:s==='[type="submit"]'?{disabled:false}:deleteError};
+    for(const refused of [demoRefusal('demo_delete'),refusal('type_delete')]){
+      bindDeleteDialog({querySelector:()=>deleteForm,querySelectorAll:()=>[],addEventListener(){}},{kind:'account',api:async()=>{throw refused;},onDeleted(){},i18n});
+      await deleteForm.listeners.submit({preventDefault(){}});said.push(deleteError.textContent);
+    }
+    // Wellness: the form's refusal, its own four sentences, and the measurement API's words as the server sends them.
+    let submit;const alert={textContent:''},wellnessForm={addEventListener:(type,run)=>{if(type==='submit')submit=run;},querySelector:selector=>selector==='[role="alert"]'?alert:{disabled:false}};
+    const wellnessDialog={querySelector:selector=>selector==='form'?wellnessForm:{onclick:null},addEventListener(){},showModal(){},close(){}};
+    values={date:'2026-11-10',value:'55'};
+    openWellness('resting_hr',{data:{...signalsFixture(),i18n},dialogRoot:{innerHTML:'',contains:()=>true,querySelector:()=>wellnessDialog},api:async()=>{throw refusal('metric_invalid_metric_value',422);},load:async()=>{},message:text=>said.push(text)});
+    await submit({preventDefault(){}});said.push(alert.textContent);
+  } finally {Object.assign(globalThis,old);}
+  for(const code of Object.keys(ERROR_KEYS).filter(code=>code.startsWith('metric_')))said.push(metricError(refusal(code,409),i18n));
+  // Keys: a row's refusal, a reload, and a replaced key whose withdrawn client has no shared name.
+  const keys=keyUIState({...KEY_MODEL,grants:[GRANTS[0]],available_people:[]});let keyFailure=null,reading=false,replaced=null;
+  const keyControl=keyController({state:keys,redraw(){},i18n,api:async(path,method)=>{if(keyFailure&&(method||reading))throw keyFailure;return method==='POST'?replaced:keys.model;}});
+  keyFailure=refusal('key_permissions');await keyControl.rights('k1','can_write',false);said.push(keys.rowErrors.k1);
+  reading=true;keyFailure=refusal('key_owner_session',403);keys.uncertain=true;await keyControl.action('refresh');said.push(keys.error);reading=false;keyFailure=null;keys.uncertain=false;keys.error='';
+  replaced={id:'k1',key:'κλειδί-9z2',dropped:[{context:'coach:2',label:'Coaching client',label_code:'coaching_client'},{context:'coach:3',label:'Πελάτης'}]};
+  keyControl.replace('k1');await keyControl.action('confirm-replace');said.push(...keys.onceReplaced.dropped);
+  // Coaching: a refusal, a reload, and the delivery notice of a saved invitation.
+  const coach=coaching({links:[COACH_LINKS[0]],invites:[],following:[],invitations:[]});let coachReply={},coachFailure=null,coachReading=false;
+  const coachApi=async(path,method)=>{if(coachFailure&&(method||coachReading))throw coachFailure;if(!method)return path==='coaches'?{invites:coach.invites,links:coach.links}:path==='coach-inbox'?{invitations:[]}:{following:[]};return coachReply;};
+  const coachControl=coachController({state:coach,api:coachApi,redraw(){},i18n});
+  coachFailure=refusal('coach_name_length');await coachControl.toggle('l1',true);said.push(coach.error);
+  coachReading=true;coachFailure=refusal('relationship_self');await coachControl.action('refresh','');said.push(coach.error);coachReading=false;coachFailure=null;
+  coachReply={email_state:'failed',delivery_notice:sent('email_delivery_unavailable'),delivery_notice_code:'email_delivery_unavailable'};await coachControl.toggle('l1',false);said.push(coach.notice);
+  // Reminders: a refused change (the demo account's channel and the lead time) and a refused removal on another device.
+  let reminderFailure=null;
+  const reminders=reminderData(i18n,{prefs:{enabled:1,channel:'push'},devices:PUSH_DEVICES.slice(0,2)}),page=new MiniDocument(renderReminders(reminders,{now:FIXTURE_NOW}));
+  bindReminders(page,{data:reminders,api:async(path,method,body)=>{if(reminderFailure)throw reminderFailure;return path==='reminders'?{preferences:body}:{};},reload:async()=>{},scope:{document:page},now:()=>FIXTURE_NOW});
+  const again=page.querySelector('[name="again"]');
+  for(const refused of [refusal('reminder_lead'),demoRefusal('demo_push_only')]){reminderFailure=refused;again.checked=!again.checked;again.dispatchEvent(new MiniEvent('change'));await settle();said.push(page.querySelector('[data-reminder-error="again"]').textContent);}
+  reminderFailure=refusal('method_not_allowed',405);page.querySelector('[data-reminder-remove]').onclick();await settle();said.push(page.querySelector('[data-push-device]').querySelector('[role="alert"]').textContent);reminderFailure=null;
+  // Garmin and Intervals.icu: a refused disconnect. Garmin is given the app's errorText, as app.js gives it.
+  for(const [name,bind,draw,state,code] of [['garmin',bindGarmin,renderGarminSettings,garminData(i18n,GARMIN_ACTIVE),'garmin_changed'],['intervals',bindIntervals,renderIntervalsSettings,intervalsData(i18n,INTERVALS_ACTIVE),'intervals_changed']]){
+    const host=new MiniDocument(draw(state,{now:FIXTURE_NOW})),ui={};
+    bind(host,{data:state,api:async()=>{throw refusal(code,409);},reload:async()=>{},state:ui,errorText:shown});
+    host.querySelector(`[data-${name}-disconnect]`).dispatchEvent(new MiniEvent('click'));host.querySelector(`[data-${name}-confirm-disconnect]`).dispatchEvent(new MiniEvent('click'));await settle();said.push(ui.error);
+  }
+  // The medication form: its own check of the level fields (engine.js), and the dialog's refusal from the server.
+  try{medicationPayload({name:'Ψ',route:'Injection',halfLife:'1',tmax:'5',F:'1'},i18n??english);}catch(caught){said.push(caught.message);}
+  try {
+    globalThis.FormData=MiniFormData;
+    const host=new MiniDocument('<select name="medication_id"></select><div id="dialogs"></div>');
+    openMedicationDialog({data:{...logsFixture(),i18n},select:host.querySelector('select'),dialogRoot:host.querySelector('#dialogs'),api:async()=>{throw refusal('route_in_use',409);}});
+    const medicine=host.querySelector('#medication-dialog form');medicine.dispatchEvent(new MiniEvent('submit',{bubbles:true,cancelable:true}));await settle();said.push(medicine.querySelector('[role="alert"]').textContent);
+  } finally {Object.assign(globalThis,old);}
+  // The due card: an answer refused by the server.
+  const due={...dueFixture('pill'),i18n},o=dueOccurrences(due,FIXTURE_NOW)[0];
+  const dueControl=createDueController({getData:()=>due,api:async()=>{throw refusal('occurrence_linked',409);},refresh:async()=>{},openJab(){},changed(){},now:()=>FIXTURE_NOW});
+  await dueControl.answer(o.id,'skip');said.push(dueControl.state.error);
+  // The demo account's refusals, each by its demo_code.
+  for(const demo of Object.keys(DEMO_KEYS))said.push(shown(demoRefusal(demo)));
+  // The session client: 96's refusal and the shared view's (95c) reach the screen as refusals, not as a sign-out.
+  const json=(body,status)=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}});
+  for(const [body,status] of [[{error:sent('email_not_approved'),code:'email_not_approved'},403],[{error:sent('COACH_CONTEXT_UNAVAILABLE'),code:'COACH_CONTEXT_UNAVAILABLE'},404],[{error:sent('relationship_changed'),code:'relationship_changed'},409]]){
+    const client=createApiClient({fetch:async()=>json(body,status),i18n});
+    try{await client.api('account-email/change','POST',{action:'request'});}catch(caught){said.push(shown(caught));}
+  }
+  return said.map(text=>`<p>${e(text)}</p>`).join('');
+}

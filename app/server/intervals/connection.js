@@ -12,7 +12,8 @@ import { syncConnection, intervalsFetch, bearer } from './sync.js';
 import { revocationStatement, missingTables } from './data.js';
 
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
-const fail=(status,message)=>{throw new HttpError(status,message);};
+// Round 4 part 2b: every refusal keeps its English and gains a stable code, which Settings > Connections says from the catalog.
+const fail=(status,message,code)=>{throw new HttpError(status,message,code);};
 const LIVE=['active','needs_reconnect'];
 const IDS=`('${INTERVALS_SOURCE_IDS.join("','")}')`;
 const json=async response=>{try{return await response.json();}catch{return null;}};
@@ -47,14 +48,14 @@ export async function intervalsSettingsStatus(db,uid,at,env){
 // Connect: explicit consent, capacity, PKCE S256 and a state bound to this session.
 export async function startConnect({db,uid,body,env,at,sessionHash}){
   // Soft launch: only INTERVALS_TESTERS may start a connection; nothing is stored for anyone else.
-  if(!intervalsTester(env,uid))fail(403,'Intervals.icu is coming soon.');
-  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length!==1||body.consent!==true)fail(400,'Tick the box to consent before connecting Intervals.icu.');
+  if(!intervalsTester(env,uid))fail(403,'Intervals.icu is coming soon.','intervals_soon');
+  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).length!==1||body.consent!==true)fail(400,'Tick the box to consent before connecting Intervals.icu.','intervals_consent');
   const config=intervalsConfig(env);
-  if(!intervalsConfigured(config))fail(503,'Intervals.icu is not available right now.');
+  if(!intervalsConfigured(config))fail(503,'Intervals.icu is not available right now.','intervals_unavailable');
   const existing=await stmt(db,'SELECT status FROM intervals_connections WHERE user_id=?',uid).first();
-  if(existing&&['active','disconnecting'].includes(existing.status))fail(409,'Intervals.icu is already connected.');
+  if(existing&&['active','disconnecting'].includes(existing.status))fail(409,'Intervals.icu is already connected.','intervals_connected');
   const live=await stmt(db,`SELECT COUNT(*) AS n FROM intervals_connections WHERE status IN ('active','needs_reconnect') AND user_id<>?`,uid).first();
-  if(live.n>=config.maxConnections)fail(503,'Intervals.icu connections are full for now. Try again later.');
+  if(live.n>=config.maxConnections)fail(503,'Intervals.icu connections are full for now. Try again later.','intervals_full');
   const id=crypto.randomUUID(),state=randomToken(32),{verifier,challenge}=await pkcePair(),sealed=await seal(config,verifier,verifierAad(id));
   await db.batch([
     stmt(db,'DELETE FROM intervals_oauth_requests WHERE user_id=? AND (expires_at<=? OR id NOT IN (SELECT id FROM intervals_oauth_requests WHERE user_id=? ORDER BY expires_at DESC LIMIT 4))',uid,at,uid),
@@ -85,7 +86,7 @@ const settingsRedirect=hash=>new Response(null,{status:303,headers:{Location:'/#
 // Callback at /intervals/callback on the app host: the same signed-in session,
 // single-use state, and the code exchanged on the server straight away.
 export async function finishConnect({request,db,uid,env,at,sessionHash,fetcher,defer=work=>work,now=()=>at}){
-  if(request.method!=='GET')fail(405,'Method not allowed.');
+  if(request.method!=='GET')fail(405,'Method not allowed.','method_not_allowed');
   const p=new URL(request.url).searchParams,state=p.get('state');
   if(!state||state.length>200)return settingsRedirect('intervals-error');
   // Deleting the request first makes the state single-use, even if a later step fails.
@@ -137,10 +138,10 @@ const endLocally=(db,uid,at,by)=>[
   stmt(db,'DELETE FROM intervals_tokens WHERE user_id=?',uid),stmt(db,'DELETE FROM intervals_oauth_requests WHERE user_id=?',uid)];
 
 export async function disconnect({db,uid,body,env,at,fetcher}){
-  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>k!=='version')||!Number.isSafeInteger(body.version)||body.version<1)fail(400,'Reload to get the current version.');
+  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>k!=='version')||!Number.isSafeInteger(body.version)||body.version<1)fail(400,'Reload to get the current version.','reload_version');
   const config=intervalsConfig(env);
   const claimed=(await stmt(db,`UPDATE intervals_connections SET status='disconnecting',version=version+1,updated_at=? WHERE user_id=? AND version=? AND status IN ('active','needs_reconnect') RETURNING athlete_id`,at,uid,body.version).all()).results[0];
-  if(!claimed)fail(409,'Intervals.icu changed. Reload and try again.');
+  if(!claimed)fail(409,'Intervals.icu changed. Reload and try again.','intervals_changed');
   // Pulls stop now: only active connections are pulled, and a running pull writes nothing.
   const token=await stmt(db,'SELECT key_id,access_ct,access_iv FROM intervals_tokens WHERE user_id=?',uid).first();
   let ok=!token;
@@ -162,7 +163,7 @@ export function intervalsDataDeletion(db,uid,at){
   ];
 }
 export async function deleteIntervalsData({db,uid,body,at}){
-  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>k!=='confirmation')||body.confirmation!=='DELETE')fail(400,'Type DELETE to confirm.');
+  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>k!=='confirmation')||body.confirmation!=='DELETE')fail(400,'Type DELETE to confirm.','type_delete');
   const connection=await stmt(db,'SELECT status FROM intervals_connections WHERE user_id=?',uid).first();
   const gone=!connection||!LIVE.includes(connection.status);
   const zone=(await stmt(db,'SELECT timezone FROM settings WHERE user_id=?',uid).first())?.timezone??'UTC';
@@ -179,12 +180,12 @@ export async function deleteIntervalsData({db,uid,body,at}){
 // /api/intervals/delete-data. Owner only.
 export async function intervalsApi({request,db,uid,id,body,env,at,fetcher,sessionHash}){
   const method=request.method;
-  if(!id){if(method!=='GET')fail(405,'Method not allowed.');return intervalsSettingsStatus(db,uid,at,env);}
-  if(method!=='POST')fail(405,'Method not allowed.');
+  if(!id){if(method!=='GET')fail(405,'Method not allowed.','method_not_allowed');return intervalsSettingsStatus(db,uid,at,env);}
+  if(method!=='POST')fail(405,'Method not allowed.','method_not_allowed');
   // Before migration 0031 every action answers as an unconfigured Connect does.
-  const unavailableYet=error=>{if(missingTables(error))fail(503,'Intervals.icu is not available right now.');throw error;};
+  const unavailableYet=error=>{if(missingTables(error))fail(503,'Intervals.icu is not available right now.','intervals_unavailable');throw error;};
   if(id==='connect')return startConnect({db,uid,body,env,at,sessionHash}).catch(unavailableYet);
   if(id==='disconnect')return disconnect({db,uid,body,env,at,fetcher}).catch(unavailableYet);
   if(id==='delete-data')return deleteIntervalsData({db,uid,body,at}).catch(unavailableYet);
-  fail(404,'Not found.');
+  fail(404,'Not found.','not_found');
 }

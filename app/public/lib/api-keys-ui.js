@@ -4,6 +4,9 @@ import { english } from './i18n/translator.js';
 import { zoneOptionLabel } from './entry-time.js';
 import { unverifiedTag,appTitle,appName,appSentences,DEVICE_APP } from './oauth-consent.js';
 import { garminKeyControl,garminKeyConfirm,garminCreate,garminLeaves } from './garmin-ui.js';
+import { errorText } from './session.js';
+// i18n-4-2b: the server's other refusals here are said by their codes too (session.js errorText), and a replaced key's
+// coaching client without a shared name by the server's label_code (coaching_client).
 // i18n-3-8: Settings > Keys and AI connections says its words through the catalog (settings.keys.*), in the
 // translator passed as option i18n; without one they are English. i18n-4-1: so does the Garmin sharing consent (79a),
 // in unchanged words. i18n-4-2: the access events' actions by their codes, an app on this device and a removed key by
@@ -88,7 +91,7 @@ export function keyController({state,api,redraw,current=()=>true,copy=key=>navig
         if(body.action==='replace'){
           // The summary starts from the replaced row; withdrawn clients are named, not kept.
           const old=state.model.grants?.find(g=>g.id===rowId),dropped=result.dropped??[];
-          state.onceReplaced={ending:old?.display_suffix??'',dropped:dropped.map(p=>p.label)};
+          state.onceReplaced={ending:old?.display_suffix??'',dropped:dropped.map(p=>p.label_code==='coaching_client'?t('settings.keys.coachingClient'):p.label)};
           state.onceDetails=old?{...old,people:old.people.filter(p=>!dropped.some(d=>d.context===p.context))}:null;
         }
         else state.onceDetails={...body,name:body.name?.trim()??'',people:(body.people??[]).map(context=>({context,label:state.model.available_people?.find(p=>p.context===context)?.label??(context==='self'?t('settings.keys.yourData'):context)}))};
@@ -100,7 +103,7 @@ export function keyController({state,api,redraw,current=()=>true,copy=key=>navig
     }catch(error){
       if(!current())return;
       const replacing=body?.action==='replace';
-      const message=error.status===409?t('settings.keys.changed'):!error.status&&replacing?t('settings.keys.replaceUnconfirmed'):error.message||t('settings.keys.notConfirmed');
+      const message=error.status===409?t('settings.keys.changed'):!error.status&&replacing?t('settings.keys.replaceUnconfirmed'):errorText(error,i18n)||t('settings.keys.notConfirmed');
       if(rowId)state.rowErrors[rowId]=message;else state.error=message;
       if(replacing)state.replace=null;
       if(!error.status||error.status===409){try{await refresh();}catch{state.uncertain=true;}}
@@ -134,7 +137,7 @@ export function keyController({state,api,redraw,current=()=>true,copy=key=>navig
     },
     async action(action){
       if(state.busy||!current())return;
-      if(action==='refresh'){state.busy=true;redraw();try{await refresh();state.error='';}catch(error){state.error=error.message;}finally{state.busy=false;if(current())redraw();}return;}
+      if(action==='refresh'){state.busy=true;redraw();try{await refresh();state.error='';}catch(error){state.error=errorText(error,i18n);}finally{state.busy=false;if(current())redraw();}return;}
       if(action==='done'||action==='cancel'){clearKeySecret(state);state.mode='list';state.draft=null;state.createError='';state.error='';redraw();return;}
       if(action==='copy'){try{await copy(state.once);state.notice=t('settings.keys.copied');state.error='';}catch{state.error=t('settings.keys.copyFailed');}if(current())redraw();return;}
       if(state.uncertain||state.model.error)return;

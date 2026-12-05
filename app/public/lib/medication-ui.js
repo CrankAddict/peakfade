@@ -5,6 +5,7 @@ import { bindReferenceAdd, referenceSource, renderReferenceSearch } from './refe
 import { parseDecimal, decimalMark, decimalText } from './decimal.js';
 import { english } from './i18n/translator.js';
 import { i18nOf, routeLabel, codeOption, unitAttribute, labelUnit } from './i18n/labels.js';
+import { errorText } from './session.js';
 
 // The label of a dose amount, up to its input; its unit is read back with labelUnit.
 export function doseLabel(unit,i18n=english,className='') {
@@ -51,7 +52,8 @@ export function medicationPayload(fields,i18n=english) {
   const custom=fields.name!==undefined,values=['halfLife','tmax','F'].map(k=>fields[k]==null||String(fields[k]).trim()===''?null:parseDecimal(fields[k],{min:k==='halfLife'?.01:.000001}));
   if(custom&&values.some(v=>v===null)&&!values.every(v=>v===null))throw new Error(t('medicines.form.levelFields'));
   const pk={halfLife:values[0],tmax:values[1],F:custom?values[2]:values[2]??1};
-  if(!custom||!values.every(v=>v===null))validatePK(pk);
+  // i18n-4-2b: engine.js's refusal (the server's pk_range) in the reader's words; engine.js stays as the website copies it.
+  if(!custom||!values.every(v=>v===null))try{validatePK(pk);}catch{throw Object.assign(new RangeError(errorText({code:'pk_range'},i18n)),{code:'pk_range'});}
   if(custom&&!ROUTES.includes(fields.route??'Injection'))throw new Error(t('medicines.form.chooseRoute',{injection:routeLabel(ROUTES[0],i18n),byMouth:routeLabel(ROUTES[1],i18n)}));
   return {...(custom?{name:fields.name,route:fields.route??'Injection',...(fields.dose_unit===undefined?{}:{dose_unit:fields.dose_unit})}:{}),...pk};
 }
@@ -80,7 +82,7 @@ export function openMedicationDialog({data,select,dialogRoot,api,current=()=>tru
       select.innerHTML=medicationOptions(data.choices,savedId,i18nOf(data));select.value=savedId;
       select.dispatchEvent(new Event('change',{bubbles:true}));select.dispatchEvent(new Event('input',{bubbles:true}));
       onSelected(savedId);dialog.close();
-    }catch(error){form.querySelector('[role="alert"]').textContent=error.message;button.textContent=i18n.t(savedId?'medicines.dialog.loadSaved':'medicines.add.submit');button.disabled=false;}
+    }catch(error){form.querySelector('[role="alert"]').textContent=errorText(error,i18n);button.textContent=i18n.t(savedId?'medicines.dialog.loadSaved':'medicines.add.submit');button.disabled=false;}
   });
   dialog.showModal();
 }

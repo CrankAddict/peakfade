@@ -13,6 +13,7 @@ import { garminOn,isGarmin,hasCycle,renderCyclePanel } from './garmin-ui.js';
 import { detailSource,intervalsValue,valueSources,titleLines } from './intervals-ui.js';
 import { english } from './i18n/translator.js';
 import { i18nOf } from './i18n/labels.js';
+import { errorText } from './session.js';
 
 export const WELLNESS_METRICS=Object.freeze(['resting_hr','hrv','sleep_hours']);
 export const WELLNESS_BOUNDS=Object.freeze({resting_hr:{min:1,max:300,unit:'bpm'},hrv:{min:0,max:1000,unit:'ms'},sleep_hours:{min:0,max:24,unit:'h'}});
@@ -91,10 +92,12 @@ export function wellnessPayload(data,metric,fields,item=null,now=Date.now()){
   return {metric,date,timezone,value,unit:bounds.unit,...(metric==='hrv'?{type}:{})};
 }
 // The server names these refusals by their code, written with spaces (worker.js, daily-metrics).
+// i18n-4-2b: the server also gives the measurement API's code as metric_<code>, apart from the app's own codes; these four
+// keep the form's own sentences, and any other refusal is said by its code (session.js errorText) or shown as sent.
 const METRIC_ERRORS={manual_metric_exists:'errors.metric.manualExists',hrv_type_conflict:'errors.metric.hrvType',measurement_identity_changed:'errors.metric.identity',state_changed:'errors.metric.changed'};
-export function metricError(error,{t}=english) {
-  const code=[error.code,String(error.message).replaceAll(' ','_')].find(name=>Object.hasOwn(METRIC_ERRORS,name??''));
-  return code?t(METRIC_ERRORS[code]):error.message;
+export function metricError(error,i18n=english) {
+  const code=[String(error.code??'').replace(/^metric_/,''),error.code,String(error.message).replaceAll(' ','_')].find(name=>Object.hasOwn(METRIC_ERRORS,name??''));
+  return code?i18n.t(METRIC_ERRORS[code]):errorText(error,i18n);
 }
 export function openWellness(metric,{data,dialogRoot,api,load,message,canSubmit=()=>true},item=null){
   if(data.view_context||!canSubmit())return;

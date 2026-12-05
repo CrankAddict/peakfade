@@ -16,8 +16,9 @@ function text(value,name,max,required=false,code) {
   if(typeof value!=='string'||value.length>max||(required&&!value.trim()))fail(400,`Invalid ${name}.`,code);
   return required?value.trim():value;
 }
-function number(value,name,min,max) {
-  if(typeof value!=='number'||!Number.isFinite(value)||value<min||value>max)fail(400,`Invalid ${name}.`);
+// Round 4 part 2b: every refusal here has its code too (the Logbook forms say it from the catalog).
+function number(value,name,min,max,code) {
+  if(typeof value!=='number'||!Number.isFinite(value)||value<min||value>max)fail(400,`Invalid ${name}.`,code);
   return value;
 }
 // 87b: the weight field's own sentence (common.amount.weight in kg); the same values pass.
@@ -26,9 +27,9 @@ export const validateWeightKg=value=>{
   return value;
 };
 export function instant(raw,now) {
-  if(typeof raw!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(raw)||!validDate(raw.slice(0,10)))fail(400,'Use a valid UTC instant from 1900 to 2199.');
+  if(typeof raw!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(raw)||!validDate(raw.slice(0,10)))fail(400,'Use a valid UTC instant from 1900 to 2199.','instant_range');
   const at=Date.parse(raw);
-  if(!Number.isFinite(at)||at>now||new Date(at).toISOString().slice(0,19)!==raw.slice(0,19))fail(400,'Use a valid UTC instant at or before now.');
+  if(!Number.isFinite(at)||at>now||new Date(at).toISOString().slice(0,19)!==raw.slice(0,19))fail(400,'Use a valid UTC instant at or before now.','instant_before_now');
   return new Date(at).toISOString();
 }
 export async function seedEffects(db,uid) {
@@ -47,23 +48,23 @@ export async function logsState(db,uid) {
 }
 export async function validateVialLink(db,uid,vialId,medicationId,existingId=null,route='Injection',unit='mg') {
   if(vialId==null||vialId==='')return null;
-  const id=text(vialId,SUPPLIES_NAME.toLowerCase(),100,true),v=await first(db,'SELECT * FROM vials WHERE user_id=? AND id=?',uid,id);
-  if(!v || (v.brand_id??v.custom_id)!==medicationId)fail(400,`${SUPPLIES_NAME}: item not found for this medication.`);
-  if(route==='By mouth'&&unit!=='IU'?v.type!=='Pack':!['Pen','Vial'].includes(v.type))fail(400,`${SUPPLIES_NAME}: choose a pack for By mouth, or a pen or vial for Injection.`);
-  if(!v.active && (!existingId || !(await first(db,'SELECT id FROM jabs WHERE user_id=? AND id=? AND vial_id=?',uid,existingId,id))))fail(400,`${SUPPLIES_NAME}: choose an active item.`);
+  const id=text(vialId,SUPPLIES_NAME.toLowerCase(),100,true,'invalid_supplies'),v=await first(db,'SELECT * FROM vials WHERE user_id=? AND id=?',uid,id);
+  if(!v || (v.brand_id??v.custom_id)!==medicationId)fail(400,`${SUPPLIES_NAME}: item not found for this medication.`,'supply_item_not_found');
+  if(route==='By mouth'&&unit!=='IU'?v.type!=='Pack':!['Pen','Vial'].includes(v.type))fail(400,`${SUPPLIES_NAME}: choose a pack for By mouth, or a pen or vial for Injection.`,'supply_item_kind');
+  if(!v.active && (!existingId || !(await first(db,'SELECT id FROM jabs WHERE user_id=? AND id=? AND vial_id=?',uid,existingId,id))))fail(400,`${SUPPLIES_NAME}: choose an active item.`,'supply_item_active');
   return id;
 }
 export async function logsApi({request,db,uid,resource,id,body,now,changes}) {
-  if(resource==='feelings'||resource==='appetite')fail(410,'Daily check-ins have moved. Reload Peakfade to use timed check-ins.');
+  if(resource==='feelings'||resource==='appetite')fail(410,'Daily check-ins have moved. Reload Peakfade to use timed check-ins.','check_ins_moved');
   const tables={weights:'weights','side-effects':'side_effects',effects:'effect_types',vials:'vials'},table=tables[resource];if(!table)return null;
   const method=request.method,old=id?await first(db,`SELECT *${unitColumn(table)} FROM ${table} WHERE user_id=? AND id=?`,uid,id):null;
   const feed={kind:resource==='vials'?'supplies':resource,id,at:now(),action:'upsert',invalidate:[resource==='weights'?'weight_trend':resource]};
   if(id&&!old)fail(404,'Entry not found.','entry_not_found');
   if(method==='GET')return json(id?presentAmount(old):(await rows(db,`SELECT *${unitColumn(table)} FROM ${table} WHERE user_id=?`,uid)).map(presentAmount));
   if(method==='DELETE' && id) {
-    if(resource==='vials')fail(405,'Mark empty instead of deleting.');
+    if(resource==='vials')fail(405,'Mark empty instead of deleting.','supply_mark_empty');
     if(resource==='effects') {
-      if(old.builtin)fail(400,'Built-in effects stay available.');
+      if(old.builtin)fail(400,'Built-in effects stay available.','builtin_effect_kept');
       await feedBatch(db,uid,[stmt(db,'UPDATE effect_types SET active=0 WHERE user_id=? AND id=?',uid,id)],feed);return json({archived:true});
     }
     await feedBatch(db,uid,[stmt(db,`DELETE FROM ${table} WHERE user_id=? AND id=?`,uid,id)],{...feed,action:'deleted'});return json({deleted:true});
@@ -74,16 +75,16 @@ export async function logsApi({request,db,uid,resource,id,body,now,changes}) {
   if(resource==='weights') {
     fields(body,['date','occurred_at','kg','notes','source','timezone']);
     settings.timezone=entryZone(body.timezone,old?.timezone??old?.entry_timezone??settings.timezone);
-    if(!validDate(body.date)||body.date>localDate(now(),settings.timezone))fail(400,'Use a valid date at or before today.');
+    if(!validDate(body.date)||body.date>localDate(now(),settings.timezone))fail(400,'Use a valid date at or before today.','date_not_future');
     const dateOnly=body.occurred_at==null;
     // A new date-only weight entered today uses save time as its ordering
     // anchor, not a reported measurement time. Keep that anchor on later edits.
     const retained=old?.date_only&&old.entry_date===body.date&&(old.timezone??old.entry_timezone)===settings.timezone;
     const at=dateOnly?(retained?Date.parse(old.occurred_at):body.date===localDate(now(),settings.timezone)?now():(wallInstant(body.date,'00:00',settings.timezone)??wallInstant(body.date,'12:00',settings.timezone))):Date.parse(instant(body.occurred_at,now()));
-    if(at==null || (!dateOnly&&localDate(at,settings.timezone)!==body.date))fail(400,'Date and time must refer to the same local day.');
-    if((body.source??'manual')!=='manual')fail(400,'Only manual weight entry is available.');
+    if(at==null || (!dateOnly&&localDate(at,settings.timezone)!==body.date))fail(400,'Date and time must refer to the same local day.','same_local_day');
+    if((body.source??'manual')!=='manual')fail(400,'Only manual weight entry is available.','manual_weight_only');
     columns=['occurred_at','kg','notes','source','date_only','entry_date','entry_timezone','timezone'];
-    values=[new Date(at).toISOString(),validateWeightKg(body.kg),text(body.notes??'','notes',500),'manual',dateOnly?1:0,body.date,settings.timezone,settings.timezone];
+    values=[new Date(at).toISOString(),validateWeightKg(body.kg),text(body.notes??'','notes',500,false,'invalid_notes'),'manual',dateOnly?1:0,body.date,settings.timezone,settings.timezone];
   }
   if(resource==='effects') {
     fields(body,['name','active']);if(old?.builtin)fail(400,'Built-in effects cannot be renamed or archived.','builtin_effect');
@@ -93,52 +94,53 @@ export async function logsApi({request,db,uid,resource,id,body,now,changes}) {
   if(resource==='side-effects') {
     fields(body,['occurred_at','effect_id','severity','notes','timezone']);
     const zone=entryZone(body.timezone,old?.timezone??settings.timezone);
-    const effect=await first(db,'SELECT * FROM effect_types WHERE user_id=? AND id=?',uid,text(body.effect_id,'effect',100,true));
-    if(!effect||(!effect.active&&old?.effect_id!==effect.id))fail(400,'Choose an active effect.');
-    if(!Number.isInteger(body.severity)||body.severity<1||body.severity>3)fail(400,'Choose Mild, Moderate or Severe.');
-    columns=['occurred_at','effect_id','type','severity','notes','timezone'];values=[instant(body.occurred_at,now()),effect.id,effect.name,body.severity,text(body.notes??'','notes',500),zone];
+    const effect=await first(db,'SELECT * FROM effect_types WHERE user_id=? AND id=?',uid,text(body.effect_id,'effect',100,true,'invalid_effect'));
+    if(!effect||(!effect.active&&old?.effect_id!==effect.id))fail(400,'Choose an active effect.','choose_active_effect');
+    if(!Number.isInteger(body.severity)||body.severity<1||body.severity>3)fail(400,'Choose Mild, Moderate or Severe.','choose_severity');
+    columns=['occurred_at','effect_id','type','severity','notes','timezone'];values=[instant(body.occurred_at,now()),effect.id,effect.name,body.severity,text(body.notes??'','notes',500,false,'invalid_notes'),zone];
   }
   if(resource==='vials') {
     fields(body,['type','name','medication_id','total_mg','total_iu','total_ml','tablets_per_pack','mg_per_tablet','pieces','first_used_override','active','how_many','price','currency']);
-    if(id&&body.how_many!==undefined)fail(400,'How many is only available when adding supplies.');
-    if(!id&&(!Number.isInteger(body.how_many??1)||(body.how_many??1)<1||(body.how_many??1)>50))fail(400,'How many must be a whole number from 1 to 50.');
-    if(!['Vial','Pen','Pack','Other'].includes(body.type)||![undefined,0,1].includes(body.active))fail(400,'Invalid type or active flag.');
+    if(id&&body.how_many!==undefined)fail(400,'How many is only available when adding supplies.','how_many_adding');
+    if(!id&&(!Number.isInteger(body.how_many??1)||(body.how_many??1)<1||(body.how_many??1)>50))fail(400,'How many must be a whole number from 1 to 50.','how_many_range');
+    if(!['Vial','Pen','Pack','Other'].includes(body.type)||![undefined,0,1].includes(body.active))fail(400,'Invalid type or active flag.','invalid_supply_type');
     const other=body.type==='Other';
-    if(other&&['medication_id','total_mg','total_iu','total_ml','tablets_per_pack','mg_per_tablet'].some(key=>body[key]!=null))fail(400,'Other supplies have pieces, not medicine or strength.');
-    if(!other&&body.pieces!=null)fail(400,'Pieces apply only to Other supplies.');
-    if(old?.type==='Other'&&!other&&await first(db,'SELECT jab_id FROM jab_supply_uses WHERE user_id=? AND supply_id=? LIMIT 1',uid,id))fail(409,'Other supply is linked to logged doses.');
-    const med=other?null:text(body.medication_id,'medication',100,true),brand=other?null:await first(db,'SELECT id FROM brands WHERE id=?',med);
+    if(other&&['medication_id','total_mg','total_iu','total_ml','tablets_per_pack','mg_per_tablet'].some(key=>body[key]!=null))fail(400,'Other supplies have pieces, not medicine or strength.','other_supply_pieces');
+    if(!other&&body.pieces!=null)fail(400,'Pieces apply only to Other supplies.','pieces_other_only');
+    if(old?.type==='Other'&&!other&&await first(db,'SELECT jab_id FROM jab_supply_uses WHERE user_id=? AND supply_id=? LIMIT 1',uid,id))fail(409,'Other supply is linked to logged doses.','other_supply_linked');
+    const med=other?null:text(body.medication_id,'medication',100,true,'invalid_medication'),brand=other?null:await first(db,'SELECT id FROM brands WHERE id=?',med);
     const custom=brand?null:await first(db,'SELECT id,dose_unit FROM custom_medications WHERE user_id=? AND id=?',uid,med);
     const iu=custom?.dose_unit==='IU';
     guards=unitGuards(db,uid,custom?.id,iu?'IU':'mg');
-    if(iu && body.type==='Pack')fail(400,'Choose a vial or pen for a medicine measured in IU.');
-    if(iu ? body.total_mg!=null : body.total_iu!=null)fail(400,'Supply total must match the medicine’s dose unit.');
-    if(!other&&!brand&&!custom)fail(400,'Medication not found.');
-    if(old && (old.brand_id??old.custom_id)!==med && await first(db,'SELECT id FROM jabs WHERE user_id=? AND vial_id=? LIMIT 1',uid,id))fail(409,'Medication is linked to logged doses.');
+    if(iu && body.type==='Pack')fail(400,'Choose a vial or pen for a medicine measured in IU.','iu_supply_kind');
+    if(iu ? body.total_mg!=null : body.total_iu!=null)fail(400,'Supply total must match the medicine’s dose unit.','supply_unit_mismatch');
+    if(!other&&!brand&&!custom)fail(400,'Medication not found.','medication_not_found');
+    if(old && (old.brand_id??old.custom_id)!==med && await first(db,'SELECT id FROM jabs WHERE user_id=? AND vial_id=? LIMIT 1',uid,id))fail(409,'Medication is linked to logged doses.','medication_linked');
     const used=body.first_used_override??null;
-    if(used!==null&&(!validDate(used)||used>localDate(now(),settings.timezone)))fail(400,'First used must be a valid date at or before today.');
+    if(used!==null&&(!validDate(used)||used>localDate(now(),settings.timezone)))fail(400,'First used must be a valid date at or before today.','first_used_date');
     let mg=null,ml=null,tablets=null,perTablet=null,pieces=null;
     if(other){
-      pieces=number(body.pieces,'pieces',0,100000);
-      if(!Number.isInteger(pieces))fail(400,'Pieces must be a whole number.');
+      pieces=number(body.pieces,'pieces',0,100000,'invalid_pieces');
+      if(!Number.isInteger(pieces))fail(400,'Pieces must be a whole number.','pieces_whole');
     }else if(body.type==='Pack'){
-      if(body.total_ml!=null)fail(400,'Packs have tablets, not fluid.');
-      tablets=number(body.tablets_per_pack,'tablets per pack',1,100000);
-      if(!Number.isInteger(tablets))fail(400,'Tablets per pack must be a whole number.');
-      perTablet=number(body.mg_per_tablet,'mg per tablet',Number.MIN_VALUE,100000);
-      mg=number(tablets*perTablet,'total medication',Number.MIN_VALUE,100000);
-      if(body.total_mg!=null&&body.total_mg!==mg)fail(400,'Pack total must equal tablets times mg per tablet.');
+      if(body.total_ml!=null)fail(400,'Packs have tablets, not fluid.','pack_no_fluid');
+      tablets=number(body.tablets_per_pack,'tablets per pack',1,100000,'invalid_tablets_per_pack');
+      if(!Number.isInteger(tablets))fail(400,'Tablets per pack must be a whole number.','tablets_whole');
+      perTablet=number(body.mg_per_tablet,'mg per tablet',Number.MIN_VALUE,100000,'invalid_mg_per_tablet');
+      mg=number(tablets*perTablet,'total medication',Number.MIN_VALUE,100000,'invalid_total_medication');
+      if(body.total_mg!=null&&body.total_mg!==mg)fail(400,'Pack total must equal tablets times mg per tablet.','pack_total');
     }else{
-      if(body.tablets_per_pack!=null||body.mg_per_tablet!=null)fail(400,'Tablet fields apply only to packs.');
-      mg=number(iu?body.total_iu:body.total_mg,'total medication',Number.MIN_VALUE,100000);ml=number(body.total_ml,'total fluid',Number.MIN_VALUE,1000);
-      if(!Number.isFinite(mg/ml)||mg/ml===0)fail(400,'Strength must be finite and positive.');
+      if(body.tablets_per_pack!=null||body.mg_per_tablet!=null)fail(400,'Tablet fields apply only to packs.','tablet_fields_packs');
+      mg=number(iu?body.total_iu:body.total_mg,'total medication',Number.MIN_VALUE,100000,'invalid_total_medication');ml=number(body.total_ml,'total fluid',Number.MIN_VALUE,1000,'invalid_total_fluid');
+      if(!Number.isFinite(mg/ml)||mg/ml===0)fail(400,'Strength must be finite and positive.','strength_positive');
     }
     columns=['type','name','brand_id','custom_id','total_mg','total_ml','first_used_override','active','tablets_per_pack','mg_per_tablet','pieces'];
-    values=[body.type,text(body.name??'','name',80,other),brand?.id??null,custom?.id??null,mg,ml,used,body.active??1,tablets,perTablet,pieces];
-    if(other && (body.price!=null && body.price!=='' || body.currency!=null && body.currency!==''))fail(400,'Prices apply only to pens, vials and packs.');
+    values=[body.type,text(body.name??'','name',80,other,'invalid_name'),brand?.id??null,custom?.id??null,mg,ml,used,body.active??1,tablets,perTablet,pieces];
+    if(other && (body.price!=null && body.price!=='' || body.currency!=null && body.currency!==''))fail(400,'Prices apply only to pens, vials and packs.','price_supplies_only');
     if(Object.hasOwn(body,'price') || Object.hasOwn(body,'currency') || (other && old?.type!=='Other' && id)){
       let pair;
-      try { pair=supplyPrice(body.price,body.currency); } catch(error){fail(400,error.message);}
+      // The shared check's refusal (decimal.js) with its code (price_*).
+      try { pair=supplyPrice(body.price,body.currency); } catch(error){fail(400,error.message,error.code);}
       columns.push('price','currency');values.push(pair.price,pair.currency);
     }
     // A priced edit requires a new scoped read. Shared feed post-images omit private fields.

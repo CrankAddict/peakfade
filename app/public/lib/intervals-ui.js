@@ -8,6 +8,7 @@ import { formatClock, dateFormat, listFormat } from './time.js';
 import { i18nOf, sourceLabel } from './i18n/labels.js';
 import { localDate } from './planner.js';
 import { attr, isGarmin, garminValue } from './garmin-ui.js';
+import { errorText } from './session.js';
 
 export const INTERVALS_SOURCES=Object.freeze(['intervals','intervals-sdnn']);
 export const INTERVALS_LABEL='Intervals.icu';
@@ -132,10 +133,11 @@ export function renderIntervalsDeleteDialog(g,{staticOpen=false,connected=true,i
 }
 
 // Settings controller: connect, disconnect, Delete my Intervals.icu data.
+// i18n-4-2b: the server's refusals are said by their codes (session.js errorText).
 export function bindIntervals(root,{data,api,reload,current=()=>true,state}){
   const host=()=>root.querySelector('#intervals');if(!host())return;
   const redraw=()=>{const h=host();if(!h||!current())return;h.outerHTML=renderIntervalsSettings(data,{ui:state});bind();};
-  const {t}=i18nOf(data),fail=error=>{state.error=error.message||t('settings.intervals.failed');state.mode=null;redraw();};
+  const {t}=i18nOf(data),fail=error=>{state.error=errorText(error,i18nOf(data))||t('settings.intervals.failed');state.mode=null;redraw();};
   const connect=async()=>{try{const result=await api('intervals/connect','POST',{consent:true});if(current())location.assign(result.authorize_url);}catch(error){fail(error);}};
   function bind(){
     const h=host();if(!h)return;
@@ -162,7 +164,7 @@ export function bindIntervals(root,{data,api,reload,current=()=>true,state}){
     dialog.addEventListener('close',()=>dialog.remove(),{once:true});
     dialog.querySelector('form').onsubmit=async event=>{
       event.preventDefault();if(input.value!=='DELETE')return;submit.disabled=true;
-      try{await api('intervals/delete-data','POST',{confirmation:'DELETE'});dialog.close();await reload();}catch(e2){error.textContent=e2.message;submit.disabled=false;}
+      try{await api('intervals/delete-data','POST',{confirmation:'DELETE'});dialog.close();await reload();}catch(e2){error.textContent=errorText(e2,i18nOf(data));submit.disabled=false;}
     };
     dialog.showModal();
   }

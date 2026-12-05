@@ -167,7 +167,7 @@ async function showConsent() {
         const dialog=dialogRoot.querySelector('dialog');dialog.dataset.consentDialog='';
         dialog.querySelector('a[download]')?.closest('p')?.remove();
         dialog.querySelector('[data-action="close"]').addEventListener('click',()=>dialog.close());
-        logsController.bindDeleteDialog(dialog,{kind:'account',api:(...args)=>session.api(...args),onDeleted:finishDeletion,canSubmit:()=>!deletionComplete});
+        logsController.bindDeleteDialog(dialog,{kind:'account',api:(...args)=>session.api(...args),onDeleted:finishDeletion,canSubmit:()=>!deletionComplete,i18n:i18nOf(data)});
         dialog.showModal();
       }});
   }catch(error){
@@ -524,7 +524,7 @@ function bindSettings(generation,current,only=null) {
   if(referenceAdd)bindReferenceAdd(referenceAdd,live,undefined,i18nOf(data));
   if(has('coaching'))bindCoachView();
   if(has('api-keys'))bindKeys(root,{state:data.api_keys,settings:data.settings,api:boundApi(generation),current:live,garmin:data.garmin_enabled===true,i18n:data.i18n});
-  if(!only&&data.garmin_enabled===true)bindGarmin(root,{data,state:data.garmin_ui,api:boundApi(generation),reload:load,current:live});
+  if(!only&&data.garmin_enabled===true)bindGarmin(root,{data,state:data.garmin_ui,api:boundApi(generation),reload:load,current:live,errorText:error=>sessionUI.errorText(error,i18nOf(data))});
   if(!only&&data.intervals_enabled===true)bindIntervals(root,{data,state:data.intervals_ui,api:boundApi(generation),reload:load,current:live});
   if(has('account'))bindAccountEmail(root,{api:boundApi(generation),current:live,i18n:i18nOf(data),reload:async(note='',focus='#account h2',group='change')=>{
     await load();if(generation!==dataGeneration||viewer.followed)return;
@@ -760,7 +760,7 @@ function openDeleteData(kind) {
   dialogRoot.innerHTML=logsUI.renderDeleteDialog(kind,{i18n:i18nOf(data)});
   const dialog=document.querySelector('#delete-data-dialog');
   dialog.addEventListener('close',()=>{if(dialogRoot.contains(dialog))dialogRoot.innerHTML='';});
-  logsController.bindDeleteDialog(dialog,{kind,api:boundApi(generation),onDeleted:finishDeletion,canSubmit:()=>generation===dataGeneration&&session.status==='ready'&&!deletionComplete});
+  logsController.bindDeleteDialog(dialog,{kind,api:boundApi(generation),onDeleted:finishDeletion,canSubmit:()=>generation===dataGeneration&&session.status==='ready'&&!deletionComplete,i18n:i18nOf(data)});
   dialog.showModal();
 }
 function openJab(id, occurrence = null, date = null, showZone = false, due = false) {

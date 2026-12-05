@@ -485,7 +485,7 @@ test('No code acts on the words of an error, an element or markup; the check fin
 // i18n-4-2: a refusal the server gives a code keeps its English, and the catalog holds the same English for that code
 // (session.js ERROR_KEYS), so English is unchanged wherever the app says it by its code. The scan reads every
 // fail(...)/HttpError(...) call with a code, and the helpers that word "Invalid {name}." with one, in the server's sources.
-import { ERROR_KEYS, errorText } from '../public/lib/session.js';
+import { DEMO_KEYS, ERROR_KEYS, errorText } from '../public/lib/session.js';
 import { SUPPLIES_NAME } from '../public/lib/catalog.js';
 import { SUPPORT_LIMITED, SUPPORT_PROBLEMS } from '../public/lib/support.js';
 import { SIGNED_OUT_MESSAGE } from '../server/auth.js';
@@ -494,20 +494,50 @@ import { PLAN_TEXT } from '../public/lib/planner.js';
 import { DOSE_TEXT } from '../public/lib/jab-flow.js';
 import { PRICE_TEXT } from '../public/lib/decimal.js';
 import { LOGS_TEXT } from '../public/lib/logs.js';
+import { REMINDER_REFUSALS } from '../public/lib/reminders.js';
+import { RUN_LIMITS } from '../server/reminders.js';
+import { DEMO_CONNECTION_MESSAGE } from '../server/reviewer.js';
+import { validatePK } from '../public/lib/engine.js';
+// i18n-4-2b: also logs-api.js's number() helper, a text() whose name or required flag is not a literal (supplies, a supply's
+// name), coaches.js coachText() with its code (two sentences: code_plain and code_length), push's device limit, engine.js's
+// PK refusal (worker.js pkInput), the reminders' check (reminders.js) and the demo account's refusals (refuseDemo with
+// demo_code, said through DEMO_KEYS).
+const pkMessage=(()=>{try{validatePK({halfLife:0,tmax:0});}catch(error){return error.message;}return null;})();
+const demoCodes=()=>{
+  const pairs=new Map();
+  for(const file of readdirSync(at('../server/'),{recursive:true}).map(String).filter(n=>n.endsWith('.js')))
+    for(const m of read('../server/'+file.replaceAll('\\','/')).matchAll(/\brefuseDemo\(\s*(?:'([^']+)'|(DEMO_CONNECTION_MESSAGE))\s*,\s*'([a-z_]+)'\s*\)/g)){
+      if(!pairs.has(m[3]))pairs.set(m[3],new Set());pairs.get(m[3]).add(m[1]??DEMO_CONNECTION_MESSAGE);
+    }
+  return pairs;
+};
 const serverCodes=()=>{
   const pairs=new Map(),add=(code,text)=>{if(!pairs.has(code))pairs.set(code,new Set());pairs.get(code).add(text);};
   for(const file of readdirSync(at('../server/'),{recursive:true}).map(String).filter(n=>n.endsWith('.js'))){
     const source=read('../server/'+file.replaceAll('\\','/'));
-    for(const m of source.matchAll(/\b(?:fail|HttpError)\(\s*(?:\d{3}\s*,\s*)?(['"`])((?:(?!\1)[^\\]|\\.)*)\1\s*,\s*'([A-Za-z_]+)'\s*\)/g))add(m[3],m[2].replaceAll('${SUPPLIES_NAME}',SUPPLIES_NAME).replaceAll("\\'","'"));
-    for(const m of source.matchAll(/\b(?:text|positive)\(\s*[^,()]+(?:\([^()]*\))?[^,()]*,\s*'([^']+)'\s*,(?:\s*\d+\s*,)?(?:\s*(?:true|false)\s*,)?\s*'([a-z_]+)'\s*\)/g))add(m[2],`Invalid ${m[1]}.`);
+    for(const m of source.matchAll(/\b(?:fail|HttpError)\(\s*(?:\d{3}\s*,\s*)?(['"`])((?:(?!\1)[^\\]|\\.)*)\1\s*,\s*'([A-Za-z_]+)'\s*\)/g))add(m[3],m[2].replaceAll('${SUPPLIES_NAME}',SUPPLIES_NAME).replaceAll('${RUN_LIMITS.devices}',String(RUN_LIMITS.devices)).replaceAll("\\'","'"));
+    for(const m of source.matchAll(/\b(?:text|positive)\(\s*[^,()]+(?:\([^()]*\))?[^,()]*,\s*'([^']+)'\s*,(?:\s*\d+\s*,)?(?:\s*(?:true|false|[a-z]+)\s*,)?\s*'([a-z_]+)'\s*\)/g))add(m[2],`Invalid ${m[1]}.`);
+    for(const m of source.matchAll(/\btext\(\s*[^,()]+,\s*SUPPLIES_NAME\.toLowerCase\(\)\s*,\s*\d+\s*,\s*true\s*,\s*'([a-z_]+)'\s*\)/g))add(m[1],`Invalid ${SUPPLIES_NAME.toLowerCase()}.`);
+    for(const m of source.matchAll(/\bnumber\(\s*[^,]+,\s*'([^']+)'\s*,\s*[\w.]+\s*,\s*\d+\s*,\s*'([a-z_]+)'\s*\)/g))add(m[2],`Invalid ${m[1]}.`);
+    for(const m of source.matchAll(/\bcoachText\([^,]+(?:\?[^:]+:[^,]+)?,\s*'([^']+)'\s*,\s*(\d+)\s*,\s*(true|false)\s*,\s*'([a-z_]+)'\s*\)/g)){
+      const [,label,max,required,code]=m;
+      add(code+'_plain',`${label} must be plain, single-line text without links or email addresses.`);
+      add(code+'_length',`${label} must be ${required==='true'?'1-':''}${max} characters${required==='true'?'':' or fewer'}.`);
+    }
   }
   // Codes given with a constant: the 401, the support limit and the support problems, Edit dose's time; and the sign-in
   // limit's two sentences, which one condition chooses with their codes (checked against the source below).
   add('signed_out',SIGNED_OUT_MESSAGE);add('support_limited',SUPPORT_LIMITED);add('edit_time','Use a time no later than now.');
   add('login_wait_minute','Wait a minute before requesting another code.');add('login_too_many','Too many attempts. Please try again later.');
   for(const [problem,text] of Object.entries(SUPPORT_PROBLEMS))add('support_'+problem,text);
+  // i18n-4-2b: the reminders' check and the PK refusal (both checked against the source below).
+  for(const [code,text] of Object.entries(REMINDER_REFUSALS))add(code,text);
+  add('pk_range',pkMessage);
   return pairs;
 };
+// The measurement API's codes that reach the app (worker.js gives them as metric_<code> with their words); the import's
+// own three cannot come from the app's requests (appMetricMutation saves one measurement and never imports).
+const METRIC_IMPORT_ONLY=['empty_metrics','invalid_import_batch','duplicate_import_day'];
 // The shared checks' codes: their English is their module's copy (test/i18n.test.mjs holds the copies equal to the catalog).
 const CHECK_CODES=['invalid_date','time_12','time_24','clock_gap','clock_repeated','plan_fields','plan_medication','plan_rule','plan_dates','plan_time','plan_timezone','plan_dose','plan_count','plan_interval',
   'plan_interval_missing','plan_fold','plan_weekdays','plan_weekday','plan_single_dates','plan_single_date','plan_steps','plan_window','dose_instant','dose_repeat','dose_planned_after_now','dose_repeat_start',
@@ -523,13 +553,40 @@ test('The server\'s refusals carry codes whose catalog English is the server\'s,
     assert.equal(errorText({code,message:'Ψ'},english),[...texts][0],code);
   }
   // Every code the app knows is the server's or a shared check's, and a shared check's English is its copy's.
-  for(const code of Object.keys(ERROR_KEYS))assert.ok(pairs.has(code)||CHECK_CODES.includes(code)||['CONSENT_REQUIRED','COACH_ACTION_DENIED','COACH_STATE_CHANGED'].includes(code),code);
+  // i18n-4-2b: or the measurement API's (metric_<code>), checked below.
+  const metricCodes=[...new Set([...read('../server/daily-metrics.js').matchAll(/\bapiFail\(\s*\d{3}\s*,\s*'([a-z_]+)'/g)].map(m=>m[1]))];
+  for(const code of Object.keys(ERROR_KEYS))assert.ok(pairs.has(code)||CHECK_CODES.includes(code)||['CONSENT_REQUIRED','COACH_ACTION_DENIED','COACH_STATE_CHANGED','COACH_CONTEXT_UNAVAILABLE'].includes(code)||code.startsWith('metric_')&&metricCodes.includes(code.slice(7)),code);
   for(const code of CHECK_CODES){const entry=ERROR_KEYS[code],[key]=Array.isArray(entry)?entry:[entry];assert.ok(Object.hasOwn(copies,key),code);}
   assert.ok(read('../server/own-login.js').includes(`? 'Wait a minute before requesting another code.' : 'Too many attempts. Please try again later.',
     exceeded.length === 1 && exceeded[0][0] === 'email-minute' ? 'login_wait_minute' : 'login_too_many');`),'the sign-in limit gives each sentence its code');
   // The shared view's denial keeps the server's sentence (server/view-context.js), which the app's own refusal shares.
   assert.equal(errorText({code:'COACH_ACTION_DENIED',message:'Ψ'},english),'This action is not available while viewing shared data.');
   assert.match(read('../server/view-context.js'),/new HttpError\(403,'This action is not available while viewing shared data\.'\),\{code:'COACH_ACTION_DENIED'\}/);
+  // i18n-4-2b (95c): the shared view's "no longer available" has its period, the app's own sentence, and is said by its code.
+  assert.match(read('../server/view-context.js'),/new HttpError\(404,'Access is no longer available\.'\),\{code:'COACH_CONTEXT_UNAVAILABLE'\}/);
+  assert.equal(errorText({code:'COACH_CONTEXT_UNAVAILABLE',message:'Ψ'},english),'Access is no longer available.');
+  // The measurement API's codes: each one the app's requests can meet has its words as the server sends them, the code with
+  // spaces (worker.js); the import's own are the only ones left out, so a new code fails here.
+  assert.match(read('../server/worker.js'),/fail\(error\.status,error\.code\.replaceAll\('_',' '\),'metric_'\+error\.code\)/);
+  assert.ok(metricCodes.length>=15,String(metricCodes.length));
+  for(const code of metricCodes){
+    if(METRIC_IMPORT_ONLY.includes(code)){assert.ok(!Object.hasOwn(ERROR_KEYS,'metric_'+code),code);continue;}
+    assert.ok(Object.hasOwn(ERROR_KEYS,'metric_'+code),code);assert.equal(errorText({code:'metric_'+code,message:'Ψ'},english),code.replaceAll('_',' '),code);
+  }
+  // The PK refusal is engine.js's own sentence, forwarded with its code; push's limit is the server's device count.
+  assert.match(read('../server/worker.js'),/catch \(e\) \{ fail\(400, e\.message, 'pk_range'\); \}/);
+  assert.equal(errorText({code:'pk_range',message:'Ψ'},english),pkMessage);assert.match(pkMessage,/ > 0 .* 0 < F/);
+  assert.equal(errorText({code:'push_devices',message:'Ψ'},english),`Push supports up to ${RUN_LIMITS.devices} devices. Turn it off on another device first.`);
+  assert.match(read('../server/reminders-api.js'),/catch\(e\)\{fail\(400,e\.message,e\.code\);\}/);
+  // The demo account's refusals: one sentence per demo_code, each the catalog's; the code alone (as the public API and
+  // MCP still see it) stays as sent.
+  const demos=demoCodes();
+  assert.deepEqual([...demos.keys()].sort(),Object.keys(DEMO_KEYS).sort());
+  for(const [demo,texts] of demos){
+    assert.equal(texts.size,1,demo);assert.equal(errorText({code:'demo_restricted',demo_code:demo,message:'Ψ'},english),[...texts][0],demo);
+    assert.equal(errorText({code:'demo_restricted',message:[...texts][0]},english),[...texts][0]);
+  }
+  for(const file of ['worker.js','coaches.js','delete-data.js','reminders-api.js'])assert.doesNotMatch(read('../server/'+file),/refuseDemo\((?:'[^']*'|DEMO_CONNECTION_MESSAGE)\)/,file);
   // A direct violation: a code whose English differs from the catalog's is found.
   assert.notEqual(errorText({code:'not_found',message:'x'},english),'Not found');
 });

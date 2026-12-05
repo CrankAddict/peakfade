@@ -2,10 +2,12 @@ import { escapeHTML as e } from './chart.js';
 import { formatTime,formatDay,formatClock } from './time.js';
 import { shortZone } from './entry-time.js';
 import { english } from './i18n/translator.js';
+import { errorText } from './session.js';
 
 // i18n-3-8: Settings > Coaching, Following and incoming invitations say their words through the catalog
 // (settings.coaching.*, coach.invitations.*, and the coach view's role names), in the translator passed as
 // option i18n; without one they are English. Names, emails, codes and the server's messages are data.
+// i18n-4-2b: the server's refusals and its delivery notice are said by their codes (session.js errorText).
 export const PLANNING_HELP = english.t('settings.coaching.planningHelp');
 export const role = (row,{t}=english) => t(row.can_plan ? 'coach.role.planning' : 'coach.role.watch');
 export const emailState = (row,{t}=english) => t(row.email_state==='sent'?'settings.coaching.email.sent':row.email_state==='failed'||row.email_state==='pending'?'settings.coaching.email.failed':'settings.coaching.email.unconfirmed');
@@ -111,10 +113,10 @@ export function coachController({state,api,redraw,canSubmit=()=>true,i18n=englis
           if(path.startsWith('coach-accept/'))state.accepted=state.following.find(row=>row.id===result.id)??null;
           state.notice=t(path.startsWith('coach-accept/')?'coach.invitations.acceptedNotice':'coach.invitations.declinedNotice');
         }
-      }else state.notice=result.email_state?emailState(result,i18n)+(result.delivery_notice?'. '+result.delivery_notice:''):t('settings.coaching.saved');
+      }else state.notice=result.email_state?emailState(result,i18n)+(result.delivery_notice?'. '+errorText({code:result.delivery_notice_code,message:result.delivery_notice},i18n):''):t('settings.coaching.saved');
     } catch(error) {
       if(!canSubmit())return;
-      state.error=error.message;
+      state.error=errorText(error,i18n);
       if(!error.status)state.uncertain=true;
       if(error.status===409){state.conflict=true;state.edit=null;state.error=t('settings.coaching.changed');try{await refreshCoaches(state,api);}catch{state.uncertain=true;}}
     } finally {state.busy=false;if(canSubmit())redraw();}
@@ -125,7 +127,7 @@ export function coachController({state,api,redraw,canSubmit=()=>true,i18n=englis
       if(state.busy||!canSubmit())return;
       const row=find(id);
       if(name==='refresh'){
-        state.incomingFeedback=id==='invitations';state.busy=true;redraw();try{await refreshCoaches(state,api);state.uncertain=false;state.conflict=false;state.error='';state.confirm=null;state.request=null;}catch(error){state.error=error.message;}finally{state.busy=false;if(canSubmit())redraw();}return;
+        state.incomingFeedback=id==='invitations';state.busy=true;redraw();try{await refreshCoaches(state,api);state.uncertain=false;state.conflict=false;state.error='';state.confirm=null;state.request=null;}catch(error){state.error=errorText(error,i18n);}finally{state.busy=false;if(canSubmit())redraw();}return;
       }
       if(state.uncertain)return;
       if(name==='cancel-confirm'){state.confirm=null;redraw();return;}

@@ -301,6 +301,7 @@ export const SETTINGS=Object.freeze({
   'settings.keys.apiKeyEnding':'API key · ending {ending}',
   'settings.keys.cannot':'Keys and AI connections cannot manage your account, coaches, keys or connections, delete all entries, or recover an account. Used includes requests within your allowance, even if they returned an error. Refused means a limit stopped the request; it did not use your allowance.',
   'settings.keys.changed':'This key changed. Review its confirmed permissions and try again.',
+  'settings.keys.coachingClient':'Coaching client',
   'settings.keys.confirmRemoveConnection':'Confirm connection removal',
   'settings.keys.confirmRemoveKey':'Confirm key removal',
   'settings.keys.confirmReplace':'Confirm key replacement',

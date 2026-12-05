@@ -32,11 +32,12 @@ export const COACH_COLUMNS=Object.freeze({
   phase_text_overrides:'substance_key,phase,now_text,watch_text,tip_text',
   plan_jab_details:'plan_id,site_id,notes',
 });
-const fail=(status,message)=>{throw new HttpError(status,message);};
+// Round 4 part 2b: a coach's reads refuse with the same codes as the owner's (the app says them from its catalog).
+const fail=(status,message,code)=>{throw new HttpError(status,message,code);};
 export async function coachRead({request,db,scope,operation,checkedAt,apiEnabled=false,garminEnabled=false,intervalsEnabled=false}) {
   const url=new URL(request.url),[,resource,rawId]=url.pathname.split('/').filter(Boolean);
   let id=rawId;
-  if(resource==='check-ins'&&id)try{id=decodeURIComponent(id);}catch{fail(400,'Invalid check-in ID.');}
+  if(resource==='check-ins'&&id)try{id=decodeURIComponent(id);}catch{fail(400,'Invalid check-in ID.','invalid_checkin_id');}
   const queries=[],keys=[];let invalidDay=false,metricSpecs;
   if(resource==='measurements'){
     let filter;
@@ -75,7 +76,7 @@ export async function coachRead({request,db,scope,operation,checkedAt,apiEnabled
     if(garminEnabled)for(const [i,statement] of coachCycleStatements(db,scope).entries()){keys.push('garmin_cycle_'+i);queries.push(statement);}
   }else if(resource==='feelings'||resource==='appetite'){
     await contextBatch(db,scope);
-    fail(410,'Daily check-ins have moved. Reload Peakfade to use timed check-ins.');
+    fail(410,'Daily check-ins have moved. Reload Peakfade to use timed check-ins.','check_ins_moved');
   }else if(table){
     const day=['feelings','appetite'].includes(resource);
     invalidDay=day&&id&&!validDate(id);
@@ -86,7 +87,7 @@ export async function coachRead({request,db,scope,operation,checkedAt,apiEnabled
   else if(resource==='phase-texts'){
     add('phase_text_overrides','phase_text_overrides','',id?' AND substance_key=?':'',id?[id]:[]);
     if(id){keys.push('known');queries.push(db.prepare(`SELECT id FROM substances WHERE id=? UNION ALL SELECT id FROM custom_medications WHERE user_id=${scope.subject} AND id=?`).bind(id,...scope.args,id));}
-  }else if(resource!=='coach-context')fail(404,'Not found.');
+  }else if(resource!=='coach-context')fail(404,'Not found.','not_found');
   if (resource === 'bootstrap' || resource === 'settings') {
     keys.push('viewer_display');
     queries.push(db.prepare('SELECT level_average FROM settings WHERE user_id=(SELECT coach_id FROM coach_links WHERE id=?)').bind(scope.args[0]));
@@ -94,7 +95,7 @@ export async function coachRead({request,db,scope,operation,checkedAt,apiEnabled
   // The guard and all selects share one transaction/snapshot. There is no
   // account() call here: coach reads never provision or seed a followed user.
   const result=await contextBatch(db,scope,queries),context=viewContext(result[1].results[0],checkedAt);
-  if(invalidDay)fail(400,'Use a valid local date.');
+  if(invalidDay)fail(400,'Use a valid local date.','local_date_invalid');
   const rows=Object.fromEntries(keys.map((key,i)=>[key,result[i+2].results]));
   if (rows.viewer_display && rows.settings[0]) rows.settings[0].level_average = rows.viewer_display[0]?.level_average ?? 'off';
   const meds=()=>medicationModel(rows.defaults,rows.pk_overrides,rows.custom_medications,rows.brands);
@@ -110,19 +111,20 @@ export async function coachRead({request,db,scope,operation,checkedAt,apiEnabled
     // Intervals.icu values reach coaches like other values, with the same 179 line.
     if(intervalsEnabled)Object.assign(payload,intervalsViewState());
     payload.coach_notes=coachNotesProjection(rows.coach_notes,{actorId:rows.actor[0].coach_id,sharedName:context.shared_name});
-  }else if(table){payload=id?presentAmount(rows.rows[0]):rows.rows.map(presentAmount);if(payload===undefined)fail(404,'Entry not found.');}
+  }else if(table){payload=id?presentAmount(rows.rows[0]):rows.rows.map(presentAmount);if(payload===undefined)fail(404,'Entry not found.','entry_not_found');}
   else if(resource==='settings')payload=rows.settings[0];
   else if(resource==='medications')payload=meds();
   else if(resource==='phase-texts'){
-    if(id&&!rows.known.length)fail(404,'Substance not found.');payload=rows.phase_text_overrides;
+    if(id&&!rows.known.length)fail(404,'Substance not found.','substance_not_found');payload=rows.phase_text_overrides;
   }else{
     const value=state();
-    if(resource==='plans'){payload=id?value.plans.find(p=>p.id===id):value.plans;if(payload===undefined)fail(404,'Plan not found.');}
-    else if(!id){try{payload=occurrences(value,Date.parse(url.searchParams.get('from')),Date.parse(url.searchParams.get('to')));}catch(error){fail(400,error.message);}}
+    if(resource==='plans'){payload=id?value.plans.find(p=>p.id===id):value.plans;if(payload===undefined)fail(404,'Plan not found.','plan_not_found');}
+    // The planned rows' window: the shared check's refusal with its code (planner.js plan_window).
+    else if(!id){try{payload=occurrences(value,Date.parse(url.searchParams.get('from')),Date.parse(url.searchParams.get('to')));}catch(error){fail(400,error.message,error.code);}}
     else{
       const match=/^([^:]{1,100}):(\d{4}-\d{2}-\d{2})$/.exec(id),plan=match&&value.plans.find(p=>p.id===match[1]);
       const item=plan&&validDate(match[2])&&occurrence(plan,match[2],value.occurrence_overrides);
-      if(!item)fail(404,'Occurrence not found.');payload={...item,site_id:plan.jab_site_id,notes:plan.jab_notes};
+      if(!item)fail(404,'Occurrence not found.','occurrence_not_found');payload={...item,site_id:plan.jab_site_id,notes:plan.jab_notes};
     }
   }
   // Lists retain their array shape inside data; objects retain their fields.
