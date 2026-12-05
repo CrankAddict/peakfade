@@ -5,6 +5,7 @@ import { createContext, runInContext } from 'node:vm';
 import { createApp } from '../server/worker.js';
 import { database } from './d1.mjs';
 import { i18nOf } from '../public/lib/i18n/labels.js';
+import * as sessionUI from '../public/lib/session.js';
 import { writeFixture, dose as apiDose, intent } from './api-write-fixtures.mjs';
 import { mcpFixture } from './mcp-fixtures.mjs';
 import { allRights, keyOK, keyError } from './mcp-key-fixtures.mjs';
@@ -41,9 +42,11 @@ test('451a one shared rule: Edit dose saves up to the later of now and the saved
   assert.equal(editLimit(AHEAD,AHEAD+20*MINUTE),AHEAD+20*MINUTE);assert.equal(editLimit(NaN,NOW),NOW);
   // The app and PUT /api/jabs/:id take the rule from jab-flow.js; the shared field validation keeps its own message.
   const worker=read('../server/worker.js'),app=read('../public/app.js');
-  assert.match(worker,/if \(tooLateForEdit\(Date\.parse\(body\?\.occurred_at\), savedAt, now\(\)\)\) fail\(400, EDIT_TIME_ERROR\);\n\s*const \{values,guards\} = await jabValues\(db, uid, body, \(\) => editLimit\(savedAt, now\(\)\), id\);/);
+  // i18n-4-2: the refusal gives its code (edit_time) with the same sentence.
+  assert.match(worker,/if \(tooLateForEdit\(Date\.parse\(body\?\.occurred_at\), savedAt, now\(\)\)\) fail\(400, EDIT_TIME_ERROR, 'edit_time'\);\n\s*const \{values,guards\} = await jabValues\(db, uid, body, \(\) => editLimit\(savedAt, now\(\)\), id\);/);
   assert.equal(worker.match(/jabValues\(db, uid, body, now\)/g).length,1,'POST /api/jabs keeps at or before now');
-  assert.match(app,/if\(original&&!occurrence&&jabController\.tooLateForEdit\(Date\.parse\(occurred_at\),Date\.parse\(original\.occurred_at\),Date\.now\(\)\)\)throw new RangeError\(jabController\.EDIT_TIME_ERROR\);/);
+  // i18n-4-2 (3b): the app's own refusal carries its code (edit_time) with the same sentence.
+  assert.match(app,/if\(original&&!occurrence&&jabController\.tooLateForEdit\(Date\.parse\(occurred_at\),Date\.parse\(original\.occurred_at\),Date\.now\(\)\)\)throw Object\.assign\(new RangeError\(jabController\.EDIT_TIME_ERROR\),\{code:'edit_time'\}\);/);
   for(const source of [worker,app,read('../public/lib/jab-controller.js')])assert.doesNotMatch(source,/Math\.max\([^)]*occurred_at/);
 });
 
@@ -144,7 +147,7 @@ function openEdit(t,data,id,{reply=async()=>({})}={}) {
   const context=createContext({viewer:{followed:false,interactive:true},dataGeneration:0,deletionComplete:false,data,dialogRoot:{innerHTML:'',contains:()=>true},document:{querySelector:()=>dialog},
     Date:class extends Date{static now(){return NOW;}},renderJabForm,renderJabSite,renderJabPain,updateDoseLabels,medicationUnit,customDoseUnit,logsUI,parseDecimal,FormData:FormDataDouble,
     jabController:{...jabController,bindSiteManagement(){},bindSupplyManagement(){}},entryTime:{...entryTime,bindTimeFields(){}},api,dueApi:api,load:async()=>{},message(){},draw(){},session:{status:'ready'},
-    setInterval(){return 1;},clearInterval(){},location:{hash:'#jabs'},confirm:()=>true,id,i18nOf});
+    setInterval(){return 1;},clearInterval(){},location:{hash:'#jabs'},confirm:()=>true,id,i18nOf,sessionUI});
   const source=read('../public/app.js'),start=source.indexOf('function openJab('),end=source.indexOf('\nfunction ',start+1);
   runInContext(source.slice(start,end),context);runInContext('openJab(id)',context);
   return {values,clock,time,button,error,dialog,requests,get timeError(){return timeError;},
@@ -169,7 +172,8 @@ test('451a app: a time past the limit is refused on the time field in Edit dose\
   h.input({time:'11:00'});assert.equal(h.timeError,null);assert.equal(h.time.attributes['aria-invalid'],undefined);assert.equal(h.time.attributes['aria-describedby'],'jab-time-example');
   await h.submit();assert.deepEqual(saved(h),[[`jabs/${AHEAD_ID}`,'PUT','2026-11-28T10:00:00.000Z']]);
   // The server's refusal (for example a device clock ahead of the server) shows the same way; other errors stay at the foot.
-  const server=openEdit(t,loggedAheadFixture(),AHEAD_ID,{reply:async()=>{throw new Error(EDIT_TIME_ERROR);}});await server.submit();
+  // i18n-4-2 (3b): the server's refusal comes with its code, as the session client gives it; the code places it.
+  const server=openEdit(t,loggedAheadFixture(),AHEAD_ID,{reply:async()=>{throw Object.assign(new Error(EDIT_TIME_ERROR),{status:400,code:'edit_time'});}});await server.submit();
   assert.equal(server.dialog.open,true);assert.equal(server.error.textContent,'');assert.deepEqual(server.clock.added,[['afterend',jabController.editTimeErrorHTML()]]);
   const other=openEdit(t,loggedAheadFixture(),AHEAD_ID,{reply:async()=>{throw new Error('Site not found.');}});await other.submit();
   assert.equal(other.error.textContent,'Site not found.');assert.deepEqual(other.clock.added,[]);

@@ -6,6 +6,77 @@ import { english } from './i18n/translator.js';
 // screen shows (every caller drops an error marked stale).
 export const SIGNED_OUT = english.t('shell.session.signedOut');
 export const COLD_OFFLINE = english.t('shell.session.coldOffline');
+// i18n-4-2: a refusal the app shows as given (an error's message) is said by its code where the app knows it: the
+// server's code (its response's code field, auth.js HttpError) or a shared check's (time.js, planner.js, jab-flow.js,
+// decimal.js, logs.js). The catalog holds the same English as the server; an unknown code, or none, shows the message.
+// A key with values is [key, values]. Not here: future_log, which the dose form shows with its link (jab-controller.js);
+// demo_restricted, whose sentence depends on the screen (support-ui.js, account-email-ui.js); and COACH_CONTEXT_UNAVAILABLE,
+// whose server sentence has no final period where the app's own has one (REPORT: left as it is).
+const SERVER_ERRORS = Object.freeze({
+  account_email_unconfigured:'errors.server.accountEmailUnconfigured',account_own_sign_in:'errors.server.accountOwnSignIn',
+  account_paused:'errors.server.accountPaused',account_too_many:'errors.server.accountTooMany',builtin_effect:'errors.server.builtinEffect',
+  choose_dose_and_time:'errors.server.chooseDoseAndTime',choose_dose_unit:'errors.server.chooseDoseUnit',choose_occurrence_action:'errors.server.chooseOccurrenceAction',
+  choose_phase:'errors.server.choosePhase',choose_plan_to_replace:'errors.server.choosePlanToReplace',choose_route:'errors.server.chooseRoute',
+  choose_setup_units:'errors.server.chooseSetupUnits',choose_weight_unit:'errors.server.chooseWeightUnit',code_invalid:'errors.server.codeInvalid',
+  code_send_failed:'errors.server.codeSendFailed',consent_changed:'errors.server.consentChanged',consent_unticked:'errors.server.consentUnticked',
+  context_selectors:'errors.server.contextSelectors',cross_origin:'errors.server.crossOrigin',current_plan_changed:'errors.server.currentPlanChanged',
+  demo_not_ready:'errors.server.demoNotReady',demo_sign_in:'errors.server.demoSignIn',dose_not_found:'errors.server.doseNotFound',
+  dose_unit_locked:'errors.server.doseUnitLocked',dose_unit_mismatch:'errors.server.doseUnitMismatch',email_auth_unconfigured:'errors.server.emailAuthUnconfigured',
+  email_invalid:'errors.server.emailInvalid',email_not_approved:'errors.server.emailNotApproved',entry_not_found:'errors.server.entryNotFound',
+  export_not_found:'errors.server.exportNotFound',
+  iana_time_zone:'errors.server.ianaTimeZone',iana_timezone:'errors.server.ianaTimezone',instant_before_now:'errors.server.instantBeforeNow',
+  invalid_account_action:'errors.server.invalidAccountAction',invalid_action:'errors.server.invalidAction',invalid_active:'errors.server.invalidActive',
+  invalid_average:'errors.server.invalidAverage',invalid_checkin_id:'errors.server.invalidCheckinId',invalid_datetime:'errors.server.invalidDatetime',
+  invalid_dose:'errors.server.invalidDose',invalid_effect_name:'errors.server.invalidEffectName',invalid_fields:'errors.server.invalidFields',
+  invalid_json:'errors.server.invalidJson',invalid_local_time:'errors.server.invalidLocalTime',invalid_medication:'errors.server.invalidMedication',
+  invalid_medication_name:'errors.server.invalidMedicationName',invalid_notes:'errors.server.invalidNotes',invalid_pain:'errors.server.invalidPain',
+  invalid_setup_fields:'errors.server.invalidSetupFields',invalid_site:'errors.server.invalidSite',invalid_site_name:'errors.server.invalidSiteName',
+  invalid_site_order:'errors.server.invalidSiteOrder',invalid_theme:'errors.server.invalidTheme',invalid_time_settings:'errors.server.invalidTimeSettings',
+  invalid_timezone:'errors.server.invalidTimezone',json_required:'errors.server.jsonRequired',local_time_missing:'errors.server.localTimeMissing',
+  login_changed:'errors.server.loginChanged',login_check:'shell.login.error.checkFirst',login_check_unavailable:'errors.server.loginCheckUnavailable',
+  login_too_many:'errors.server.loginTooMany',login_wait_minute:'errors.server.loginWaitMinute',medication_in_use:'errors.server.medicationInUse',
+  medication_not_found:'errors.server.medicationNotFound',method_not_allowed:'errors.server.methodNotAllowed',move_within_revision:'errors.server.moveWithinRevision',
+  no_database:'errors.server.noDatabase',no_permission:'errors.keyPermission',not_found:'errors.server.notFound',note_coach_only:'errors.server.noteCoachOnly',
+  note_line:'errors.server.noteLine',note_plain:'errors.server.notePlain',note_unchanged:'errors.server.noteUnchanged',occurrence_linked:'errors.server.occurrenceLinked',
+  occurrence_linked_edit:'errors.server.occurrenceLinkedEdit',occurrence_not_found:'errors.server.occurrenceNotFound',occurrence_reset_first:'errors.server.occurrenceResetFirst',
+  oral_pain:'errors.server.oralPain',oral_site:'errors.server.oralSite',other_supplies_changed:'errors.server.otherSuppliesChanged',
+  other_supply_active:'errors.server.otherSupplyActive',other_supply_once:'errors.server.otherSupplyOnce',pk_incomplete:'errors.server.pkIncomplete',
+  plan_changed_editing:'errors.server.planChangedEditing',plan_changed_logging:'errors.server.planChangedLogging',plan_changed_saving:'errors.server.planChangedSaving',
+  plan_item_ended:'errors.server.planItemEnded',plan_item_not_found:'errors.server.planItemNotFound',plan_not_found:'errors.server.planNotFound',
+  planned_fields:'errors.server.plannedFields',planned_supplies:'errors.server.plannedSupplies',reload_shared:'errors.server.reloadShared',
+  replacement_date:'errors.server.replacementDate',replacement_midnight:'errors.server.replacementMidnight',replacement_needs_repeat:'errors.server.replacementNeedsRepeat',
+  request_used:'errors.server.requestUsed',revision_ended:'errors.server.revisionEnded',revision_ended_replacement:'errors.server.revisionEndedReplacement',
+  route_in_use:'errors.server.routeInUse',setup_weight:'errors.server.setupWeight',sign_in_unconfigured:'errors.server.signInUnconfigured',
+  signed_out:'shell.session.signedOut',site_not_found:'errors.server.siteNotFound',substance_not_found:'errors.server.substanceNotFound',
+  supply_not_found:'errors.server.supplyNotFound',support_details_choice:'errors.server.supportDetailsChoice',support_details_invalid:'errors.server.supportDetailsInvalid',
+  support_details_unselected:'errors.server.supportDetailsUnselected',support_limited:'errors.server.supportLimited',support_long:'settings.support.problem.long',
+  support_not_found:'errors.server.supportNotFound',support_null:'settings.support.problem.null',support_reference_invalid:'errors.server.supportReferenceInvalid',
+  support_reference_used:'errors.server.supportReferenceUsed',support_short:'settings.support.problem.short',support_topic:'settings.support.problem.topic',
+  too_large:'errors.server.tooLarge',unknown_fields:'errors.server.unknownFields',unknown_operation:'errors.server.unknownOperation',unknown_source:'errors.server.unknownSource',
+  edit_time:'errors.editTime',weight_range:['common.amount.weight',{min:20,max:400,unit:'kg'}],
+  CONSENT_REQUIRED:'shell.consent.required',COACH_ACTION_DENIED:'coach.context.notAvailable',COACH_STATE_CHANGED:'errors.server.sharedChanged',
+  // The shared checks' codes, for the same sentence from the app's own check or from the server's.
+  invalid_date:'errors.check.date',time_12:'errors.check.time12',time_24:'errors.check.time24',clock_gap:'errors.check.clockGap',clock_repeated:'errors.check.clockRepeated',
+  plan_fields:'errors.plan.fields',plan_medication:'errors.plan.medication',plan_rule:'errors.plan.rule',plan_dates:'errors.plan.dates',plan_time:'errors.plan.time',
+  plan_timezone:'errors.plan.timezone',plan_dose:'errors.plan.dose',plan_count:'errors.plan.count',plan_interval:'errors.plan.interval',
+  plan_interval_missing:'errors.plan.intervalMissing',plan_fold:'errors.plan.fold',plan_weekdays:'errors.plan.weekdays',plan_weekday:'errors.plan.weekday',
+  plan_single_dates:'errors.plan.singleDates',plan_single_date:'errors.plan.singleDate',plan_steps:'errors.plan.steps',plan_window:'errors.plan.window',
+  dose_instant:'errors.dose.instant',dose_repeat:'errors.dose.repeat',dose_planned_after_now:'errors.dose.plannedAfterNow',dose_repeat_start:'errors.dose.repeatStart',
+  price_currency:'errors.price.currency',price_amount:'errors.price.amount',price_currency_missing:'errors.price.currencyMissing',
+  height_range:['common.amount.height',{min:100,max:250,unit:'cm'}],height_feet_range:['common.amount.heightFeet',{min:'3 ft 4 in',max:'8 ft 2 in'}],
+  goal_weight_range:['common.amount.goalWeight',{min:20,max:400,unit:'kg'}],inches_range:'common.amount.inches',feet_whole:'errors.profile.feetInches',
+  weight_start:'errors.profile.weightStart',cycle_count:'errors.check.cycles',log_filter:'errors.check.logFilter',log_date:'errors.check.chooseDate',
+  log_batch:'errors.check.batch',log_month:'errors.check.month',midnight_missing:'errors.check.midnight',
+});
+// The codes and their catalog keys, for the checks that hold the server's English equal to the catalog.
+export const ERROR_KEYS = SERVER_ERRORS;
+// own: a screen's own keys for codes whose words depend on the screen (demo_restricted).
+export function errorText(error, { t } = english, own = {}) {
+  const code = error?.code ?? '', entry = Object.hasOwn(own, code) ? own[code] : Object.hasOwn(SERVER_ERRORS, code) ? SERVER_ERRORS[code] : null;
+  if (!entry) return String(error?.message ?? '');
+  const [key, values = {}] = Array.isArray(entry) ? entry : [entry];
+  return t(key, values);
+}
 // Local reading/navigation can use an already loaded app without another API
 // call. Report a visible human action once per UTC day through an existing
 // own-account read route. Failed requests retry only on another action.

@@ -1,4 +1,5 @@
-import { HttpError } from './auth.js';
+import { HttpError, signedOut } from './auth.js';
+import { DEVICE_APP } from '../public/lib/oauth-consent.js';
 import { feedStatements } from './api-feed.js';
 import { hash } from './own-login.js';
 import { coachText } from './coaches.js';
@@ -6,7 +7,10 @@ import { expiryAt, dayBoundary } from './api-days.js';
 import { stmt, accessGuard, actorGuard, accessBatch, accessEvent } from './api-access-db.js';
 import { rolloverStatement, usageBody } from './api-usage.js';
 import { oauthCredentialGuard,revokeConnection } from './oauth-credential.js';
-const fail=(status,message)=>{throw new HttpError(status,message);};
+const fail=(status,message,code)=>{throw new HttpError(status,message,code);};
+// The stored label of an app on this device (oauth-redirects.js), known by its unverified connection rather than by
+// its words: an access event or the limit line that names one gives the code device_app with the label.
+const deviceLabel=grant=>`EXISTS(SELECT 1 FROM api_oauth_connections c WHERE c.grant_id=${grant} AND c.unverified=1)`;
 const columns='g.id,g.kind,g.name,g.can_read,g.can_write,g.can_delete,g.version,g.created_at,g.expires_at,g.revoked_at,g.last_used_at';
 export const KEY_PATTERN=/^pfk_([0-9a-f]{32})_([A-Za-z0-9_-]{42}[AEIMQUYcgkosw048])$/;
 export function parseKey(request) {
@@ -34,7 +38,7 @@ export const selectedPeopleSQL=`SELECT a.grant_id,a.context,l.shared_name FROM a
   LEFT JOIN coach_api_permissions p ON p.link_id=l.id WHERE g.actor_id=?
   AND (a.context='self' OR (l.coach_id=g.actor_id AND p.allow_api=1)) ORDER BY a.grant_id,a.context`;
 export async function keySettings(db,uid,at,{garmin=false}={}) {
-  const settings=await stmt(db,'SELECT timezone FROM settings WHERE user_id=?',uid).first();if(!settings)fail(401,'Signed out. Sign in again');
+  const settings=await stmt(db,'SELECT timezone FROM settings WHERE user_id=?',uid).first();if(!settings)throw signedOut();
   const result=await accessBatch(db,[actorGuard(db,uid),accessGuard(db,'EXISTS(SELECT 1 FROM settings WHERE user_id=? AND timezone=?)',uid,settings.timezone),rolloverStatement(db,uid,settings.timezone,at),
     stmt(db,`SELECT ${columns}${garmin?',g.share_garmin,g.share_garmin_at':''},k.display_suffix,c.client_host,c.unverified,c.ceiling_read,c.ceiling_write,c.ceiling_delete,COALESCE(d.admitted,0) AS used,COALESCE(d.limited,0) AS limited,COALESCE(d.attempted,0) AS attempted
       FROM api_grants g LEFT JOIN api_key_secrets k ON k.grant_id=g.id
@@ -45,14 +49,16 @@ export async function keySettings(db,uid,at,{garmin=false}={}) {
     stmt(db,`SELECT 'coach:' || l.id AS context,l.shared_name AS label,l.can_plan FROM coach_links l
       JOIN coach_api_permissions p ON p.link_id=l.id JOIN users u ON u.user_id=l.owner_id
       WHERE l.coach_id=? AND p.allow_api=1 ORDER BY l.shared_name,l.id`,uid),
-    stmt(db,`SELECT r.*,g.name AS last_limited_name FROM api_rate_accounts r LEFT JOIN api_grants g ON g.id=r.last_limited_grant WHERE r.actor_id=?`,uid),
-    stmt(db,'SELECT id,label,action,before_json,after_json,occurred_at FROM api_access_events WHERE user_id=? ORDER BY occurred_at DESC,id DESC LIMIT 100',uid)]);
+    stmt(db,`SELECT r.*,g.name AS last_limited_name,g.name=? AND ${deviceLabel('g.id')} AS last_limited_device FROM api_rate_accounts r LEFT JOIN api_grants g ON g.id=r.last_limited_grant WHERE r.actor_id=?`,DEVICE_APP,uid),
+    stmt(db,`SELECT e.id,e.label,e.action,e.before_json,e.after_json,e.occurred_at,e.label=? AND ${deviceLabel('e.grant_id')} AS device FROM api_access_events e WHERE e.user_id=? ORDER BY e.occurred_at DESC,e.id DESC LIMIT 100`,DEVICE_APP,uid)]);
   const rows=result[3].results,people=result[4].results,rate=result[6].results[0];
+  // The limit line names a removed key, or an app on this device, by its code too.
+  const limitCode=rate.last_limited_name==null?{name_code:'removed_key'}:rate.last_limited_device?{name_code:'device_app'}:{};
   return {grants:rows.filter(r=>r.revoked_at===null).map(({unverified,...row})=>({...row,...(unverified?{unverified:true}:{}),kind:row.client_host?'oauth':row.kind,...(row.client_host?{can_read:row.can_read&row.ceiling_read,can_write:row.can_write&row.ceiling_write,can_delete:row.can_delete&row.ceiling_delete}:{}),people:people.filter(p=>p.grant_id===row.id).map(p=>({context:p.context,label:p.context==='self'?'Your data':p.shared_name})),expired:row.expires_at!==null&&row.expires_at<=at})),
     removed_usage:rows.filter(r=>r.revoked_at!==null).reduce((a,r)=>({used:a.used+r.used,limited:a.limited+r.limited}),{used:0,limited:0}),
     available_people:[{context:'self',label:'Your data'},...result[5].results],usage:usageBody(rate),
     counters:{minute:rate.minute_count,hour:rate.hour_count},zone_transition:!!rate.zone_transition,
-    last_limit:rate.last_limited_at===null?null:{at:rate.last_limited_at,windows:rate.limiting_windows,name:rate.last_limited_name??'Removed key'},events:result[7].results};
+    last_limit:rate.last_limited_at===null?null:{at:rate.last_limited_at,windows:rate.limiting_windows,name:rate.last_limited_name??'Removed key',...limitCode},events:result[7].results.map(({device,...event})=>device?{...event,label_code:'device_app'}:event)};
 }
 function fields(body,keys) {
   if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!keys.includes(k)))fail(400,'Unknown or invalid key fields.');
@@ -124,11 +130,11 @@ export async function manageKeys({request,db,uid,id,body,at,garmin=false}) {
   if(request.method==='POST'&&!id) {
     fields(body,['name','can_read','can_write','can_delete','people','expiry_date',...(garmin?['share_garmin']:[])]);
     const name=coachText(body.name,'Name',60),bits=rights({...body,can_delete:body.can_delete??false});
-    if(!bits.some(Boolean))fail(400,'Choose at least one permission.');
+    if(!bits.some(Boolean))fail(400,'Choose at least one permission.','no_permission');
     if(body.share_garmin!==undefined&&typeof body.share_garmin!=='boolean')fail(400,'Choose whether to share Garmin data.');
     if(body.share_garmin&&!bits[0])fail(400,'Garmin data needs Read.');
     if(!Array.isArray(body.people)||!body.people.length||body.people.length>100||new Set(body.people).size!==body.people.length||body.people.some(c=>typeof c!=='string'||!/^self$|^coach:[0-9a-f-]{36}$/.test(c)))fail(400,'Choose your data and/or allowed coaching clients.');
-    const settings=await stmt(db,'SELECT timezone FROM settings WHERE user_id=?',uid).first();if(!settings)fail(401,'Signed out. Sign in again');
+    const settings=await stmt(db,'SELECT timezone FROM settings WHERE user_id=?',uid).first();if(!settings)throw signedOut();
     let expires=null;try{if(body.expiry_date){dayBoundary(body.expiry_date,settings.timezone);expires=expiryAt(body.expiry_date,settings.timezone);}}catch{fail(400,'Choose a valid expiry date.');}
     if(expires!==null&&expires<=at)fail(400,'Choose today or a future expiry date.');
     const id=crypto.randomUUID(),{publicId,key,digest}=await newSecret();

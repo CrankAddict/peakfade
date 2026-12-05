@@ -13,28 +13,50 @@ export function validDate(value) {
 }
 export const addDays = (date, count) => new Date(Date.parse(date) + count * DAY).toISOString().slice(0, 10);
 export const dateDistance = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / DAY);
-const requireValue = (condition, message, code) => { if (!condition) throw Object.assign(new RangeError(message), code ? { code } : {}); };
+// i18n-4-2: validatePlan's refusals by key and code, in the translator passed as i18n (its t). The server and the
+// website pass none and say this English copy, which test/i18n.test.mjs holds equal to the catalog.
+export const PLAN_TEXT = Object.freeze({
+  'errors.plan.count': 'Count must be 1 to 10000.',
+  'errors.plan.dates': 'Use valid dates from 1900 to 2199, with end on or after start.',
+  'errors.plan.dose': 'Enter a positive dose.',
+  'errors.plan.fields': 'Unknown plan fields.',
+  'errors.plan.fold': 'Choose first or second repeated time.',
+  'errors.plan.interval': 'Interval must be 1 to 90 days.',
+  'errors.plan.intervalMissing': 'Enter an interval.',
+  'errors.plan.medication': 'Choose a medication.',
+  'errors.plan.rule': 'Choose a recurrence.',
+  'errors.plan.singleDate': 'Choose at least one date.',
+  'errors.plan.singleDates': 'Use up to 366 distinct dates within the plan.',
+  'errors.plan.steps': 'Use up to 100 dated steps with positive doses.',
+  'errors.plan.time': 'Use a valid local time.',
+  'errors.plan.timezone': 'Use an IANA timezone.',
+  'errors.plan.weekday': 'Choose at least one weekday.',
+  'errors.plan.weekdays': 'Use distinct weekdays.',
+  'errors.plan.window': 'Plan window must be at most 3660 days.',
+});
+const planRefusal = (i18n, key, code) => Object.assign(new RangeError(i18n ? i18n.t(key) : PLAN_TEXT[key]), { code });
 const positive = value => typeof value === 'number' && Number.isFinite(value) && value > 0 && value <= 1e6;
-export function validatePlan(input) {
+export function validatePlan(input, i18n) {
+  const requireValue = (condition, key, code) => { if (!condition) throw planRefusal(i18n, key, code); };
   const allowed = ['medication_id','dose_unit','rule','interval_days','local_time','timezone','start_date','end_date','max_count','dose','weekdays','dates','steps','fold'];
-  requireValue(input && typeof input === 'object' && !Array.isArray(input) && Object.keys(input).every(k => allowed.includes(k)), 'Unknown plan fields.');
-  requireValue(typeof input.medication_id === 'string' && input.medication_id.length > 0 && input.medication_id.length <= 100, 'Choose a medication.');
-  requireValue(['interval','weekdays','single'].includes(input.rule), 'Choose a recurrence.');
-  requireValue(validDate(input.start_date) && (input.end_date == null || input.end_date === '' || validDate(input.end_date) && input.end_date >= input.start_date), 'Use valid dates from 1900 to 2199, with end on or after start.');
-  requireValue(typeof input.local_time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(input.local_time), 'Use a valid local time.');
-  requireValue(typeof input.timezone === 'string' && input.timezone.length <= 100 && !/^[+-]/.test(input.timezone), 'Use an IANA timezone.');
-  try { new Intl.DateTimeFormat('en', { timeZone: input.timezone }); } catch { throw new RangeError('Use an IANA timezone.'); }
-  requireValue(positive(input.dose), 'Enter a positive dose.');
-  requireValue(input.max_count == null || Number.isInteger(input.max_count) && input.max_count >= 1 && input.max_count <= 10000, 'Count must be 1 to 10000.');
-  requireValue(input.interval_days == null || Number.isInteger(input.interval_days) && input.interval_days >= 1 && input.interval_days <= 90, 'Interval must be 1 to 90 days.');
-  requireValue(input.rule !== 'interval' || input.interval_days != null, 'Enter an interval.');
-  requireValue(['earlier','later'].includes(input.fold ?? 'earlier'), 'Choose first or second repeated time.');
+  requireValue(input && typeof input === 'object' && !Array.isArray(input) && Object.keys(input).every(k => allowed.includes(k)), 'errors.plan.fields', 'plan_fields');
+  requireValue(typeof input.medication_id === 'string' && input.medication_id.length > 0 && input.medication_id.length <= 100, 'errors.plan.medication', 'plan_medication');
+  requireValue(['interval','weekdays','single'].includes(input.rule), 'errors.plan.rule', 'plan_rule');
+  requireValue(validDate(input.start_date) && (input.end_date == null || input.end_date === '' || validDate(input.end_date) && input.end_date >= input.start_date), 'errors.plan.dates', 'plan_dates');
+  requireValue(typeof input.local_time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(input.local_time), 'errors.plan.time', 'plan_time');
+  requireValue(typeof input.timezone === 'string' && input.timezone.length <= 100 && !/^[+-]/.test(input.timezone), 'errors.plan.timezone', 'plan_timezone');
+  try { new Intl.DateTimeFormat('en', { timeZone: input.timezone }); } catch { throw planRefusal(i18n, 'errors.plan.timezone', 'plan_timezone'); }
+  requireValue(positive(input.dose), 'errors.plan.dose', 'plan_dose');
+  requireValue(input.max_count == null || Number.isInteger(input.max_count) && input.max_count >= 1 && input.max_count <= 10000, 'errors.plan.count', 'plan_count');
+  requireValue(input.interval_days == null || Number.isInteger(input.interval_days) && input.interval_days >= 1 && input.interval_days <= 90, 'errors.plan.interval', 'plan_interval');
+  requireValue(input.rule !== 'interval' || input.interval_days != null, 'errors.plan.intervalMissing', 'plan_interval_missing');
+  requireValue(['earlier','later'].includes(input.fold ?? 'earlier'), 'errors.plan.fold', 'plan_fold');
   const weekdays = input.weekdays ?? [], dates = input.dates ?? [], steps = input.steps ?? [];
-  requireValue(Array.isArray(weekdays) && weekdays.length <= 7 && weekdays.every(d => Number.isInteger(d) && d >= 0 && d <= 6) && new Set(weekdays).size === weekdays.length, 'Use distinct weekdays.');
-  requireValue(input.rule !== 'weekdays' || weekdays.length > 0, 'Choose at least one weekday.');
-  requireValue(Array.isArray(dates) && dates.length <= 366 && dates.every(d => validDate(d) && d >= input.start_date && (!input.end_date || d <= input.end_date)) && new Set(dates).size === dates.length, 'Use up to 366 distinct dates within the plan.');
-  requireValue(input.rule !== 'single' || dates.length > 0, 'Choose at least one date.');
-  requireValue(Array.isArray(steps) && steps.length <= 100 && steps.every(s => s && Object.keys(s).every(k => ['from_date','dose'].includes(k)) && validDate(s.from_date) && s.from_date >= input.start_date && positive(s.dose)) && new Set(steps.map(s => s.from_date)).size === steps.length, 'Use up to 100 dated steps with positive doses.', 'plan_steps');
+  requireValue(Array.isArray(weekdays) && weekdays.length <= 7 && weekdays.every(d => Number.isInteger(d) && d >= 0 && d <= 6) && new Set(weekdays).size === weekdays.length, 'errors.plan.weekdays', 'plan_weekdays');
+  requireValue(input.rule !== 'weekdays' || weekdays.length > 0, 'errors.plan.weekday', 'plan_weekday');
+  requireValue(Array.isArray(dates) && dates.length <= 366 && dates.every(d => validDate(d) && d >= input.start_date && (!input.end_date || d <= input.end_date)) && new Set(dates).size === dates.length, 'errors.plan.singleDates', 'plan_single_dates');
+  requireValue(input.rule !== 'single' || dates.length > 0, 'errors.plan.singleDate', 'plan_single_date');
+  requireValue(Array.isArray(steps) && steps.length <= 100 && steps.every(s => s && Object.keys(s).every(k => ['from_date','dose'].includes(k)) && validDate(s.from_date) && s.from_date >= input.start_date && positive(s.dose)) && new Set(steps.map(s => s.from_date)).size === steps.length, 'errors.plan.steps', 'plan_steps');
   return { ...input, end_date: input.end_date || null, max_count: input.max_count ?? null, interval_days: input.rule === 'interval' ? input.interval_days : null,
     weekdays: input.rule === 'weekdays' ? [...weekdays].sort() : [], dates: input.rule === 'single' ? [...dates].sort() : [],
     steps: [...steps].sort((a,b) => a.from_date.localeCompare(b.from_date)), fold: input.fold ?? 'earlier' };
@@ -97,8 +119,8 @@ export function occurrence(plan, date, overrides = []) {
     status: override?.status ?? 'planned', moved: override?.scheduled_at != null, logged_jab_id: override?.logged_jab_id ?? null,
     clock_gap: at == null };
 }
-export function expandPlan(plan, start, end, overrides = []) {
-  requireValue(Number.isFinite(start) && Number.isFinite(end) && end >= start && end - start <= PROJECTION_DAYS * DAY, 'Plan window must be at most 3660 days.');
+export function expandPlan(plan, start, end, overrides = [], i18n) {
+  if (!(Number.isFinite(start) && Number.isFinite(end) && end >= start && end - start <= PROJECTION_DAYS * DAY)) throw planRefusal(i18n, 'errors.plan.window', 'plan_window');
   const first = localDate(start, plan.timezone), last = localDate(end, plan.timezone), dates = new Set();
   for (let date = first > plan.start_date ? first : plan.start_date; date <= last && (!plan.end_date || date <= plan.end_date); date = addDays(date, 1)) dates.add(date);
   // Moved-in occurrences can originate outside the visible window.
@@ -107,7 +129,7 @@ export function expandPlan(plan, start, end, overrides = []) {
     .sort((a,b) => (a.at ?? Date.parse(a.original_date)) - (b.at ?? Date.parse(b.original_date)) || a.id.localeCompare(b.id));
 }
 export function occurrences(data, start, end) {
-  return withLinkedHistory(data.plans ?? [],data.occurrence_overrides ?? []).flatMap(p => expandPlan(p, start, end, data.occurrence_overrides ?? []))
+  return withLinkedHistory(data.plans ?? [],data.occurrence_overrides ?? []).flatMap(p => expandPlan(p, start, end, data.occurrence_overrides ?? [], data.i18n))
     .sort((a,b) => (a.at ?? Date.parse(a.original_date)) - (b.at ?? Date.parse(b.original_date)) || a.id.localeCompare(b.id));
 }
 // A taken slot remains taken after a future revision, including when it was

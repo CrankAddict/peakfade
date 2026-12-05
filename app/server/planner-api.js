@@ -13,8 +13,8 @@ const stmt = (db, sql, ...args) => db.prepare(sql).bind(...args);
 const rows = async (db, sql, ...args) => (await stmt(db, sql, ...args).all()).results;
 const first = (db, sql, ...args) => stmt(db, sql, ...args).first();
 const json = (value, status = 200) => new Response(JSON.stringify(value), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
-const fail = (status, message) => { throw new HttpError(status, message); };
-const fields = (b, keys) => { if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).some(k => !keys.includes(k))) fail(400, 'Unknown or invalid fields.'); };
+const fail = (status, message, code) => { throw new HttpError(status, message, code); };
+const fields = (b, keys) => { if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).some(k => !keys.includes(k))) fail(400, 'Unknown or invalid fields.', 'unknown_fields'); };
 export async function plannerState(db, uid) {
   const [plans, weekdays, dates, steps, occurrence_overrides, phase_text_overrides, details, legacy_jab_links] = await Promise.all([
     rows(db, `SELECT *${unitColumn('plans')} FROM plans WHERE user_id=? ORDER BY start_date,id`, uid),
@@ -32,7 +32,7 @@ export async function planMedication(db, uid, id) {
   const brand = await first(db, 'SELECT id,substance_id FROM brands WHERE id=?', id);
   if (brand) return { brand_id: id, substance_id: brand.substance_id, custom_id: null };
   if (await first(db, 'SELECT id FROM custom_medications WHERE user_id=? AND id=?', uid, id)) return { brand_id: null, substance_id: null, custom_id: id };
-  fail(400, 'Medication not found.');
+  fail(400, 'Medication not found.', 'medication_not_found');
 }
 export function planInserts(db, uid, id, p, med, replaces, from, guardParent=false) {
   return [stmt(db, 'INSERT INTO plans(user_id,id,substance_id,custom_id,brand_id,rule,interval_days,local_time,timezone,start_date,end_date,dose,max_count,fold,replaces_id,valid_from_at) '+(guardParent?'SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? FROM plans WHERE user_id=? AND id=? AND active=1 AND valid_until_at=?':'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'),
@@ -43,13 +43,14 @@ export function planInserts(db, uid, id, p, med, replaces, from, guardParent=fal
     ...p.steps.map(s => stmt(db, 'INSERT INTO plan_steps VALUES(?,?,?,?)', uid,id,s.from_date,s.dose))];
 }
 export function replacementStart(old,date,now) {
-  if(!old.active||old.valid_until_at)fail(409,'This plan revision has ended. Edit its current replacement.');
-  if(date!=null&&(!validDate(date)||date<localDate(now,old.timezone)))fail(400,'Replacement date must be today or later in the original plan timezone.');
+  if(!old.active||old.valid_until_at)fail(409,'This plan revision has ended. Edit its current replacement.','revision_ended_replacement');
+  if(date!=null&&(!validDate(date)||date<localDate(now,old.timezone)))fail(400,'Replacement date must be today or later in the original plan timezone.','replacement_date');
   const midnight=date?wallInstant(date,'00:00',old.timezone,'earlier'):now;
-  if(midnight==null)fail(400,'Replacement midnight does not exist in this timezone. Choose another date.');
+  if(midnight==null)fail(400,'Replacement midnight does not exist in this timezone. Choose another date.','replacement_midnight');
   return new Date(Math.max(now,midnight,old.valid_from_at?Date.parse(old.valid_from_at):-Infinity)).toISOString();
 }
-function validated(fn) { try { return fn(); } catch (error) { fail(400, error.message); } }
+// The shared checks (planner.js and others) say their English here and give their code with it.
+function validated(fn) { try { return fn(); } catch (error) { fail(400, error.message, error.code); } }
 // 391a item 2: deleting or ending a plan also ends an earlier revision (already
 // ended by an edit) that still holds a dose moved to this cutoff or later, so the
 // plan's future ends as a whole. Its rows and logged links stay for history.
@@ -81,11 +82,11 @@ export async function plannerApi({ request, db, uid, resource, id, body, now, ja
     fields(body,['action','coach_note']);
     const match=resource==='occurrences'?/^([^:]{1,100}):(\d{4}-\d{2}-\d{2})$/.exec(id):null;
     const plan=(match&&changes?.coach?withLinkedHistory(state.plans,state.occurrence_overrides):state.plans).find(p=>p.id===(resource==='plans'?id:match?.[1]));
-    if(!plan||resource==='occurrences'&&!validDate(match?.[2]))fail(404,'Plan item not found.');
+    if(!plan||resource==='occurrences'&&!validDate(match?.[2]))fail(404,'Plan item not found.','plan_item_not_found');
     const note=await prepareNote(db,uid,plan.id,match?.[2]??'',body.coach_note,changes?.coach);
     const o=match&&occurrence(plan,match[2],state.occurrence_overrides);
-    if(note.text&&(!plan.active||plan.valid_until_at||match&&(!o||o.status==='done')))fail(409,'This plan item has ended.');
-    if((note.before?.text??'')===note.text)fail(409,'The note has not changed.');
+    if(note.text&&(!plan.active||plan.valid_until_at||match&&(!o||o.status==='done')))fail(409,'This plan item has ended.','plan_item_ended');
+    if((note.before?.text??'')===note.text)fail(409,'The note has not changed.','note_unchanged');
     const guards=[rowCheck(db,'plans',uid,plan.id,plan,['active','valid_until_at']),
       ...(match&&note.text?[check(db,`NOT EXISTS(WITH RECURSIVE chain(id,replaces_id) AS (SELECT id,replaces_id FROM plans WHERE user_id=? AND id=? UNION SELECT p.id,p.replaces_id FROM plans p JOIN chain c ON p.id=c.replaces_id WHERE p.user_id=?) SELECT 1 FROM occurrence_overrides o JOIN chain c ON c.id=o.plan_id WHERE o.user_id=? AND o.original_date=? AND (o.status='done' OR o.logged_jab_id IS NOT NULL))`,[uid,plan.id,uid,uid,match[2]])]:[])];
     await save([],{kind:match?'occurrence':'plan',id,action:note.text?(note.before?'note_changed':'note_added'):'note_removed',before:{},after:{},note},guards);
@@ -93,10 +94,10 @@ export async function plannerApi({ request, db, uid, resource, id, body, now, ja
   }
   if (resource === 'plans') {
     const old = state.plans.find(p => p.id === id);
-    if (id && !old) fail(404, 'Plan not found.');
+    if (id && !old) fail(404, 'Plan not found.', 'plan_not_found');
     if (method === 'GET') return json(id ? old : state.plans);
     if (id && (method === 'DELETE'||method==='PUT'&&body?.action==='end')) {
-      if(method==='PUT'){fields(body,['action','coach_note']);if(!old.active||old.valid_until_at)fail(409,'This plan revision has ended.');}
+      if(method==='PUT'){fields(body,['action','coach_note']);if(!old.active||old.valid_until_at)fail(409,'This plan revision has ended.','revision_ended');}
       const note=Object.hasOwn(body??{},'coach_note')?await prepareNote(db,uid,id,'',body.coach_note,changes?.coach):null;
       const cutoff = new Date(Math.min(now(), old.valid_until_at ? Date.parse(old.valid_until_at) : Infinity)).toISOString();
       await save([stmt(db, 'UPDATE plans SET active=0,valid_until_at=? WHERE user_id=? AND id=?', cutoff,uid,id),...endKeptMoves(db,uid,state,old,cutoff)],{kind:'plan',id,action:method==='DELETE'?'deleted':'ended',before:old,after:{...old,active:0,valid_until_at:cutoff},note},[rowCheck(db,'plans',uid,id,old,['active','valid_until_at'])]);
@@ -112,7 +113,7 @@ export async function plannerApi({ request, db, uid, resource, id, body, now, ja
         from = replacementStart(old,body.from_date,now());
       }
       const route=await first(db,med.brand_id?'SELECT route FROM brands WHERE id=?':'SELECT route,dose_unit FROM custom_medications WHERE user_id=? AND id=?',...(med.brand_id?[med.brand_id]:[uid,med.custom_id]));
-      if(p.dose_unit!==undefined && p.dose_unit!==(route.dose_unit??'mg'))fail(400,'Dose unit must match the medicine.');
+      if(p.dose_unit!==undefined && p.dose_unit!==(route.dose_unit??'mg'))fail(400,'Dose unit must match the medicine.','dose_unit_mismatch');
       const next={...p,dose_unit:route.dose_unit??'mg',id:key,...med,active:1,replaces_id:id??null,valid_from_at:from,valid_until_at:null,jab_site_id:route.route==='By mouth'?null:old?.jab_site_id,jab_notes:old?.jab_notes};
       // 390a: future moves and skips go to the new revision in this same batch (README: Plans and projection).
       const carry=id?carryOverrides(old,next,state.occurrence_overrides,Date.parse(from)):{carried:[],removed:[]};
@@ -121,7 +122,7 @@ export async function plannerApi({ request, db, uid, resource, id, body, now, ja
         ...(next.jab_site_id?[check(db,'EXISTS(SELECT 1 FROM sites WHERE user_id=? AND id=?)',[uid,next.jab_site_id])]:[])];
       const copies=carry.carried.map(o=>stmt(db,"INSERT INTO occurrence_overrides(user_id,plan_id,original_date,scheduled_at,status,logged_jab_id) VALUES(?,?,?,?,?,NULL)",uid,key,o.original_date,o.scheduled_at??null,o.status));
       try { await save([...(id ? [stmt(db, 'UPDATE plans SET valid_until_at=? WHERE user_id=? AND id=?', from,uid,id)] : []), ...planInserts(db,uid,key,next,med,id ?? null,from),...copies],{kind:'plan',id:key,action:id?'edited':'created',before:old,after:next,note:note?.text?note:null,...(id?{removed_overrides:carry.removed.map(removedOverride)}:{})},guards); }
-      catch (error) { if (/UNIQUE/.test(error.message)) fail(409, 'Plan changed. Reload before editing.'); throw error; }
+      catch (error) { if (/UNIQUE/.test(error.message)) fail(409, 'Plan changed. Reload before editing.', 'plan_changed_editing'); throw error; }
       return json((await plannerState(db,uid)).plans.find(p => p.id === key), id ? 200 : 201);
     }
   }
@@ -132,7 +133,7 @@ export async function plannerApi({ request, db, uid, resource, id, body, now, ja
     }
     const match = /^([^:]{1,100}):(\d{4}-\d{2}-\d{2})$/.exec(id ?? '');
     const plan = match && (changes?.coach?withLinkedHistory(state.plans,state.occurrence_overrides):state.plans).find(p => p.id === match[1]);
-    if (!plan || !validDate(match[2])) fail(404, 'Occurrence not found.');
+    if (!plan || !validDate(match[2])) fail(404, 'Occurrence not found.', 'occurrence_not_found');
     const o = occurrence(plan,match[2],state.occurrence_overrides);
     // due-match-1 (404a item 2): Log dose sends the planned time it showed for the
     // slot it marks. Unless that slot is still the same planned, unlinked slot,
@@ -140,26 +141,26 @@ export async function plannerApi({ request, db, uid, resource, id, body, now, ja
     const shown = method === 'POST' && Object.hasOwn(body ?? {}, 'scheduled_at');
     if (shown) {
       fields(body,['jab','scheduled_at']);
-      if (typeof body.scheduled_at !== 'string') fail(400, 'Unknown or invalid fields.');
-      if (!o || o.status !== 'planned' || o.logged_jab_id != null || o.clock_gap || o.scheduled_at !== body.scheduled_at) fail(409, 'Plan changed. Reload before saving.');
+      if (typeof body.scheduled_at !== 'string') fail(400, 'Unknown or invalid fields.', 'unknown_fields');
+      if (!o || o.status !== 'planned' || o.logged_jab_id != null || o.clock_gap || o.scheduled_at !== body.scheduled_at) fail(409, 'Plan changed. Reload before saving.', 'plan_changed_saving');
     }
-    if (!o) fail(404, 'Occurrence not found.');
+    if (!o) fail(404, 'Occurrence not found.', 'occurrence_not_found');
     if (method === 'GET') return json({...o,site_id:plan.jab_site_id,notes:plan.jab_notes});
-    if (o.status === 'done') fail(409, 'This occurrence is already linked. Edit its logged dose.');
+    if (o.status === 'done') fail(409, 'This occurrence is already linked. Edit its logged dose.', 'occurrence_linked_edit');
     const put = (scheduled, status, jab) => stmt(db,
       'INSERT INTO occurrence_overrides(user_id,plan_id,original_date,scheduled_at,status,logged_jab_id) SELECT ?,?,?,?,?,? FROM plans WHERE user_id=? AND id=? AND valid_until_at IS ? ON CONFLICT(user_id,plan_id,original_date) DO UPDATE SET scheduled_at=excluded.scheduled_at,status=excluded.status,logged_jab_id=excluded.logged_jab_id',
       uid,plan.id,o.original_date,scheduled,status,jab,uid,plan.id,plan.valid_until_at);
     if (method === 'PUT') {
       fields(body,['action','date','time','fold','coach_note']);
-      if (!['move','skip','reset'].includes(body.action)) fail(400, 'Choose move, skip or reset.');
+      if (!['move','skip','reset'].includes(body.action)) fail(400, 'Choose move, skip or reset.', 'choose_occurrence_action');
       let at = null;
       if (body.action === 'move') {
-        if (!validDate(body.date) || typeof body.time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(body.time) || !['earlier','later'].includes(body.fold ?? 'earlier')) fail(400, 'Use a valid local date and time.');
+        if (!validDate(body.date) || typeof body.time !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(body.time) || !['earlier','later'].includes(body.fold ?? 'earlier')) fail(400, 'Use a valid local date and time.', 'invalid_local_time');
         at = wallInstant(body.date,body.time,plan.timezone,body.fold ?? 'earlier');
-        if (at == null) fail(400, 'That local time does not exist.');
+        if (at == null) fail(400, 'That local time does not exist.', 'local_time_missing');
         // 391a item 2: a slot this revision owns may also move to its end or later (movedPastEnd).
         const moved = {plan_id:plan.id, original_date:o.original_date, scheduled_at:new Date(at).toISOString(), status:'planned', logged_jab_id:null};
-        if (plan.valid_from_at && at < Date.parse(plan.valid_from_at) || plan.valid_until_at && at >= Date.parse(plan.valid_until_at) && !movedPastEnd(plan, o.original_date, moved)) fail(400, 'Move within this plan revision.');
+        if (plan.valid_from_at && at < Date.parse(plan.valid_from_at) || plan.valid_until_at && at >= Date.parse(plan.valid_until_at) && !movedPastEnd(plan, o.original_date, moved)) fail(400, 'Move within this plan revision.', 'move_within_revision');
       }
       const existing = state.occurrence_overrides.find(v => v.plan_id === plan.id && v.original_date === o.original_date);
       const note=Object.hasOwn(body,'coach_note')||body.action==='reset'?await prepareNote(db,uid,plan.id,o.original_date,body.coach_note??'',changes?.coach):null;
@@ -169,15 +170,15 @@ export async function plannerApi({ request, db, uid, resource, id, body, now, ja
           overrideAsRead(db,uid,plan.id,o.original_date,existing),
           ...(changes?.coach?[check(db,`NOT EXISTS(WITH RECURSIVE chain(id,replaces_id) AS (SELECT id,replaces_id FROM plans WHERE user_id=? AND id=? UNION SELECT p.id,p.replaces_id FROM plans p JOIN chain c ON p.id=c.replaces_id WHERE p.user_id=?) SELECT 1 FROM occurrence_overrides o JOIN chain c ON c.id=o.plan_id WHERE o.user_id=? AND o.original_date=? AND (o.status='done' OR o.logged_jab_id IS NOT NULL))`,[uid,plan.id,uid,uid,o.original_date])]:[])];
         const [result]=await save([put(scheduled,status,null)],{kind:'occurrence',id:o.id,action:{move:'moved',skip:'skipped',reset:'reset'}[body.action],before:o,after:{...o,scheduled_at:scheduled??(o.original_at==null?null:new Date(o.original_at).toISOString()),status,moved:scheduled!=null},note:note&&(note.before||note.text)?note:null},guards);
-        if(!result.meta.changes)fail(409,'Plan changed. Reload before editing.');
-      } catch(error) { if(/already linked/.test(error.message))fail(409,'This occurrence is already linked.');throw error; }
+        if(!result.meta.changes)fail(409,'Plan changed. Reload before editing.','plan_changed_editing');
+      } catch(error) { if(/already linked/.test(error.message))fail(409,'This occurrence is already linked.','occurrence_linked');throw error; }
       return json({ saved: true });
     }
     if (method === 'POST') {
       fields(body,['jab','scheduled_at']);
-      if (o.status === 'skipped' || o.clock_gap) fail(409, 'Reset or move this occurrence before logging it.');
+      if (o.status === 'skipped' || o.clock_gap) fail(409, 'Reset or move this occurrence before logging it.', 'occurrence_reset_first');
       // 438a: logging a planned dose follows Log dose's rule (jab-flow.js): up to one hour after now.
-      if (tooFarAhead(Date.parse(body.jab?.occurred_at), now())) fail(400, FUTURE_LOG_ERROR);
+      if (tooFarAhead(Date.parse(body.jab?.occurred_at), now())) fail(400, FUTURE_LOG_ERROR, 'future_log');
       const {values,guards} = await jabValues(db,uid,body.jab,()=>logLimit(now())), key = crypto.randomUUID();
       // due-match-1 (404a item 2): the revision and the slot's override row as read lead the batch.
       const held = shown ? [rowCheck(db,'plans',uid,plan.id,plan,['active','valid_until_at']),overrideAsRead(db,uid,plan.id,o.original_date,state.occurrence_overrides.find(v => v.plan_id === plan.id && v.original_date === o.original_date))] : [];
@@ -186,14 +187,14 @@ export async function plannerApi({ request, db, uid, resource, id, body, now, ja
         put(o.moved ? o.scheduled_at : null,'done',key),
         ...guards,...await supplyUseStatements(db,uid,key,body.jab.used_supply_ids),
         ...feedStatements(db,uid,{kind:'doses',id:key,at:now(),action:'upsert',invalidate:['levels','period','supplies','occurrences','waiting_doses']}),
-      ]); if(!results[held.length].meta.changes)fail(409,'Plan changed. Reload before logging.'); } catch (error) { if (shown && /malformed JSON|CHANGE_GUARD|already linked/.test(error.message)) fail(409,'Plan changed. Reload before saving.'); if (/already linked/.test(error.message)) fail(409,'This occurrence is already linked.'); throw error; }
+      ]); if(!results[held.length].meta.changes)fail(409,'Plan changed. Reload before logging.','plan_changed_logging'); } catch (error) { if (shown && /malformed JSON|CHANGE_GUARD|already linked/.test(error.message)) fail(409,'Plan changed. Reload before saving.','plan_changed_saving'); if (/already linked/.test(error.message)) fail(409,'This occurrence is already linked.','occurrence_linked'); throw error; }
       return json({ logged_jab_id: key, occurrence_id: o.id },201);
     }
   }
   if (resource === 'phase-texts') {
     if (method === 'GET' && !id) return json(state.phase_text_overrides);
     const known = id && (await first(db,'SELECT id FROM substances WHERE id=?',id) || await first(db,'SELECT id FROM custom_medications WHERE user_id=? AND id=?',uid,id));
-    if (!known) fail(404,'Substance not found.');
+    if (!known) fail(404,'Substance not found.','substance_not_found');
     if (method === 'GET') return json(state.phase_text_overrides.filter(o => o.substance_key === id));
     if (method === 'PUT') {
       validated(() => validatePhaseText(body));
@@ -201,10 +202,10 @@ export async function plannerApi({ request, db, uid, resource, id, body, now, ja
       return json({ saved: true });
     }
     if (method === 'DELETE') {
-      const phase = url.searchParams.get('phase'); if (!PHASES.includes(phase)) fail(400,'Choose a phase.');
+      const phase = url.searchParams.get('phase'); if (!PHASES.includes(phase)) fail(400,'Choose a phase.','choose_phase');
       await feedBatch(db,uid,[stmt(db,'DELETE FROM phase_text_overrides WHERE user_id=? AND substance_key=? AND phase=?',uid,id,phase)],{kind:'phase-texts',id,at:now()});
       return json({ reset: true });
     }
   }
-  fail(405,'Method not allowed.');
+  fail(405,'Method not allowed.','method_not_allowed');
 }

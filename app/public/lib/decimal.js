@@ -1,13 +1,21 @@
+// i18n-4-2: supplyPrice's refusals by key and code, in the translator passed as i18n (its t). The server and the
+// website pass none and say this English copy, which test/i18n.test.mjs holds equal to the catalog.
+export const PRICE_TEXT = Object.freeze({
+  'errors.price.amount': 'Enter a price above 0 with at most 2 decimal places.',
+  'errors.price.currency': 'Enter a currency of 1 to 8 characters.',
+  'errors.price.currencyMissing': 'Enter a currency with the price.',
+});
+const priceRefusal = (i18n, key, code) => Object.assign(new RangeError(i18n ? i18n.t(key) : PRICE_TEXT[key]), { code });
 // Canonical decimal text preserves the entered hundredths through SQLite and JSON.
-export function supplyPrice(price, currency) {
-  if (currency != null && typeof currency !== 'string') throw new RangeError('Enter a currency of 1 to 8 characters.');
+export function supplyPrice(price, currency, i18n) {
+  if (currency != null && typeof currency !== 'string') throw priceRefusal(i18n, 'errors.price.currency', 'price_currency');
   const unit = (currency ?? '').trim();
-  if ([...unit].length > 8 || /[\u0000-\u001f\u007f]/u.test(unit)) throw new RangeError('Enter a currency of 1 to 8 characters.');
+  if ([...unit].length > 8 || /[\u0000-\u001f\u007f]/u.test(unit)) throw priceRefusal(i18n, 'errors.price.currency', 'price_currency');
   if (price == null || (typeof price === 'string' && !price.trim())) return {price:null, currency:null};
   const raw = plainNumber(price);
   if (!['string','number'].includes(typeof price) || !/^(?:\d+(?:\.\d{0,2})?|\.\d{1,2})$/.test(raw) || !(Number(raw) > 0) || !Number.isFinite(Number(raw)))
-    throw new RangeError('Enter a price above 0 with at most 2 decimal places.');
-  if (!unit) throw new RangeError('Enter a currency with the price.');
+    throw priceRefusal(i18n, 'errors.price.amount', 'price_amount');
+  if (!unit) throw priceRefusal(i18n, 'errors.price.currencyMissing', 'price_currency_missing');
   const [whole, fraction = ''] = raw.split('.');
   return {price:(whole.replace(/^0+/, '') || '0') + '.' + fraction.padEnd(2, '0'), currency:unit};
 }

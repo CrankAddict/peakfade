@@ -9,18 +9,22 @@ import { SUPPLIES_NAME } from '../public/lib/catalog.js';
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const rows=async(db,sql,...args)=>(await stmt(db,sql,...args).all()).results;
 const first=(db,sql,...args)=>stmt(db,sql,...args).first();
-const fail=(status,message)=>{throw new HttpError(status,message);};
+const fail=(status,message,code)=>{throw new HttpError(status,message,code);};
 const json=(value,status=200)=>new Response(JSON.stringify(value),{status,headers:{'Content-Type':'application/json; charset=utf-8'}});
-const fields=(b,keys)=>{if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).some(k=>!keys.includes(k)))fail(400,'Unknown or invalid fields.');};
-function text(value,name,max,required=false) {
-  if(typeof value!=='string'||value.length>max||(required&&!value.trim()))fail(400,`Invalid ${name}.`);
+const fields=(b,keys)=>{if(!b||typeof b!=='object'||Array.isArray(b)||Object.keys(b).some(k=>!keys.includes(k)))fail(400,'Unknown or invalid fields.','unknown_fields');};
+function text(value,name,max,required=false,code) {
+  if(typeof value!=='string'||value.length>max||(required&&!value.trim()))fail(400,`Invalid ${name}.`,code);
   return required?value.trim():value;
 }
 function number(value,name,min,max) {
   if(typeof value!=='number'||!Number.isFinite(value)||value<min||value>max)fail(400,`Invalid ${name}.`);
   return value;
 }
-export const validateWeightKg=value=>number(value,'weight (20 to 400 kg)',20,400);
+// 87b: the weight field's own sentence (common.amount.weight in kg); the same values pass.
+export const validateWeightKg=value=>{
+  if(typeof value!=='number'||!Number.isFinite(value)||value<20||value>400)fail(400,'Enter a weight from 20 to 400 kg.','weight_range');
+  return value;
+};
 export function instant(raw,now) {
   if(typeof raw!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(raw)||!validDate(raw.slice(0,10)))fail(400,'Use a valid UTC instant from 1900 to 2199.');
   const at=Date.parse(raw);
@@ -54,7 +58,7 @@ export async function logsApi({request,db,uid,resource,id,body,now,changes}) {
   const tables={weights:'weights','side-effects':'side_effects',effects:'effect_types',vials:'vials'},table=tables[resource];if(!table)return null;
   const method=request.method,old=id?await first(db,`SELECT *${unitColumn(table)} FROM ${table} WHERE user_id=? AND id=?`,uid,id):null;
   const feed={kind:resource==='vials'?'supplies':resource,id,at:now(),action:'upsert',invalidate:[resource==='weights'?'weight_trend':resource]};
-  if(id&&!old)fail(404,'Entry not found.');
+  if(id&&!old)fail(404,'Entry not found.','entry_not_found');
   if(method==='GET')return json(id?presentAmount(old):(await rows(db,`SELECT *${unitColumn(table)} FROM ${table} WHERE user_id=?`,uid)).map(presentAmount));
   if(method==='DELETE' && id) {
     if(resource==='vials')fail(405,'Mark empty instead of deleting.');
@@ -64,7 +68,7 @@ export async function logsApi({request,db,uid,resource,id,body,now,changes}) {
     }
     await feedBatch(db,uid,[stmt(db,`DELETE FROM ${table} WHERE user_id=? AND id=?`,uid,id)],{...feed,action:'deleted'});return json({deleted:true});
   }
-  if(!(method==='POST'&&!id||method==='PUT'&&id))fail(405,'Method not allowed.');
+  if(!(method==='POST'&&!id||method==='PUT'&&id))fail(405,'Method not allowed.','method_not_allowed');
   const key=id??crypto.randomUUID(),settings=await first(db,'SELECT timezone FROM settings WHERE user_id=?',uid);
   let columns,values,guards=[];
   if(resource==='weights') {
@@ -82,9 +86,9 @@ export async function logsApi({request,db,uid,resource,id,body,now,changes}) {
     values=[new Date(at).toISOString(),validateWeightKg(body.kg),text(body.notes??'','notes',500),'manual',dateOnly?1:0,body.date,settings.timezone,settings.timezone];
   }
   if(resource==='effects') {
-    fields(body,['name','active']);if(old?.builtin)fail(400,'Built-in effects cannot be renamed or archived.');
-    if(![undefined,0,1].includes(body.active))fail(400,'Invalid active flag.');
-    columns=['name','active'];values=[text(body.name,'effect name',80,true),body.active??1];
+    fields(body,['name','active']);if(old?.builtin)fail(400,'Built-in effects cannot be renamed or archived.','builtin_effect');
+    if(![undefined,0,1].includes(body.active))fail(400,'Invalid active flag.','invalid_active');
+    columns=['name','active'];values=[text(body.name,'effect name',80,true,'invalid_effect_name'),body.active??1];
   }
   if(resource==='side-effects') {
     fields(body,['occurred_at','effect_id','severity','notes','timezone']);

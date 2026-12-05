@@ -104,6 +104,6 @@ test('2430 previews include nine Support states, both themes, 360px forms, share
   assert.match(read('../../preview/support-details-phone.html'),/checked/);assert.match(read('../../preview/support-error-phone.html'),/>Help<\/textarea>/);assert.match(read('../../preview/support-limited-phone.html'),/Could the app remember/);
   assert.match(read('../../preview/settings-phone.html'),/<h2>Support<\/h2>/);assert.match(read('../../preview/settings-desktop.html'),/<h2>Support<\/h2>/);
   const css=read('../public/styles.css');assert.match(css,/\.support-page\{width:100%;max-width:720px;margin:0 auto;min-width:0;overflow-wrap:anywhere\}/);assert.match(css,/\.support-check input\{width:auto/);assert.match(css,/\.support-page \.support-check\{margin:-10px 0 0;padding-top:19px\}/);assert.doesNotMatch(css.match(/\.support[^\n]+/)[0],/font-size:(?:[0-9]|1[0-3])px/);
-  assert.equal(SHELL_VERSION,'i18n-4-1');assert.ok(SHELL_PATHS.includes('/lib/support.js'));assert.ok(SHELL_PATHS.includes('/lib/support-ui.js'));assert.ok(!SHELL_PATHS.some(path=>path.startsWith('/api/')));
+  assert.equal(SHELL_VERSION,'i18n-4-2');assert.ok(SHELL_PATHS.includes('/lib/support.js'));assert.ok(SHELL_PATHS.includes('/lib/support-ui.js'));assert.ok(!SHELL_PATHS.some(path=>path.startsWith('/api/')));
 });
 import { previewName } from '../scripts/recap-fixtures.mjs';

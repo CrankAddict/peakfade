@@ -1,5 +1,5 @@
 import { entryInstant, readableZone, nativeInput } from './entry-time.js';
-import { jabTiming, jabFlow, currentPlans, repeatReplacementDate, repeatCarry, FUTURE_LOG_ERROR, tooFarAhead, EDIT_TIME_ERROR } from './jab-flow.js';
+import { jabTiming, jabFlow, currentPlans, repeatReplacementDate, repeatCarry, tooFarAhead } from './jab-flow.js';
 import { localDate } from './planner.js';
 export { FUTURE_LOG_ERROR, tooFarAhead, EDIT_TIME_ERROR, tooLateForEdit } from './jab-flow.js';
 import { planCarry, carryKey, showSaveNotice, clearSaveNotice, renderSaveNotice, decimalMark, decimalText } from './planner-ui.js';
@@ -41,7 +41,7 @@ export function addition(fields,data,now) {
   const settings={...data.settings,timezone:fields.timezone??data.settings.timezone},occurred_at=entryInstant(undefined,fields,settings,settings.timezone,i18nOf(data).t);
   const repeat_days=fields.repeat_days===''||fields.repeat_days==null?null:Number(fields.repeat_days);
   // 438a: Log dose only logs; a time more than an hour ahead throws FUTURE_LOG_ERROR.
-  const timing=jabTiming({occurred_at},repeat_days,data.settings,now);
+  const timing=jabTiming({occurred_at},repeat_days,data.settings,now,{i18n:i18nOf(data)});
   const jab={occurred_at,timezone:settings.timezone,medication_id:fields.medication_id,...customDoseUnit(data,fields.medication_id),dose:parseDecimal(fields.dose,{min:.000001}),site_id:medicationRoute(data,fields.medication_id)==='By mouth'?null:fields.site_id,
     notes:fields.notes??'',...(medicationRoute(data,fields.medication_id)==='By mouth'?{}:{pain:fields.pain||null}),vial_id:fields.vial_id||null,
     ...(fields.used_supply_ids!==undefined?{used_supply_ids:fields.used_supply_ids}:{})};
@@ -51,7 +51,7 @@ export function addition(fields,data,now) {
 // plan it replaces, computed as the server saves them (repeatCarry, planCarry's cutoff).
 export function repeatRemoved(data,body,now) {
   if(!body?.repeat_days)return [];
-  const flow=jabFlow(body.jab,body.repeat_days,data.settings,now),plans=currentPlans(data.plans??[],body.jab.medication_id);
+  const flow=jabFlow(body.jab,body.repeat_days,data.settings,now,{i18n:i18nOf(data)}),plans=currentPlans(data.plans??[],body.jab.medication_id);
   const old=body.replace_plan_id?plans.find(p=>p.id===body.replace_plan_id):plans.length===1?plans[0]:null;
   if(!old||!flow.plan)return [];
   const {from}=planCarry(data,flow.plan,{now,oldId:old.id,fromDate:repeatReplacementDate(flow,data.settings,old)});
@@ -122,7 +122,7 @@ export function plannedDose(data,fields,now) {
   try{
     // The same entered instant and time rule as addition(), without needing a dose.
     const zone=fields.timezone??data.settings.timezone;
-    at=jabTiming({occurred_at:entryInstant(undefined,fields,{...data.settings,timezone:zone},zone,i18nOf(data).t)},null,data.settings,now).at;
+    at=jabTiming({occurred_at:entryInstant(undefined,fields,{...data.settings,timezone:zone},zone,i18nOf(data).t)},null,data.settings,now,{i18n:i18nOf(data)}).at;
   }catch(error){
     if(timeErrorCode(error)==='future_log')return null;
     /* Incomplete date or time: shown unticked. */
@@ -153,11 +153,11 @@ export function plannedDoseLink(form,fields,next) {
 // 438a: the inline error on the time field when a dose is more than an hour
 // ahead. "Plan" opens the Plan page (app.js closes the dialog first).
 export const TIME_ERROR_ID='jab-time-error';
-// Two refusals belong on the time field. What is shown comes from the catalog by code. The
-// server's answer has no code yet (round 4): it is one of the two sentences in jab-flow.js,
-// which it sends as they are, and this is the one place that reads them.
-const TIME_ERRORS={[FUTURE_LOG_ERROR]:'future_log',[EDIT_TIME_ERROR]:'edit_time'};
-export const timeErrorCode=error=>error?.code&&Object.values(TIME_ERRORS).includes(error.code)?error.code:TIME_ERRORS[typeof error==='string'?error:error?.message]??null;
+// Two refusals belong on the time field. What is shown comes from the catalog by code. Since
+// i18n-4-2 the server sends their codes (future_log, edit_time) with the two sentences of
+// jab-flow.js, and the app's own checks (jab-flow.js, app.js) throw them with the same codes; no sentence is read (3b).
+const TIME_ERRORS=['future_log','edit_time'];
+export const timeErrorCode=error=>TIME_ERRORS.includes(error?.code)?error.code:null;
 // The catalog's apostrophes are written as this message always was.
 export const futureErrorHTML=(i18n=english)=>`<p class="form-error" id="${TIME_ERROR_ID}" role="alert">${i18n.th('errors.futureLog',{plan:text=>`<a href="#plan" data-plan-link>${text}</a>`}).replaceAll("'",'&#39;')}</p>`;
 // 451a: Edit dose's own time error, in the same place, without the Plan link.
@@ -174,7 +174,7 @@ export function clearTimeError(form) {
   if(ids.length)input.setAttribute('aria-describedby',ids.join(' '));else input.removeAttribute('aria-describedby');
 }
 // Shown under the date and time, before the planned-time line, and announced.
-export function showTimeError(form,error=FUTURE_LOG_ERROR,i18n=english) {
+export function showTimeError(form,error={code:'future_log'},i18n=english) {
   clearTimeError(form);
   form.querySelector('[data-clock-question]').insertAdjacentHTML('afterend',timeErrorCode(error)==='edit_time'?editTimeErrorHTML(i18n):futureErrorHTML(i18n));
   const input=visibleTime(form);if(!input)return;

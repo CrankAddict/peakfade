@@ -84,6 +84,8 @@ const ACTS=[
   ['an error text is compared',/\w(?:\?\.|\.)message\s*(?:===|!==)/],
   ['an error text is compared',/(?:===|!==)\s*\w+(?:\?\.|\.)message\b/],
   ['an error text is searched',/\.(?:test|exec)\(\s*\w+(?:\?\.|\.)message\b|\w(?:\?\.|\.)message(?:\?\.|\.)(?:includes|startsWith|endsWith|match|search|indexOf)\(/],
+  // i18n-4-2 (3b): a table keyed by an error's sentence, as the time field's once was.
+  ['an error text is looked up',/[\w)\]]\[[^\][]*\w(?:\?\.|\.)message\s*\]|\.(?:get|has)\(\s*[\w?.]*\w(?:\?\.|\.)message\s*\)/],
   ['an element\'s text is compared',/\b(?:textContent|innerText|nodeValue)\s*(?:===|!==)/],
   ['an element\'s text is searched',/\.(?:test|exec)\(\s*[\w.?]+\.(?:textContent|innerText|nodeValue)\)|\b(?:textContent|innerText|nodeValue)(?:\?\.|\.)(?:includes|startsWith|endsWith|match|search|indexOf)\(/],
   ['words in markup are replaced',/\.replace(?:All)?\(\s*(['"`])(?:(?!\1).)*>[A-Z][a-z]+(?:(?!\1).)*\1/],

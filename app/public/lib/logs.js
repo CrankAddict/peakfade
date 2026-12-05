@@ -18,9 +18,31 @@ export const APPETITE_RATINGS = Object.freeze({none:'None',some:'Some',strong:'S
 export const QUICK_EFFECT_IDS = ['effect-4','effect-1','effect-3','effect-2','effect-5','effect-10'];
 export const kgToUnit = (kg, unit) => unit === 'lb' ? kg / 0.45359237 : kg;
 export const unitToKg = (value, unit) => unit === 'lb' ? value * 0.45359237 : value;
-export function validateProfile({height_cm,goal_weight_kg}) {
-  for(const [value,min,max,label] of [[height_cm,100,250,'height (100 to 250 cm)'],[goal_weight_kg,20,400,'goal weight (20 to 400 kg)']]) {
-    if(value!==null&&(typeof value!=='number'||!Number.isFinite(value)||value<min||value>max))throw new RangeError(`Invalid ${label}.`);
+// i18n-4-2: the refusals of these checks by key and code, in the translator passed as i18n (its t). The server and the
+// website pass none and say this English copy, which test/i18n.test.mjs holds equal to the catalog. 87b: the profile
+// checks say the fields' own sentences (amount-field.js); a fractional feet value, which no field message covers,
+// keeps its sentence. In feet and inches, the height's limits are the whole inches inside 100 to 250 cm.
+export const LOGS_TEXT=Object.freeze({
+  'common.amount.goalWeight':'Enter a goal weight from {min} to {max} {unit}.',
+  'common.amount.height':'Enter a height from {min} to {max} {unit}.',
+  'common.amount.heightFeet':'Enter a height from {min} to {max}.',
+  'common.amount.inches':'Enter inches from 0 to less than 12.',
+  'errors.check.batch':'Choose a positive batch size.',
+  'errors.check.chooseDate':'Choose a valid date.',
+  'errors.check.cycles':'Choose 1 to 32 cycles.',
+  'errors.check.logFilter':'Choose a log filter.',
+  'errors.check.month':'Choose a valid month.',
+  'errors.profile.feetInches':'Enter whole feet and inches from 0 to less than 12.',
+  'errors.profile.weightStart':'Choose a valid weight change start date.',
+});
+const fillText=(text,values)=>text.replace(/\{([a-z][A-Za-z]*)\}/g,(all,name)=>Object.hasOwn(values,name)?String(values[name]??''):all);
+const logsRefusal=(i18n,key,code,values={})=>Object.assign(new RangeError(i18n?i18n.t(key,values):fillText(LOGS_TEXT[key],values)),{code});
+// The limits as the fields state them: 3 ft 4 in (101.6 cm) and 8 ft 2 in (248.92 cm) are the whole inches inside
+// 100 to 250 cm, as 45 and 881 lb are inside 20 to 400 kg.
+export const HEIGHT_LIMITS=Object.freeze({cm:{min:100,max:250,unit:'cm'},feet:{min:'3 ft 4 in',max:'8 ft 2 in'},goal:{min:20,max:400,unit:'kg'}});
+export function validateProfile({height_cm,goal_weight_kg},i18n) {
+  for(const [value,min,max,key,code,values] of [[height_cm,100,250,'common.amount.height','height_range',HEIGHT_LIMITS.cm],[goal_weight_kg,20,400,'common.amount.goalWeight','goal_weight_range',HEIGHT_LIMITS.goal]]) {
+    if(value!==null&&(typeof value!=='number'||!Number.isFinite(value)||value<min||value>max))throw logsRefusal(i18n,key,code,values);
   }
   return {height_cm,goal_weight_kg};
 }
@@ -29,15 +51,17 @@ export function cmToFeetInches(cm,precision=null) {
   validateProfile({height_cm:cm,goal_weight_kg:null});
   const total=precision==null?cm/2.54:Number((cm/2.54).toFixed(precision)),feet=Math.floor(total/12);return {feet,inches:total-feet*12};
 }
-export function feetInchesToCm(feet,inches) {
-  if(!Number.isInteger(feet)||feet<0||typeof inches!=='number'||!Number.isFinite(inches)||inches<0||inches>=12)throw new RangeError('Enter whole feet and inches from 0 to less than 12.');
-  return validateProfile({height_cm:(feet*12+inches)*2.54,goal_weight_kg:null}).height_cm;
+export function feetInchesToCm(feet,inches,i18n) {
+  if(!Number.isInteger(feet)||feet<0)throw logsRefusal(i18n,'errors.profile.feetInches','feet_whole');
+  if(typeof inches!=='number'||!Number.isFinite(inches)||inches<0||inches>=12)throw logsRefusal(i18n,'common.amount.inches','inches_range');
+  try{return validateProfile({height_cm:(feet*12+inches)*2.54,goal_weight_kg:null}).height_cm;}
+  catch{throw logsRefusal(i18n,'common.amount.heightFeet','height_feet_range',HEIGHT_LIMITS.feet);}
 }
 export const bmi=(kg,heightCm)=>kg==null||heightCm==null?null:kg/(heightCm/100)**2;
 export const weightDate = (w, zone) => w.date_only && w.entry_date ? w.entry_date : localDate(Date.parse(w.occurred_at),zone);
 export const compareWeights = (a,b,zone) => weightDate(a,zone).localeCompare(weightDate(b,zone)) || a.occurred_at.localeCompare(b.occurred_at) || a.id.localeCompare(b.id);
-export function validateWeightStart(value){
-  if(value!==null&&value!=='first_weigh_in'&&!validDate(value))throw new RangeError('Choose a valid weight change start date.');
+export function validateWeightStart(value,i18n){
+  if(value!==null&&value!=='first_weigh_in'&&!validDate(value))throw logsRefusal(i18n,'errors.profile.weightStart','weight_start');
   return value;
 }
 export function firstDoseDate(jabs,zone){
@@ -153,7 +177,7 @@ export function completedCycles(jabs, substance, now) {
   return sorted.slice(0,-1).map((jab,i)=>({jab,start:Date.parse(jab.occurred_at),end:Date.parse(sorted[i+1].occurred_at)}));
 }
 export function cycleGrid(data, substance, {now=Date.now(),count=8}={}) {
-  if(!Number.isInteger(count)||count<1||count>32)throw new RangeError('Choose 1 to 32 cycles.');
+  if(!Number.isInteger(count)||count<1||count>32)throw logsRefusal(data.i18n,'errors.check.cycles','cycle_count');
   const zone=data.settings.timezone,cycles=completedCycles(data.jabs,substance,now).slice(-count);
   const rows=new Map([['feeling-poor',{id:'feeling-poor',name:'Felt poor',exact:new Map()}]]);
   const entries=[...(data.side_effects??[]),...(data.check_ins??[]).filter(f=>f.feeling==='Poor').flatMap(f=>{const at=f.time_not_set?feelingAt(f,zone,now):Date.parse(f.occurred_at);return at==null?[]:[{occurred_at:new Date(at).toISOString(),effect_id:'feeling-poor',type:'Felt poor',severity:0}];})];
@@ -235,9 +259,9 @@ export function logMatcher(query,unitWords=UNIT_WORDS) {
   return text=>{const folded=fold(text,space);return tests.every(test=>test(folded));};
 }
 export function logPage(data,{now=Date.now(),filter='all',date='',limit=LOG_BATCH_SIZE,match=null}={}) {
-  if(!LOG_FILTERS.some(([value])=>value===filter))throw new RangeError('Choose a log filter.');
-  if(date&&!validDate(date))throw new RangeError('Choose a valid date.');
-  if(!Number.isInteger(limit)||limit<1)throw new RangeError('Choose a positive batch size.');
+  if(!LOG_FILTERS.some(([value])=>value===filter))throw logsRefusal(data.i18n,'errors.check.logFilter','log_filter');
+  if(date&&!validDate(date))throw logsRefusal(data.i18n,'errors.check.chooseDate','log_date');
+  if(!Number.isInteger(limit)||limit<1)throw logsRefusal(data.i18n,'errors.check.batch','log_batch');
   const entries=allLogEntries(data,{now}).filter(row=>matchesLogFilter(row,filter)&&(!match||match(row)));
   const start=date?entries.findIndex(row=>row.day<=date):0;
   const available=start<0?[]:entries.slice(start),rows=available.slice(0,limit),groups=[];
@@ -245,7 +269,7 @@ export function logPage(data,{now=Date.now(),filter='all',date='',limit=LOG_BATC
   return {groups,shown:rows.length,more:available.length>rows.length,target:rows[0]?.day??null,missing:!!date&&rows[0]?.day!==date,total:entries.length,newest:entries[0]?.day??null};
 }
 export function monthLogEntries(data,month,{now=Date.now()}={}) {
-  if(!validDate(`${month}-01`))throw new RangeError('Choose a valid month.');
+  if(!validDate(`${month}-01`))throw logsRefusal(data.i18n,'errors.check.month','log_month');
   const today=localDate(now,data.settings.timezone),first=Date.parse(`${month}-01T00:00:00Z`),next=new Date(first);next.setUTCMonth(next.getUTCMonth()+1);
   // Widen the retrieval interval, then classify actual instants in Settings.
   // This also works when a local midnight does not exist at a clock change.

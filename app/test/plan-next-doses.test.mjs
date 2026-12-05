@@ -168,7 +168,8 @@ test('391a: one short line replaces the list until the editor values form a sche
   assert.equal(plannerUI.renderNextDoses(logged, editedPlan(plan, {end_date:'2025-11-20'}), {now, oldId:plan.id}), '<p>No dose planned.</p>');
   // app.js shows the same line whenever the form does not read as a plan (the curve shows the reason).
   // i18n-4-1: the same line, in the data's translator (plannerUI.nextDosesPending, whose English is NEXT_DOSES_PENDING).
-  assert.match(read('../public/app.js'), /catch\(error\)\{host\.textContent=error\.message;if\(next\)next\.innerHTML=plannerUI\.nextDosesPending\(i18nOf\(data\)\);\}/);
+  // i18n-4-2: the reason is said by its code where the app knows it (sessionUI.errorText), otherwise as its message.
+  assert.match(read('../public/app.js'), /catch\(error\)\{host\.textContent=sessionUI\.errorText\(error,i18nOf\(data\)\);if\(next\)next\.innerHTML=plannerUI\.nextDosesPending\(i18nOf\(data\)\);\}/);
 });
 
 // The real app.js controller (plan-moves pattern) answered by the real worker and D1.

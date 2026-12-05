@@ -35,13 +35,13 @@ export async function requestDigest(request,body){
 }
 export function writeHeaders(request){
   const requestId=request.headers.get('X-Peakfade-Request'),version=request.headers.get('X-Peakfade-Link-Version'),revision=request.headers.get('X-Peakfade-Revision');
-  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(requestId??'')||!/^\d+$/.test(version??'')||!/^\d+$/.test(revision??'')||!Number.isSafeInteger(+version)||+version<1||!Number.isSafeInteger(+revision))fail(400,'Reload shared data before saving.');
+  if(!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(requestId??'')||!/^\d+$/.test(version??'')||!/^\d+$/.test(revision??'')||!Number.isSafeInteger(+version)||+version<1||!Number.isSafeInteger(+revision))fail(400,'Reload shared data before saving.','reload_shared');
   return {requestId,version:+version,revision:+revision};
 }
 export async function replayChange(db,uid,audit){
   const event=await stmt(db,'SELECT id,entity_id,request_digest,actor_id,link_ref FROM coach_change_events WHERE user_id=? AND request_id=?',uid,audit.requestId).first();
   if(!event)return null;
-  if(event.request_digest!==audit.digest||event.actor_id!==audit.actorId||event.link_ref!==audit.link)fail(409,'This request has already been used.');
+  if(event.request_digest!==audit.digest||event.actor_id!==audit.actorId||event.link_ref!==audit.link)fail(409,'This request has already been used.','request_used');
   return event;
 }
 // Every audited mutation, including old self clients, uses this single batch.
@@ -164,12 +164,23 @@ export function historyQuery(db,scope,url,at=Date.now()){
     page AS (SELECT * FROM (${source.sql}) WHERE entity_kind<>'metric-values'${where} ORDER BY occurred_at DESC,id DESC LIMIT ?)
     SELECT h.*,${identitySQL(at,owner)} AS identity_json FROM page h ORDER BY occurred_at DESC,id DESC`,...scope.args,...source.args,...values,limit+1),...(count?{count}:{})};
 }
+// Who made a change: the server's English (attribution) and the same as a code with its values (actor), which the
+// app says in the viewer's language. A name is the person's own label and stays as it is.
+function attributionOf(row,actor_id,actor_label,{actorId,sharedName}){
+  const via=(label,fallback,code)=>actorId||label==null?[`via ${fallback}`,{code}]:[`via ${label.slice(0,60)}`,{code:'via',name:label.slice(0,60)}];
+  if(row.actor_kind==='oauth')return via(actor_label,'AI connection','ai_connection');
+  if(row.actor_kind==='api_key')return via(actor_label,'API key','api_key');
+  if(row.actor_kind==='deleted_actor')return ['Deleted account',{code:'deleted_account'}];
+  if(row.actor_kind==='deleted_coach')return [`Deleted coach ${row.actor_ref}`,{code:'deleted_coach',ref:`${row.actor_ref}`}];
+  if(row.actor_kind==='owner')return actorId?[`${sharedName} (owner)`,{code:'owner',name:`${sharedName}`}]:['You',{code:'you'}];
+  if(actorId)return actor_id===actorId?['you (planning coach)',{code:'planning_coach'}]:[`coach ${row.actor_ref}`,{code:'coach',ref:`${row.actor_ref}`}];
+  return actor_label?[actor_label,{code:'name',name:actor_label}]:[`Coach ${row.actor_ref}`,{code:'coach_ref',ref:`${row.actor_ref}`}];
+}
 export function historyProjection(rows,limit,{actorId,sharedName,total}={}){
   const events=rows.slice(0,limit).map(row=>{
     const {actor_id,actor_email,actor_label,history_order,...event}=row;
-    const attribution=row.actor_kind==='oauth'?(actorId?'via AI connection':`via ${(actor_label??'AI connection').slice(0,60)}`):row.actor_kind==='api_key'?(actorId?'via API key':`via ${(actor_label??'API key').slice(0,60)}`):row.actor_kind==='deleted_actor'?'Deleted account':row.actor_kind==='deleted_coach'?`Deleted coach ${row.actor_ref}`:row.actor_kind==='owner'?(actorId?`${sharedName} (owner)`:'You'):
-      actorId?(actor_id===actorId?'you (planning coach)':`coach ${row.actor_ref}`):(actor_label||`Coach ${row.actor_ref}`);
-    return {...event,attribution,...(!actorId?{actor_email:row.actor_kind==='deleted_coach'?null:actor_email,actor_label:row.actor_kind==='deleted_coach'?null:actor_label}:{})};
+    const [attribution,actor]=attributionOf(row,actor_id,actor_label,{actorId,sharedName});
+    return {...event,attribution,actor,...(!actorId?{actor_email:row.actor_kind==='deleted_coach'?null:actor_email,actor_label:row.actor_kind==='deleted_coach'?null:actor_label}:{})};
   });
   const last=events.at(-1);return {events,next_cursor:rows.length>limit?`${last.occurred_at}:${last.id}`:null,...(Number.isSafeInteger(total)?{total}:{})};
 }

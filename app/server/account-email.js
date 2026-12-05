@@ -8,11 +8,12 @@ import { feedStatements } from './api-feed.js';
 
 export const UNDO_MS=7*86400000,COOLDOWN_MS=86400000;
 export const ACCOUNT_REQUEST_MESSAGE="If this address can be used, we've sent a code.";
-const invalid=()=>{throw new HttpError(400,'That code is invalid or expired. Try again or request a new code.');};
-const fail=(status,message)=>{throw new HttpError(status,message);};
+const invalid=()=>{throw new HttpError(400,'That code is invalid or expired. Try again or request a new code.','code_invalid');};
+// Each refusal keeps its English and gives its code (auth.js), which Settings > Account reads.
+const fail=(status,message,code)=>{throw new HttpError(status,message,code);};
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const guard=(db,sql,...args)=>stmt(db,`SELECT CASE WHEN (${sql}) THEN 1 ELSE json('ACCOUNT_EMAIL_GUARD') END`,...args);
-const fields=(body,keys)=>{if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!keys.includes(k)))fail(400,'Invalid fields.');};
+const fields=(body,keys)=>{if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!keys.includes(k)))fail(400,'Invalid fields.','invalid_fields');};
 const addressFree=`NOT EXISTS(SELECT 1 FROM users WHERE email=?) AND NOT EXISTS(SELECT 1 FROM account_backup_emails WHERE email=? AND NOT(user_id=? AND ?='change')) AND NOT EXISTS(SELECT 1 FROM account_email_undo r WHERE r.old_email=? AND ${ACTIVE_EMAIL_RESERVATION} AND NOT(r.user_id=? AND ?='change'))`;
 export function allowedAccountEmail(env,email) {
   if(env.ALLOWED_EMAILS===undefined||env.ALLOWED_EMAILS==='')return;
@@ -21,13 +22,13 @@ export function allowedAccountEmail(env,email) {
     if(typeof env.ALLOWED_EMAILS!=='string'||env.ALLOWED_EMAILS.length>25400)throw new Error();
     const entries=env.ALLOWED_EMAILS.split(',');if(entries.length>100||entries.some(e=>/REPLACE_/i.test(e)))throw new Error();
     allowed=new Set(entries.map(normalizeEmail));
-  } catch { fail(503,'Email authentication is not configured.'); }
-  if(!allowed.has(email))fail(403,'During the private test, this email must be approved first. Write to support@peakfade.com.');
+  } catch { fail(503,'Email authentication is not configured.','email_auth_unconfigured'); }
+  if(!allowed.has(email))fail(403,'During the private test, this email must be approved first. Write to support@peakfade.com.','email_not_approved');
 }
 function configured(env) {
-  if(![env.TURNSTILE_SECRET,env.SMTP2GO_API_KEY].every(v=>typeof v==='string'&&v&&!/REPLACE_/i.test(v)))fail(503,'Account email is not configured.');
-  let root;try{root=new URL(env.COACH_APP_ROOT);}catch{fail(503,'Account email is not configured.');}
-  if(root.protocol!=='https:'||root.username||root.password||root.pathname!=='/'||root.search||root.hash||/REPLACE_/i.test(root.href))fail(503,'Account email is not configured.');
+  if(![env.TURNSTILE_SECRET,env.SMTP2GO_API_KEY].every(v=>typeof v==='string'&&v&&!/REPLACE_/i.test(v)))fail(503,'Account email is not configured.','account_email_unconfigured');
+  let root;try{root=new URL(env.COACH_APP_ROOT);}catch{fail(503,'Account email is not configured.','account_email_unconfigured');}
+  if(root.protocol!=='https:'||root.username||root.password||root.pathname!=='/'||root.search||root.hash||/REPLACE_/i.test(root.href))fail(503,'Account email is not configured.','account_email_unconfigured');
   return root;
 }
 async function limited(db,uid,address,at,verify=false) {
@@ -39,7 +40,7 @@ async function limited(db,uid,address,at,verify=false) {
   const result=await db.batch(buckets.map(b=>stmt(db,`INSERT INTO account_email_limits(user_id,bucket,subject,count,expires_at) VALUES(?,?,?,1,?)
     ON CONFLICT(bucket,subject) DO UPDATE SET count=CASE WHEN expires_at<=? THEN 1 ELSE MIN(count+1,?) END,
     expires_at=CASE WHEN expires_at<=? THEN excluded.expires_at ELSE expires_at END RETURNING count`,uid,b.bucket,b.subject,at+b.ms,at,b.max+1,at)));
-  if(result.some((r,i)=>r.results[0].count>buckets[i].max))fail(429,'Too many attempts. Wait before requesting or entering another code.');
+  if(result.some((r,i)=>r.results[0].count>buckets[i].max))fail(429,'Too many attempts. Wait before requesting or entering another code.','account_too_many');
 }
 function cancelInvites(db,email,at) {
   // Invitation grants belong to the address the inviter chose. Never silently
@@ -63,15 +64,15 @@ export async function accountEmailApi({request,db,uid,email,id,body,env,now,fetc
   const digest=await sessionDigest(request),at=now(),method=request.method;
   // Account email changes require Peakfade's own session. Access-only identity
   // cannot follow an email rename safely without an operator-managed mapping.
-  if(env.AUTH_MODE!=='own'||!digest)fail(409,'Sign in with a Peakfade email code to manage your account email.');
+  if(env.AUTH_MODE!=='own'||!digest)fail(409,'Sign in with a Peakfade email code to manage your account email.','account_own_sign_in');
   const actor=()=>guard(db,'EXISTS(SELECT 1 FROM users u JOIN login_sessions s ON s.user_id=u.user_id WHERE u.user_id=? AND u.email=? AND s.token_hash=? AND s.expires_at>?)',uid,email,digest,at);
   if(method==='GET')return accountEmailState(db,uid,digest,at);
   const root=configured(env),purpose=id;
-  if(!['change','backup'].includes(purpose))fail(404,'Not found.');
+  if(!['change','backup'].includes(purpose))fail(404,'Not found.','not_found');
   fields(body,['action','email','code','code_id']);
-  if(!['request','confirm','cancel','remove'].includes(body.action)||(body.action==='remove'&&purpose!=='backup'))fail(400,'Invalid account action.');
+  if(!['request','confirm','cancel','remove'].includes(body.action)||(body.action==='remove'&&purpose!=='backup'))fail(400,'Invalid account action.','invalid_account_action');
   const state=await accountEmailState(db,uid,digest,at),backup=state.backup_email;
-  if(['request','confirm','remove'].includes(body.action)&&state.cooldown_until>at)fail(409,'Email changes are paused for 24 hours after an undo. Try again later.');
+  if(['request','confirm','remove'].includes(body.action)&&state.cooldown_until>at)fail(409,'Email changes are paused for 24 hours after an undo. Try again later.','account_paused');
   const snapshot=()=>guard(db,'EXISTS(SELECT 1 FROM users WHERE user_id=? AND email=? AND email_cooldown_until<=?) AND (SELECT email FROM account_backup_emails WHERE user_id=?) IS ?',uid,email,at,uid,backup);
   if(body.action==='cancel'){
     await db.batch([actor(),stmt(db,'DELETE FROM account_email_codes WHERE user_id=? AND purpose=?',uid,purpose)]);
@@ -92,7 +93,7 @@ export async function accountEmailApi({request,db,uid,email,id,body,env,now,fetc
     // In production waitUntil detaches provider latency from the identical
     // used/unused HTTP response. Neither delivery status nor eligibility leaks.
     await defer(result[4].results[0].eligible?sendAccountEmail(env,target,{kind:purpose+'_code',code},fetcher):Promise.resolve());
-    return {message:ACCOUNT_REQUEST_MESSAGE};
+    return {message:ACCOUNT_REQUEST_MESSAGE,code:'code_requested'};
   }
   const settings=await stmt(db,'SELECT timezone,time_format FROM settings WHERE user_id=?',uid).first()??{timezone:'UTC',time_format:'24'};
   if(body.action==='remove'){
@@ -134,7 +135,7 @@ export async function accountEmailApi({request,db,uid,email,id,body,env,now,fetc
 }
 export async function undoEmailApi({request,db,body,now}) {
   fields(body,['token','action']);
-  if(!['inspect','restore'].includes(body.action))fail(400,'Invalid action.');
+  if(!['inspect','restore'].includes(body.action))fail(400,'Invalid action.','invalid_action');
   const at=now(),token=typeof body.token==='string'&&/^[a-f0-9]{64}$/.test(body.token)?body.token:'',digest=await hash(token);
   const row=token?await stmt(db,'SELECT * FROM account_email_undo WHERE token_hash=? AND expires_at>?',digest,at).first():null;
   if(!row)return {state:'expired'};

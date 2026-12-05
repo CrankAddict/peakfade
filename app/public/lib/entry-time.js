@@ -67,9 +67,11 @@ export const ENTRY_TEXT=Object.freeze({
 export const englishEntry=(key,values={})=>ENTRY_TEXT[key].replace(/\{([a-z][A-Za-z]*)\}/g,(all,name)=>Object.hasOwn(values,name)?String(values[name]):all);
 export function clockState(date,time,zone,say=englishEntry) {
   if(!date||!time)return {kind:'empty'};
+  // i18n-4-2: parseLocal says a refused date or time in the same words (English without a translator).
+  const words=say===englishEntry?undefined:{t:say};
   try{
-    const earlier=parseLocal(date,time,{timezone:zone,time_format:'24'},'earlier');
-    const later=parseLocal(date,time,{timezone:zone,time_format:'24'},'later');
+    const earlier=parseLocal(date,time,{timezone:zone,time_format:'24'},'earlier',words);
+    const later=parseLocal(date,time,{timezone:zone,time_format:'24'},'later',words);
     return {kind:earlier===later?'single':'repeated',earlier,later};
   }catch(error){
     if(error.code==='clock_gap')return {kind:'skipped',message:say('common.time.gap',{time,zone:readableZone(zone)})};

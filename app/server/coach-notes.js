@@ -3,14 +3,14 @@ import { check, historyProjection } from './change-history.js';
 
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
 export function noteText(value){
-  if(typeof value!=='string')throw new HttpError(400,'Use plain text for the coach note.');
+  if(typeof value!=='string')throw new HttpError(400,'Use plain text for the coach note.','note_plain');
   const text=value.trim();
-  if([...text].length>200||/[\x00-\x1f\x7f\u2028\u2029]/u.test(text))throw new HttpError(400,'Use one line of up to 200 characters for the coach note.');
+  if([...text].length>200||/[\x00-\x1f\x7f\u2028\u2029]/u.test(text))throw new HttpError(400,'Use one line of up to 200 characters for the coach note.','note_line');
   return text;
 }
 export async function prepareNote(db,uid,planId,date,value,coach){
   const text=noteText(value);
-  if(text&&!coach)throw new HttpError(403,'Only a planning coach can write a coach note. You can remove it.');
+  if(text&&!coach)throw new HttpError(403,'Only a planning coach can write a coach note. You can remove it.','note_coach_only');
   const before=await stmt(db,'SELECT text,event_id FROM coach_notes WHERE user_id=? AND plan_id=? AND original_date=?',uid,planId,date).first();
   return {planId,date,text,before};
 }
@@ -23,7 +23,7 @@ export function coachNotesStatement(db,scope){
     WHERE n.user_id=${scope.subject} ORDER BY n.plan_id,n.original_date`,...scope.args);
 }
 export function coachNotesProjection(rows,viewer){
-  return historyProjection(rows,rows.length,viewer).events.map(({plan_id,original_date,text,occurred_at,attribution})=>({plan_id,original_date,text,occurred_at,attribution}));
+  return historyProjection(rows,rows.length,viewer).events.map(({plan_id,original_date,text,occurred_at,attribution,actor})=>({plan_id,original_date,text,occurred_at,attribution,actor}));
 }
 export function noteStatements(db,uid,eventId,note,at){
   const {planId,date,text,before}=note,kind=date?'occurrence':'plan',id=date?`${planId}:${date}`:planId;

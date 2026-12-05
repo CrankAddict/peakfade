@@ -8,12 +8,13 @@ export const API_CONSENT_MESSAGE='Peakfade needs your agreement first. Open Peak
 export const OAUTH_CONSENT_MESSAGE='Open Peakfade and agree to the current terms and health data consent before connecting an AI service. No access was granted.';
 export const consentStatement=(db,uid)=>db.prepare('SELECT policy_version,terms_version,accepted_at FROM account_consent WHERE user_id=?').bind(uid);
 export const consentRecord=(db,uid)=>consentStatement(db,uid).first();
-export const consentRequired=()=>{throw Object.assign(new HttpError(403,'Please agree to the terms and health data consent before using Peakfade.'),{code:'CONSENT_REQUIRED'});};
+// 91a: the same sentence as the app's own refusal (the consent screen reads the code).
+export const consentRequired=()=>{throw new HttpError(403,'Please agree to the terms and health data consent.','CONSENT_REQUIRED');};
 export async function consentApi({request,db,uid,body,now}) {
   if(request.method==='POST'){
     if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!['policy_version','terms_version','terms_accepted','health_consent'].includes(k))||body.terms_accepted!==true||body.health_consent!==true)
-      throw new HttpError(400,'Tick both boxes to continue.');
-    if(!consentCurrent(body))throw new HttpError(409,'The policy or terms have changed. Reload to read and agree to the current versions.');
+      throw new HttpError(400,'Tick both boxes to continue.','consent_unticked');
+    if(!consentCurrent(body))throw new HttpError(409,'The policy or terms have changed. Reload to read and agree to the current versions.','consent_changed');
     // A repeat submit preserves the time of the first acceptance of this pair.
     await db.prepare(`INSERT INTO account_consent(user_id,policy_version,terms_version,accepted_at) VALUES(?,?,?,?)
       ON CONFLICT(user_id) DO UPDATE SET policy_version=excluded.policy_version,terms_version=excluded.terms_version,accepted_at=excluded.accepted_at

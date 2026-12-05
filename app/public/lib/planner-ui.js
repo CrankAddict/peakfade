@@ -319,7 +319,7 @@ function laterDoseError(steps,start,{t}) {
 }
 export function readPlanFields(f, settings, data={}) {
   const value=k=>String(f.get(k)??''), time=value('local_time').trim();
-  const local_time=canonicalTime(time,'24'),dates=value('rule')==='single'?f.getAll('dates').map(String):[value('start_date')],i18n=i18nOf(data);
+  const i18n=i18nOf(data),local_time=canonicalTime(time,'24',i18n),dates=value('rule')==='single'?f.getAll('dates').map(String):[value('start_date')];
   for(const date of dates)clockInstant(date,local_time,settings.timezone,value('fold')||'reject',i18n.t);
   const fields={medication_id:value('medication_id'),...customDoseUnit(data,value('medication_id')),rule:value('rule'),interval_days:value('rule')==='interval'?+value('interval_days'):null,
     start_date:value('start_date'),local_time,timezone:settings.timezone,end_date:value('end_date')||null,max_count:value('max_count')?+value('max_count'):null,dose:parseDecimal(value('dose'),{min:.000001}),fold:['earlier','later'].includes(value('fold'))?value('fold'):'earlier',
@@ -327,7 +327,7 @@ export function readPlanFields(f, settings, data={}) {
     steps:f.getAll('step_date').map((d,i)=>({from_date:String(d),dose:parseDecimal(f.getAll('step_dose')[i],{min:.000001})}))};
   // The curve and Next doses wait until a typed amount with two readings is answered.
   if([value('dose'),...f.getAll('step_dose')].some(isOpenAmount))throw new RangeError(i18n.t('plan.editor.chooseAmount'));
-  try{return validatePlan(fields);}
+  try{return validatePlan(fields,i18n);}
   catch(error){if(error.code==='plan_steps')throw new RangeError(laterDoseError(fields.steps,fields.start_date,i18n));throw error;}
 }
 // 375a: saving an untouched Edit plan or Replace from date changes nothing. Every
@@ -351,10 +351,11 @@ export function replacementDoses(p,fromDate) {
   const applied=[{from_date:p.start_date,dose:p.dose},...p.steps].filter(row=>row.from_date<=fromDate);
   return applied.length?{...p,dose:applied.at(-1).dose,steps:p.steps.filter(s=>s.from_date>fromDate)}:p;
 }
-export function canonicalTime(time,format) {
+// i18n-4-2: canonicalTime and planCarry say their refusals through the catalog with their codes, English without a translator.
+export function canonicalTime(time,format,{t}=i18nOf()) {
   if(format!=='12')return time.trim();
   const m=/^(0?[1-9]|1[012]):([0-5]\d)\s*(AM|PM)$/i.exec(time.trim());
-  if(!m)throw new Error('Use a time like 8:30 AM.');
+  if(!m)throw Object.assign(new Error(t('errors.check.time12')),{code:'time_12'});
   return `${String(+m[1]%12+(m[3].toUpperCase()==='PM'?12:0)).padStart(2,'0')}:${m[2]}`;
 }
 export function renderMoveForm(data,o) {
@@ -367,7 +368,7 @@ export function renderMoveForm(data,o) {
 export function planCarry(data, p, {now=Date.now(), oldId, fromDate}={}) {
   const old=data.plans?.find(v=>v.id===oldId);
   const boundary=fromDate?wallInstant(fromDate,'00:00',old?.timezone??p.timezone):now;
-  if(boundary==null)throw new Error('Replacement midnight does not exist.');
+  if(boundary==null)throw Object.assign(new Error(i18nOf(data).t('errors.check.midnight')),{code:'midnight_missing'});
   const from=old?new Date(Math.max(now,boundary,old.valid_from_at?Date.parse(old.valid_from_at):-Infinity)).toISOString():null;
   return {old,from,...(old?carryOverrides(old,{...p,id:'draft'},data.occurrence_overrides,Date.parse(from)):{carried:[],removed:[]})};
 }

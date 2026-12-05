@@ -1,4 +1,4 @@
-import { HttpError } from './auth.js';
+import { HttpError, signedOut } from './auth.js';
 import { normalizeEmail } from './email-identity.js';
 import { sendLoginEmail, sendAccountEmail } from './email.js';
 import { formatTime } from '../public/lib/time.js';
@@ -22,7 +22,7 @@ const json = (data, status = 200, headers = {}) => new Response(JSON.stringify(d
 });
 export function authMode(env) {
   const mode = env.AUTH_MODE ?? 'access';
-  if (!['access', 'own'].includes(mode)) throw new HttpError(503, 'Sign-in is not configured.');
+  if (!['access', 'own'].includes(mode)) throw new HttpError(503, 'Sign-in is not configured.', 'sign_in_unconfigured');
   return mode;
 }
 const hex = bytes => Array.from(bytes, byte => byte.toString(16).padStart(2, '0')).join('');
@@ -57,9 +57,9 @@ export async function sessionDigest(request) {
   const token=cookieToken(request);return token?hash(token):null;
 }
 export async function ownIdentity(request, env, now, renew = true) {
-  if (!env.DB) throw new HttpError(503, 'Database is not configured.');
+  if (!env.DB) throw new HttpError(503, 'Database is not configured.', 'no_database');
   const token = cookieToken(request);
-  if (!token) throw new HttpError(401, 'Signed out. Sign in again');
+  if (!token) throw signedOut();
   const digest = await hash(token), db = env.DB;
   const result=await db.batch([
     renew?stmt(db,'UPDATE login_sessions SET expires_at=? WHERE token_hash=? AND expires_at>? RETURNING user_id',now+SESSION_MS,digest,now)
@@ -68,28 +68,28 @@ export async function ownIdentity(request, env, now, renew = true) {
   ]);
   const row=result[0].results?.[0];
   const user = row && await stmt(db, 'SELECT user_id,email FROM users WHERE user_id=?', row.user_id).first();
-  if (!user) throw new HttpError(401, 'Signed out. Sign in again');
+  if (!user) throw signedOut();
   return { ...user, cookie: renew ? sessionCookie(token) : null };
 }
 async function readBody(request) {
   const { origin } = new URL(request.url);
-  if (request.method !== 'POST') throw new HttpError(405, 'Method not allowed.');
+  if (request.method !== 'POST') throw new HttpError(405, 'Method not allowed.', 'method_not_allowed');
   if ((request.headers.has('Origin') && request.headers.get('Origin') !== origin) || request.headers.get('Sec-Fetch-Site') === 'cross-site')
-    throw new HttpError(403, 'Cross-origin writes are not allowed.');
-  if (!request.headers.get('Content-Type')?.startsWith('application/json')) throw new HttpError(415, 'Use application/json.');
+    throw new HttpError(403, 'Cross-origin writes are not allowed.', 'cross_origin');
+  if (!request.headers.get('Content-Type')?.startsWith('application/json')) throw new HttpError(415, 'Use application/json.', 'json_required');
   const raw = await request.text();
-  if (raw.length > 16384) throw new HttpError(413, 'Request too large.');
+  if (raw.length > 16384) throw new HttpError(413, 'Request too large.', 'too_large');
   let body;
-  try { body = JSON.parse(raw); } catch { throw new HttpError(400, 'Invalid JSON.'); }
-  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Invalid fields.');
+  try { body = JSON.parse(raw); } catch { throw new HttpError(400, 'Invalid JSON.', 'invalid_json'); }
+  if (!body || typeof body !== 'object' || Array.isArray(body)) throw new HttpError(400, 'Invalid fields.', 'invalid_fields');
   return body;
 }
 function fields(body, allowed) {
-  if (Object.keys(body).some(key => !allowed.includes(key))) throw new HttpError(400, 'Invalid fields.');
+  if (Object.keys(body).some(key => !allowed.includes(key))) throw new HttpError(400, 'Invalid fields.', 'invalid_fields');
 }
 function configured(env) {
   if (![env.TURNSTILE_SECRET, env.SMTP2GO_API_KEY, env.TURNSTILE_SITE_KEY].every(value => typeof value === 'string' && value && !/REPLACE_/i.test(value)))
-    throw new HttpError(503, 'Sign-in is not configured.');
+    throw new HttpError(503, 'Sign-in is not configured.', 'sign_in_unconfigured');
 }
 async function cleanup(db, now) {
   await db.batch(['login_codes', 'login_sessions', 'login_limits', 'login_turnstile'].map(table => stmt(db, `DELETE FROM ${table} WHERE expires_at<=?`, now)));
@@ -107,10 +107,11 @@ async function limit(db, kind, email, ip, now, scope = null) {
   }));
   const exceeded = limits.filter(([, max], i) => results[i].results[0].count > max);
   if (exceeded.length) throw new HttpError(429, exceeded.length === 1 && exceeded[0][0] === 'email-minute'
-    ? 'Wait a minute before requesting another code.' : 'Too many attempts. Please try again later.');
+    ? 'Wait a minute before requesting another code.' : 'Too many attempts. Please try again later.',
+    exceeded.length === 1 && exceeded[0][0] === 'email-minute' ? 'login_wait_minute' : 'login_too_many');
 }
 async function turnstile(request, env, token, ip, email, now, fetcher) {
-  if (typeof token !== 'string' || !token || token.length > 2048) throw new HttpError(400, 'Complete the security check and try again.');
+  if (typeof token !== 'string' || !token || token.length > 2048) throw new HttpError(400, 'Complete the security check and try again.', 'login_check');
   let response, result;
   try {
     response = await fetcher('https://challenges.cloudflare.com/turnstile/v0/siteverify', {
@@ -118,12 +119,12 @@ async function turnstile(request, env, token, ip, email, now, fetcher) {
       headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ secret: env.TURNSTILE_SECRET, response: token, remoteip: ip }),
     });
     result = await response.json();
-  } catch { throw new HttpError(503, 'Security check unavailable. Please try again later.'); }
+  } catch { throw new HttpError(503, 'Security check unavailable. Please try again later.', 'login_check_unavailable'); }
   if (response.status !== 200 || response.redirected || result?.success !== true ||
       result.hostname !== new URL(request.url).hostname || result.action !== 'login')
-    throw new HttpError(400, 'Complete the security check and try again.');
+    throw new HttpError(400, 'Complete the security check and try again.', 'login_check');
   const used = await stmt(env.DB, 'INSERT INTO login_turnstile(token_hash,email,expires_at) VALUES(?,?,?) ON CONFLICT(token_hash) DO NOTHING RETURNING token_hash', await hash(token), email, now + CODE_MS).first();
-  if (!used) throw new HttpError(400, 'Complete the security check and try again.');
+  if (!used) throw new HttpError(400, 'Complete the security check and try again.', 'login_check');
 }
 function claimCode(db,email,id,digest,claim,now) {
   return stmt(db,`UPDATE login_codes SET attempts=attempts+1,claim=CASE WHEN code_hash=? THEN ? ELSE NULL END
@@ -131,9 +132,9 @@ function claimCode(db,email,id,digest,claim,now) {
 }
 export async function loginApi(request, env, now, fetcher = fetch, defer = work => work) {
   const path = new URL(request.url).pathname;
-  if (!['/api/auth/request-code', '/api/auth/verify-code', '/api/auth/sign-out'].includes(path)) throw new HttpError(404, 'Not found.');
+  if (!['/api/auth/request-code', '/api/auth/verify-code', '/api/auth/sign-out'].includes(path)) throw new HttpError(404, 'Not found.', 'not_found');
   const body = await readBody(request), db = env.DB;
-  if (!db) throw new HttpError(503, 'Database is not configured.');
+  if (!db) throw new HttpError(503, 'Database is not configured.', 'no_database');
   if (path.endsWith('/sign-out')) {
     fields(body, []);
     const token = cookieToken(request);
@@ -148,7 +149,7 @@ export async function loginApi(request, env, now, fetcher = fetch, defer = work 
   const email = normalizeEmail(body.email), ip = request.headers.get('CF-Connecting-IP');
   // Cloudflare supplies this header. Do not trust X-Forwarded-For or silently
   // skip a network limit on an unconfigured alternate ingress.
-  if (!ip || ip.length > 64 || !/^[a-f0-9:.]+$/i.test(ip)) throw new HttpError(503, 'Sign-in is not configured.');
+  if (!ip || ip.length > 64 || !/^[a-f0-9:.]+$/i.test(ip)) throw new HttpError(503, 'Sign-in is not configured.', 'sign_in_unconfigured');
   await cleanup(db, now);
   if (path.endsWith('/request-code')) {
     await limit(db, 'request', email, ip, now, 'network');
@@ -158,11 +159,11 @@ export async function loginApi(request, env, now, fetcher = fetch, defer = work 
     const config = reviewerConfig(env);
     const owner = await stmt(db, 'SELECT user_id FROM users WHERE email=?', email).first();
     const demo = owner?.user_id === REVIEWER_ID;
-    if (demo && config?.email !== email) throw new HttpError(403, 'Demo sign-in is unavailable.');
+    if (demo && config?.email !== email) throw new HttpError(403, 'Demo sign-in is unavailable.', 'demo_sign_in');
     if (!owner && config?.email === email) {
       const reserved = await stmt(db, `SELECT user_id FROM account_backup_emails WHERE email=?
         UNION ALL SELECT r.user_id FROM account_email_undo r WHERE r.old_email=? AND ${ACTIVE_EMAIL_RESERVATION} LIMIT 1`, email,email,now).first();
-      if (!reserved) throw new HttpError(503, 'The demo account is not ready yet.');
+      if (!reserved) throw new HttpError(503, 'The demo account is not ready yet.', 'demo_not_ready');
     }
     const code = demo ? config.code : randomCode(), id = (demo ? 'review:' : '') + randomToken();
     const digest = await codeHash(env, email, id, code);
@@ -171,7 +172,7 @@ export async function loginApi(request, env, now, fetcher = fetch, defer = work 
       ON CONFLICT(email) DO UPDATE SET code_id=excluded.code_id,code_hash=excluded.code_hash,
         expires_at=excluded.expires_at,attempts=0,claim=NULL RETURNING code_id`,
       email,id,digest,now+CODE_MS,REVIEWER_ID,email,Number(demo)).first();
-    if (!issued) throw new HttpError(409,'Sign-in changed. Start again.');
+    if (!issued) throw new HttpError(409,'Sign-in changed. Start again.','login_changed');
     if (demo) return json({reviewer:true});
     try { await sendLoginEmail(env, email, code, fetcher); }
     catch (error) { await stmt(db, 'DELETE FROM login_codes WHERE email=? AND code_id=?', email, id).run(); throw error; }
@@ -202,7 +203,7 @@ export async function loginApi(request, env, now, fetcher = fetch, defer = work 
       stmt(db,'DELETE FROM login_codes WHERE email=? AND claim=?',email,claim),
       activityStatement(db,now,'user_id=? AND EXISTS(SELECT 1 FROM login_sessions WHERE token_hash=?)',REVIEWER_ID,tokenDigest),
     ]);
-    if (!result[1].results.length) throw new HttpError(400,'That code is invalid or expired. Try again or request a new code.');
+    if (!result[1].results.length) throw new HttpError(400,'That code is invalid or expired. Try again or request a new code.','code_invalid');
     return json({signed_in:true},200,{'Set-Cookie':sessionCookie(token)});
   }
   const id = row?.code_id ?? '', digest = await codeHash(env, email, id, code), claim = randomToken(), token = randomToken();
@@ -237,7 +238,7 @@ export async function loginApi(request, env, now, fetcher = fetch, defer = work 
     const settings=await stmt(db,'SELECT timezone,time_format FROM settings WHERE user_id=?',recovery.user_id).first()??{timezone:'UTC',time_format:'24'};
     return json({signed_in:false,recovery:{token,changed_at:`${formatTime(recovery.created_at,settings)} (${settings.timezone})`}},200,{'Set-Cookie':sessionCookie()});
   }
-  if (!results[3].results.length) throw new HttpError(400, 'That code is invalid or expired. Try again or request a new code.');
+  if (!results[3].results.length) throw new HttpError(400, 'That code is invalid or expired. Try again or request a new code.', 'code_invalid');
   const session=results[3].results[0];
   if(session.backup_login){
     const user=await stmt(db,'SELECT u.email,s.timezone,s.time_format FROM users u LEFT JOIN settings s ON s.user_id=u.user_id WHERE u.user_id=?',session.user_id).first();

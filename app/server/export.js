@@ -33,8 +33,8 @@ export function localISO(raw,zone) {
   return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}.${String(new Date(at).getUTCMilliseconds()).padStart(3,'0')}${offset}`;
 }
 export async function exportData({request,db,uid,id,now,garminEnabled=false,intervalsEnabled=false}) {
-  if(request.method!=='GET')throw new HttpError(405,'Method not allowed.');
-  if(!['data.json','jabs.csv','weights.csv','side-effects.csv','feelings.csv','supplies.csv','appetite.csv','check-ins.csv','daily-metrics.csv','coach-notes.csv'].includes(id))throw new HttpError(404,'Export not found.');
+  if(request.method!=='GET')throw new HttpError(405,'Method not allowed.','method_not_allowed');
+  if(!['data.json','jabs.csv','weights.csv','side-effects.csv','feelings.csv','supplies.csv','appetite.csv','check-ins.csv','daily-metrics.csv','coach-notes.csv'].includes(id))throw new HttpError(404,'Export not found.','export_not_found');
   // D1 batch is transactional: references and their target rows come from one
   // read snapshot even if another tab is editing this account during export.
   // Garmin rows join the same snapshot (one batch), only while GARMIN_ENABLED. The

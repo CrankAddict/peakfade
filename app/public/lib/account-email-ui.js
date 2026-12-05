@@ -3,8 +3,17 @@ import { BRAND, pageTitle } from './brand.js';
 // i18n-4-1: Settings > Account sign-in and backup email, and the undo page with account-undo.js's message, say their
 // words through the catalog (settings.account.*, with the Loading… and sign-in link they share), in the translator
 // passed as i18n. The Worker draws the undo page and reaches no catalog, so without one they are this English copy,
-// which test/i18n.test.mjs holds equal to the catalog. The server's own messages and refusals are shown as it words
-// them (round 4 part 2).
+// which test/i18n.test.mjs holds equal to the catalog.
+// i18n-4-2: the server's message for a requested code and its refusals are said by their codes in the translator passed
+// as i18n (the server's English is the same text); without one they are the server's English, as it sends them.
+const ACCOUNT_SERVER=Object.freeze({code_requested:'settings.account.message.requested',demo_restricted:'errors.server.demoAccountEmail',
+  account_email_unconfigured:'errors.server.accountEmailUnconfigured',account_own_sign_in:'errors.server.accountOwnSignIn',account_paused:'errors.server.accountPaused',
+  account_too_many:'errors.server.accountTooMany',code_invalid:'errors.server.codeInvalid',email_auth_unconfigured:'errors.server.emailAuthUnconfigured',
+  email_invalid:'errors.server.emailInvalid',email_not_approved:'errors.server.emailNotApproved',invalid_account_action:'errors.server.invalidAccountAction',
+  invalid_fields:'errors.server.invalidFields',not_found:'errors.server.notFound',method_not_allowed:'errors.server.methodNotAllowed',
+  cross_origin:'errors.server.crossOrigin',json_required:'errors.server.jsonRequired',too_large:'errors.server.tooLarge',invalid_json:'errors.server.invalidJson',
+  no_database:'errors.server.noDatabase',signed_out:'shell.session.signedOut'});
+const serverText=(value,text,i18n)=>i18n&&Object.hasOwn(ACCOUNT_SERVER,value?.code??'')?i18n.t(ACCOUNT_SERVER[value.code]):text;
 export const ACCOUNT_TEXT=Object.freeze({
   'common.loading':'Loading…',
   'settings.account.addBackup':'Add backup email',
@@ -84,11 +93,11 @@ export function bindAccountEmail(host,{api,reload,current=()=>true,i18n}) {
     try {
       const result=await api('account-email/'+purpose,'POST',{action,...values});
       if(!current())return;
-      await reload(result.message??t(action==='confirm'?(purpose==='change'?'settings.account.message.changed':'settings.account.message.confirmed'):action==='remove'?'settings.account.message.removed':'settings.account.message.cancelled'),action==='request'?`[data-account-form="${purpose}"] input`:statusSelector,group);
+      await reload(result.message!=null?serverText(result,result.message,i18n):t(action==='confirm'?(purpose==='change'?'settings.account.message.changed':'settings.account.message.confirmed'):action==='remove'?'settings.account.message.removed':'settings.account.message.cancelled'),action==='request'?`[data-account-form="${purpose}"] input`:statusSelector,group);
     } catch(error) {
       if(current()){
         readbackRequired=true;
-        errorRegion.textContent=t('settings.account.readBack',{error:error.message});
+        errorRegion.textContent=t('settings.account.readBack',{error:serverText(error,error.message,i18n)});
         // An unknown write result must be read back before a manual retry.
         const button=panel.ownerDocument.createElement('button');button.type='button';button.textContent=t('settings.account.reload');button.addEventListener('click',()=>{if(current())void reload('',statusSelector,group);});errorRegion.append(button);errorRegion.focus();
       }

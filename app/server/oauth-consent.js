@@ -21,7 +21,8 @@ export const consentPage=(model,status=200)=>new Response(consentDocument(model)
 const sessionGuard=(db,uid,digest,at)=>accessGuard(db,'EXISTS(SELECT 1 FROM login_sessions WHERE user_id=? AND token_hash=? AND expires_at>?)',uid,digest,at);
 // The same rule as the app: no grant for an account without current consent.
 const consentGuard=(db,uid)=>accessGuard(db,'EXISTS(SELECT 1 FROM account_consent WHERE user_id=? AND policy_version=? AND terms_version=?)',uid,CONSENT_VERSIONS.policy_version,CONSENT_VERSIONS.terms_version);
-const consentRefused=()=>consentPage({error:OAUTH_CONSENT_MESSAGE},403);
+// The error page's message is drawn from its code (oauth-consent.js in public/lib), the English being the same.
+const consentRefused=()=>consentPage({error:OAUTH_CONSENT_MESSAGE,error_code:'oauth_consent_required'},403);
 const personGuard=(db,uid,context)=>accessGuard(db,`EXISTS(SELECT 1 FROM coach_links l JOIN coach_api_permissions p ON p.link_id=l.id JOIN users u ON u.user_id=l.owner_id
   WHERE l.id=? AND l.coach_id=? AND p.allow_api=1)`,context.slice(6),uid);
 export async function authorizeConsent({request,env,db,at,resolveClient,garminEnabled=false}){
@@ -100,6 +101,6 @@ export async function authorizeConsent({request,env,db,at,resolveClient,garminEn
     if(!(error instanceof OAuthError)&&!(error instanceof HttpError))logUnexpected(error,{request,where:'oauth_consent'});
     const code=error instanceof OAuthError?error.code:error.status===409?'invalid_request':'temporarily_unavailable';
     if(validated)return authRedirect(validated,{error:code});
-    return consentPage({error:'The request is invalid, expired or unavailable. No access was granted.'},error.status??503);
+    return consentPage({error:'The request is invalid, expired or unavailable. No access was granted.',error_code:'oauth_request_unavailable'},error.status??503);
   }
 }

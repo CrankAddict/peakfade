@@ -1,6 +1,11 @@
+// A refusal the app shows keeps its English (the error field) and may carry a stable code (the code field), which
+// the app reads to say it in the viewer's language. The code is a name; editing the English never changes it.
 export class HttpError extends Error {
-  constructor(status, message) { super(message); this.status = status; }
+  constructor(status, message, code) { super(message); this.status = status; if (code) this.code = code; }
 }
+// The Worker's 401 when no signed-in account matches.
+export const SIGNED_OUT_MESSAGE = 'Signed out. Sign in again.';
+export const signedOut = () => new HttpError(401, SIGNED_OUT_MESSAGE, 'signed_out');
 const KEY_TTL = 5 * 60 * 1000, KEY_STALE_TTL = 60 * 60 * 1000, REFRESH_COOLDOWN = 30 * 1000;
 const invalid = () => new HttpError(401, 'A verified email identity is required.');
 function accessEmail(value) {

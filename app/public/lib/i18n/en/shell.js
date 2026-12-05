@@ -5,14 +5,15 @@
 // i18n-4-1: also the consent screen and its refusal (consent.js, session.js, app.js), the sign-in page with its
 // recovery state and messages (login-ui.js, login.js) and app.js's own words. consent.js and login-ui.js keep English
 // copies because the Worker bundles them; test/i18n.test.mjs holds them equal. The consent wording is unchanged.
+// i18n-4-2 (91a): "Loading consent…" with the app's ellipsis, and one consent refusal for the app and the server.
 export const SHELL=Object.freeze({
   'shell.consent.agreed':'You agreed to the <privacy>privacy policy</privacy> and <terms>terms</terms> on {date}.',
   'shell.consent.continue':'Continue',
   'shell.consent.health':'I consent to Peakfade storing and processing the health data I enter, such as doses, weight, side effects and check-ins, as described in the privacy policy. I can withdraw at any time by deleting my data or my account.',
   'shell.consent.intro':'Your health data is yours. Please read and agree before using Peakfade.',
-  'shell.consent.loading':'Loading consent...',
+  'shell.consent.loading':'Loading consent…',
   'shell.consent.privacyPolicy':'Privacy policy',
-  'shell.consent.required':'Please review the terms and health data consent.',
+  'shell.consent.required':'Please agree to the terms and health data consent.',
   'shell.consent.reviewTitle':'Please review and agree',
   'shell.consent.signOut':'Sign out',
   'shell.consent.startTitle':'Before you start',

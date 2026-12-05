@@ -14,6 +14,8 @@
 // and the load, offline and signed-out states with their refusals.
 // i18n-4-1: app.js's own words, the sign-in page, Settings > Account sign-in and backup email with the undo page, the
 // consent screen, and the connect and Garmin data-sharing consents; and 87b, the names of "Whose data".
+// i18n-4-2: the server's words the app shows, by their codes, and the shared checks' refusals; 87b's height and profile
+// sentences and 91a's three wordings.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
@@ -30,6 +32,15 @@ import { REFERENCE } from '../public/lib/reference.js';
 import { settingsLayoutFixture } from '../scripts/settings-layout-fixtures.mjs';
 import { catalogProblems, leftoverEnglish, pluralForms, pseudoCatalog, pseudoText, usageProblems } from './i18n-check.mjs';
 import { codePages, connectionCounts, convertedPages, convertedPages2, convertedPages3, convertedPages4, convertedPages5, convertedPages6, convertedPages7, convertedPages8, convertedPages9, convertedPages41, CONSENT_RECORD41, dataTexts, DETAILS9, historyTexts, mixedPages, part9Texts, reminderData, reportTexts, runtimeTexts, runtimeTexts3, runtimeTexts4, runtimeTexts5, runtimeTexts6, runtimeTexts7, runtimeTexts8, runtimeTexts9, runtimeTexts41, settingsTexts, typedTexts, zoneNames } from './i18n-pages.mjs';
+import { ACCOUNT_CODES42, ACTORS42, convertedPages42, LOGIN_CODES42, runtimeTexts42 } from './i18n-pages.mjs';
+import { ERROR_KEYS, errorText } from '../public/lib/session.js';
+import { loginRefusal } from '../public/lib/login-ui.js';
+import { TIME_TEXT } from '../public/lib/time.js';
+import { PLAN_TEXT } from '../public/lib/planner.js';
+import { DOSE_TEXT } from '../public/lib/jab-flow.js';
+import { PRICE_TEXT } from '../public/lib/decimal.js';
+import { HEIGHT_LIMITS, LOGS_TEXT } from '../public/lib/logs.js';
+import { actorName } from '../public/lib/i18n/labels.js';
 import { CONSENT_TEXT, CONSENT_WORDS, consentLine, renderConsent as renderTermsConsent } from '../public/lib/consent.js';
 import { LOGIN_TEXT, loginDocument, renderLogin } from '../public/lib/login-ui.js';
 import { ACCOUNT_TEXT, renderAccountEmail, undoDocument } from '../public/lib/account-email-ui.js';
@@ -155,7 +166,8 @@ test('The check fails for each fault in the code: unknown, unused and computed k
 // What is not text on these pages: brand and address, and unit symbols. Since round 2 the stored
 // words (Injection, By mouth) are catalog texts and dates follow the translator's locale. Fixture
 // names are Greek, so they are not English; so is the pseudo-language's locale.
-const DATA=['Peakfade','support@peakfade.com','mg','IU','kg','lb'],LOCALE='el';
+// i18n-4-2: also cm, a unit symbol the code gives the height message (87b), as it gives kg and lb.
+const DATA=['Peakfade','support@peakfade.com','mg','IU','kg','lb','cm'],LOCALE='el';
 const NOW=Date.parse('2026-12-01T12:00:00Z');
 const entry={id:'x',builtIn:false,name:'Ψι',route:'Injection',halfLife:5,tmax:1,F:.5,status:'Ωμ',checked:'2026-11-25',sourceText:'Πηγή.',warning:'Προσοχή.',sources:[{name:'Φι',url:'https://example.test/'}]};
 const substances=[
@@ -240,7 +252,10 @@ const SETTINGS8=settingsTexts(),SETTINGS_PAGES=['Reminders','Garmin','Intervals.
 // i18n-3-9: the Support page, Facts and sources and Keys also show the browser and system names of the app details, the
 // citations' names and the MCP address (i18n-pages part9Texts).
 const PART9=part9Texts(),PART9_PAGES=['Support page','Facts and sources','Keys, unverified connections','Run time 9'];
-const leftArea=(html,name='')=>leftoverEnglish(html,[...DATA,...SYMBOLS,...TYPED,...(name==='Your data'?['DELETE']:[]),...(HISTORY_PAGES.includes(name)?HISTORY:[]),...(ZONE_PAGES.includes(name)?ZONES:[]),...(REPORT_PAGES.includes(name)?REPORTED:[]),...(SETTINGS_PAGES.includes(name)?SETTINGS8:[]),...(PART9_PAGES.includes(name)?PART9:[])]);
+// i18n-4-2: the feet and inches symbols the code gives the height message in feet and inches (87b), on the pages that
+// show it, and the Keys pages' data (settingsTexts) on the part's Keys page.
+const FEET=['ft','in'],FEET_PAGES=['Server refusals','Run time 4-2'];
+const leftArea=(html,name='')=>leftoverEnglish(html,[...DATA,...SYMBOLS,...TYPED,...(name==='Your data'?['DELETE']:[]),...(HISTORY_PAGES.includes(name)?HISTORY:[]),...(ZONE_PAGES.includes(name)?ZONES:[]),...(REPORT_PAGES.includes(name)?REPORTED:[]),...([...SETTINGS_PAGES,'Keys, access history and limit line'].includes(name)?SETTINGS8:[]),...(PART9_PAGES.includes(name)?PART9:[]),...(FEET_PAGES.includes(name)?FEET:[])]);
 
 test('Pseudo-language: the converted areas hold no literal English, and every key is drawn',async()=>{
   const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=new Set();
@@ -270,7 +285,10 @@ test('Pseudo-language: the converted areas hold no literal English, and every ke
   // i18n-4-1: also app.js's words, the consent screen, the sign-in page and its recovery state, Settings > Account sign-in
   // and backup email and the undo page, with their messages at run time; the connect consents and the Garmin
   // data-sharing consent are drawn whole on the Garmin, Intervals.icu, Keys and approval pages.
-  for(const [name,html] of Object.entries({...convertedPages(recording),...convertedPages2(recording),...convertedPages3(recording),...convertedPages4(recording),...convertedPages5(recording),...convertedPages6(recording),...convertedPages7(recording),...convertedPages8(recording),...convertedPages9(recording),...convertedPages41(recording),'Run time':await runtimeTexts(recording),'Run time 3':await runtimeTexts3(recording),'Run time 4':await runtimeTexts4(recording),'Run time 5':await runtimeTexts5(recording),'Run time 6':await runtimeTexts6(recording),'Run time 7':await runtimeTexts7(recording),'Run time 8':await runtimeTexts8(recording),'Run time 9':await runtimeTexts9(recording),'Run time 4-1':await runtimeTexts41(recording)})) {
+  // i18n-4-2: also the server's refusals by their codes (app.js, sign-in, Settings > Account, the consent screen and the
+  // Support page), the approval page's error page and Your data, Keys' access history and limit line, change history's
+  // and coach notes' actors, and the shared checks' refusals at run time; Coaching's confirmation label is drawn whole.
+  for(const [name,html] of Object.entries({...convertedPages(recording),...convertedPages2(recording),...convertedPages3(recording),...convertedPages4(recording),...convertedPages5(recording),...convertedPages6(recording),...convertedPages7(recording),...convertedPages8(recording),...convertedPages9(recording),...convertedPages41(recording),...convertedPages42(recording),'Run time':await runtimeTexts(recording),'Run time 3':await runtimeTexts3(recording),'Run time 4':await runtimeTexts4(recording),'Run time 5':await runtimeTexts5(recording),'Run time 6':await runtimeTexts6(recording),'Run time 7':await runtimeTexts7(recording),'Run time 8':await runtimeTexts8(recording),'Run time 9':await runtimeTexts9(recording),'Run time 4-1':await runtimeTexts41(recording),'Run time 4-2':await runtimeTexts42(recording)})) {
     assert.deepEqual(leftArea(html,name),[],name);
     assert.doesNotMatch(html,/\{[a-z][A-Za-z]*\}|undefined|\[object|NaN/,name+': every placeholder is filled');
     assert.ok(html.includes('ō'),name+' is drawn from the catalog');
@@ -364,7 +382,9 @@ test('59a: "1 cycle", and the two sentences of logs.js and phases.js choose thei
   // history's refusals (daily-metrics.js).
   // i18n-4-1: also the sign-in page's (login-ui.js), Settings > Account's and the undo page's (account-email-ui.js)
   // and the consent screen's (consent.js); GARMIN_TEXT now holds the Garmin consents too.
-  for(const [key,text] of Object.entries({...GARMIN_TEXT,...LEVEL_TEXT,...ENTRY_TEXT,...BRAND_TEXT,...APPROVAL_TEXT,...METRIC_LOAD_TEXT,...LOGIN_TEXT,...ACCOUNT_TEXT,...CONSENT_WORDS}))assert.equal(text,EN[key],key);
+  // i18n-4-2: also the shared checks' (time.js, planner.js, jab-flow.js, decimal.js, logs.js), which the server and the
+  // website say without a translator.
+  for(const [key,text] of Object.entries({...GARMIN_TEXT,...LEVEL_TEXT,...ENTRY_TEXT,...BRAND_TEXT,...APPROVAL_TEXT,...METRIC_LOAD_TEXT,...LOGIN_TEXT,...ACCOUNT_TEXT,...CONSENT_WORDS,...TIME_TEXT,...PLAN_TEXT,...DOSE_TEXT,...PRICE_TEXT,...LOGS_TEXT}))assert.equal(text,EN[key],key);
 });
 test('i18n-3-2 controls: a removed key, literals put back and pages without their translator are found',()=>{
   const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=convertedPages2(pseudo);
@@ -415,8 +435,11 @@ test('i18n-3-4 controls: literals put back, removed keys, the server\'s words el
   assert.ok(leftArea(convertedPages4(without('logbook.history.title'))['Change history, states'],'Change history, states').includes('history'));
   assert.deepEqual(leftArea(convertedPages4(without('logbook.history.by.moved'))['Rows with change lines'],'Rows with change lines'),['Moved','by','Moved','by'],'in the owner\'s view and the coach\'s');
   assert.deepEqual(leftArea(await runtimeTexts4(without('logbook.history.failed')),'Run time 4'),['Change','history','could','not','be','loaded']);
-  // The server's words are allowed on these pages alone, and weekday names follow the locale like the dates.
-  assert.ok(leftArea(drawn['Change history, coach'],'Weight').includes('via'));
+  // A coach's label and email are allowed on these pages alone, and weekday names follow the locale like the dates.
+  // i18n-4-2: who made a change is said by the server's code (actor); an event without it shows the server's words.
+  assert.ok(leftArea(drawn['Change history'],'Weight').includes('anna'));
+  assert.ok(leftArea(convertedPages4(pseudo)['Change history, coach'].replace(pseudo.t('logbook.history.actor.apiKey'),'via API key'),'Change history, coach').includes('via'));
+  assert.equal(actorName({attribution:'via API key'},pseudo),'via API key');
   const british=leftArea(convertedPages4(createTranslator('xx',pseudoCatalog(),'en-GB'))['Change history, plan schedules'],'Change history, plan schedules');
   for(const word of ['Mon','Thu','Mar'])assert.ok(british.includes(word),word);
   for(const [name,html] of Object.entries({...convertedPages4(),'Run time 4':await runtimeTexts4()}))assert.ok(leftArea(html,name).length>0,name);
@@ -531,13 +554,15 @@ test('i18n-3-8 controls: literals put back, removed keys, data elsewhere, dates 
   assert.ok(leftArea(drawn['Keys and AI connections'],'Weight').includes('mcp'));
   assert.ok(leftArea(drawn['Intervals.icu'],'Weight').includes('Intervals'));
   for(const page of ['Garmin','Keys and AI connections','Coaching'])assert.ok(leftArea(convertedPages8(createTranslator('xx',pseudoCatalog(),'en-GB'))[page],page).includes('Mar'),page);
-  // What stays English is on the page before its cut-out: the reminder preview's email words and the label the Coaching
-  // code finds its confirmation by, which it names in the same words. i18n-4-1: the connect consent is the catalog's,
-  // with its English unchanged.
+  // What stays English is on the page before its cut-out: the reminder preview's email words. i18n-4-1: the connect
+  // consent is the catalog's, with its English unchanged. i18n-4-2: the Coaching code finds its confirmation by its Confirm
+  // button's action code, so the confirmation's label is the catalog's, in unchanged English.
   assert.match(renderGarminSettings({garmin_enabled:true,settings:{timezone:'UTC'},garmin:{state:'none'},i18n:english},{now:NOW}),/I consent to Peakfade receiving and storing my health data from Garmin/);
   assert.match(renderReminders(reminderData(pseudo,{prefs:{enabled:1,channel:'both'}}),{now:FIXTURE_NOW}),/<span class="mail-link">Open Peakfade<\/span>/);
-  assert.match(renderCoachSettings({loaded:true,invites:[],links:[],following:[],invitations:[],confirm:{text:'Ψ'}},undefined,{i18n:pseudo}),/aria-label="Confirm relationship action"/);
-  assert.match(read('../public/lib/coach-ui.js'),/root\.querySelector\('\[aria-label="Confirm relationship action"\]'\)/);
+  assert.ok(renderCoachSettings({loaded:true,invites:[],links:[],following:[],invitations:[],confirm:{text:'Ψ'}},undefined,{i18n:pseudo}).includes(`aria-label="${pseudo.th('settings.coaching.confirmLabel')}"`));
+  assert.match(renderCoachSettings({loaded:true,invites:[],links:[],following:[],invitations:[],confirm:{text:'Ψ'}}),/aria-label="Confirm relationship action"/);
+  assert.match(read('../public/lib/coach-ui.js'),/root\.querySelector\('\[data-coach-action="confirm"\]'\)\?\.closest\('\[role="region"\]'\)\?\.remove\(\)/);
+  assert.doesNotMatch(read('../public/lib/coach-ui.js'),/Confirm relationship action/);
   for(const [name,html] of Object.entries({...convertedPages8(),'Run time 8':await runtimeTexts8()}))assert.ok(leftArea(html,name).length>0,name);
   // The exported constants keep the catalog's English, and the device families equal reminders.js's English names.
   assert.deepEqual([REMINDER_UNCONFIRMED,SOURCE_RULE_TEXT,MAIN_SOURCE_TEXT,PEOPLE_LABEL,PEOPLE_HELP,PLANNING_HELP],
@@ -570,12 +595,13 @@ test('i18n-3-9 controls: literals put back, removed keys, dates in British Engli
   // With a British locale the checked dates are English; the citations' names are allowed on their pages alone.
   assert.ok(leftArea(convertedPages9(createTranslator('xx',pseudoCatalog(),'en-GB'))['Facts and sources'],'Facts and sources').includes('Nov'));
   assert.ok(leftArea(drawn['Facts and sources'],'Weight').includes('DailyMed'));
-  // What stays English is on the page before its cut-out: DELETED_DATA (as decided) and the server's message on the
-  // approval page's error page. i18n-4-1: the Garmin data-sharing consent of the approval page is the catalog's, with
-  // its English unchanged.
+  // What stays English is on the page before its cut-out: DELETED_DATA (as decided). i18n-4-1: the Garmin data-sharing
+  // consent of the approval page is the catalog's, with its English unchanged. i18n-4-2: the approval page's error page
+  // says its message by the server's code; a message without a known code is shown as the server sends it.
   assert.ok(renderSources({...oralFixture(),i18n:pseudo}).includes(`<p>${DELETED_DATA}</p>`));
   assert.ok(renderConsent({client_label:'Κλωντ',client_host:'κ',redirect_host:'κ',scopes:['peakfade:read'],garmin:true,i18n:english}).includes(GARMIN_LEAVES));
   assert.match(renderConsent({error:'The request is invalid, expired or unavailable. No access was granted.',i18n:pseudo}),/<p role="alert">The request is invalid/);
+  assert.ok(renderConsent({error:'The request is invalid, expired or unavailable. No access was granted.',error_code:'oauth_request_unavailable',i18n:pseudo}).includes(`<p role="alert">${pseudo.th('settings.approval.error.unavailable')}</p>`));
   for(const [name,html] of Object.entries({...convertedPages9(),'Run time 9':await runtimeTexts9()}))assert.ok(leftArea(html,name).length>0,name);
   // The English that support.js, sources.js, oauth-consent.js and session.js keep for the server, the emails and other code equals the catalog's.
   for(const [code,label] of Object.entries(SUPPORT_TOPICS))assert.equal(english.t(`settings.support.topic.${code}`),label,code);
@@ -643,24 +669,67 @@ test('i18n-4-1 controls: literals put back, removed keys, dates in British Engli
   assert.match(GARMIN_CREATE,/Share my Garmin data with this key<\/label><\/fieldset><p class="fine">Off unless you tick it, and it needs Read\. Anything that uses this key, including an AI tool, then receives your resting heart rate, overnight HRV, sleep and scale weight from Garmin, wellness signals based on them, and your cycle and pregnancy data from Garmin, each marked Garmin\. Peakfade&#39;s terms forbid using Garmin data, or chats based on it, to train or evaluate AI models or build knowledge bases\.<\/p>$/);
   assert.ok(renderLogin().includes('<button class="primary full">Send code</button>')&&renderAccountEmail({auth_mode:'own',account_email_state:{email:'a@b.test'}}).includes('Signed in as a@b.test on this device.'));
 });
-test('87b: "Whose data" and the one-time key summary keep ", " for ordinary names and join a name holding ", " with "and"',()=>{
-  const people=names=>names.map((label,i)=>({context:i?'coach:'+i:'self',label}));
+test('87b and 90b: "Whose data" and the one-time key summary join every list with the language\'s "and", and a name holding ", " stays one name',()=>{
+  // i18n-4-2: coaching clients' names (data); the person's own data is said by its context (self), so it is not one of them.
+  const people=names=>names.map((label,i)=>({context:'coach:'+(i+1),label}));
   const row=names=>renderKeySettings(keyUIState({grants:[{id:'k',kind:'api_key',name:'K',can_read:1,can_write:0,can_delete:0,people:people(names),used:0,limited:0,last_used_at:null,version:1}]}),{timezone:'UTC',time_format:'24'},{now:NOW}).match(/Whose data: ([^<]*)<\/p>/)[1];
   const once=names=>renderKeySettings({...keyUIState({}),mode:'once',once:'k',onceDetails:{name:'K',can_read:true,can_write:false,can_delete:false,people:people(names),expiry_date:null,expires_at:null}},{timezone:'UTC',time_format:'24'},{now:NOW}).match(/<dt>Whose data<\/dt><dd>([^<]*)<\/dd>/)[1];
   for(const draw of [row,once]){
-    // Ordinary names: as before, joined with ", ".
-    assert.equal(draw(['Ann']),'Ann');assert.equal(draw(['Ann','Ben']),'Ann, Ben');assert.equal(draw(['Ann','Ben','Cara']),'Ann, Ben, Cara');
+    // i18n-4-2 (90b): every list is joined as "Not carried over" joins it; one name stays as it is.
+    assert.equal(draw(['Ann']),'Ann');assert.equal(draw(['Ann','Ben']),'Ann and Ben');assert.equal(draw(['Ann','Ben','Cara']),'Ann, Ben and Cara');
     // A name holding ", ": one name alone stays as it is; in a list, the language's "and" joins the last name.
     assert.equal(draw(['Smith, Ann']),'Smith, Ann');assert.equal(draw(['Ben','Smith, Ann']),'Ben and Smith, Ann');assert.equal(draw(['Smith, Ann','Ben','Cara']),'Smith, Ann, Ben and Cara');
     assert.equal(draw(['O\'Neil & Co','Smith, Ann']),'O&#39;Neil &amp; Co and Smith, Ann');
   }
   assert.equal(row([]),'No selected people available');
 });
+test('i18n-4-2 controls: literals put back, removed keys, codes the app does not know, pages without their translator and the approved sentences are found',async()=>{
+  const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=convertedPages42(pseudo);
+  const put=(page,key,literal,values={})=>{const text=pseudo.t(key,values);assert.ok(drawn[page].includes(e42(text)),key);return leftArea(drawn[page].replace(e42(text),literal),page);};
+  assert.deepEqual(put('Server refusals','errors.server.methodNotAllowed','Method not allowed.'),['Method','not','allowed']);
+  assert.deepEqual(put('Server refusals','errors.plan.dose','Enter a positive dose.'),['Enter','positive','dose']);
+  assert.deepEqual(put('Sign-in refusals','errors.server.codeInvalid','That code is invalid or expired.'),['That','code','is','invalid','or','expired']);
+  assert.deepEqual(put('Keys, access history and limit line','settings.keys.event.rightsChanged','rights changed'),['rights','changed']);
+  assert.deepEqual(put('Keys, access history and limit line','settings.keys.deviceAppName','an app on this device'),['an','app','on','this','device']);
+  assert.deepEqual(put('Change history actors','logbook.history.actor.deletedAccount','Deleted account'),['Deleted','account']);
+  assert.deepEqual(put('Approval page, errors and Your data','settings.keys.yourData','Your data'),['Your','data']);
+  // A removed key shows English: a server refusal, a shared check, the height in feet and inches, the Support page's demo
+  // refusal, Settings > Account's message, the consent screen's refusal and an actor.
+  const without=key=>{const {[key]:gone,...missing}=pseudoCatalog();assert.ok(gone,key);return createTranslator('xx',missing,LOCALE);};
+  assert.ok(leftArea(convertedPages42(without('errors.server.routeInUse'))['Server refusals'],'Server refusals').includes('Route'));
+  for(const [key,word] of [['errors.plan.dose','positive'],['common.amount.heightFeet','height'],['errors.server.demoSupport','demo'],['settings.account.message.requested','address'],['errors.server.consentUnticked','Tick'],['errors.check.time12','AM']])
+    assert.ok(leftArea(await runtimeTexts42(without(key)),'Run time 4-2').includes(word),key);
+  assert.ok(leftArea(convertedPages42(without('logbook.history.actor.owner'))['Change history actors'],'Change history actors').includes('owner'));
+  // A code the app does not know, or none, shows the server's English; a known code shows the catalog's text, whatever words came with it.
+  assert.equal(errorText({code:'unknown_code',message:'Some refusal.'},pseudo),'Some refusal.');assert.equal(errorText({message:'Some refusal.'},pseudo),'Some refusal.');
+  assert.equal(errorText({code:'toString',message:'x'},pseudo),'x');assert.equal(errorText({code:'not_found',message:'Ψ'},pseudo),pseudo.t('errors.server.notFound'));
+  assert.equal(errorText({code:'demo_restricted',message:'The demo account cannot send support email.'},pseudo),'The demo account cannot send support email.','its words depend on the screen');
+  assert.equal(errorText({code:'COACH_CONTEXT_UNAVAILABLE',message:'Access is no longer available'},pseudo),'Access is no longer available','left as it is');
+  // Sign-in and Settings > Account say the same codes as the app (session.js); without a translator, the server's English.
+  for(const code of LOGIN_CODES42){assert.equal(loginRefusal({code,error:'Ψ'},pseudo),errorText({code,message:'Ψ'},pseudo),code);assert.equal(loginRefusal({code,error:'Ψ'}),'Ψ',code);}
+  assert.equal(loginRefusal({}),'Sign-in could not be completed. Please try again.');
+  for(const code of ACCOUNT_CODES42)assert.ok(Object.hasOwn(ERROR_KEYS,code),code);
+  assert.deepEqual(ACTORS42.map(actor=>actor.code).sort(),['ai_connection','api_key','coach','coach_ref','deleted_account','deleted_coach','name','owner','planning_coach','via','you']);
+  // Without a translator every new page is English.
+  for(const [name,html] of Object.entries({...convertedPages42(),'Run time 4-2':await runtimeTexts42()}))assert.ok(leftArea(html,name).length>0,name);
+  // 87b: the height message and the profile checks in the fields' sentences; 91a: the three wordings.
+  assert.equal(english.t('common.amount.height',HEIGHT_LIMITS.cm),'Enter a height from 100 to 250 cm.');
+  assert.equal(english.t('common.amount.heightFeet',HEIGHT_LIMITS.feet),'Enter a height from 3 ft 4 in to 8 ft 2 in.');
+  assert.equal(english.t('common.amount.goalWeight',HEIGHT_LIMITS.goal),'Enter a goal weight from 20 to 400 kg.');
+  assert.equal(english.t('common.amount.inches'),'Enter inches from 0 to less than 12.');
+  assert.equal(english.t('shell.consent.loading'),'Loading consent…');
+  assert.equal(english.t('shell.consent.required'),'Please agree to the terms and health data consent.');
+  assert.equal(SIGNED_OUT,'Signed out. Sign in again.');
+  // The shared checks' modules reach no catalog: the Worker bundles them and the website copies four of them.
+  for(const name of ['time.js','planner.js','jab-flow.js','decimal.js','logs.js'])assert.doesNotMatch(read('../public/lib/'+name),/from '\.\/i18n\//,name);
+});
+const e42=text=>String(text).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 test('English is the default everywhere, byte for byte, and the tab pairs keep their shape',async()=>{
   const named=pages(english),bare=pages(undefined);
   for(const name of Object.keys(named))assert.equal(bare[name],named[name],name);
-  const converted={...convertedPages(english),...convertedPages2(english),...convertedPages3(english),...convertedPages4(english),...convertedPages5(english),...convertedPages6(english),...convertedPages7(english),...convertedPages8(english),...convertedPages9(english),...convertedPages41(english)},plain={...convertedPages(undefined),...convertedPages2(undefined),...convertedPages3(undefined),...convertedPages4(undefined),...convertedPages5(undefined),...convertedPages6(undefined),...convertedPages7(undefined),...convertedPages8(undefined),...convertedPages9(undefined),...convertedPages41(undefined)};
+  const converted={...convertedPages(english),...convertedPages2(english),...convertedPages3(english),...convertedPages4(english),...convertedPages5(english),...convertedPages6(english),...convertedPages7(english),...convertedPages8(english),...convertedPages9(english),...convertedPages41(english),...convertedPages42(english)},plain={...convertedPages(undefined),...convertedPages2(undefined),...convertedPages3(undefined),...convertedPages4(undefined),...convertedPages5(undefined),...convertedPages6(undefined),...convertedPages7(undefined),...convertedPages8(undefined),...convertedPages9(undefined),...convertedPages41(undefined),...convertedPages42(undefined)};
   for(const name of Object.keys(converted))assert.equal(plain[name],converted[name],name);
+  assert.equal(await runtimeTexts42(),await runtimeTexts42(english));
   assert.equal(await runtimeTexts41(),await runtimeTexts41(english));
   assert.equal(await runtimeTexts9(),await runtimeTexts9(english));
   assert.equal(await runtimeTexts8(),await runtimeTexts8(english));

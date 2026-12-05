@@ -403,14 +403,15 @@ import { renderOwnEffectRow } from '../public/lib/logs-ui.js';
 const HISTORY_AT=Date.parse('2030-03-14T10:00:00.000Z'),json=JSON.stringify;
 // Who made a change, as the server words it (server/change-history.js historyProjection), and a coach's
 // label and email: data, like names. The owner sees a coach by the label they chose.
-const BY={you:{actor_kind:'owner',actor_ref:'',attribution:'You'},coach:{actor_kind:'coach',actor_ref:'C7Q2',actor_label:'Άννα',actor_email:'anna@example.test',attribution:'Άννα'},
-  unlabelled:{actor_kind:'coach',actor_ref:'C7Q2',actor_label:null,actor_email:null,attribution:'Coach C7Q2'},gone:{actor_kind:'deleted_coach',actor_ref:'D4L8',attribution:'Deleted coach D4L8'},
-  account:{actor_kind:'deleted_actor',actor_ref:'',attribution:'Deleted account'},key:{actor_kind:'api_key',actor_ref:'',attribution:'via Κλειδί'},ai:{actor_kind:'oauth',actor_ref:'',attribution:'via Σύνδεση'}};
+const BY={you:{actor_kind:'owner',actor_ref:'',attribution:'You',actor:{code:'you'}},coach:{actor_kind:'coach',actor_ref:'C7Q2',actor_label:'Άννα',actor_email:'anna@example.test',attribution:'Άννα',actor:{code:'name',name:'Άννα'}},
+  unlabelled:{actor_kind:'coach',actor_ref:'C7Q2',actor_label:null,actor_email:null,attribution:'Coach C7Q2',actor:{code:'coach_ref',ref:'C7Q2'}},gone:{actor_kind:'deleted_coach',actor_ref:'D4L8',attribution:'Deleted coach D4L8',actor:{code:'deleted_coach',ref:'D4L8'}},
+  account:{actor_kind:'deleted_actor',actor_ref:'',attribution:'Deleted account',actor:{code:'deleted_account'}},key:{actor_kind:'api_key',actor_ref:'',attribution:'via Κλειδί',actor:{code:'via',name:'Κλειδί'}},ai:{actor_kind:'oauth',actor_ref:'',attribution:'via Σύνδεση',actor:{code:'via',name:'Σύνδεση'}}};
 // The same changes as a coach sees them.
-const SEEN={you:{...BY.you,attribution:'Κάπα (owner)'},coach:{...BY.coach,actor_label:undefined,actor_email:undefined,attribution:'you (planning coach)'},unlabelled:{...BY.unlabelled,attribution:'coach C7Q2'},
-  gone:BY.gone,account:BY.account,key:{...BY.key,attribution:'via API key'},ai:{...BY.ai,attribution:'via AI connection'}};
-// What these pages show of them. The owner never sees the server's "Coach C7Q2": the app names an unlabelled coach itself.
-export const historyTexts=()=>[...Object.entries(BY).filter(([name])=>name!=='unlabelled').map(([,by])=>by),...Object.values(SEEN)].flatMap(by=>[by.attribution,by.actor_label,by.actor_email]).filter(Boolean);
+const SEEN={you:{...BY.you,attribution:'Κάπα (owner)',actor:{code:'owner',name:'Κάπα'}},coach:{...BY.coach,actor_label:undefined,actor_email:undefined,attribution:'you (planning coach)',actor:{code:'planning_coach'}},unlabelled:{...BY.unlabelled,attribution:'coach C7Q2',actor:{code:'coach',ref:'C7Q2'}},
+  gone:BY.gone,account:BY.account,key:{...BY.key,attribution:'via API key',actor:{code:'api_key'}},ai:{...BY.ai,attribution:'via AI connection',actor:{code:'ai_connection'}}};
+// What these pages show of them: a coach's label and email. i18n-4-2: who made a change is said by the server's code
+// (actor), so the server's words (attribution) are no longer allowed here.
+export const historyTexts=()=>[...Object.entries(BY).filter(([name])=>name!=='unlabelled').map(([,by])=>by),...Object.values(SEEN)].flatMap(by=>[by.actor_label,by.actor_email]).filter(Boolean);
 const ACTION_CODES=['note_added','note_changed','note_removed','created','edited','ended','deleted','moved','skipped','reset','added','archived','imported','renamed'];
 // Every record kind, action and fact the panel can show, each change by one of BY (or SEEN).
 function historyEvents(by=BY) {
@@ -733,10 +734,10 @@ const DAY8=86400000,AWAY='America/New_York',HOME='Europe/Copenhagen',MCP='https:
 // Data on these pages: the partner's name, the MCP address, the tz database's place names of a zone and a zone
 // choice, the server's action codes of key events (round 4) and DELETE, the word a person types to confirm. The
 // quotation marks around Intervals.icu's note are written as entities, which are markup, not words.
-export const settingsTexts=()=>['Intervals.icu',MCP,readableZone(AWAY),zoneOptionLabel(HOME,FIXTURE_NOW),'key replaced','permissions changed','DELETE','&ldquo;','&rdquo;'];
-// The parts that stay English, by their exact markup.
-export const settingsLater=html=>html.replace(/<div class="lock-note">[\s\S]*?<\/div><\/div>/g,'').replace(/<div class="mail-note">[\s\S]*?<\/div>/g,'')
-  .split(' aria-label="Confirm relationship action"').join('');
+// i18n-4-2: a key event's action is the catalog's (settings.keys.event.*); one the app has no word for stays as stored.
+export const settingsTexts=()=>['Intervals.icu',MCP,readableZone(AWAY),zoneOptionLabel(HOME,FIXTURE_NOW),'permissions changed','DELETE','&ldquo;','&rdquo;'];
+// The parts that stay English, by their exact markup. i18n-4-2: the Coaching confirmation's label is the catalog's now.
+export const settingsLater=html=>html.replace(/<div class="lock-note">[\s\S]*?<\/div><\/div>/g,'').replace(/<div class="mail-note">[\s\S]*?<\/div>/g,'');
 const settings8=i18n=>({timezone:HOME,time_format:'24',weight_unit:'kg',...(i18n?{locale:i18n.locale}:{})});
 // Push devices as the server lists them: one without a date, and a family the app has no word for.
 const PUSH_DEVICES=[{id:'d1',kind:'apple',created_at:Date.parse('2029-11-03T09:00:00Z')},{id:'d2',kind:'microsoft',created_at:'2030-02-20T08:15:00.000Z'},{id:'d3',kind:'mozilla'},{id:'d4',kind:'κάτι',created_at:Date.parse('2030-03-10T12:00:00Z')},{id:'d5',kind:'google',created_at:Date.parse('2030-01-12T18:30:00Z')}];
@@ -1081,4 +1082,120 @@ export async function runtimeTexts41(i18n) {
   const client=createApiClient({fetch:async()=>json({code:'CONSENT_REQUIRED',error:'Σφάλμα'},403),i18n});
   for(const path of ['bootstrap','bootstrap'])try{await client.api(path);}catch(error){said.push(e(error.message));}
   return said.map(text=>`<p>${text}</p>`).join('');
+}
+
+// i18n-4-2: the server's words the app shows, by their codes, and the shared checks' refusals. Every refusal app.js, the
+// Support page, Settings > Account, the sign-in page and the consent screen show as given (session.js errorText; login-ui.js
+// loginRefusal; account-email-ui.js and consent.js with the app's errorText), the approval page's error page and Your data,
+// Keys' access history (its actions, an app on this device) and limit line (a removed key), and who made a change or wrote
+// a coach note (labels.js actorName). The refusals carry the server's English as it sends it (the catalog's English), so
+// without a translator a page that only shows a translated text with one is the same English. A message with a code the
+// app does not know, or none, is Greek here: data. The shared checks (time.js, planner.js, jab-flow.js, decimal.js,
+// logs.js, planner-ui.js) are drawn at run time with the translator passed.
+import { ERROR_KEYS, errorText } from '../public/lib/session.js';
+import { loginRefusal } from '../public/lib/login-ui.js';
+import { bindConsent } from '../public/lib/consent.js';
+import { parseLocal } from '../public/lib/time.js';
+import { expandPlan, validatePlan } from '../public/lib/planner.js';
+import { jabTiming } from '../public/lib/jab-flow.js';
+import { supplyPrice } from '../public/lib/decimal.js';
+import { cycleGrid, feetInchesToCm, logPage, monthLogEntries, validateProfile, validateWeightStart } from '../public/lib/logs.js';
+import { canonicalTime, planCarry } from '../public/lib/planner-ui.js';
+import { actorName } from '../public/lib/i18n/labels.js';
+// The server's English for a code, as the server sends it (the catalog's English; test/i18n-codes.test.mjs holds them equal).
+const sent=code=>{const entry=ERROR_KEYS[code];const [key,values={}]=Array.isArray(entry)?entry:[entry];return english.t(key,values);};
+const refusal=(code,status=400)=>Object.assign(new Error(sent(code)),{status,code});
+// The sign-in API's codes (server/own-login.js and the checks it shares).
+export const LOGIN_CODES42=['code_invalid','code_send_failed','cross_origin','demo_not_ready','demo_sign_in','email_invalid','invalid_fields','invalid_json','json_required','login_changed',
+  'login_check','login_check_unavailable','login_too_many','login_wait_minute','method_not_allowed','no_database','not_found','sign_in_unconfigured','too_large'];
+// Settings > Account's codes (server/account-email.js and the Worker's checks before it).
+export const ACCOUNT_CODES42=['account_email_unconfigured','account_own_sign_in','account_paused','account_too_many','code_invalid','email_auth_unconfigured','email_invalid','email_not_approved',
+  'invalid_account_action','invalid_fields','not_found','method_not_allowed','cross_origin','json_required','too_large','invalid_json','no_database','signed_out'];
+// Who made a change, as server/change-history.js codes it.
+export const ACTORS42=[{code:'ai_connection'},{code:'via',name:'Σύνδεση'},{code:'api_key'},{code:'deleted_account'},{code:'deleted_coach',ref:'D4L8'},{code:'owner',name:'Κάπα'},{code:'you'},
+  {code:'planning_coach'},{code:'coach',ref:'C7Q2'},{code:'coach_ref',ref:'C7Q2'},{code:'name',name:'Άννα'}];
+const ATTRIBUTION42={ai_connection:'via AI connection',via:'via Σύνδεση',api_key:'via API key',deleted_account:'Deleted account',deleted_coach:'Deleted coach D4L8',owner:'Κάπα (owner)',you:'You',
+  planning_coach:'you (planning coach)',coach:'coach C7Q2',coach_ref:'Coach C7Q2',name:'Άννα'};
+// Keys: every action of the access event table, a replaced key, an action the app has no word for, and an app on this device.
+const EVENTS42=[...['created','rights_changed','removed','recovery_revoked','coach_permission','coach_removed','ανέκδοτο'].map((action,i)=>({id:'e'+i,occurred_at:FIXTURE_NOW-(i+1)*DAY8,label:'Κλειδί',action,after_json:null})),
+  {id:'e7',occurred_at:FIXTURE_NOW-8*DAY8,label:'Κλειδί',action:'created',after_json:'{"replaced":true}'},{id:'e8',occurred_at:FIXTURE_NOW-9*DAY8,label:DEVICE_APP,action:'removed',after_json:null,label_code:'device_app'}];
+function keyHistory42(i18n) {
+  const settings=settings8(i18n),page=model=>renderKeySettings(keyUIState({...KEY_MODEL,...model}),settings,{now:FIXTURE_NOW,i18n});
+  return [page({events:EVENTS42,last_limit:{windows:1,at:FIXTURE_NOW-600000,name:'Removed key',name_code:'removed_key'}}),page({events:[],last_limit:{windows:3,at:FIXTURE_NOW-600000,name:DEVICE_APP,name_code:'device_app'}})].join('');
+}
+export function convertedPages42(i18n) {
+  const words=i18n??english,base={request_id:'ι',csrf:'κ',timezone:'UTC',email:'άλφα@δοκιμή',now:APPROVAL_NOW,client_label:CLIENT9,client_host:'κλωντ.δοκιμή',redirect_host:'κλωντ.δοκιμή',scopes:['peakfade:read'],i18n};
+  const notes={...logsFixture(),i18n,settings:{...logsFixture().settings,...(i18n?{locale:i18n.locale}:{})},coach_notes:ACTORS42.map((actor,i)=>({plan_id:'synthetic-plan',original_date:i?`2030-03-${String(i+10).padStart(2,'0')}`:null,text:'Σημείωση',attribution:ATTRIBUTION42[actor.code],actor,occurred_at:FIXTURE_NOW}))};
+  return {
+    // Every code app.js says (session.js), with the server's English; an unknown code and none show the message.
+    'Server refusals':p([...Object.keys(ERROR_KEYS).map(code=>e(errorText(refusal(code),i18n))),e(errorText({code:'άγνωστο',message:'Σφάλμα'},i18n)),e(errorText({message:'Σφάλμα'},i18n))]),
+    'Sign-in refusals':p([...LOGIN_CODES42.map(code=>e(loginRefusal({code,error:sent(code)},words))),e(loginRefusal({code:'άγνωστο',error:'Σφάλμα'},words)),e(loginRefusal({},words))]),
+    'Approval page, errors and Your data':[renderConsent({error:OAUTH42,error_code:'oauth_consent_required',i18n}),renderConsent({error:UNAVAILABLE42,error_code:'oauth_request_unavailable',i18n}),
+      renderConsent({error:'Σφάλμα',error_code:'άγνωστο',i18n}),renderConsent({...base,people:[{context:'self',label:'Your data'},{context:'coach:1',label:'Πελάτης'}],selected:['self','coach:1']}),
+      consentDocument({error:OAUTH42,error_code:'oauth_consent_required',i18n})].join(''),
+    'Keys, access history and limit line':keyHistory42(i18n),
+    'Change history actors':p([...ACTORS42.map(actor=>e(actorName({actor,attribution:ATTRIBUTION42[actor.code]},words))),e(actorName({attribution:'Ψ'},words))])
+      +notes.coach_notes.map(note=>renderCoachNote(notes,note.original_date?'occurrence':'plan',note.original_date?`synthetic-plan:${note.original_date}`:'synthetic-plan',{controls:false})).join(''),
+  };
+}
+const OAUTH42='Open Peakfade and agree to the current terms and health data consent before connecting an AI service. No access was granted.';
+const UNAVAILABLE42='The request is invalid, expired or unavailable. No access was granted.';
+// The shared checks' refusals with the translator passed (each check once), and the refusals the Support page, Settings >
+// Account and the consent screen show at run time.
+export async function runtimeTexts42(i18n) {
+  // A check that does not refuse leaves English on the page, so the pseudo-language check finds it.
+  const said=[],refused=run=>{try{run();said.push('Not refused');}catch(error){said.push(error.message);}};
+  const settings={timezone:'Europe/Copenhagen',time_format:'24'},twelve={...settings,time_format:'12'};
+  // time.js parseLocal
+  refused(()=>parseLocal('2026-02-31','02:30',settings,'reject',i18n));refused(()=>parseLocal('2026-03-10','25:00',settings,'reject',i18n));
+  refused(()=>parseLocal('2026-03-10','14:30',twelve,'reject',i18n));refused(()=>parseLocal('2026-03-29','02:30',settings,'reject',i18n));refused(()=>parseLocal('2026-10-25','02:30',settings,'reject',i18n));
+  // planner.js validatePlan, one refusal each, and expandPlan's window
+  const plan={medication_id:'ozempic',rule:'interval',interval_days:7,start_date:'2030-03-14',local_time:'17:00',timezone:'UTC',end_date:null,max_count:null,dose:1,fold:'earlier',weekdays:[],dates:[],steps:[]};
+  for(const change of [{extra:1},{medication_id:''},{rule:'x'},{start_date:'x'},{local_time:'x'},{timezone:'+01:00'},{timezone:'Mars/Base'},{dose:0},{max_count:0},{interval_days:91},{interval_days:null},{fold:'x'},
+    {rule:'weekdays',interval_days:null,weekdays:[1,1]},{rule:'weekdays',interval_days:null,weekdays:[]},{rule:'single',interval_days:null,dates:['2030-03-01']},{rule:'single',interval_days:null,dates:[]},{steps:[{from_date:'2030-01-01',dose:1}]}])
+    refused(()=>validatePlan({...plan,...change},i18n));
+  refused(()=>expandPlan({...plan,id:'p'},0,Date.parse('2030-01-01'),[],i18n));
+  // jab-flow.js jabTiming
+  for(const [occurred_at,repeat,options,now] of [['x',null,{}],['2030-03-14T12:00:00.000Z',0,{}],['2030-03-14T12:00:00.000Z',null,{plan:true},Date.parse('2030-03-15')],['2199-12-30T12:00:00.000Z',5,{},Date.parse('2199-12-31')]])
+    refused(()=>jabTiming({occurred_at},repeat,{timezone:'UTC',time_format:'24'},now??Date.parse('2030-03-15'),{...options,i18n}));
+  // decimal.js supplyPrice
+  refused(()=>supplyPrice('5',5,i18n));refused(()=>supplyPrice('x','EUR',i18n));refused(()=>supplyPrice('5','',i18n));
+  // logs.js: the profile checks (87b) and the Logbook's own checks
+  const logs={...logsFixture(),i18n};
+  refused(()=>validateProfile({height_cm:99,goal_weight_kg:null},i18n));refused(()=>validateProfile({height_cm:null,goal_weight_kg:401},i18n));
+  refused(()=>feetInchesToCm(5.5,0,i18n));refused(()=>feetInchesToCm(5,12,i18n));refused(()=>feetInchesToCm(3,3,i18n));refused(()=>feetInchesToCm(8,3,i18n));refused(()=>validateWeightStart('x',i18n));
+  refused(()=>cycleGrid(logs,'semaglutide',{now:FIXTURE_NOW,count:0}));refused(()=>logPage(logs,{now:FIXTURE_NOW,filter:'x'}));refused(()=>logPage(logs,{now:FIXTURE_NOW,date:'x'}));
+  refused(()=>logPage(logs,{now:FIXTURE_NOW,limit:0}));refused(()=>monthLogEntries(logs,'x',{now:FIXTURE_NOW}));
+  // planner-ui.js canonicalTime and planCarry (a replace date whose midnight the clocks skip)
+  refused(()=>canonicalTime('14:30','12',i18n??english));
+  refused(()=>planCarry({...logs,plans:[{...plan,id:'old',timezone:'Asia/Beirut',active:1}],occurrence_overrides:[]},{...plan,timezone:'Asia/Beirut'},{now:Date.parse('2026-03-01'),oldId:'old',fromDate:'2026-03-29'}));
+  // The Support page: the server's refusals by code, and the demo account's own one.
+  const element=values=>({handlers:{},focus(){},addEventListener(type,run){this.handlers[type]=run;},async fire(type){return this.handlers[type]?.({preventDefault(){}});},...values});
+  for(const error of [refusal('support_limited',429),refusal('support_reference_used',409),refusal('support_details_invalid'),Object.assign(new Error('The demo account cannot send support email.'),{status:403,code:'demo_restricted'})]){
+    const draft={...newSupportDraft(),details:DETAILS9[0]},form=element({elements:{topic:{value:'bug'},message:{value:'Μήνυμα μήνυμα'},include_app_details:{checked:false}}});
+    const controls={'#support-form':form,'#support-count':element(),'#support-error':element(),'[data-support-result]':element()};
+    bindSupport({querySelector:selector=>controls[selector]??null},{state:draft,api:async()=>{throw error;},redraw(){},uuid:()=>'00000000-0000-4000-8000-000000000001',i18n});
+    await form.fire('submit');said.push(draft.error);
+  }
+  // Settings > Account: the server's message for a requested code, and its refusals (each with the read-back sentence).
+  const node=(values={})=>({handlers:{},textContent:'',dataset:{},addEventListener(type,run){this.handlers[type]=run;},append(){},focus(){},...values});
+  const OldFormData=globalThis.FormData;
+  globalThis.FormData=class{[Symbol.iterator](){return [][Symbol.iterator]();}};
+  try {
+    for(const answer of [{message:"If this address can be used, we've sent a code.",code:'code_requested'},...ACCOUNT_CODES42.map(code=>refusal(code)),Object.assign(new Error('The demo account email addresses cannot be changed.'),{status:403,code:'demo_restricted'})]){
+      const errorRegion=node(),notes=[];
+      const panel=node({querySelector:selector=>selector.startsWith('[data-account-error')?errorRegion:null,querySelectorAll:()=>[],ownerDocument:{createElement:()=>node()}});
+      bindAccountEmail({querySelector:()=>panel},{api:async()=>{if(answer instanceof Error)throw answer;return answer;},reload:async note=>{notes.push(note);},current:()=>true,i18n});
+      panel.handlers.submit({target:{closest:selector=>selector==='[data-account-form]'?{dataset:{accountForm:'change',accountAction:'request'},reportValidity:()=>true}:null},preventDefault(){},stopPropagation(){}});
+      for(let i=0;i<4;i++)await new Promise(resolve=>setTimeout(resolve,0));
+      said.push(...notes,errorRegion.textContent);
+    }
+  } finally {globalThis.FormData=OldFormData;}
+  // The consent screen: its two refusals, through the app's errorText.
+  for(const error of [refusal('consent_unticked'),refusal('consent_changed',409)]){
+    const box={checked:true},button={disabled:false},message={textContent:''},form={elements:{terms:box,health:box},handlers:{},addEventListener(type,run){this.handlers[type]=run;},querySelector:selector=>selector==='[type="submit"]'?button:message};
+    bindConsent({querySelector:selector=>selector==='#consent-form'?form:{addEventListener(){}}},{versions:{},api:async()=>{throw error;},accepted(){},signOut(){},deleteAccount(){},errorText:reason=>errorText(reason,i18n)});
+    await form.handlers.submit({preventDefault(){}});said.push(message.textContent);
+  }
+  return said.map(text=>`<p>${e(text)}</p>`).join('');
 }

@@ -1,12 +1,14 @@
 // Words used in more than one area.
 // i18n-3-7: the amount question under a typed amount, and the amount fields' messages (amount-field.js).
 // i18n-3-8: Loading…, Saving…, Remove and Go back of the Settings sections and the coach mode bar.
+// i18n-4-2 (87b): the height message follows the weight messages; in feet and inches its limits are whole inches.
 export const COMMON=Object.freeze({
   'common.amount.bpm':'Enter a value from 1 to 300 bpm.',
   'common.amount.didYouMean':'Did you mean {amount}?',
   'common.amount.fraction':'Enter a number above 0 and up to 1.',
   'common.amount.goalWeight':'Enter a goal weight from {min} to {max} {unit}.',
-  'common.amount.height':'Invalid height (100 to 250 cm).',
+  'common.amount.height':'Enter a height from {min} to {max} {unit}.',
+  'common.amount.heightFeet':'Enter a height from {min} to {max}.',
   'common.amount.inches':'Enter inches from 0 to less than 12.',
   'common.amount.ms':'Enter a value from 0 to 1000 ms.',
   'common.amount.oneNumber':'Enter one number without thousands separators.',

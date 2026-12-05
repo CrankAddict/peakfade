@@ -6,7 +6,9 @@ import { escapeHTML as e } from './chart.js';
 // i18n-4-1: the sign-in page, its recovery state and login.js's own messages say their words through the catalog
 // (shell.login.*, with the undo words of settings.account.* and the footer's tip link), in the translator passed as
 // i18n. The Worker draws the sign-in page and reaches no catalog, so without one they are this English copy, which
-// test/i18n.test.mjs holds equal to the catalog. The server's own refusals are shown as it words them (round 4 part 2).
+// test/i18n.test.mjs holds equal to the catalog.
+// i18n-4-2: the server's own refusals are said by their codes (loginRefusal) in the translator passed as i18n; without
+// one, as login.js has before a language is known (part 3), they are the server's English as it sends them.
 export const LOGIN_TEXT=Object.freeze({
   'settings.account.undo.button':'Undo email change',
   'settings.account.undo.restored':'Your previous sign-in email is restored. Every device is signed out and the backup email is removed. Sign in with the restored address.',
@@ -55,6 +57,15 @@ const strongEmail={email:html=>`<strong class="login-email">${html}</strong>`};
 // login.js's own refusals, by code: check (the security check failed to load), checkFirst, reload, retry, offline.
 const LOGIN_ERRORS=Object.freeze({check:'shell.login.error.check',checkFirst:'shell.login.error.checkFirst',reload:'shell.login.error.reload',retry:'shell.login.error.retry',offline:'shell.login.error.offline'});
 export const loginError=(code,i18n)=>words(i18n).t(LOGIN_ERRORS[code]);
+// The sign-in API's refusals by their code (server/own-login.js and the checks it shares).
+const LOGIN_REFUSALS=Object.freeze({code_invalid:'errors.server.codeInvalid',code_send_failed:'errors.server.codeSendFailed',cross_origin:'errors.server.crossOrigin',
+  demo_not_ready:'errors.server.demoNotReady',demo_sign_in:'errors.server.demoSignIn',email_invalid:'errors.server.emailInvalid',invalid_fields:'errors.server.invalidFields',
+  invalid_json:'errors.server.invalidJson',json_required:'errors.server.jsonRequired',login_changed:'errors.server.loginChanged',login_check:'shell.login.error.checkFirst',
+  login_check_unavailable:'errors.server.loginCheckUnavailable',login_too_many:'errors.server.loginTooMany',login_wait_minute:'errors.server.loginWaitMinute',
+  method_not_allowed:'errors.server.methodNotAllowed',no_database:'errors.server.noDatabase',not_found:'errors.server.notFound',sign_in_unconfigured:'errors.server.signInUnconfigured',
+  too_large:'errors.server.tooLarge'});
+// result: the API's answer ({error, code}). Without its words, login.js's own retry message.
+export const loginRefusal=(result,i18n)=>i18n&&Object.hasOwn(LOGIN_REFUSALS,result?.code??'')?i18n.t(LOGIN_REFUSALS[result.code]):result?.error||loginError('retry',i18n);
 export function renderLogin({ step = 'email', email = '', siteKey = '', preview = false, i18n } = {}) {
   const { th } = words(i18n);
   if (step === 'reviewer') return `<main class="login-page"><div class="brand">${BRAND.logo}<span>${BRAND.name}</span></div><section class="login-card"><h1>${th('shell.login.reviewerTitle')}</h1><p>${th('shell.login.reviewerText', strongEmail, { email })}</p><form id="login-form" data-step="code"><label>${th('shell.login.reviewerCode')}<input name="code" type="password" pattern="[0-9a-f]{32}" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false" required></label><p class="fine">${th('shell.login.reviewerExpiry')}</p><p class="form-error" id="login-error" role="alert"></p><button class="primary full">${th('shell.login.signIn')}</button></form><button class="login-back" type="button" data-login-back>${th('shell.login.startAgain')}</button><p class="fine">${policyLinks(i18n)}</p></section></main>`;

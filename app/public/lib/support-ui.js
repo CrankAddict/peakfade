@@ -2,12 +2,15 @@ import { escapeHTML as e } from './chart.js';
 import { numberFormat } from './time.js';
 import { SHELL_VERSION } from './shell-cache.js';
 import { english } from './i18n/translator.js';
+import { errorText } from './session.js';
 import { SUPPORT_TOPICS, TIP_URL, externalLink, supportProblem } from './support.js';
 
 // i18n-3-9: the Support page says its words through the catalog (settings.support.*), in the translator passed
 // as option i18n; without one they are English. The topics, refusals and app details line are named by their
-// codes: support.js keeps their English for the server and the support emails. The server's own refusals (a
-// 429 at the message limit, a 400) are shown as the server words them (round 4).
+// codes: support.js keeps their English for the server and the support emails.
+// i18n-4-2: the server's own refusals (the 429 at the message limit, a 400 or 409) are said by their codes
+// (session.js errorText); the demo account's refusal here is the support one.
+const SUPPORT_REFUSALS = Object.freeze({demo_restricted:'errors.server.demoSupport'});
 const TOPIC_KEYS = Object.freeze({feature:'settings.support.topic.feature',bug:'settings.support.topic.bug',privacy:'settings.support.topic.privacy',general:'settings.support.topic.general'});
 const PROBLEM_KEYS = Object.freeze({topic:'settings.support.problem.topic',short:'settings.support.problem.short',long:'settings.support.problem.long',null:'settings.support.problem.null'});
 // The stored values of the app details that are words: the rest are names, numbers and a zone.
@@ -84,7 +87,7 @@ export function bindSupport(host,{state,api,redraw,canSubmit=()=>true,uuid=()=>c
         state.uncertain=!(error.status>=400&&error.status<500);
         if(!state.uncertain)state.request=null;
       }
-      state.error=state.uncertain?t('settings.support.unconfirmed'):error.message;
+      state.error=state.uncertain?t('settings.support.unconfirmed'):errorText(error,i18n,SUPPORT_REFUSALS);
     }finally{state.busy=false;repaint();}
   }
   form?.addEventListener('input',readDraft);form?.addEventListener('change',readDraft);

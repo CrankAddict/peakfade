@@ -32,7 +32,7 @@ export const AMOUNT_FIELDS=Object.freeze({
   price:{fits:(value,unit,decimal)=>!decimal},
   halfLife:{fits:within(.01,876000),unit:'hours'},tmax:{fits:value=>value>=.000001&&value<876000/Math.LN2,unit:'hours'},F:{fits:above0(1),range:(unit,{t}=english)=>t('common.amount.fraction')},
   weight:weight('common.amount.weight'),current_weight:weight('common.amount.weight'),goal_weight:weight('common.amount.goalWeight'),
-  height_cm:{fits:within(100,250),unit:'cm',range:(unit,{t}=english)=>t('common.amount.height')},height_inches:{fits:value=>value>=0&&value<12,unit:'in',range:(unit,{t}=english)=>t('common.amount.inches')},
+  height_cm:{fits:within(100,250),unit:'cm',range:(unit,{t}=english)=>t('common.amount.height',{min:100,max:250,unit:'cm'})},height_inches:{fits:value=>value>=0&&value<12,unit:'in',range:(unit,{t}=english)=>t('common.amount.inches')},
   // Resting heart rate (bpm) and HRV (ms) share one field name.
   value:{fits:(value,unit)=>(unit==='bpm'?whole(1,300):within(0,1000))(value),range:(unit,{t}=english)=>t(unit==='bpm'?'common.amount.bpm':'common.amount.ms')},
 });

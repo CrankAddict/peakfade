@@ -210,7 +210,8 @@ test('Counts pick their form by the count, below zero as before, and 45a says 1 
 test('The clocks: a time that does not exist or occurs twice is known by its code',()=>{
   const error=run=>{try{run();}catch(caught){return caught;}return assert.fail('no error');},zone='Europe/Copenhagen',settings={timezone:zone,time_format:'24'};
   const gap=error(()=>parseLocal('2026-03-29','02:30',settings)),twice=error(()=>parseLocal('2026-10-25','02:30',settings));
-  assert.equal(gap.code,'clock_gap');assert.equal(twice.code,'clock_repeated');assert.equal(gap.message,'This local time does not exist because the clocks change. Choose another time.');assert.equal(error(()=>parseLocal('2026-02-31','02:30',settings)).code,undefined);
+  // i18n-4-2: an invalid date has a code of its own (invalid_date), which is not a clock code.
+  assert.equal(gap.code,'clock_gap');assert.equal(twice.code,'clock_repeated');assert.equal(gap.message,'This local time does not exist because the clocks change. Choose another time.');assert.equal(error(()=>parseLocal('2026-02-31','02:30',settings)).code,'invalid_date');
   assert.equal(clockState('2026-03-29','02:30',zone).kind,'skipped');assert.match(clockState('2026-03-29','02:30',zone).message,/^02:30 did not exist that night because the clocks went forward\./);assert.equal(clockState('2026-10-25','02:30',zone).kind,'repeated');assert.equal(clockState('2026-03-29','25:00',zone).kind,'invalid');
   assert.equal(wallInstant('2026-03-29','02:30',zone),null);assert.equal(wallInstant('2026-10-25','02:30',zone),Date.parse('2026-10-25T00:30:00Z'));
   assert.throws(()=>wallInstant('2026-03-29','25:00',zone));
@@ -225,22 +226,30 @@ test('The plan form: its later-dose error is chosen by a code and shown in the r
 test('Log dose and Edit dose: the two refusals of a time belong on the time field, by code',()=>{
   const future=()=>{try{jabTiming({occurred_at:'2030-03-15T12:00:00Z',medication_id:'ozempic',dose:1},null,{timezone:'UTC'},FIXTURE_NOW);}catch(error){return error;}return null;};
   assert.equal(future().code,'future_log');assert.equal(future().message,FUTURE_LOG_ERROR);
-  // The code decides, whatever the text; the server's two sentences stand for their codes; nothing else does.
-  for(const [error,code] of [[future(),'future_log'],[Object.assign(new Error(pseudoText(FUTURE_LOG_ERROR)),{code:'future_log'}),'future_log'],[Object.assign(new Error('Χ'),{code:'edit_time'}),'edit_time'],[new Error(FUTURE_LOG_ERROR),'future_log'],[new Error(EDIT_TIME_ERROR),'edit_time'],[FUTURE_LOG_ERROR,'future_log'],[new Error('Χ'),null],[Object.assign(new Error('Χ'),{code:'clock_gap'}),null],[undefined,null]]) {
+  // The code decides, whatever the text. i18n-4-2 (3b): the two sentences without their code no longer stand for it.
+  for(const [error,code] of [[future(),'future_log'],[Object.assign(new Error(pseudoText(FUTURE_LOG_ERROR)),{code:'future_log'}),'future_log'],[Object.assign(new Error('Χ'),{code:'edit_time'}),'edit_time'],[new Error(FUTURE_LOG_ERROR),null],[new Error(EDIT_TIME_ERROR),null],[FUTURE_LOG_ERROR,null],[new Error('Χ'),null],[Object.assign(new Error('Χ'),{code:'clock_gap'}),null],[undefined,null]]) {
     assert.equal(timeErrorCode(error),code);assert.equal(isTimeError(error),code!==null);
   }
   const show=(error,i18n)=>{let html='';showTimeError({querySelector:selector=>selector==='[data-clock-question]'?{insertAdjacentHTML:(_,markup)=>{html=markup;}}:null},error,i18n);return html;};
-  assert.equal(show(new Error(FUTURE_LOG_ERROR)),'<p class="form-error" id="jab-time-error" role="alert">That&#39;s in the future. Log a dose once you&#39;ve taken it. To plan one, use <a href="#plan" data-plan-link>Plan</a>.</p>');
-  assert.equal(show(new Error(EDIT_TIME_ERROR)),'<p class="form-error" id="jab-time-error" role="alert">Use a time no later than now.</p>');
+  assert.equal(show(Object.assign(new Error(FUTURE_LOG_ERROR),{code:'future_log'})),'<p class="form-error" id="jab-time-error" role="alert">That&#39;s in the future. Log a dose once you&#39;ve taken it. To plan one, use <a href="#plan" data-plan-link>Plan</a>.</p>');
+  assert.equal(show(Object.assign(new Error(EDIT_TIME_ERROR),{code:'edit_time'})),'<p class="form-error" id="jab-time-error" role="alert">Use a time no later than now.</p>');
+  assert.equal(show(),show(Object.assign(new Error(FUTURE_LOG_ERROR),{code:'future_log'})),'the default is the future-log refusal');
+  // 3b: wherever the app throws one of the two sentences, it gives its code with it.
+  const app=Object.fromEntries(['app.js',...readdirSync(at('../public/lib/'),{recursive:true}).map(n=>'lib/'+String(n).replaceAll('\\','/')).filter(n=>n.endsWith('.js'))].map(name=>[name,read('../public/'+name)]));
+  const thrown=Object.entries(app).flatMap(([name,source])=>[...source.matchAll(/new RangeError\((?:jabController\.)?(FUTURE_LOG_ERROR|EDIT_TIME_ERROR)\)(.{0,24})/g)].map(m=>[name,m[1],m[2]]));
+  assert.ok(thrown.length>=3,String(thrown.length));
+  for(const [name,constant,after] of thrown)assert.ok(after.startsWith(`,{code:'${constant==='FUTURE_LOG_ERROR'?'future_log':'edit_time'}'}`),`${name}: ${constant}${after}`);
   assert.match(show(Object.assign(new Error('Χ'),{code:'future_log'}),pseudo),new RegExp(`<a href="#plan" data-plan-link>${pseudoText('Plan').replace(/ō+$/,'')}</a>`));assert.ok(show(Object.assign(new Error('Χ'),{code:'edit_time'}),pseudo).includes(pseudo.t('errors.editTime')));
   assert.match(read('../public/app.js'),/const timeError=jabController\.isTimeError\(error\);/);
 });
 test('Keys: a key without a permission stays in its form by code, and other refusals do not',async()=>{
-  const refuse=async(message,i18n,status=400)=>{const state=keyUIState({available_people:[]});await keyController({state,redraw(){},api:async()=>{throw Object.assign(new Error(message),{status});},i18n}).create({name:'x',can_read:true,people:['self']});return [state.mode,state.createError,state.error];};
+  // i18n-4-2: the server sends the code no_permission with its sentence; the form reads the code, never the words.
+  const refuse=async(message,i18n,status=400,code='no_permission')=>{const state=keyUIState({available_people:[]});await keyController({state,redraw(){},api:async()=>{throw Object.assign(new Error(message),{status,code});},i18n}).create({name:'x',can_read:true,people:['self']});return [state.mode,state.createError,state.error];};
   assert.equal(keyError(),'Choose at least one permission.');assert.equal(keyError(pseudo),pseudo.t('errors.keyPermission'));
   assert.deepEqual(await refuse('Choose at least one permission.'),['create','Choose at least one permission.','']);
   assert.deepEqual(await refuse('Choose at least one permission.',pseudo),['create',pseudo.t('errors.keyPermission'),'']);
-  for(const args of [['Another refusal.'],['Choose at least one permission.',english,500]])assert.deepEqual((await refuse(...args)).slice(0,2),['list','']);
+  assert.deepEqual(await refuse(pseudoText('Choose at least one permission.'),pseudo),['create',pseudo.t('errors.keyPermission'),''],'any words with the code');
+  for(const args of [['Another refusal.',english,400,'other'],['Choose at least one permission.',english,500],['Choose at least one permission.',english,400,null]])assert.deepEqual((await refuse(...args)).slice(0,2),['list',''],String(args));
   // The once-only summary shows the day beside its own heading; the list row says Expires. No text is cut from another.
   const details={name:'k',people:[],can_read:1,expiry_date:'2026-12-31'},state={...keyUIState({available_people:[],grants:[{id:'1',version:1,display_suffix:'x',...details}]}),mode:'once',once:'secret',onceDetails:details},settings={timezone:'UTC',time_format:'24'},now=Date.parse('2026-12-01T12:00:00Z');
   assert.match(renderKeySettings(state,settings,{now}),/<dt>Expiry<\/dt><dd>31 Dec 2026, end of day<\/dd>/);assert.match(renderKeySettings({...state,mode:'list'},settings,{now}),/Expires: 31 Dec 2026, end of day/);
@@ -454,17 +463,75 @@ test('Page controls: a stored word shown raw, and a page drawn without its trans
 
 // --- The code itself ---
 const sources=Object.fromEntries(['app.js','login.js',...readdirSync(at('../public/lib/'),{recursive:true}).map(n=>'lib/'+String(n).replaceAll('\\','/')).filter(n=>n.endsWith('.js'))].map(name=>[name,read('../public/'+name)]));
-// The one sentence of the server that still stands for a code (round 4 gives it one), and a line
-// that writes a live text only when it changes, so a screen reader does not say it again.
-const ALLOWED=[['lib/api-keys-ui.js',"const keyErrorCode=error=>error.status===400&&error.message==='Choose at least one permission.'?'no_permission':'';"],['lib/jab-controller.js','if (output.textContent!==label) output.textContent=label;']];
+// A line that writes a live text only when it changes, so a screen reader does not say it again.
+// i18n-4-2: the server's sentence that stood for a code has its code (api-keys-ui.js keyErrorCode).
+const ALLOWED=[['lib/jab-controller.js','if (output.textContent!==label) output.textContent=label;']];
 test('No code acts on the words of an error, an element or markup; the check finds each of them',()=>{
-  assert.deepEqual(textLogic(sources,ALLOWED),[]);assert.equal(textLogic(sources).length,2,'the allowed places exist');
+  assert.deepEqual(textLogic(sources,ALLOWED),[]);assert.equal(textLogic(sources).length,1,'the allowed place exists');
   for(const line of ["if(error.message==='Choose a date.')return;","if('Choose a date.'===error?.message)return;","if(/dated steps/.test(error.message))throw x;","if(error.message.includes('clocks'))return;","if(s.textContent==='Saved')s.textContent='';","if(/Today$/.test(button.textContent))x();","if(h1.textContent.startsWith('Set up'))x();","html=html.replace('<h1>Weight</h1>',x);","html.replace('Mark as taken','Log as done');","html.replaceAll('>Date<input','>Start date<input');","text.replace(/, Today$/,'');","expiry(row).replace(/^Expires: /,'');","['Edit','Manual correction'].includes(body)?a:b;"])
     assert.ok(textLogic({'x.js':line}).length>0,line);
   for(const line of ["if(error.code==='clock_gap')return;","if(message.includes('x'))return;","button.textContent='Saved';","html.replace('data-plan-delete','data-plan-end');","html.replace(/<h1>[^<]*<\\/h1>/,x);","html.replace('<form>',x);","['Enter','Escape'].includes(event.key)","// error.message==='x'","html.replace('<header class=\"page-heading\">',x);"])
     assert.deepEqual(textLogic({'x.js':line}),[],line);
   // An allowed place is that whole line, not its file.
   assert.equal(textLogic({'lib/api-keys-ui.js':"if(error.message==='Other.')x();"},ALLOWED).length,1);
+  // i18n-4-2 (3b): a table keyed by an error's sentence is found (the time field's former line among them); a table
+  // keyed by a code, a name or a value is not.
+  for(const line of ["export const timeErrorCode=error=>error?.code&&Object.values(TIME_ERRORS).includes(error.code)?error.code:TIME_ERRORS[typeof error==='string'?error:error?.message]??null;",
+    "const code=CODES[error.message];","return KNOWN[caught?.message]??'';","if(SEEN.has(error.message))return;","const key=MAP.get(result.error?.message);"])
+    assert.ok(textLogic({'x.js':line}).length>0,line);
+  for(const line of ["const key=ERROR_KEYS[error.code];","const text=messages[name];","const row=rows[error.index];","if(SEEN.has(error.code))return;","const m=[error.message];"])
+    assert.deepEqual(textLogic({'x.js':line}),[],line);
+});
+// i18n-4-2: a refusal the server gives a code keeps its English, and the catalog holds the same English for that code
+// (session.js ERROR_KEYS), so English is unchanged wherever the app says it by its code. The scan reads every
+// fail(...)/HttpError(...) call with a code, and the helpers that word "Invalid {name}." with one, in the server's sources.
+import { ERROR_KEYS, errorText } from '../public/lib/session.js';
+import { SUPPLIES_NAME } from '../public/lib/catalog.js';
+import { SUPPORT_LIMITED, SUPPORT_PROBLEMS } from '../public/lib/support.js';
+import { SIGNED_OUT_MESSAGE } from '../server/auth.js';
+import { TIME_TEXT } from '../public/lib/time.js';
+import { PLAN_TEXT } from '../public/lib/planner.js';
+import { DOSE_TEXT } from '../public/lib/jab-flow.js';
+import { PRICE_TEXT } from '../public/lib/decimal.js';
+import { LOGS_TEXT } from '../public/lib/logs.js';
+const serverCodes=()=>{
+  const pairs=new Map(),add=(code,text)=>{if(!pairs.has(code))pairs.set(code,new Set());pairs.get(code).add(text);};
+  for(const file of readdirSync(at('../server/'),{recursive:true}).map(String).filter(n=>n.endsWith('.js'))){
+    const source=read('../server/'+file.replaceAll('\\','/'));
+    for(const m of source.matchAll(/\b(?:fail|HttpError)\(\s*(?:\d{3}\s*,\s*)?(['"`])((?:(?!\1)[^\\]|\\.)*)\1\s*,\s*'([A-Za-z_]+)'\s*\)/g))add(m[3],m[2].replaceAll('${SUPPLIES_NAME}',SUPPLIES_NAME).replaceAll("\\'","'"));
+    for(const m of source.matchAll(/\b(?:text|positive)\(\s*[^,()]+(?:\([^()]*\))?[^,()]*,\s*'([^']+)'\s*,(?:\s*\d+\s*,)?(?:\s*(?:true|false)\s*,)?\s*'([a-z_]+)'\s*\)/g))add(m[2],`Invalid ${m[1]}.`);
+  }
+  // Codes given with a constant: the 401, the support limit and the support problems, Edit dose's time; and the sign-in
+  // limit's two sentences, which one condition chooses with their codes (checked against the source below).
+  add('signed_out',SIGNED_OUT_MESSAGE);add('support_limited',SUPPORT_LIMITED);add('edit_time','Use a time no later than now.');
+  add('login_wait_minute','Wait a minute before requesting another code.');add('login_too_many','Too many attempts. Please try again later.');
+  for(const [problem,text] of Object.entries(SUPPORT_PROBLEMS))add('support_'+problem,text);
+  return pairs;
+};
+// The shared checks' codes: their English is their module's copy (test/i18n.test.mjs holds the copies equal to the catalog).
+const CHECK_CODES=['invalid_date','time_12','time_24','clock_gap','clock_repeated','plan_fields','plan_medication','plan_rule','plan_dates','plan_time','plan_timezone','plan_dose','plan_count','plan_interval',
+  'plan_interval_missing','plan_fold','plan_weekdays','plan_weekday','plan_single_dates','plan_single_date','plan_steps','plan_window','dose_instant','dose_repeat','dose_planned_after_now','dose_repeat_start',
+  'price_currency','price_amount','price_currency_missing','height_range','height_feet_range','goal_weight_range','inches_range','feet_whole','weight_start','cycle_count','log_filter','log_date','log_batch',
+  'log_month','midnight_missing'];
+test('The server\'s refusals carry codes whose catalog English is the server\'s, and each code has one sentence',()=>{
+  const pairs=serverCodes(),copies={...TIME_TEXT,...PLAN_TEXT,...DOSE_TEXT,...PRICE_TEXT,...LOGS_TEXT,...EN};
+  assert.ok(pairs.size>100,String(pairs.size));
+  for(const [code,texts] of pairs){
+    assert.equal(texts.size,1,code+': one sentence per code');
+    if(['future_log','demo_restricted'].includes(code))continue;
+    assert.ok(Object.hasOwn(ERROR_KEYS,code),code+' is known to the app');
+    assert.equal(errorText({code,message:'Ψ'},english),[...texts][0],code);
+  }
+  // Every code the app knows is the server's or a shared check's, and a shared check's English is its copy's.
+  for(const code of Object.keys(ERROR_KEYS))assert.ok(pairs.has(code)||CHECK_CODES.includes(code)||['CONSENT_REQUIRED','COACH_ACTION_DENIED','COACH_STATE_CHANGED'].includes(code),code);
+  for(const code of CHECK_CODES){const entry=ERROR_KEYS[code],[key]=Array.isArray(entry)?entry:[entry];assert.ok(Object.hasOwn(copies,key),code);}
+  assert.ok(read('../server/own-login.js').includes(`? 'Wait a minute before requesting another code.' : 'Too many attempts. Please try again later.',
+    exceeded.length === 1 && exceeded[0][0] === 'email-minute' ? 'login_wait_minute' : 'login_too_many');`),'the sign-in limit gives each sentence its code');
+  // The shared view's denial keeps the server's sentence (server/view-context.js), which the app's own refusal shares.
+  assert.equal(errorText({code:'COACH_ACTION_DENIED',message:'Ψ'},english),'This action is not available while viewing shared data.');
+  assert.match(read('../server/view-context.js'),/new HttpError\(403,'This action is not available while viewing shared data\.'\),\{code:'COACH_ACTION_DENIED'\}/);
+  // A direct violation: a code whose English differs from the catalog's is found.
+  assert.notEqual(errorText({code:'not_found',message:'x'},english),'Not found');
 });
 test('The server, the API and MCP show no label: their words are the stored ones',()=>{
   // No module the Worker bundles reaches the catalog, not even through the app's own modules.

@@ -57,6 +57,16 @@ export function siteName(site,{t}=english) {
 }
 // A value's source as entrySource names it. A key a person called "Manual" keeps its name.
 export const sourceLabel=(source,row,{t}=english)=>source==='Manual'&&row?.source_kind!=='api_key'&&!row?.source_id?.startsWith('key:')?t('values.source.manual'):source;
+// i18n-4-2: who made a change or wrote a coach note, by the server's code (server/change-history.js: actor {code, name,
+// ref}); a name is the person's own label. An event without the code shows the server's English (attribution).
+const ACTORS={ai_connection:'logbook.history.actor.aiConnection',api_key:'logbook.history.actor.apiKey',via:'logbook.history.actor.via',
+  deleted_account:'logbook.history.actor.deletedAccount',deleted_coach:'logbook.history.actor.deletedCoach',owner:'logbook.history.actor.owner',
+  you:'logbook.history.actor.you',planning_coach:'logbook.history.actor.planningCoach',coach:'logbook.history.actor.coach',coach_ref:'logbook.history.coach'};
+export function actorName(event,{t}=english){
+  const actor=event?.actor;
+  if(actor?.code==='name')return String(actor.name??'');
+  return actor&&Object.hasOwn(ACTORS,actor.code)?t(ACTORS[actor.code],{name:String(actor.name??''),ref:String(actor.ref??'')}):event?.attribution;
+}
 
 // Markup where a shown word stands for a code. An option without a value submits its text,
 // so the stored word is its value whenever the text is anything else. The unit of a typed

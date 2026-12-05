@@ -12,21 +12,22 @@ import { activeCheckIn, CHECK_IN_ROWS, saveCheckIn } from './check-ins.js';
 import { bindEffectManagement } from './jab-controller.js';
 import { i18nOf, supplyLabel } from './i18n/labels.js';
 import { english } from './i18n/translator.js';
-export function profilePayload(fields,settings,{t}=english) {
-  const unit=settings.weight_unit??'kg',old=cmToFeetInches(settings.height_cm,2);
+// i18n-4-2: the shared checks (logs.js) say their refusals in the same translator.
+export function profilePayload(fields,settings,i18n=english) {
+  const unit=settings.weight_unit??'kg',old=cmToFeetInches(settings.height_cm,2),{t}=i18n;
   let height_cm=null;
   if(unit==='kg')height_cm=fields.height_cm.trim()===''?null:parseDecimal(fields.height_cm);
   else if(fields.height_feet.trim()!==''||fields.height_inches.trim()!=='') {
     if(fields.height_feet.trim()===''||fields.height_inches.trim()==='')throw new RangeError(t('logbook.error.feetInches'));
     const feet=Number(fields.height_feet),inches=parseDecimal(fields.height_inches,{max:11.999999999});
-    height_cm=settings.height_cm!=null&&feet===old.feet&&inches===Number(old.inches.toFixed(2))?settings.height_cm:feetInchesToCm(feet,inches);
+    height_cm=settings.height_cm!=null&&feet===old.feet&&inches===Number(old.inches.toFixed(2))?settings.height_cm:feetInchesToCm(feet,inches,i18n);
   }
   const value=fields.goal_weight.trim()===''?null:parseDecimal(fields.goal_weight);
   const goal_weight_kg=value==null?null:settings.goal_weight_kg!=null&&value===Number(kgToUnit(settings.goal_weight_kg,unit).toFixed(1))?settings.goal_weight_kg:unitToKg(value,unit);
-  const profile=validateProfile({height_cm,goal_weight_kg});
+  const profile=validateProfile({height_cm,goal_weight_kg},i18n);
   if(fields.weight_start_rule===undefined)return profile;
   const start={first_dose:null,first_weigh_in:'first_weigh_in',chosen_date:fields.weight_start_date};
-  return {...profile,weight_change_start:validateWeightStart(start[fields.weight_start_rule])};
+  return {...profile,weight_change_start:validateWeightStart(start[fields.weight_start_rule],i18n)};
 }
 export const resources={weight:'weights',effect:'side-effects',vial:'vials',checkin:'check-ins'};
 export const collections={weight:'weights',effect:'side_effects',vial:'vials',checkin:'check_ins'};
@@ -64,7 +65,7 @@ export function logPayload(kind,f,data,item,initialAt=null) {
   }
   const count=kind==='vial'&&!item&&f.how_many!==undefined?{how_many:parseDecimal(f.how_many)}:{};
   if(kind==='vial'&&f.type==='Other')return {...count,type:f.type,name:f.name,pieces:parseDecimal(f.pieces),first_used_override:f.first_used_override||null,active:item?.active??1};
-  if(kind==='vial')return {...count,...(f.price!==undefined||f.currency!==undefined?supplyPrice(f.price,f.currency):{}),type:f.type,name:f.name,medication_id:f.medication_id,...(f.type==='Pack'?{tablets_per_pack:parseDecimal(f.tablets_per_pack),mg_per_tablet:parseDecimal(f.mg_per_tablet,{min:.000001})}:{[medicationUnit(data,f.medication_id)==='IU'?'total_iu':'total_mg']:parseDecimal(f.total_iu??f.total_mg,{min:.000001}),total_ml:parseDecimal(f.total_ml,{min:.000001})}),first_used_override:f.first_used_override||null,active:item?.active??1};
+  if(kind==='vial')return {...count,...(f.price!==undefined||f.currency!==undefined?supplyPrice(f.price,f.currency,i18nOf(data)):{}),type:f.type,name:f.name,medication_id:f.medication_id,...(f.type==='Pack'?{tablets_per_pack:parseDecimal(f.tablets_per_pack),mg_per_tablet:parseDecimal(f.mg_per_tablet,{min:.000001})}:{[medicationUnit(data,f.medication_id)==='IU'?'total_iu':'total_mg']:parseDecimal(f.total_iu??f.total_mg,{min:.000001}),total_ml:parseDecimal(f.total_ml,{min:.000001})}),first_used_override:f.first_used_override||null,active:item?.active??1};
   const settings=entrySettings(item,data.settings),timezone=f.timezone??settings.timezone;
   const original=item?.date_only?null:item?.occurred_at;
   const occurred_at=kind==='weight'&&!f.time.trim()?null:entryInstant(original,{...f,timezone},settings,settings.timezone,i18nOf(data).t);

@@ -95,15 +95,16 @@ test('Whose data: same label and help in the create form, key rows and the Save 
   assert.match(form,/<fieldset class="key-people" aria-describedby="key-people-help"><legend>Whose data this key can reach<\/legend><label><input type="checkbox" name="people" value="self" checked> Your data<\/label><label><input type="checkbox" name="people" value="coach:example"> Morgan<\/label><\/fieldset><p class="fine" id="key-people-help">Your data, plus any coaching client/);
   assert.doesNotMatch(form,/<legend>People<\/legend>|Only currently allowed coaching clients|New people are never added/);
   const rows=page('owner');
-  assert.match(rows,/API key · ending 7c2a40<br>Whose data: Your data, Morgan<\/p>/);assert.match(rows,/AI connection · chatgpt\.com<br>Whose data: Your data<\/p>/);
+  // i18n-4-2 (90b): the names are joined with the language's "and".
+  assert.match(rows,/API key · ending 7c2a40<br>Whose data: Your data and Morgan<\/p>/);assert.match(rows,/AI connection · chatgpt\.com<br>Whose data: Your data<\/p>/);
   const none=settingsLayoutFixture('owner');none.api_keys.model.grants[1].people=[];
   assert.match(renderKeySettings(none.api_keys,none.settings,{now}),/Whose data: No selected people available<\/p>/);
-  assert.match(page('key-saved'),/<dt>Whose data<\/dt><dd>Your data, Morgan<\/dd>/);assert.doesNotMatch(page('key-saved'),/<dt>People<\/dt>/);
+  assert.match(page('key-saved'),/<dt>Whose data<\/dt><dd>Your data and Morgan<\/dd>/);assert.doesNotMatch(page('key-saved'),/<dt>People<\/dt>/);
   // The live create path builds the same summary from the submitted contexts.
   const fresh=settingsLayoutFixture('empty');fresh.api_keys.model.available_people=settingsLayoutFixture('owner').api_keys.model.available_people;
   const controller=keyController({state:fresh.api_keys,redraw:()=>{},api:async(_,method)=>{if(method)return {id:'new-key',key:'pfk_DEMO_NOT_A_REAL_KEY'};throw new Error('Read unavailable');}});
   await controller.create({name:'Evening Shortcut',can_read:true,can_write:false,can_delete:false,people:['self','coach:example'],expiry_date:''});
-  assert.match(renderKeySettings(fresh.api_keys,fresh.settings,{now}),/<dt>Whose data<\/dt><dd>Your data, Morgan<\/dd>/);
+  assert.match(renderKeySettings(fresh.api_keys,fresh.settings,{now}),/<dt>Whose data<\/dt><dd>Your data and Morgan<\/dd>/);
 });
 test('Row checkboxes still change rights and can pause a key',async()=>{
   const data=settingsLayoutFixture('owner'),state=data.api_keys,calls=[];

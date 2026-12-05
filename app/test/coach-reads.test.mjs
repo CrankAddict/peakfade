@@ -46,7 +46,9 @@ test('complete HTTP matrix: every implemented variant against self, watch, plann
       const response=await call(path,row.method,body,context,source),value=await response.json();
       assert.equal(response.status,expected,`${row.id} ${context}: ${JSON.stringify(value)}`);
       assert.equal(response.headers.get('Cache-Control'),'no-store');
-      if(expected>=400)assert.equal(value.code,[400,410].includes(expected)?undefined:expected===403?'COACH_ACTION_DENIED':'COACH_CONTEXT_UNAVAILABLE',row.id+' '+context);
+      // i18n-4-2: a 400 is no coach code; a write without its headers gives the refusal's own code (reload_shared).
+      if([400,410].includes(expected))assert.ok([undefined,'reload_shared'].includes(value.code),row.id+' '+context+' '+value.code);
+      else if(expected>=400)assert.equal(value.code,expected===403?'COACH_ACTION_DENIED':'COACH_CONTEXT_UNAVAILABLE',row.id+' '+context);
       else assert.equal(value.view_context.id,context);
     }
   }

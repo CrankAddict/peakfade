@@ -7,6 +7,8 @@ import { database } from './d1.mjs';
 import { createApp } from '../server/worker.js';
 import { hash,codeHash,SESSION_MS,CODE_MS,sessionCookie } from '../server/own-login.js';
 import { UNDO_MS,COOLDOWN_MS,ACCOUNT_REQUEST_MESSAGE } from '../server/account-email.js';
+// i18n-4-2: the request's answer keeps its sentence and gives its code, which Settings > Account reads.
+const REQUESTED={message:ACCOUNT_REQUEST_MESSAGE,code:'code_requested'};
 import { ACCOUNT_EMAIL_TABLES } from '../server/account-email-data.js';
 import { accountEmail,HELP_LINE,SENDERS } from '../server/email.js';
 import { formatTime } from '../public/lib/time.js';
@@ -97,7 +99,7 @@ for(const purpose of ['change','backup'])test(`${purpose}: used sign-in and back
   const h=await harness(t);h.DB.sqlite.exec("INSERT INTO users(user_id,email) VALUES('b','used@example.test'); INSERT INTO account_backup_emails VALUES('b','used-backup@example.test',0)");
   let expected;
   for(const address of [NEW,'used@example.test','used-backup@example.test']){
-    h.advance(60000);const n=h.sent.length,r=await h.request(purpose,address);assert.equal(r.status,200);assert.deepEqual(r.data,{message:ACCOUNT_REQUEST_MESSAGE});
+    h.advance(60000);const n=h.sent.length,r=await h.request(purpose,address);assert.equal(r.status,200);assert.deepEqual(r.data,REQUESTED);
     assert.equal(h.sent.length-n,address===NEW?1:0);
     const state=(await h.call('/api/account-email')).data;assert.deepEqual(Object.keys(state.pending[0]).sort(),['email','expires_at','purpose']);
     const invalid=await h.confirm(purpose,'bad');expected??=invalid.data;assert.deepEqual(invalid.data,expected);
@@ -105,7 +107,7 @@ for(const purpose of ['change','backup'])test(`${purpose}: used sign-in and back
 });
 test('occupied and free requests return without waiting for transport; provider failure has the same response',async t=>{
   const h=await harness(t);let release;h.net.mail=()=>new Promise(r=>{release=r;});
-  const result=await h.request('change',NEW,{noFlush:true});assert.equal(result.status,200);assert.deepEqual(result.data,{message:ACCOUNT_REQUEST_MESSAGE});
+  const result=await h.request('change',NEW,{noFlush:true});assert.equal(result.status,200);assert.deepEqual(result.data,REQUESTED);
   release(Response.json({data:{failed:1}}));await Promise.all(h.jobs.splice(0));
   h.advance(60000);h.net.mail=()=>{throw new Error('synthetic transport failure');};assert.deepEqual((await h.request('change',NEW)).data,result.data);
 });
@@ -166,7 +168,7 @@ async function peer(h){
 }
 for(const purpose of ['change','backup'])test(`C1: another account's ${purpose} to a reserved address has the same response and no usable code`,async t=>{
   const h=await harness(t);await h.request('change',NEW);await h.confirm();const cookie=await peer(h),sent=h.sent.length;
-  const reserved=await h.request(purpose,EMAIL,{cookie});assert.equal(reserved.status,200);assert.deepEqual(reserved.data,{message:ACCOUNT_REQUEST_MESSAGE});assert.equal(h.sent.length,sent);
+  const reserved=await h.request(purpose,EMAIL,{cookie});assert.equal(reserved.status,200);assert.deepEqual(reserved.data,REQUESTED);assert.equal(h.sent.length,sent);
   assert.equal((await h.call('/api/account-email/'+purpose,{action:'confirm',code:'000000'},{cookie})).status,400);
   h.advance(60000);const free=await h.request(purpose,'available@example.test',{cookie});assert.equal(free.status,reserved.status);assert.deepEqual(free.data,reserved.data);assert.equal(h.sent.length,sent+1);
   assert.equal(h.rows('users').find(r=>r.user_id==='b').email,'other@example.test');assert.equal(h.rows('account_backup_emails').length,0);
@@ -209,7 +211,7 @@ test('R3: the earlier emailed undo still restores after changing back, while B s
 for(const purpose of ['change','backup'])test(`R3: another account cannot claim current A or reserved B through ${purpose} after the return`,async t=>{
   const h=await harness(t);await h.request('change',NEW);await h.confirm();h.advance(60000);await h.request('change',EMAIL);await h.confirm();const cookie=await peer(h),sent=h.sent.length;
   for(const email of [EMAIL,NEW]){
-    h.advance(60000);const response=await h.request(purpose,email,{cookie});assert.equal(response.status,200);assert.deepEqual(response.data,{message:ACCOUNT_REQUEST_MESSAGE});assert.equal(h.sent.length,sent);
+    h.advance(60000);const response=await h.request(purpose,email,{cookie});assert.equal(response.status,200);assert.deepEqual(response.data,REQUESTED);assert.equal(h.sent.length,sent);
     assert.equal(h.rows('account_email_codes').find(r=>r.user_id==='b').eligible,0);
     assert.equal((await h.call('/api/account-email/'+purpose,{action:'confirm',code:'000000'},{cookie})).status,400);
   }

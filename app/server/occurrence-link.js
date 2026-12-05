@@ -19,9 +19,9 @@ const tables=[
 ];
 const snapshotSQL=`SELECT json_object(${tables.map(([table,columns,order])=>`'${table}',json((SELECT json_group_array(json_object(${columns.split(',').map(c=>`'${c}',${c}`).join(',')})) FROM (SELECT ${columns} FROM ${table} WHERE user_id=? ORDER BY ${order})))`).join(',')})`;
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
-const changed=()=>{throw new HttpError(409,'Plan changed. Reload before saving.');};
+const changed=()=>{throw new HttpError(409,'Plan changed. Reload before saving.','plan_changed_saving');};
 export async function occurrenceLink({db,uid,id,body,now}) {
-  if(Object.keys(body).some(k=>!['action','jab_id','scheduled_at'].includes(k))||typeof body.jab_id!=='string'||!body.jab_id.length||body.jab_id.length>100||typeof body.scheduled_at!=='string')throw new HttpError(400,'Choose an existing dose and planned time.');
+  if(Object.keys(body).some(k=>!['action','jab_id','scheduled_at'].includes(k))||typeof body.jab_id!=='string'||!body.jab_id.length||body.jab_id.length>100||typeof body.scheduled_at!=='string')throw new HttpError(400,'Choose an existing dose and planned time.','choose_dose_and_time');
   const args=tables.map(()=>uid),row=await stmt(db,`${snapshotSQL} AS snapshot`,...args).first();
   const raw=JSON.parse(row.snapshot),overrides=raw.occurrence_overrides;
   const plans=withLinkedHistory(raw.plans.map(p=>({...p,medication_id:p.brand_id??p.custom_id??p.substance_id,
@@ -29,9 +29,9 @@ export async function occurrenceLink({db,uid,id,body,now}) {
     dates:raw.plan_dates.filter(d=>d.plan_id===p.id).map(d=>d.local_date),
     steps:raw.plan_steps.filter(s=>s.plan_id===p.id)})),overrides);
   const key=/^([^:]{1,100}):(\d{4}-\d{2}-\d{2})$/.exec(id??''),plan=key&&plans.find(p=>p.id===key[1]);
-  if(!plan||!validDate(key[2]))throw new HttpError(404,'Occurrence not found.');
+  if(!plan||!validDate(key[2]))throw new HttpError(404,'Occurrence not found.','occurrence_not_found');
   const o=occurrence(plan,key[2],overrides),jab=raw.jabs.find(j=>j.id===body.jab_id);
-  if(!jab)throw new HttpError(404,'Dose not found.');
+  if(!jab)throw new HttpError(404,'Dose not found.','dose_not_found');
   if(!o||o.scheduled_at!==body.scheduled_at)changed();
   const existing=overrides.find(v=>v.plan_id===plan.id&&v.original_date===o.original_date);
   if(body.action==='link'){

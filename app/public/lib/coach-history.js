@@ -1,7 +1,7 @@
 import { medicationUnit } from './catalog.js';
 import { mg, keepMg, escapeHTML as e } from './chart.js';
 import { formatTime, formatClock, dateFormat } from './time.js';
-import { i18nOf, effectName, entryEffect, painLabel, phaseLabel, ratingText, routeLabel, siteName, supplyLabel } from './i18n/labels.js';
+import { i18nOf, actorName, effectName, entryEffect, painLabel, phaseLabel, ratingText, routeLabel, siteName, supplyLabel } from './i18n/labels.js';
 import { readableZone } from './entry-time.js';
 import { METRICS } from './daily-metrics.js';
 import { metricLabel, sleepText } from './metric-ui.js';
@@ -199,11 +199,11 @@ function eventFacts(event,data){
     return `<h4>${th(i?'logbook.history.after':'logbook.history.before')}</h4>${value?`<dl>${Object.entries(value).filter(([key,item])=>Object.hasOwn(FIELDS,key)&&!(sleep&&['unit','original_unit'].includes(key))&&!(key==='steps'&&Array.isArray(item)&&!item.length)).map(([key,item])=>`<dt>${e(key==='dose'?t('logbook.history.field.dose',{unit}):key==='total_mg'&&unit==='IU'?t('logbook.history.field.totalIu'):t(FIELDS[key]))}</dt><dd class="notes">${e(sleep&&['value','original_value'].includes(key)&&Number.isFinite(item)?sleepText(item,i18n):keepMg(factValue(key,item,{...settings,timezone:value.timezone??settings.timezone},data,unit,event.entity_kind)))}</dd>`).join('')}</dl>`:`<p>${th('logbook.history.notPresent')}</p>`}`;
   }).join('');
 }
-// Who made a change: a coach by the owner's own label, otherwise the server's words. Its catalog line
+// Who made a change: a coach by the owner's own label, otherwise the server's code (labels.js actorName). Its catalog line
 // has the action, so "Edited by Anna · 14 Mar 2030, 10:00" is one sentence for a translator.
 export function changeLabel(event,settings,{owner=false,i18n=i18nOf()}={}){
   const {t}=i18n,{by,via}=actionOf(event);
-  const actor=owner&&event.actor_kind==='coach'?(event.actor_label||t('logbook.history.coach',{ref:String(event.actor_ref)})):event.attribution;
+  const actor=owner&&event.actor_kind==='coach'?(event.actor_label||t('logbook.history.coach',{ref:String(event.actor_ref)})):actorName(event,i18n);
   return t(['api_key','oauth'].includes(event.actor_kind)?via:by,{actor:String(actor),time:formatTime(event.occurred_at,settings)});
 }
 export function attribution(data,kind,id){

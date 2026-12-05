@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
-import { loginError, renderLogin } from '../public/lib/login-ui.js';
+import { loginError, loginRefusal, renderLogin } from '../public/lib/login-ui.js';
 import { pageTitle } from '../public/lib/brand.js';
 import { loginReturn } from '../public/lib/login-return.js';
 
@@ -15,7 +15,8 @@ function harness({ theme = 'dark' } = {}) {
     querySelectorAll: () => controls, addEventListener(name, fn) { events[name] = fn; },
   };
   // i18n-4-1: login.js says its own refusals through login-ui.js (loginError), which the page imports as well.
-  const context = createContext({ pageTitle, renderLogin, loginError, loginReturn, Response, TypeError, Error, location: { href:'https://app.peakfade.com/login',replace: path => navigations.push(path), reload() {} },
+  // i18n-4-2: and the server's refusals by their codes (loginRefusal).
+  const context = createContext({ pageTitle, renderLogin, loginError, loginRefusal, loginReturn, Response, TypeError, Error, location: { href:'https://app.peakfade.com/login',replace: path => navigations.push(path), reload() {} },
     window: { addEventListener() {}, turnstile: { render(selector, options) { widgets.push(options); return 'widget'; }, remove() {}, reset: id => resets.push(id) } },
     document: { querySelector: () => root, documentElement: { dataset: theme === null ? {} : { theme } }, createElement: () => ({}), head: { append(element) { script = element; } } },
     FormData: class { get() { return value; } }, fetch: async (...args) => { calls.push(args); return reply(...args); },

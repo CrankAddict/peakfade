@@ -285,7 +285,8 @@ test('round 2 empty-permission error is inline, preserves the draft and sends no
   assert.equal(state.mode,'create');assert.equal(state.createError,'Choose at least one permission.');
   const html=renderKeySettings(state,{timezone:'Europe/Copenhagen',time_format:'24'},{now:NOW});
   assert.match(html,/<form data-key-form>[\s\S]*Choose at least one permission\.[\s\S]*<\/form>/);assert.match(html,/value="Keep this name"/);assert.match(html,/value="2026-12-01"/);assert.doesNotMatch(html,/name="can_(?:read|write|delete)" checked/);
-  const rejected=keyController({state,redraw:()=>{},api:async()=>{throw Object.assign(new Error('Choose at least one permission.'),{status:400});}});
+  // i18n-4-2: the server's refusal carries its code, which the form reads (no longer its words).
+  const rejected=keyController({state,redraw:()=>{},api:async()=>{throw Object.assign(new Error('Choose at least one permission.'),{status:400,code:'no_permission'});}});
   await rejected.create({...state.draft,can_write:true});assert.equal(state.mode,'create');assert.equal(state.createError,'Choose at least one permission.');assert.equal(state.error,'');
 });
 test('round 2 timestamps name the zone once, omit current year and use plain limit wording',()=>{
@@ -318,7 +319,7 @@ test('round 2 show-once summary survives readback failure and clears with the se
     const data=apiKeysFixture('empty'),state=data.api_keys,calls=[],values={name:'Morning Shortcut',can_read:false,can_write:true,can_delete:false,people:['self','coach:example'],expiry_date:'2026-12-01'};
     const controller=keyController({state,redraw:()=>{},api:async(_,method)=>{calls.push(method);if(method)return {id:'new-key',key:'pfk_DEMO_NOT_A_REAL_KEY'};if(failRead)throw new Error('Read unavailable');return state.model;}});
     await controller.create(values);const html=renderKeySettings(state,data.settings,{now:API_KEYS_NOW});
-    assert.match(html,/<dt>Name<\/dt><dd>Morning Shortcut<\/dd>/);assert.match(html,/<dt>Permissions<\/dt><dd>Write<\/dd>/);assert.match(html,/<dt>Whose data<\/dt><dd>Your data, Morgan<\/dd>/);assert.match(html,/<dt>Expiry<\/dt><dd>1 Dec 2026, end of day<\/dd>/);
+    assert.match(html,/<dt>Name<\/dt><dd>Morning Shortcut<\/dd>/);assert.match(html,/<dt>Permissions<\/dt><dd>Write<\/dd>/);assert.match(html,/<dt>Whose data<\/dt><dd>Your data and Morgan<\/dd>/);assert.match(html,/<dt>Expiry<\/dt><dd>1 Dec 2026, end of day<\/dd>/);
     assert.equal(calls.filter(Boolean).length,1);await controller.action('done');assert.equal(state.once,null);assert.equal(state.onceDetails,null);
   }
 });

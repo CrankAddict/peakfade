@@ -1,4 +1,4 @@
-import { loginError, renderLogin, renderLoginRecovery } from './lib/login-ui.js';
+import { loginError, loginRefusal, renderLogin, renderLoginRecovery } from './lib/login-ui.js';
 import { pageTitle } from './lib/brand.js';
 import { loginReturn } from './lib/login-return.js';
 
@@ -69,7 +69,7 @@ root.addEventListener('submit', async event => {
     if (response.redirected || response.type === 'opaqueredirect' || !response.headers.get('Content-Type')?.startsWith('application/json'))
       throw new Error(loginError('reload'));
     const result = await response.json();
-    if (!response.ok) throw new Error(result.error || loginError('retry'));
+    if (!response.ok) throw new Error(loginRefusal(result));
     if (step === 'email') show(result.reviewer === true ? 'reviewer' : 'code');
     else if(result.recovery){
       if(!/^[a-f0-9]{64}$/.test(result.recovery.token)||typeof result.recovery.changed_at!=='string')throw new Error(loginError('reload'));

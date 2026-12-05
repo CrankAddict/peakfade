@@ -4,8 +4,9 @@ import { garminConsentFieldset,garminLeaves } from './garmin-ui.js';
 // i18n-3-9: the AI connection approval page (settings.approval.*) and the texts it shares with Settings > Keys and
 // AI connections (settings.keys.*). The Worker draws this page and reaches no catalog, so its words come from the
 // model's translator (i18n) and without one from this English copy, which test/i18n.test.mjs holds equal to the
-// catalog. As they are: the error page's message and the people's labels (the server's words, round 4 part 2), the
-// brand and the document's language mark.
+// catalog. As they are: the brand and the document's language mark.
+// i18n-4-2: the error page's message by its code (the model's error_code; error keeps the server's English for any
+// other), and the person's own data by its context (self), not by the server's label. Coaching clients' names are data.
 // i18n-4-1: the Garmin data-sharing consent (garminConsentFieldset, garminLeaves; 79a) follows the same translator,
 // with garmin-ui.js's English copy without one; it names an app on this device by its label.
 export const APPROVAL_TEXT=Object.freeze({
@@ -14,6 +15,8 @@ export const APPROVAL_TEXT=Object.freeze({
   'settings.approval.delete':'Remove individual items.',
   'settings.approval.deny':'Deny',
   'settings.approval.documentTitle':'AI connection · Peakfade',
+  'settings.approval.error.consent':'Open Peakfade and agree to the current terms and health data consent before connecting an AI service. No access was granted.',
+  'settings.approval.error.unavailable':'The request is invalid, expired or unavailable. No access was granted.',
   'settings.approval.expiry':'Connection expiry (optional)',
   'settings.approval.expiryHelp':'Works through the chosen day, until the next midnight in {zone}. Leave blank for no chosen connection expiry. You will reconnect after at most 365 days; unused refresh access ends after 90 days.',
   'settings.approval.failedNext':'Return to the app you came from and start connecting again.',
@@ -43,7 +46,9 @@ export const APPROVAL_TEXT=Object.freeze({
   'settings.keys.right.write':'Write',
   'settings.keys.unverified':'Unverified',
   'settings.keys.whoseDataLeaves':'Only the data chosen under Whose data is included: yours, and that of coaching clients who have allowed API/AI access for you as their coach. Their existing sharing permissions still apply.',
+  'settings.keys.yourData':'Your data',
 });
+const ERROR_KEYS=Object.freeze({oauth_consent_required:'settings.approval.error.consent',oauth_request_unavailable:'settings.approval.error.unavailable'});
 // t and th as the translator writes them: th keeps the text's apostrophes and escapes the values.
 const fill=(text,values,value)=>text.replace(/\{([a-z][A-Za-z]*)\}/g,(all,name)=>Object.hasOwn(values,name)?value(values[name]):all);
 const textHTML=text=>text.replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
@@ -64,15 +69,15 @@ export const appSentences=html=>html.replaceAll('. '+DEVICE_APP,'. '+appTitle(DE
 export const unverifiedTag=i18n=>` <span class="pill">${words(i18n).th('settings.keys.unverified')}</span>`;
 export const UNVERIFIED_TAG=unverifiedTag();
 const CHOICES=[['read','settings.keys.right.read','settings.approval.read'],['write','settings.keys.right.write','settings.approval.write'],['delete','settings.keys.right.delete','settings.approval.delete']];
-export function renderConsent({client_label,client_host,redirect_host,unverified=false,device=false,scopes=[],people=[{context:'self',label:'Your data'}],selected=['self'],request_id='',csrf='',timezone='UTC',email='',error=null,now=Date.now(),garmin=false,i18n}={}){
+export function renderConsent({client_label,client_host,redirect_host,unverified=false,device=false,scopes=[],people=[{context:'self',label:'Your data'}],selected=['self'],request_id='',csrf='',timezone='UTC',email='',error=null,error_code=null,now=Date.now(),garmin=false,i18n}={}){
   const {th}=words(i18n);
-  if(error)return `<main class="oauth-consent"><p class="brand">Peakfade</p><h1>${th('settings.approval.failedTitle')}</h1><p role="alert">${e(error)}</p><p>${th('settings.approval.failedNext')}</p><a href="/">${th('settings.approval.back')}</a></main>`;
+  if(error)return `<main class="oauth-consent"><p class="brand">Peakfade</p><h1>${th('settings.approval.failedTitle')}</h1><p role="alert">${Object.hasOwn(ERROR_KEYS,error_code??'')?th(ERROR_KEYS[error_code]):e(error)}</p><p>${th('settings.approval.failedNext')}</p><a href="/">${th('settings.approval.back')}</a></main>`;
   // An unverified app is named only by where it returns: its full web address, or this device.
   const name=unverified?(device?DEVICE_APP:redirect_host):client_label,returnTo=th('settings.approval.returnTo',{},{address:redirect_host});
   const client=unverified?`<h2>${e(appTitle(name,i18n))}${unverifiedTag(i18n)}</h2><p>${returnTo}</p></section><p class="notice"><strong>${th('settings.approval.notVerified')}</strong> ${th('settings.approval.onlyYou')}</p>`:`<h2>${e(client_label)}</h2><p>${th('settings.approval.service',{},{host:client_host})}<br>${returnTo}</p></section>`;
   return `<main class="oauth-consent"><p class="brand">Peakfade</p><h1>${th('settings.approval.title')}</h1><p>${th('settings.approval.review')}</p><section class="oauth-client">${client}
   <form method="post" action="/connect/authorize"><input type="hidden" name="request_id" value="${e(request_id)}"><input type="hidden" name="csrf" value="${e(csrf)}">
-  <fieldset><legend>${th('settings.approval.whoseData')}</legend>${people.map(p=>`<label class="oauth-check"><input type="checkbox" name="people" value="${e(p.context)}"${selected.includes(p.context)?' checked':''}> <span>${e(p.label)}</span></label>`).join('')}</fieldset><p class="fine">${th('settings.approval.peopleHelp')}</p>
+  <fieldset><legend>${th('settings.approval.whoseData')}</legend>${people.map(p=>`<label class="oauth-check"><input type="checkbox" name="people" value="${e(p.context)}"${selected.includes(p.context)?' checked':''}> <span>${p.context==='self'?th('settings.keys.yourData'):e(p.label)}</span></label>`).join('')}</fieldset><p class="fine">${th('settings.approval.peopleHelp')}</p>
   <fieldset><legend>${th('settings.approval.permissions')}</legend>${CHOICES.map(([bit,right,detail])=>`<label class="oauth-check"><input type="checkbox" name="can_${bit}" value="1"${bit==='read'&&scopes.includes('peakfade:read')?' checked':''}${scopes.includes('peakfade:'+bit)?'':' disabled'}><span><strong>${th(right)}</strong> ${th(detail)}${scopes.includes('peakfade:'+bit)?'':` ${th('settings.approval.notRequested')}`}</span></label>`).join('')}</fieldset>
   ${garmin?appSentences(garminConsentFieldset(appName(name,i18n),i18n)):''}<p class="fine">${th('settings.approval.readOnly')}</p>
   <section class="notice"><h2>${th('settings.keys.leaves')}</h2><p>${th('settings.keys.dataLeaves')}</p>${people.some(p=>p.context!=='self')?`<p>${th('settings.keys.whoseDataLeaves')}</p>`:''}${garmin?garminLeaves(i18n):''}<p>${th('settings.approval.unticked')}</p></section>

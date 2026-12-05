@@ -6,11 +6,11 @@ const stmt=(db,sql,...values)=>db.prepare(sql).bind(...values);
 export async function supplyUseStatements(db,uid,jabId,ids,editing=false) {
   if(ids===undefined)return [];
   if(!Array.isArray(ids)||ids.some(id=>typeof id!=='string'||!id||id.length>100)||new Set(ids).size!==ids.length)
-    throw new HttpError(400,'Choose each Other supply at most once.');
+    throw new HttpError(400,'Choose each Other supply at most once.','other_supply_once');
   const supplies=(await stmt(db,"SELECT id,active FROM vials WHERE user_id=? AND type='Other'",uid).all()).results;
   const existing=editing?(await stmt(db,'SELECT supply_id FROM jab_supply_uses WHERE user_id=? AND jab_id=?',uid,jabId).all()).results.map(row=>row.supply_id):[];
   if(ids.some(id=>!supplies.some(s=>s.id===id&&(s.active||existing.includes(id)))))
-    throw new HttpError(400,'Choose an active Other supply, or keep one already used by this dose.');
+    throw new HttpError(400,'Choose an active Other supply, or keep one already used by this dose.','other_supply_active');
   // Delete only unchecked links: retained empty links never need reinserting.
   // Triggers repeat active/type checks inside the same transaction as the jab.
   return [
@@ -28,7 +28,7 @@ export async function saveWithSupplyUses(db,statements) {
   try{return await db.batch(statements);}
   catch(error){
     if(/integer overflow|Choose an active Other supply/i.test(error.message))
-      throw new HttpError(409,'Other supplies changed. Reload before saving.');
+      throw new HttpError(409,'Other supplies changed. Reload before saving.','other_supplies_changed');
     throw error;
   }
 }

@@ -17,23 +17,33 @@ export const tooFarAhead=(at,now)=>at>logLimit(now);
 export const EDIT_TIME_ERROR="Use a time no later than now.";
 export const editLimit=(saved,now)=>Number.isFinite(saved)?Math.max(saved,now):now;
 export const tooLateForEdit=(at,saved,now)=>at>editLimit(saved,now);
-export function jabTiming(jab,repeatDays,settings,now,{plan=false}={}) {
+// i18n-4-2: jabTiming's refusals by key and code, in the translator passed as option i18n (its t). The server passes
+// none and says this English copy, which test/i18n.test.mjs holds equal to the catalog. FUTURE_LOG_ERROR and
+// EDIT_TIME_ERROR stay the server's English: the app shows both by their codes (jab-controller.js).
+export const DOSE_TEXT=Object.freeze({
+  'errors.dose.instant':'Enter a valid date and time.',
+  'errors.dose.plannedAfterNow':'A planned dose needs a time after now.',
+  'errors.dose.repeat':'Repeat must be 1 to 90 days.',
+  'errors.dose.repeatStart':'The repeat start date is outside 1900 to 2199.',
+});
+const doseRefusal=(i18n,key,code)=>Object.assign(new RangeError(i18n?i18n.t(key):DOSE_TEXT[key]),{code});
+export function jabTiming(jab,repeatDays,settings,now,{plan=false,i18n}={}) {
   const raw=jab.occurred_at,at=Date.parse(raw);
-  if(typeof raw!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(raw)||!Number.isFinite(at)||!validDate(raw.slice(0,10))||new Date(at).toISOString().slice(0,19)!==raw.slice(0,19))throw new RangeError('Enter a valid date and time.');
+  if(typeof raw!=='string'||!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(raw)||!Number.isFinite(at)||!validDate(raw.slice(0,10))||new Date(at).toISOString().slice(0,19)!==raw.slice(0,19))throw doseRefusal(i18n,'errors.dose.instant','dose_instant');
   const repeat=repeatDays==null||repeatDays===''?null:repeatDays;
-  if(repeat!==null&&(!Number.isInteger(repeat)||repeat<1||repeat>90))throw new RangeError('Repeat must be 1 to 90 days.');
-  if(plan&&at<=now)throw new RangeError('A planned dose needs a time after now.');
+  if(repeat!==null&&(!Number.isInteger(repeat)||repeat<1||repeat>90))throw doseRefusal(i18n,'errors.dose.repeat','dose_repeat');
+  if(plan&&at<=now)throw doseRefusal(i18n,'errors.dose.plannedAfterNow','dose_planned_after_now');
   if(!plan&&tooFarAhead(at,now))throw Object.assign(new RangeError(FUTURE_LOG_ERROR),{code:'future_log'});
   const planned=plan===true,input=localInput(at,{...settings,time_format:'24'});
   const startDate=planned?input.date:repeat?addDays(input.date,repeat):null;
-  if(startDate&&!validDate(startDate))throw new RangeError('The repeat start date is outside 1900 to 2199.');
+  if(startDate&&!validDate(startDate))throw doseRefusal(i18n,'errors.dose.repeatStart','dose_repeat_start');
   const fold=wallInstant(input.date,input.time,settings.timezone,'earlier')===Math.floor(at/60000)*60000?'earlier':'later';
   return {planned,at,repeat,startDate,localTime:input.time,fold};
 }
 export function jabFlow(jab,repeatDays,settings,now,options={}) {
   const timing=jabTiming(jab,repeatDays,settings,now,options),{planned,repeat,startDate,localTime,fold}=timing;
   const plan=planned||repeat?validatePlan({medication_id:jab.medication_id,rule:repeat?'interval':'single',interval_days:repeat,
-    start_date:startDate,dates:repeat?[]:[startDate],dose:jab.dose,local_time:localTime,timezone:settings.timezone,fold}):null;
+    start_date:startDate,dates:repeat?[]:[startDate],dose:jab.dose,local_time:localTime,timezone:settings.timezone,fold},options.i18n):null;
   return {...timing,plan};
 }
 // 391a item 3: Log dose with Repeat replaces a plan with the carry rule of Edit

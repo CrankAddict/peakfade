@@ -1,6 +1,6 @@
 import { keepMg, escapeHTML as e } from './chart.js';
 import { dateFormat } from './time.js';
-import { i18nOf } from './i18n/labels.js';
+import { i18nOf, actorName } from './i18n/labels.js';
 
 export function itemNote(data,kind,id){
   return (data.coach_notes??[]).find(n=>kind==='plan'?n.plan_id===id&&!n.original_date:`${n.plan_id}:${n.original_date}`===id);
@@ -14,14 +14,15 @@ const NOTE_KEYS={plan:{line:'overview.note.plan',remove:'overview.note.removePla
   occurrence:{line:'overview.note.dose',remove:'overview.note.removeDose',edit:'overview.note.editDose',add:'overview.note.addDose'}};
 export function renderCoachNote(data,kind,id,{controls=true,editable=true,add=true}={}){
   if(!id)return '';
-  const {th}=i18nOf(data),keys=NOTE_KEYS[kind==='plan'?'plan':'occurrence'];
+  const i18n=i18nOf(data),{th}=i18n,keys=NOTE_KEYS[kind==='plan'?'plan':'occurrence'];
   const note=itemNote(data,kind,id),planning=data.view_context?.role==='planning';
   const plan=data.plans?.find(p=>p.id===(kind==='plan'?id:id.split(':')[0]));
   const active=editable&&plan?.active&&!plan.valid_until_at;
   const button=(action,label)=>`<button type="button" class="text-action" data-note-action="${action}" data-note-kind="${kind}" data-note-id="${e(id)}" aria-label="${th(action==='remove'?keys.remove:note?keys.edit:keys.add)}">${label}</button>`;
   const date=note?dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:data.settings.timezone},data.settings.locale).format(new Date(note.occurred_at)):'';
   const actions=controls?[planning&&active&&(note||add)?button('edit',th(note?'common.edit':keys.add)):'',note&&(!data.view_context||planning)?button('remove',th('overview.note.remove')):''].filter(Boolean).join(' '):'';
-  if(note)return `<p class="notes fine">${th(keys.line,{},{name:note.attribution,date,text:keepMg(note.text)})}${actions?' '+actions:''}</p>`;
+  // i18n-4-2: who wrote the note, by the server's code (labels.js actorName).
+  if(note)return `<p class="notes fine">${th(keys.line,{},{name:actorName(note,i18n),date,text:keepMg(note.text)})}${actions?' '+actions:''}</p>`;
   return actions?`<div class="button-row">${actions}</div>`:'';
 }
 export function renderDoseNotes(data,o,{showPlan=true,...options}={}){

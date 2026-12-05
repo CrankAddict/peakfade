@@ -20,21 +20,31 @@ export function localInput(at, settings) {
   const p = localParts(at, settings.timezone), h = Number(p.hour);
   return { date: `${p.year}-${p.month}-${p.day}`, time: settings.time_format === '12' ? `${h % 12 || 12}:${p.minute} ${h < 12 ? 'AM' : 'PM'}` : `${p.hour}:${p.minute}` };
 }
-export function parseLocal(date, time, settings, fold = 'reject') {
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('Enter a valid date.');
+// i18n-4-2: parseLocal's refusals by key and code, in the translator passed as i18n (its t). The server and the
+// website pass none and say this English copy, which test/i18n.test.mjs holds equal to the catalog.
+export const TIME_TEXT = Object.freeze({
+  'errors.check.clockGap': 'This local time does not exist because the clocks change. Choose another time.',
+  'errors.check.clockRepeated': 'This time occurs twice. Choose first or second occurrence below.',
+  'errors.check.date': 'Enter a valid date.',
+  'errors.check.time12': 'Use a time like 8:30 AM.',
+  'errors.check.time24': 'Use a 24-hour time like 08:30.',
+});
+const refusal = (i18n, key, code) => Object.assign(new Error(i18n ? i18n.t(key) : TIME_TEXT[key]), { code });
+export function parseLocal(date, time, settings, fold = 'reject', i18n) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) throw refusal(i18n, 'errors.check.date', 'invalid_date');
   let hours, minutes;
   if (settings.time_format === '12') {
     const m = /^(0?[1-9]|1[012]):([0-5]\d)\s*(AM|PM)$/i.exec(time.trim());
-    if (!m) throw new Error('Use a time like 8:30 AM.');
+    if (!m) throw refusal(i18n, 'errors.check.time12', 'time_12');
     hours = +m[1] % 12 + (m[3].toUpperCase() === 'PM' ? 12 : 0); minutes = +m[2];
   } else {
     const m = /^([01]\d|2[0-3]):([0-5]\d)$/.exec(time.trim());
-    if (!m) throw new Error('Use a 24-hour time like 08:30.');
+    if (!m) throw refusal(i18n, 'errors.check.time24', 'time_24');
     hours = +m[1]; minutes = +m[2];
   }
   const target = `${date}T${String(hours).padStart(2, '0')}:${String(minutes).padStart(2, '0')}:00`;
   const naive = Date.parse(target + 'Z');
-  if (!Number.isFinite(naive) || new Date(naive).toISOString().slice(0, 19) !== target) throw new Error('Enter a valid date.');
+  if (!Number.isFinite(naive) || new Date(naive).toISOString().slice(0, 19) !== target) throw refusal(i18n, 'errors.check.date', 'invalid_date');
   const offsets = new Set();
   for (let h = -36; h <= 36; h += 6) {
     const at = naive + h * 3600000, p = localParts(at, settings.timezone);
@@ -45,8 +55,8 @@ export function parseLocal(date, time, settings, fold = 'reject') {
     return `${p.year}-${p.month}-${p.day}T${p.hour}:${p.minute}:${p.second}` === target;
   }).sort((a, b) => a - b);
   // Code that acts on one of these reads its code, never its text.
-  if (!matches.length) throw Object.assign(new Error('This local time does not exist because the clocks change. Choose another time.'), { code: 'clock_gap' });
-  if (matches.length > 1 && fold === 'reject') throw Object.assign(new Error('This time occurs twice. Choose first or second occurrence below.'), { code: 'clock_repeated' });
+  if (!matches.length) throw refusal(i18n, 'errors.check.clockGap', 'clock_gap');
+  if (matches.length > 1 && fold === 'reject') throw refusal(i18n, 'errors.check.clockRepeated', 'clock_repeated');
   return new Date(fold === 'later' ? matches.at(-1) : matches[0]).toISOString();
 }
 export function duration(ms) {
@@ -75,12 +85,12 @@ export function formatCurveTime(at, settings, now, around = (day, clock) => `${d
   // `around` words the pair; the app passes its catalog's (the website copies this module: English by default).
   return around(formatDay(rounded, settings, now, true), formatClock(rounded, settings));
 }
-export function editedInstant(original, date, time, settings, fold = 'reject') {
+export function editedInstant(original, date, time, settings, fold = 'reject', i18n) {
   // A notes/dose-only edit must not round seconds or change which repeated
   // local hour the original UTC instant referred to.
   if (original && fold === 'reject') {
     const previous = localInput(Date.parse(original), settings);
     if (date === previous.date && time === previous.time) return original;
   }
-  return parseLocal(date, time, settings, fold);
+  return parseLocal(date, time, settings, fold, i18n);
 }

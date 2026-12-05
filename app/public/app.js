@@ -157,11 +157,11 @@ async function showConsent() {
   try{
     const state=await session.api('consent');actorOwn=state.auth_mode==='own';
     root.innerHTML=renderConsent({...state,i18n:i18nOf(data)});
-    bindConsent(root,{versions:state.consent_versions,api:(...args)=>session.api(...args),accepted:()=>location.reload(),
+    bindConsent(root,{versions:state.consent_versions,api:(...args)=>session.api(...args),accepted:()=>location.reload(),errorText:error=>sessionUI.errorText(error,i18nOf(data)),
       signOut:async event=>{
         const button=event.currentTarget;if(button.disabled)return;button.disabled=true;
         try{if(actorOwn)await session.api('auth/sign-out','POST',{});finishDeletion('sign-out');}
-        catch(error){root.querySelector('[data-consent-error]').textContent=error.message;button.disabled=false;}
+        catch(error){root.querySelector('[data-consent-error]').textContent=sessionUI.errorText(error,i18nOf(data));button.disabled=false;}
       },deleteAccount:()=>{
         dialogRoot.innerHTML=logsUI.renderDeleteDialog('account',{i18n:i18nOf(data)});
         const dialog=dialogRoot.querySelector('dialog');dialog.dataset.consentDialog='';
@@ -172,7 +172,7 @@ async function showConsent() {
       }});
   }catch(error){
     const {th}=i18nOf(data);
-    root.innerHTML=`<main class="login-page" data-consent-screen><p role="alert">${escapeHTML(error.message)}</p><a href="/">${th('shell.session.reload')}</a> · <a href="mailto:support@peakfade.com">${th('shell.footer.support')}</a></main>`;
+    root.innerHTML=`<main class="login-page" data-consent-screen><p role="alert">${escapeHTML(sessionUI.errorText(error,i18nOf(data)))}</p><a href="/">${th('shell.session.reload')}</a> · <a href="mailto:support@peakfade.com">${th('shell.footer.support')}</a></main>`;
   }
 }
 const session = sessionUI.createApiClient({ fetch: (...args) => fetch(...args), now:()=>Date.now(), i18n:i18nOf(), onState: status => {
@@ -555,15 +555,15 @@ function startOwnReads(next,run) {
   };
   // A placeholder keeps what this view already loaded (a reload after a save)
   // and otherwise shows the section's loading state.
-  if(next.api_enabled===true)add(async()=>{try{return {api_keys:keyUIState(await api('access-grants'))};}catch(error){return {api_keys:keyUIState({error:error.message})};}},
+  if(next.api_enabled===true)add(async()=>{try{return {api_keys:keyUIState(await api('access-grants'))};}catch(error){return {api_keys:keyUIState({error:sessionUI.errorText(error,i18nOf(data))})};}},
     ()=>({api_keys:keyUIState(data?.api_keys&&!loadingState(data.api_keys.model)?data.api_keys.model:{loading:true})}),location.hash==='#settings/connect');
-  add(async()=>{const coaching=coachUI.newCoachState();try{await coachUI.refreshCoaches(coaching,api);}catch(error){coaching.error=error.message;}return {coaching};},
+  add(async()=>{const coaching=coachUI.newCoachState();try{await coachUI.refreshCoaches(coaching,api);}catch(error){coaching.error=sessionUI.errorText(error,i18nOf(data));}return {coaching};},
     ()=>({coaching:data?.coaching&&!loadingState(data.coaching)?data.coaching:{...coachUI.newCoachState(),loading:true}}),
     // Setup, the coach landing on an empty account and Invitations depend on it.
     setupUI.needsSetup(next.settings)||!viewMode.hasOwnData(next)||page==='invitations');
-  add(async()=>{try{const reminders=await api('reminders');return {reminders,reminder_device:await remindersUI.readPushDevice(reminders,globalThis,i18nOf(data))};}catch(error){return {reminders:{error:error.message},reminder_device:undefined};}},
+  add(async()=>{try{const reminders=await api('reminders');return {reminders,reminder_device:await remindersUI.readPushDevice(reminders,globalThis,i18nOf(data))};}catch(error){return {reminders:{error:sessionUI.errorText(error,i18nOf(data))},reminder_device:undefined};}},
     ()=>data?.reminders&&!loadingState(data.reminders)?{reminders:data.reminders,reminder_device:data.reminder_device}:{reminders:{loading:true},reminder_device:undefined});
-  if(next.auth_mode==='own')add(async()=>{try{return {account_email_state:await api('account-email')};}catch(error){return {account_email_state:{error:error.message}};}},
+  if(next.auth_mode==='own')add(async()=>{try{return {account_email_state:await api('account-email')};}catch(error){return {account_email_state:{error:sessionUI.errorText(error,i18nOf(data))}};}},
     ()=>({account_email_state:data?.account_email_state&&!loadingState(data.account_email_state)?data.account_email_state:{loading:true}}),location.hash==='#settings/account');
   add(async()=>{try{return {change_history:await api(coachHistory.HISTORY_FIRST_PAGE)};}catch{return {change_history:{error:true}};}},
     ()=>({change_history:data?.change_history&&!loadingState(data.change_history)?data.change_history:{loading:true}}));
@@ -646,7 +646,7 @@ async function flushWakeRefresh(){
   clearWakeRefresh();wakeReading=true;lastWakeRead=Date.now();
   try{await load({automatic:true});}
   catch(error){
-    if(!error.stale&&!data&&session.status==='ready'&&!deletionComplete)root.innerHTML=shell(sessionUI.renderLoadError(error.message,i18nOf(data)),'home',{i18n:i18nOf(data)});
+    if(!error.stale&&!data&&session.status==='ready'&&!deletionComplete)root.innerHTML=shell(sessionUI.renderLoadError(sessionUI.errorText(error,i18nOf(data)),i18nOf(data)),'home',{i18n:i18nOf(data)});
   }finally{
     wakeReading=false;
     if(refreshWanted)void flushWakeRefresh();
@@ -751,7 +751,7 @@ async function signOut(button) {
   const generation=dataGeneration;
   button.disabled=true;
   try{await api('auth/sign-out','POST',{});if(generation===dataGeneration)finishDeletion('sign-out');}
-  catch(error){if(generation===dataGeneration&&!error.stale){message(error.message);button.disabled=session.status!=='ready';}}
+  catch(error){if(generation===dataGeneration&&!error.stale){message(sessionUI.errorText(error,i18nOf(data)));button.disabled=session.status!=='ready';}}
 }
 function openDeleteData(kind) {
   if(viewer.followed||!viewer.interactive)return;
@@ -841,9 +841,10 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
         else await api('add-jab','POST',next.body);}
       else{
         // 438a: logging a planned dose follows Log dose's rule; Edit dose keeps its own.
-        if(occurrence&&jabController.tooFarAhead(Date.parse(occurred_at),Date.now()))throw new RangeError(jabController.FUTURE_LOG_ERROR);
+        // i18n-4-2 (3b): both refusals carry their codes, which the time field reads (jab-controller.js timeErrorCode).
+        if(occurrence&&jabController.tooFarAhead(Date.parse(occurred_at),Date.now()))throw Object.assign(new RangeError(jabController.FUTURE_LOG_ERROR),{code:'future_log'});
         // 451a: Edit dose saves a logged dose up to the later of now and its saved time.
-        if(original&&!occurrence&&jabController.tooLateForEdit(Date.parse(occurred_at),Date.parse(original.occurred_at),Date.now()))throw new RangeError(jabController.EDIT_TIME_ERROR);
+        if(original&&!occurrence&&jabController.tooLateForEdit(Date.parse(occurred_at),Date.parse(original.occurred_at),Date.now()))throw Object.assign(new RangeError(jabController.EDIT_TIME_ERROR),{code:'edit_time'});
         await (due?dueApi:api)(occurrence?`occurrences/${occurrence.id}`:`jabs/${id}`,id?'PUT':'POST',occurrence?{jab:payload}:payload);
       }
       if(!current())return;dialog.close();await load();if(current())message(i18nOf(data).t('logbook.message.doseSaved'));
@@ -851,7 +852,7 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
       // 438a: a time more than an hour ahead (here or from the server) is shown on the time field;
       // 451a: so is a time Edit dose refuses, in its own words.
       const timeError=jabController.isTimeError(error);
-      form.querySelector('#jab-error').textContent=timeError?'':error.message;if(timeError)jabController.showTimeError(form,error,data.i18n);
+      form.querySelector('#jab-error').textContent=timeError?'':sessionUI.errorText(error,i18nOf(data));if(timeError)jabController.showTimeError(form,error,data.i18n);
       button.disabled=false;}}
   });
 }
@@ -877,7 +878,7 @@ function previewPlan(time=null) {
     });
     if(graph&&time!==null)graph.dataset.time=String(time);
   }
-  catch(error){host.textContent=error.message;if(next)next.innerHTML=plannerUI.nextDosesPending(i18nOf(data));}
+  catch(error){host.textContent=sessionUI.errorText(error,i18nOf(data));if(next)next.innerHTML=plannerUI.nextDosesPending(i18nOf(data));}
 }
 function paintAverage(){
   const draft=document.querySelector('[data-draft-graph]');
@@ -906,7 +907,7 @@ async function toggleLevelAverage(){
     lastAverage=saved.level_average;
   }catch(error){
     lastAverage=previous;
-    if(!error.stale)message(error.message);
+    if(!error.stale)message(sessionUI.errorText(error,i18nOf(data)));
   }finally{
     averageRevision++;averageSave=null;
     if(data){data.settings.level_average=lastAverage;if(viewer.interactive)paintAverage();}
@@ -925,7 +926,7 @@ function moveOccurrence(o) {
     event.preventDefault();const form=event.currentTarget,button=form.querySelector('[type="submit"]');if(button.disabled||session.status!=='ready')return;button.disabled=true;
     try{const f=Object.fromEntries(new FormData(form));entryTime.clockInstant(f.date,f.time,o.timezone,f.fold,words.t);
       await api(`occurrences/${o.id}`,'PUT',{action:'move',date:f.date,time:f.time,fold:f.fold==='later'?'later':'earlier',...(viewer.followed?{coach_note:f.coach_note}:{})});if(!current())return;dialog.close();await load();}
-    catch(error){if(current()&&!error.stale){form.querySelector('[role="alert"]').textContent=error.message;button.disabled=false;}}
+    catch(error){if(current()&&!error.stale){form.querySelector('[role="alert"]').textContent=sessionUI.errorText(error,i18nOf(data));button.disabled=false;}}
   });
 }
 function monthToday(){return planner.localDate(Date.now(),data.settings.timezone).slice(0,7);}
@@ -1004,7 +1005,7 @@ async function pageClick(event){
       if(!current())return;
       const url=URL.createObjectURL(result.blob),link=document.createElement('a');link.href=url;link.download=result.filename;
       document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(url),1000);
-    }catch(error){if(current()&&!error.stale)message(error.message);}return;
+    }catch(error){if(current()&&!error.stale)message(sessionUI.errorText(error,i18nOf(data)));}return;
   }
   const choice=event.target.closest('[data-view-select], [data-view-self], [data-view-retry]');
   if(choice&&(choice.dataset.viewSelect!==undefined||choice.hasAttribute?.('data-view-self')||choice.hasAttribute?.('data-view-retry'))){event.preventDefault();
@@ -1142,7 +1143,7 @@ async function pageClick(event){
       else {const next=Math.min(3650*DAY,Math.max(DAY,span*(action==='zoom-in'?.65:1.5)));range={start:center-next/2,end:center+next/2};}
       label='';crosshair=null;draw();
     }
-  }catch(error){if(current()&&!error.stale)message(error.message);}
+  }catch(error){if(current()&&!error.stale)message(sessionUI.errorText(error,i18nOf(data)));}
 }
 function effectSaved(effect){logsController.rememberEffectType(data,effect);const open=root.querySelector('#custom-effects')?.open;draw();if(open){const section=root.querySelector('#custom-effects');if(section)section.open=true;root.querySelector(`[data-effect-type="${effect.id}"] [data-effect-rename]`)?.focus();}}
 root.addEventListener('click',pageClick);
@@ -1156,7 +1157,7 @@ for(const target of [root,dialogRoot])target.addEventListener('submit',async eve
       if(kind==='note')await api((form.dataset.noteKind==='plan'?'plans/':'occurrences/')+id,'PUT',{action:form.dataset.noteOperation,coach_note:f.coach_note});
       else await api(kind==='medication'?(id?'medications/'+id:'medications'):kind,id?'PUT':'POST',kind==='medication'?medicationPayload(f,i18nOf(data)):{name:f.name});
       if(!current())return;form.closest('dialog').close();await load();
-    }catch(error){if(current()&&!error.stale){form.querySelector('[role="alert"]').textContent=error.message;button.disabled=false;button.textContent=label;}}return;
+    }catch(error){if(current()&&!error.stale){form.querySelector('[role="alert"]').textContent=sessionUI.errorText(error,i18nOf(data));button.disabled=false;button.textContent=label;}}return;
   }
   if(event.target.id==='plan-form'){
     event.preventDefault();const form=event.target,button=form.querySelector('[type="submit"]'),label=button.textContent;button.disabled=true;if(viewer.followed)button.textContent=i18nOf(data).t('common.saving');
@@ -1174,7 +1175,7 @@ for(const target of [root,dialogRoot])target.addEventListener('submit',async eve
       if(viewer.followed)payload.coach_note=note;
       await api(editor?.id?`plans/${editor.id}`:'plans',editor?.id?'PUT':'POST',payload);
       if(!current())return;if(viewer.followed)event.target.closest('dialog')?.close();editor=null;await load();if(current())message(i18nOf(data).t('plan.message.saved'));
-    }catch(error){if(current()&&!error.stale){document.querySelector('#plan-error').textContent=error.message;button.disabled=false;button.textContent=label;}}return;
+    }catch(error){if(current()&&!error.stale){document.querySelector('#plan-error').textContent=sessionUI.errorText(error,i18nOf(data));button.disabled=false;button.textContent=label;}}return;
   }
   if(event.target.dataset?.form==='effect-rename'){event.preventDefault();await logsController.saveOwnEffect(event.target,{data,api:boundApi(generation),onEffectSaved:effect=>{if(current())effectSaved(effect);}});return;}
   const form=event.target.closest('[data-form]');if(!form)return;event.preventDefault();
@@ -1189,7 +1190,7 @@ for(const target of [root,dialogRoot])target.addEventListener('submit',async eve
     if(form.dataset.form==='medication')await api(id?`medications/${id}`:'medications',id?'PUT':'POST',medicationPayload(f,i18nOf(data)));
     if(form.dataset.form==='site')await api(id?`sites/${id}`:'sites',id?'PUT':'POST',{name:f.name,position:+f.position,active:f.active===undefined?1:+f.active});
     if(!current())return;await load();if(current())message(i18nOf(data).t('settings.message.saved'));
-  }catch(error){if(current()&&!error.stale){message(error.message);button.disabled=false;}}
+  }catch(error){if(current()&&!error.stale){message(sessionUI.errorText(error,i18nOf(data)));button.disabled=false;}}
 });
 for(const target of [root,dialogRoot])target.addEventListener('input',event=>{if(event.target.closest('form'))dirty=true;const section=event.target.closest?.(FILL_SELECTOR);if(section)editedSections.add(section);});
 // 488: the search waits for a short pause in typing, so a long log is not redrawn at every key.
@@ -1271,5 +1272,5 @@ load().catch(error=>{
   if(error.stale)return;
   if(viewer.followed){viewer.unavailable(error);return;}
   if(session.status!=='ready'){sessionState();return;}
-  root.innerHTML=shell(sessionUI.renderLoadError(error.message,i18nOf(data)),'home',{i18n:i18nOf(data)});
+  root.innerHTML=shell(sessionUI.renderLoadError(sessionUI.errorText(error,i18nOf(data)),i18nOf(data)),'home',{i18n:i18nOf(data)});
 });

@@ -36,7 +36,8 @@ test('438a one shared rule: up to one hour after now may be logged, later is ref
   // add-jab and the occurrence log take the rule from jab-flow.js; no second copy of the limit.
   const addJab=read('../server/add-jab.js'),planner=read('../server/planner-api.js'),writes=read('../server/api-writes.js');
   assert.match(addJab,/jabFlow\(body\.jab\?\?\{\},body\.repeat_days,settings,time,\{plan:intent==='plan'\}\)/);
-  assert.match(planner,/if \(tooFarAhead\(Date\.parse\(body\.jab\?\.occurred_at\), now\(\)\)\) fail\(400, FUTURE_LOG_ERROR\);/);
+  // i18n-4-2: the refusal gives its code (future_log) with the same sentence.
+  assert.match(planner,/if \(tooFarAhead\(Date\.parse\(body\.jab\?\.occurred_at\), now\(\)\)\) fail\(400, FUTURE_LOG_ERROR, 'future_log'\);/);
   for(const source of [addJab,planner,writes,read('../public/lib/jab-controller.js'),read('../public/app.js')])assert.doesNotMatch(source,/3600000|60\*60\*1000/);
   // Repeat every N days (439): the first dose follows the same rule.
   const jab={occurred_at:new Date(NOW+HOUR+60000).toISOString(),medication_id:'mounjaro',dose:5};

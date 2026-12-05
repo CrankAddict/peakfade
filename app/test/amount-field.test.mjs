@@ -183,7 +183,7 @@ test('when one reading fits the field\'s limits only that one is offered; when n
     const h=one({name,label,locale});type(h.input,text);assert.equal(h.save(),null,name);
     assert.equal(h.prompt(),prompt);assert.deepEqual(h.buttons(),buttons);h.pick(0);assert.equal(h.input.value,shown);assert.equal(h.save()[0][1],shown);
   }
-  for(const [name,label,text,error] of [['weight','Weight (kg)','500,000','Enter a weight from 20 to 400 kg.'],['current_weight','Current weight (kg, optional)','1,000','Enter a weight from 20 to 400 kg.'],['goal_weight','Goal weight (kg)','5,000','Enter a goal weight from 20 to 400 kg.'],['height_cm','Height (cm)','50.500','Invalid height (100 to 250 cm).'],['height_inches','Height (in)','12,000','Enter inches from 0 to less than 12.'],
+  for(const [name,label,text,error] of [['weight','Weight (kg)','500,000','Enter a weight from 20 to 400 kg.'],['current_weight','Current weight (kg, optional)','1,000','Enter a weight from 20 to 400 kg.'],['goal_weight','Goal weight (kg)','5,000','Enter a goal weight from 20 to 400 kg.'],['height_cm','Height (cm)','50.500','Enter a height from 100 to 250 cm.'],['height_inches','Height (in)','12,000','Enter inches from 0 to less than 12.'],
     ['value','Resting heart rate (bpm)','60,500','Enter a value from 1 to 300 bpm.'],['tablets_per_pack','Tablets per pack','123,456','Enter a whole number from 1 to 100000.'],['F','Bioavailability (0–1)','1,125','Enter a number above 0 and up to 1.']]){
     const h=one({name,label});type(h.input,text);assert.equal(h.save(),null,name);assert.equal(h.asked(),false);assert.equal(h.error(),error);
     assert.ok(h.document.activeElement===h.input);assert.equal(h.input.getAttribute('aria-invalid'),'true');

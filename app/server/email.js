@@ -87,7 +87,7 @@ export async function sendLoginEmail(env, email, code, fetcher = fetch) {
     const result = await response.json(), data = result?.data;
     if (response.status !== 200 || response.redirected || data?.error || data?.error_code ||
         data?.succeeded !== 1 || data?.failed !== 0 || !Array.isArray(data?.failures) || data.failures.length) throw new Error('Email failed');
-  } catch { throw new HttpError(503, 'Could not send a code. Please try again later.'); }
+  } catch { throw new HttpError(503, 'Could not send a code. Please try again later.', 'code_send_failed'); }
 }
 
 const escapeMail = value => String(value).replace(/[&<>"']/g, ch => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[ch]));

@@ -5,13 +5,13 @@ import { validateProfile } from '../public/lib/logs.js';
 import { localDate } from '../public/lib/planner.js';
 export async function completeSetup(db,uid,body,now) {
   const keys=['timezone','time_format','weight_unit','height_cm','goal_weight_kg','current_weight_kg','skip'];
-  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!keys.includes(k))||typeof body.skip!=='boolean')throw new HttpError(400,'Invalid setup fields.');
-  if(!['24','12'].includes(body.time_format)||!['kg','lb'].includes(body.weight_unit))throw new HttpError(400,'Choose a time format and weight unit.');
+  if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!keys.includes(k))||typeof body.skip!=='boolean')throw new HttpError(400,'Invalid setup fields.','invalid_setup_fields');
+  if(!['24','12'].includes(body.time_format)||!['kg','lb'].includes(body.weight_unit))throw new HttpError(400,'Choose a time format and weight unit.','choose_setup_units');
   const zone=validZone(body.timezone)?body.timezone:'UTC',at=new Date(now).toISOString();
   let profile;
-  try{profile=validateProfile({height_cm:body.skip?null:body.height_cm??null,goal_weight_kg:body.skip?null:body.goal_weight_kg??null});}catch(error){throw new HttpError(400,error.message);}
+  try{profile=validateProfile({height_cm:body.skip?null:body.height_cm??null,goal_weight_kg:body.skip?null:body.goal_weight_kg??null});}catch(error){throw new HttpError(400,error.message,error.code);}
   const kg=body.skip?null:body.current_weight_kg??null;
-  if(kg!==null&&(typeof kg!=='number'||!Number.isFinite(kg)||kg<20||kg>400))throw new HttpError(400,'Weight must be 20 to 400 kg.');
+  if(kg!==null&&(typeof kg!=='number'||!Number.isFinite(kg)||kg<20||kg>400))throw new HttpError(400,'Weight must be 20 to 400 kg.','setup_weight');
   const stmt=(sql,...args)=>db.prepare(sql).bind(...args);
   // Both statements share one transaction. Repeated saves cannot create a
   // second initial weight or change preferences after setup is completed.

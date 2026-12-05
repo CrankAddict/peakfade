@@ -1,4 +1,4 @@
-import { HttpError } from './auth.js';
+import { HttpError, signedOut } from './auth.js';
 import { REVIEWER_ID, refuseDemo } from './reviewer.js';
 import { feedStatements } from './api-feed.js';
 import { normalizeEmail } from './email-identity.js';
@@ -169,7 +169,7 @@ async function acceptInvite({db,uid,email,id,body,now}) {
 export async function coachApi({request,db,email,authenticatedUid,resource,id,body,env,now,fetcher}) {
   selfContext(request);email=normalizeEmail(email);
   const user=await stmt(db,'SELECT user_id FROM users WHERE email=?'+(authenticatedUid?' AND user_id=?':''),email,...(authenticatedUid?[authenticatedUid]:[])).first();
-  if(!user)fail(401,'Signed out. Sign in again');
+  if(!user)throw signedOut();
   const uid=user.user_id,method=request.method,args={request,db,uid,email,id,body,env,now,fetcher};
   await cleanup(db,uid,email,now());
   if(['coaches','coach-inbox'].includes(resource)||(resource==='following'&&!id)){

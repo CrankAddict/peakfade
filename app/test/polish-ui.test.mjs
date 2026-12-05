@@ -91,8 +91,9 @@ test('polish 7: add/edit/plan/setup/profile/supply/level payloads convert to num
   const fluid=logPayload('vial',{type:'Pen',medication_id:'ozempic',total_mg:'6,4',total_ml:'1,2'},d,null);assert.equal(fluid.total_mg,6.4);assert.equal(fluid.total_ml,1.2);
   const pack=logPayload('vial',{type:'Pack',tablets_per_pack:'30,0',mg_per_tablet:'1,5'},d,null);assert.equal(pack.tablets_per_pack,30);assert.equal(pack.mg_per_tablet,1.5);
   assert.deepEqual(profilePayload({height_cm:'175,5',goal_weight:'75,5'},{weight_unit:'kg'}),{height_cm:175.5,goal_weight_kg:75.5});
-  assert.throws(()=>profilePayload({height_cm:'99,9',goal_weight:''},{weight_unit:'kg'}),/Invalid height/);
-  assert.throws(()=>profilePayload({height_feet:'5',height_inches:'12,0',goal_weight:''},{weight_unit:'lb'}),/whole feet/);
+  assert.throws(()=>profilePayload({height_cm:'99,9',goal_weight:''},{weight_unit:'kg'}),/Enter a height from 100 to 250 cm\./);
+  // 87b: whole feet with inches of 12 say the inches field's sentence.
+  assert.throws(()=>profilePayload({height_feet:'5',height_inches:'12,0',goal_weight:''},{weight_unit:'lb'}),/Enter inches from 0 to less than 12\./);
   const pk=medicationPayload({name:'Own',halfLife:'30,5',tmax:'3,5',F:'0,8'});assert.equal(pk.halfLife,30.5);assert.equal(pk.tmax,3.5);assert.equal(pk.F,.8);
   assert.throws(()=>medicationPayload({name:'Own',halfLife:'30',tmax:'',F:'0,8'}),/all three/);
   assert.throws(()=>medicationPayload({halfLife:'30',tmax:'3',F:'1,1'}));
@@ -163,7 +164,7 @@ test('timed check-ins keep compact choice order and move earlier date editing in
   assert.match(css,/\.checkin-panel \.daily-rating\{grid-template-columns:74px minmax\(0,1fr\)\}/);
 });
 test('polish previews and shell include the new dialog, comma input and dependency',()=>{
-  assert.equal(SHELL_VERSION,'i18n-4-1');assert.ok(SHELL_PATHS.includes('/lib/decimal.js'));
+  assert.equal(SHELL_VERSION,'i18n-4-2');assert.ok(SHELL_PATHS.includes('/lib/decimal.js'));
   const link=read('../../preview/supplies-link-jabs-phone.html'),comma=read('../../preview/decimal-comma-phone.html');
   assert.match(link,/Link earlier doses/);assert.equal((link.match(/ checked/g)||[]).length,1);assert.match(link,/supply holds 6.4\u00a0mg/);
   assert.match(comma,/name="weight" type="text" inputmode="decimal" required value="84,9"/);

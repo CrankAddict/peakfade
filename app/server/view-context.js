@@ -5,7 +5,7 @@ import { occurrence } from '../public/lib/planner.js';
 
 export const unavailable = () => { throw Object.assign(new HttpError(404,'Access is no longer available'),{code:'COACH_CONTEXT_UNAVAILABLE'}); };
 export const denied = () => { throw Object.assign(new HttpError(403,'This action is not available while viewing shared data.'),{code:'COACH_ACTION_DENIED'}); };
-const fail=(status,message)=>{throw new HttpError(status,message);};
+const fail=(status,message,code)=>{throw new HttpError(status,message,code);};
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const selectors=new Set(['context','view_context','subject','subject_id','owner','owner_id','user_id','actor_id','coach_id','link_id']);
 function hasSelector(value) {
@@ -16,9 +16,9 @@ export function selectedContext(request,body) {
   // Fetch Headers combines duplicate values with commas, including two selfs.
   const header=request.headers.get('X-Peakfade-Context');
   const source=request.headers.get('X-Peakfade-Source');
-  if(source!==null&&source!=='due-card')fail(400,'Unknown action source.');
+  if(source!==null&&source!=='due-card')fail(400,'Unknown action source.','unknown_source');
   if([...new URL(request.url).searchParams.keys()].some(key=>selectors.has(key.toLowerCase()))||hasSelector(body)){
-    if(header===null||header==='self')fail(400,'Context selectors belong only in X-Peakfade-Context.');
+    if(header===null||header==='self')fail(400,'Context selectors belong only in X-Peakfade-Context.','context_selectors');
     unavailable();
   }
   if(header===null||header==='self')return {id:'self',link:null};
@@ -28,7 +28,7 @@ export function selectedContext(request,body) {
 }
 export function routeCandidates(request) {
   const path=new URL(request.url).pathname,rows=operationCandidates({method:request.method,path}).filter(r=>r.implemented);
-  if(!rows.length){const status=operationCandidates({path}).find(r=>r.implemented)?.methodError??404;fail(status,status===405?'Method not allowed.':'Not found.');}
+  if(!rows.length){const status=operationCandidates({path}).find(r=>r.implemented)?.methodError??404;fail(status,status===405?'Method not allowed.':'Not found.',status===405?'method_not_allowed':'not_found');}
   return rows;
 }
 export function authContext(request,body) {
@@ -49,12 +49,12 @@ export async function classifySelf({request,db,uid,body,now}) {
     if(resource==='occurrences'&&body?.action==='reset'){
       const state=await plannerState(db,uid),match=/^([^:]+):(\d{4}-\d{2}-\d{2})$/.exec(id??'');
       const plan=match&&state.plans.find(p=>p.id===match[1]),item=plan&&occurrence(plan,match[2],state.occurrence_overrides);
-      if(!item)fail(404,'Occurrence not found.');
+      if(!item)fail(404,'Occurrence not found.','occurrence_not_found');
       facts.occurrenceState=item.status==='planned'&&item.moved?'moved':item.status;
     }
   }
   try{return classifyOperation({method:request.method,path,body,facts,source:request.headers.get('X-Peakfade-Source')});}
-  catch{fail(400,'Unknown or invalid operation.');}
+  catch{fail(400,'Unknown or invalid operation.','unknown_operation');}
 }
 
 // Every coach batch uses this same actor/link/owner join. The owner is derived

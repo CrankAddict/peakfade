@@ -43,8 +43,10 @@ function harness(t) {
   return { DB, env, net, app, calls, sent, call, request, code, verify, rows, accessCalls: () => accessCalls, now: () => clock, advance: ms => { clock += ms; } };
 }
 const cookieOf = result => result.headers.get('Set-Cookie').split(';')[0];
+// i18n-4-2: each limit's sentence comes with its code, which the sign-in page reads.
+const LIMIT_CODES = { 'Too many attempts. Please try again later.': 'login_too_many', 'Wait a minute before requesting another code.': 'login_wait_minute' };
 const assertLimited = (result, message = 'Too many attempts. Please try again later.') => {
-  assert.equal(result.status, 429); assert.deepEqual(result.data, { error: message });
+  assert.equal(result.status, 429); assert.deepEqual(result.data, { error: message, code: LIMIT_CODES[message] });
 };
 async function signedIn(h, email = EMAIL) { assert.equal((await h.request(email)).status, 200); const result = await h.verify(h.code(), email); assert.equal(result.status, 200); return cookieOf(result); }
 
@@ -193,7 +195,7 @@ for (const [name, reply] of [
   ['network error', () => { throw new TypeError('Synthetic'); }],
 ]) test(`mail ${name} is a generic failure and removes the undelivered code`, async t => {
   const h = harness(t); h.net.mail = reply; const result = await h.request();
-  assert.equal(result.status, 503); assert.deepEqual(result.data, { error: 'Could not send a code. Please try again later.' });
+  assert.equal(result.status, 503); assert.deepEqual(result.data, { error: 'Could not send a code. Please try again later.', code: 'code_send_failed' });
   assert.equal(h.rows('login_codes').length, 0); assert.equal((await h.verify(h.code())).status, 400);
 });
 test('email has the approved sender, reply-to, plain text and simple HTML without links, images or tracking', async t => {
@@ -347,7 +349,7 @@ test('signed-out navigation reaches own login, login responses are uncacheable, 
   assert.match(csp, /connect-src 'self';/); assert.doesNotMatch(csp, /unsafe-inline|unsafe-eval|\*/);
   const asset = await h.call('/app.js', { method: 'GET' }); assert.equal(asset.status, 200); assert.doesNotMatch(asset.headers.get('Content-Security-Policy'), /challenges.cloudflare.com/);
   const cookie = await signedIn(h), shell = await h.call('/', { method: 'GET', cookie });
-  assert.equal(shell.status, 200); assert.equal(shell.headers.get('X-Peakfade-Shell'), 'i18n-4-1'); assert.equal(shell.headers.get('Set-Cookie'), null);
+  assert.equal(shell.status, 200); assert.equal(shell.headers.get('X-Peakfade-Shell'), 'i18n-4-2'); assert.equal(shell.headers.get('Set-Cookie'), null);
 });
 test('login form supports one-time-code paste, escaped addresses, privacy text and Settings sign-out only in own mode', () => {
   const email = renderLogin({ preview: true }), code = renderLogin({ step: 'code', email: '<script>@example.test' });

@@ -51,7 +51,9 @@ export function renderConsent({consent=null,error='',i18n}={}) {
   const {t,th}=words(i18n);
   return `<main class="login-page consent-page" data-consent-screen><div class="brand">${BRAND.logo}<span>${BRAND.name}</span></div><section class="login-card"><h1>${th(consent?'shell.consent.reviewTitle':'shell.consent.startTitle')}</h1><p>${th('shell.consent.intro')}</p><form id="consent-form"><label class="consent-choice"><input type="checkbox" name="terms" required><span>${e(t('shell.consent.terms'))} ${link(TERMS_URL)(th('shell.footer.terms'))}</span></label><label class="consent-choice"><input type="checkbox" name="health" required><span>${e(t('shell.consent.health'))} ${link(PRIVACY_URL)(th('shell.consent.privacyPolicy'))}</span></label><p class="form-error" role="alert" data-consent-error>${e(error)}</p><button class="primary full" type="submit" disabled>${th('shell.consent.continue')}</button></form><button class="login-back" type="button" data-consent-sign-out>${th('shell.consent.signOut')}</button><p class="fine"><a href="mailto:support@peakfade.com">${th('shell.footer.support')}</a> · <button class="text-action" type="button" data-consent-delete>${th('logbook.delete.account')}</button></p></section></main>`;
 }
-export function bindConsent(root,{versions,api,accepted,signOut,deleteAccount}) {
+// i18n-4-2: a refusal of the consent API is said by its code through errorText (the app's session.js errorText, which
+// this module, bundled by the Worker, cannot import); without one it is the server's English.
+export function bindConsent(root,{versions,api,accepted,signOut,deleteAccount,errorText=reason=>reason.message}) {
   const form=root.querySelector('#consent-form'),button=form.querySelector('[type="submit"]'),error=form.querySelector('[data-consent-error]');
   let busy=false;
   const ready=()=>form.elements.terms.checked&&form.elements.health.checked;
@@ -61,7 +63,7 @@ export function bindConsent(root,{versions,api,accepted,signOut,deleteAccount}) 
     event.preventDefault();if(busy||!ready())return;
     busy=true;update();error.textContent='';
     try{await api('consent','POST',{...versions,terms_accepted:true,health_consent:true});accepted();}
-    catch(reason){error.textContent=reason.message;}
+    catch(reason){error.textContent=errorText(reason);}
     finally{busy=false;update();}
   });
   root.querySelector('[data-consent-sign-out]').addEventListener('click',signOut);

@@ -9,5 +9,5 @@ export function normalizeEmail(value) {
         local.startsWith('.') || local.endsWith('.') || local.includes('..') ||
         domain.split('.').some(label => !/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?$/i.test(label))) throw new Error();
     return email;
-  } catch { throw new HttpError(400, 'Enter a valid email address.'); }
+  } catch { throw new HttpError(400, 'Enter a valid email address.', 'email_invalid'); }
 }

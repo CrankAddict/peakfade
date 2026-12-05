@@ -1,4 +1,4 @@
-import { productionIdentity, verifiedEmail, HttpError } from './auth.js';
+import { productionIdentity, verifiedEmail, HttpError, signedOut } from './auth.js';
 import { EDIT_TIME_ERROR, editLimit, tooLateForEdit } from '../public/lib/jab-flow.js';
 import { consentRecord,consentApi,consentRequired } from './consent.js';
 import { consentCurrent } from '../public/lib/consent.js';
@@ -61,17 +61,18 @@ import { REVIEWER_ID, DEMO_CONNECTION_MESSAGE, refuseDemo } from './reviewer.js'
 import { resetReviewer } from './reviewer-reset.js';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
-const fail = (status, message) => { throw new HttpError(status, message); };
+// A refusal keeps its English and gains a stable code (auth.js HttpError), which the app reads.
+const fail = (status, message, code) => { throw new HttpError(status, message, code); };
 const statement = (db, sql, ...args) => db.prepare(sql).bind(...args);
 const all = async (db, sql, ...args) => (await statement(db, sql, ...args).all()).results;
 const first = (db, sql, ...args) => statement(db, sql, ...args).first();
 const run = (db, sql, ...args) => statement(db, sql, ...args).run();
-function text(value, name, max, required = true) {
-  if (typeof value !== 'string' || value.length > max || (required && !value.trim())) fail(400, `Invalid ${name}.`);
+function text(value, name, max, required = true, code) {
+  if (typeof value !== 'string' || value.length > max || (required && !value.trim())) fail(400, `Invalid ${name}.`, code);
   return required ? value.trim() : value;
 }
-function positive(value, name) {
-  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > 1e6) fail(400, `Invalid ${name}.`);
+function positive(value, name, code) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0 || value > 1e6) fail(400, `Invalid ${name}.`, code);
   return value;
 }
 function pkInput(body) {
@@ -81,11 +82,11 @@ function pkInput(body) {
 function customPK(body) {
   const values=[body.halfLife,body.tmax,body.F];
   if(values.every(v=>v==null))return {halfLife:null,tmax:null,F:null};
-  if(values.some(v=>v==null))fail(400,'Enter all three level fields, or leave all three empty.');
+  if(values.some(v=>v==null))fail(400,'Enter all three level fields, or leave all three empty.','pk_incomplete');
   return pkInput(body);
 }
 function fields(body, allowed) {
-  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(k => !allowed.includes(k))) fail(400, 'Unknown or invalid fields.');
+  if (!body || typeof body !== 'object' || Array.isArray(body) || Object.keys(body).some(k => !allowed.includes(k))) fail(400, 'Unknown or invalid fields.', 'unknown_fields');
 }
 async function account(db, email, authenticatedUid, at) {
   const uid=await accountIdentity(db,email,authenticatedUid,at);
@@ -104,7 +105,7 @@ async function accountIdentity(db, email, authenticatedUid, at) {
   if (!authenticatedUid) await run(db, `INSERT INTO users(user_id,email) SELECT ?,? WHERE NOT EXISTS(SELECT 1 FROM account_email_undo r WHERE r.old_email=? AND ${ACTIVE_EMAIL_RESERVATION}) ON CONFLICT(email) DO NOTHING`, crypto.randomUUID(), email, email, at);
   const user = authenticatedUid ? await first(db, 'SELECT user_id FROM users WHERE email=? AND user_id=?', email, authenticatedUid)
     : await first(db, 'SELECT user_id FROM users WHERE email = ?', email);
-  if (!user) fail(401, 'Signed out. Sign in again');
+  if (!user) throw signedOut();
   return user.user_id;
 }
 async function medications(db, uid) {
@@ -121,42 +122,42 @@ async function jabValues(db, uid, body, now, existingId = null) {
   fields(body, ['occurred_at', 'medication_id', 'dose', 'site_id', 'pain', 'notes', 'vial_id', 'timezone', 'used_supply_ids','dose_unit']);
   const old=existingId?await first(db,'SELECT timezone FROM jabs WHERE user_id=? AND id=?',uid,existingId):null;
   const zone=entryZone(body.timezone,old?.timezone??(await getSettings(db,uid)).timezone);
-  const raw = text(body.occurred_at, 'date/time', 40);
+  const raw = text(body.occurred_at, 'date/time', 40, true, 'invalid_datetime');
   const date = new Date(raw);
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(raw) || !Number.isFinite(+date) || +date > now() || date.toISOString().slice(0, 19) !== raw.slice(0, 19)) fail(400, 'Use a valid UTC instant at or before now.');
-  const med = text(body.medication_id, 'medication', 100);
+  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(raw) || !Number.isFinite(+date) || +date > now() || date.toISOString().slice(0, 19) !== raw.slice(0, 19)) fail(400, 'Use a valid UTC instant at or before now.', 'instant_before_now');
+  const med = text(body.medication_id, 'medication', 100, true, 'invalid_medication');
   const brand = await first(db, 'SELECT id,substance_id,route FROM brands WHERE id = ?', med);
   const custom = brand ? null : await first(db, 'SELECT id,route,dose_unit FROM custom_medications WHERE user_id = ? AND id = ?', uid, med);
-  if (!brand && !custom) fail(400, 'Medication not found.');
-  if(body.dose_unit!==undefined && body.dose_unit!==(custom?.dose_unit??'mg'))fail(400,'Dose unit must match the medicine.');
+  if (!brand && !custom) fail(400, 'Medication not found.', 'medication_not_found');
+  if(body.dose_unit!==undefined && body.dose_unit!==(custom?.dose_unit??'mg'))fail(400,'Dose unit must match the medicine.','dose_unit_mismatch');
   const oral=(brand??custom).route==='By mouth';
   let site=null;
-  if(oral){if(body.site_id!=null&&body.site_id!=='')fail(400,'By mouth medicines cannot have an injection site.');}
+  if(oral){if(body.site_id!=null&&body.site_id!=='')fail(400,'By mouth medicines cannot have an injection site.','oral_site');}
   // 484: an injection's site is optional.
-  else if(body.site_id!=null&&body.site_id!=='') {site=await first(db, 'SELECT id FROM sites WHERE user_id = ? AND id = ?', uid, text(body.site_id, 'site', 100));if(!site)fail(400,'Site not found.');}
-  if(oral&&body.pain!=null)fail(400,'By mouth doses cannot have injection pain.');
-  if (body.pain != null && !PAINS.includes(body.pain)) fail(400, 'Invalid pain level.');
+  else if(body.site_id!=null&&body.site_id!=='') {site=await first(db, 'SELECT id FROM sites WHERE user_id = ? AND id = ?', uid, text(body.site_id, 'site', 100, true, 'invalid_site'));if(!site)fail(400,'Site not found.','site_not_found');}
+  if(oral&&body.pain!=null)fail(400,'By mouth doses cannot have injection pain.','oral_pain');
+  if (body.pain != null && !PAINS.includes(body.pain)) fail(400, 'Invalid pain level.', 'invalid_pain');
   return {guards:unitGuards(db,uid,custom?.id,custom?.dose_unit??'mg'),values:[date.toISOString(), brand?.substance_id ?? null, brand?.id ?? null, custom?.id ?? null,
-    positive(body.dose, 'dose'), site?.id??null, body.pain ?? null, text(body.notes ?? '', 'notes', 500, false),
+    positive(body.dose, 'dose', 'invalid_dose'), site?.id??null, body.pain ?? null, text(body.notes ?? '', 'notes', 500, false, 'invalid_notes'),
     await validateVialLink(db,uid,body.vial_id,med,existingId,(brand??custom).route,custom?.dose_unit),zone]};
 }
 export async function api(request, env, email, now, authenticatedUid = null, supportFetch, coachFetch, accountFetch, defer, metricsEnabled=API_REQUEST_CORE_ENABLED, garmin={enabled:GARMIN_ENABLED,fetcher:(...args)=>fetch(...args)}, intervals={enabled:INTERVALS_ENABLED,fetcher:(...args)=>fetch(...args)}) {
   const { pathname, origin } = new URL(request.url);
   const method = request.method;
-  if (method !== 'GET' && pathname.split('/').filter(Boolean).join('/') === 'api/measurements') fail(405, 'Method not allowed.');
-  if (!['GET', 'POST', 'PUT', 'DELETE'].includes(method)) fail(405, 'Method not allowed.');
-  if (method !== 'GET' && ((request.headers.has('Origin') && request.headers.get('Origin') !== origin) || request.headers.get('Sec-Fetch-Site') === 'cross-site')) fail(403, 'Cross-origin writes are not allowed.');
+  if (method !== 'GET' && pathname.split('/').filter(Boolean).join('/') === 'api/measurements') fail(405, 'Method not allowed.', 'method_not_allowed');
+  if (!['GET', 'POST', 'PUT', 'DELETE'].includes(method)) fail(405, 'Method not allowed.', 'method_not_allowed');
+  if (method !== 'GET' && ((request.headers.has('Origin') && request.headers.get('Origin') !== origin) || request.headers.get('Sec-Fetch-Site') === 'cross-site')) fail(403, 'Cross-origin writes are not allowed.', 'cross_origin');
   let body;
   if (method === 'POST' || method === 'PUT' || (method === 'DELETE' && [...COACH_RESOURCES,'access-grants'].includes(pathname.split('/')[2]))) {
-    if (!request.headers.get('Content-Type')?.startsWith('application/json')) fail(415, 'Use application/json.');
+    if (!request.headers.get('Content-Type')?.startsWith('application/json')) fail(415, 'Use application/json.', 'json_required');
     const raw = await request.text();
-    if (raw.length > 16384) fail(413, 'Request too large.');
-    try { body = JSON.parse(raw); } catch { fail(400, 'Invalid JSON.'); }
+    if (raw.length > 16384) fail(413, 'Request too large.', 'too_large');
+    try { body = JSON.parse(raw); } catch { fail(400, 'Invalid JSON.', 'invalid_json'); }
   }
   const db = env.DB;
-  if (!db) fail(503, 'Database is not configured.');
+  if (!db) fail(503, 'Database is not configured.', 'no_database');
   const parts = pathname.split('/').filter(Boolean);
-  if (parts.length > 3) fail(404, 'Not found.');
+  if (parts.length > 3) fail(404, 'Not found.', 'not_found');
   const [, resource, id] = parts;
   const context=selectedContext(request,body);
   routeCandidates(request);
@@ -197,20 +198,20 @@ export async function api(request, env, email, now, authenticatedUid = null, sup
   if(resource==='coach-context')return json({view_context:{id:'self',checked_at:now()}});
   if (COACH_RESOURCES.includes(resource)) return json(await coachApi({request,db,email,authenticatedUid,resource,id,body,env,now,fetcher:coachFetch}));
   if(['delete-entries','delete-account'].includes(resource)){
-    if(id)fail(404,'Not found.');
+    if(id)fail(404,'Not found.','not_found');
     const response=json(await deleteData({request,db,email,body,authenticatedUid,account:resource==='delete-account',at:now()}));
     if(authenticatedUid&&resource==='delete-account')response.headers.set('Set-Cookie',sessionCookie());
     return response;
   }
   if(resource==='link-jabs'){
-    if(id)fail(404,'Not found.');
-    if(method!=='POST')fail(405,'Method not allowed.');
+    if(id)fail(404,'Not found.','not_found');
+    if(method!=='POST')fail(405,'Method not allowed.','method_not_allowed');
     const owner=authenticatedUid?await first(db,'SELECT user_id FROM users WHERE email=? AND user_id=?',email,authenticatedUid):await first(db,'SELECT user_id FROM users WHERE email=?',email);
-    if(!owner)fail(404,'Supply not found.');
+    if(!owner)fail(404,'Supply not found.','supply_not_found');
     return json(await linkJabs({db,uid:owner.user_id,body,now:now()}));
   }
   if(resource==='account-email'){
-    if(!actor)fail(401,'Signed out. Sign in again');
+    if(!actor)throw signedOut();
     return json(await accountEmailApi({request,db,uid:actor.user_id,email,id,body,env,now,fetcher:accountFetch,defer}));
   }
   const uid = resolved?.uid??await account(db, email, actorUid, now());
@@ -221,7 +222,7 @@ export async function api(request, env, email, now, authenticatedUid = null, sup
     // While the API is off the main source can be Garmin or Intervals.icu, as Settings offers (providerShown, 29a);
     // a key or AI connection, and everything else here, stays absent with the API.
     const offered=method==='PUT'&&id===MAIN_SOURCE_KEY&&providerShown({garmin_enabled:garmin.enabled===true,intervals_enabled:intervals.enabled===true},{source_id:body?.source_id});
-    if(resource==='metric-preferences'&&!metricsEnabled&&!offered)fail(404,'Not found.');
+    if(resource==='metric-preferences'&&!metricsEnabled&&!offered)fail(404,'Not found.','not_found');
     try{return json(await appMetricMutation({db,uid,resource,id,method,body,at:now()}));}
     catch(error){if(error instanceof ApiError)fail(error.status,error.code.replaceAll('_',' '));throw error;}
   }
@@ -269,7 +270,7 @@ export async function mutateRecord({request,db,uid,resource,id,body,now,changes=
   if(['reminders','plan-reminders'].includes(resource))return json(await remindersApi({request,db,uid,resource,id,body,env:{},now}));
   if(resource==='add-jab'&&!id)return addJab({request,db,uid,body,now,jabValues,changes,intent});
   if(resource==='check-ins'){
-    let decoded;try{decoded=id?decodeURIComponent(id):id;}catch{fail(400,'Invalid check-in ID.');}
+    let decoded;try{decoded=id?decodeURIComponent(id):id;}catch{fail(400,'Invalid check-in ID.','invalid_checkin_id');}
     return checkInsApi({request,db,uid,id:decoded,body,now});
   }
   const logsResponse=await logsApi({request,db,uid,resource,id,body,now,changes});
@@ -280,23 +281,24 @@ export async function mutateRecord({request,db,uid,resource,id,body,now,changes=
     if (method === 'GET') return json(await getSettings(db, uid));
     if (method === 'PUT') {
       fields(body, ['timezone', 'time_format', 'theme', 'weight_unit', 'height_cm', 'goal_weight_kg', 'level_average', 'weight_change_start']);
-      if (body.level_average !== undefined && !['on', 'off'].includes(body.level_average)) fail(400, 'Invalid 7-day average setting.');
+      if (body.level_average !== undefined && !['on', 'off'].includes(body.level_average)) fail(400, 'Invalid 7-day average setting.', 'invalid_average');
       if (body.level_average !== undefined && Object.keys(body).length === 1) {
         await accessBatch(db, [statement(db, 'UPDATE settings SET level_average = ? WHERE user_id = ?', body.level_average, uid),
           ...feedStatements(db,uid,{kind:'settings',at:now(),invalidate:['settings']})]);
         return json(await getSettings(db, uid));
       }
-      const timezone = text(body.timezone, 'timezone', 100);
-      try { new Intl.DateTimeFormat('en', { timeZone: timezone }); } catch { fail(400, 'Use a valid IANA timezone.'); }
-      if (/^[+-]/.test(timezone) || !['24', '12'].includes(body.time_format)) fail(400, 'Invalid timezone or time format.');
+      const timezone = text(body.timezone, 'timezone', 100, true, 'invalid_timezone');
+      try { new Intl.DateTimeFormat('en', { timeZone: timezone }); } catch { fail(400, 'Use a valid IANA timezone.', 'iana_timezone'); }
+      if (/^[+-]/.test(timezone) || !['24', '12'].includes(body.time_format)) fail(400, 'Invalid timezone or time format.', 'invalid_time_settings');
       const theme = body.theme === undefined ? (await getSettings(db, uid)).theme : body.theme;
-      if (!['system', 'light', 'dark'].includes(theme)) fail(400, 'Invalid theme.');
+      if (!['system', 'light', 'dark'].includes(theme)) fail(400, 'Invalid theme.', 'invalid_theme');
       const weightUnit=body.weight_unit===undefined?(await getSettings(db,uid)).weight_unit:body.weight_unit;
-      if(!['kg','lb'].includes(weightUnit))fail(400,'Choose kg or lb.');
+      if(!['kg','lb'].includes(weightUnit))fail(400,'Choose kg or lb.','choose_weight_unit');
       const saved=await getSettings(db,uid);let profile;
       const hasStart=Object.hasOwn(body,'weight_change_start');
-      if(hasStart){try{validateWeightStart(body.weight_change_start);}catch(error){fail(400,error.message);}}
-      try{profile=validateProfile({height_cm:body.height_cm===undefined?saved.height_cm:body.height_cm,goal_weight_kg:body.goal_weight_kg===undefined?saved.goal_weight_kg:body.goal_weight_kg});}catch(error){fail(400,error.message);}
+      // The shared checks (logs.js) say their English here and give their code with it.
+      if(hasStart){try{validateWeightStart(body.weight_change_start);}catch(error){fail(400,error.message,error.code);}}
+      try{profile=validateProfile({height_cm:body.height_cm===undefined?saved.height_cm:body.height_cm,goal_weight_kg:body.goal_weight_kg===undefined?saved.goal_weight_kg:body.goal_weight_kg});}catch(error){fail(400,error.message,error.code);}
       await accessBatch(db,[...(saved.timezone!==timezone?await zoneChangeStatements(db,uid,saved.timezone,timezone,now()):[accessGuard(db,'EXISTS(SELECT 1 FROM settings WHERE user_id=? AND timezone=?)',uid,saved.timezone)]),
         statement(db, 'UPDATE settings SET timezone = ?,time_format = ?,theme = ?,weight_unit = ?,height_cm = ?,goal_weight_kg = ?,weight_change_start = CASE WHEN ? THEN ? ELSE weight_change_start END,level_average = COALESCE(?,level_average) WHERE user_id = ?', timezone, body.time_format, theme, weightUnit, profile.height_cm, profile.goal_weight_kg, Number(hasStart), body.weight_change_start ?? null, body.level_average ?? null, uid),
         ...feedStatements(db,uid,{kind:'settings',at:now(),invalidate:['settings','period','levels','waiting_doses']})]);
@@ -307,7 +309,7 @@ export async function mutateRecord({request,db,uid,resource,id,body,now,changes=
     if (method === 'GET') {
       if (!id) return json(await getJabs(db, uid));
       const row = await first(db, `SELECT *${unitColumn('jabs')} FROM jabs WHERE user_id = ? AND id = ?`, uid, id);
-      return row ? json(row) : fail(404, 'Dose not found.');
+      return row ? json(row) : fail(404, 'Dose not found.', 'dose_not_found');
     }
     if (method === 'POST' && !id) {
       const {values,guards} = await jabValues(db, uid, body, now), key = crypto.randomUUID();
@@ -316,13 +318,13 @@ export async function mutateRecord({request,db,uid,resource,id,body,now,changes=
     }
     if (id && ['PUT', 'DELETE'].includes(method)) {
       const saved = await first(db, 'SELECT id,occurred_at FROM jabs WHERE user_id = ? AND id = ?', uid, id);
-      if (!saved) fail(404, 'Dose not found.');
+      if (!saved) fail(404, 'Dose not found.', 'dose_not_found');
       if (method === 'DELETE') {
         await feedBatch(db,uid,[statement(db, 'DELETE FROM jabs WHERE user_id = ? AND id = ?', uid, id)],{kind:'doses',id,action:'deleted',at:now(),invalidate:['levels','period','supplies','waiting_doses']}); return json({ deleted: true });
       }
       // 451a: Edit dose's own rule (jab-flow.js): at most the later of now and the stored time.
       const savedAt = Date.parse(saved.occurred_at);
-      if (tooLateForEdit(Date.parse(body?.occurred_at), savedAt, now())) fail(400, EDIT_TIME_ERROR);
+      if (tooLateForEdit(Date.parse(body?.occurred_at), savedAt, now())) fail(400, EDIT_TIME_ERROR, 'edit_time');
       const {values,guards} = await jabValues(db, uid, body, () => editLimit(savedAt, now()), id);
       await saveWithSupplyUses(db,[...guards,statement(db, 'UPDATE jabs SET occurred_at=?,substance_id=?,brand_id=?,custom_id=?,dose=?,site_id=?,pain=?,notes=?,vial_id=?,timezone=? WHERE user_id=? AND id=?', ...values, uid, id),...await supplyUseStatements(db,uid,id,body.used_supply_ids,true),...feedStatements(db,uid,{kind:'doses',id,action:'upsert',at:now(),invalidate:['levels','period','supplies','waiting_doses']})]);
       return json(await first(db, `SELECT *${unitColumn('jabs')} FROM jabs WHERE user_id = ? AND id = ?`, uid, id));
@@ -332,9 +334,9 @@ export async function mutateRecord({request,db,uid,resource,id,body,now,changes=
     if (method === 'GET' && !id) return json(await getSites(db, uid));
     if (method === 'POST' && !id || method === 'PUT' && id) {
       fields(body, ['name', 'position', 'active']);
-      const name = text(body.name, 'site name', 80), pos = body.position??(!id?(await first(db,'SELECT COALESCE(MAX(position),-1)+1 AS position FROM sites WHERE user_id=?',uid)).position:undefined);
-      if (!Number.isInteger(pos) || pos < 0 || pos > 10000 || ![undefined, 0, 1].includes(body.active)) fail(400, 'Invalid site order or active flag.');
-      if (id && !await first(db, 'SELECT id FROM sites WHERE user_id=? AND id=?', uid, id)) fail(404, 'Site not found.');
+      const name = text(body.name, 'site name', 80, true, 'invalid_site_name'), pos = body.position??(!id?(await first(db,'SELECT COALESCE(MAX(position),-1)+1 AS position FROM sites WHERE user_id=?',uid)).position:undefined);
+      if (!Number.isInteger(pos) || pos < 0 || pos > 10000 || ![undefined, 0, 1].includes(body.active)) fail(400, 'Invalid site order or active flag.', 'invalid_site_order');
+      if (id && !await first(db, 'SELECT id FROM sites WHERE user_id=? AND id=?', uid, id)) fail(404, 'Site not found.', 'site_not_found');
       const key = id ?? crypto.randomUUID();
       if (id) await feedBatch(db,uid,[statement(db, 'UPDATE sites SET name=?,position=?,active=? WHERE user_id=? AND id=?', name, pos, body.active ?? 1, uid, id)],{kind:'sites',id,action:'upsert',at:now()});
       else await changes.save([statement(db, 'INSERT INTO sites(user_id,id,name,position,active) VALUES(?,?,?,?,?)', uid, key, name, pos, body.active ?? 1)],{kind:'site',id:key,action:'added',before:null,after:{id:key,name}});
@@ -342,7 +344,7 @@ export async function mutateRecord({request,db,uid,resource,id,body,now,changes=
     }
     if (method === 'DELETE' && id) {
       const [r] = await feedBatch(db,uid,[statement(db, 'UPDATE sites SET active=0 WHERE user_id=? AND id=?', uid, id)],{kind:'sites',id,action:'upsert',at:now()});
-      return r.meta.changes ? json({ archived: true }) : fail(404, 'Site not found.');
+      return r.meta.changes ? json({ archived: true }) : fail(404, 'Site not found.', 'site_not_found');
     }
   }
   if (resource === 'medications') {
@@ -357,17 +359,17 @@ export async function mutateRecord({request,db,uid,resource,id,body,now,changes=
       await feedBatch(db,uid,[statement(db, 'DELETE FROM pk_overrides WHERE user_id=? AND substance_id=?', uid, id)],{kind:'medications',id,at:now(),invalidate:['medications','levels','period']}); return json({ reset: true });
     }
     if (method === 'POST' && !id || method === 'PUT' && id && !built) {
-      fields(body, ['name', 'route', 'halfLife', 'tmax', 'F', 'dose_unit']); const p = customPK(body), name = text(body.name, 'medication name', 80);
+      fields(body, ['name', 'route', 'halfLife', 'tmax', 'F', 'dose_unit']); const p = customPK(body), name = text(body.name, 'medication name', 80, true, 'invalid_medication_name');
       const old=id?await first(db,'SELECT * FROM custom_medications WHERE user_id=? AND id=?',uid,id):null;
-      if(id&&!old)fail(404,'Medication not found.');
+      if(id&&!old)fail(404,'Medication not found.','medication_not_found');
       const unit=body.dose_unit===undefined ? old?.dose_unit??'mg' : body.dose_unit;
-      if(!['mg','IU'].includes(unit))fail(400,'Choose mg or IU.');
+      if(!['mg','IU'].includes(unit))fail(400,'Choose mg or IU.','choose_dose_unit');
       if(old && unit!==(old.dose_unit??'mg') && await first(db,`SELECT id FROM custom_medications WHERE user_id=? AND id=? AND (${unitLockSQL})`,uid,id))
-        fail(409,'This medicine has doses, plans or supplies. Its dose unit is locked.');
+        fail(409,'This medicine has doses, plans or supplies. Its dose unit is locked.','dose_unit_locked');
       const storedUnit=unit==='IU'?'IU':null;
-      const route=body.route??old?.route??'Injection';if(!ROUTES.includes(route))fail(400,'Choose Injection or By mouth.');
+      const route=body.route??old?.route??'Injection';if(!ROUTES.includes(route))fail(400,'Choose Injection or By mouth.','choose_route');
       if(old&&route!==old.route)for(const table of ['jabs','plans','planned_jabs']){
-        if(await first(db,`SELECT id FROM ${table} WHERE user_id=? AND custom_id=? LIMIT 1`,uid,id))fail(409,'Route is used in history or plans. Add a separate medication for a different route.');
+        if(await first(db,`SELECT id FROM ${table} WHERE user_id=? AND custom_id=? LIMIT 1`,uid,id))fail(409,'Route is used in history or plans. Add a separate medication for a different route.','route_in_use');
       }
       const key = id ?? `custom-${crypto.randomUUID()}`;
       const guards=id?[rowCheck(db,'custom_medications',uid,id,old)]:[];
@@ -380,15 +382,15 @@ export async function mutateRecord({request,db,uid,resource,id,body,now,changes=
     }
     if (method === 'DELETE' && id) {
       for (const table of ['jabs', 'plans', 'planned_jabs', 'vials']) {
-        if (await first(db, `SELECT id FROM ${table} WHERE user_id=? AND custom_id=? LIMIT 1`, uid, id)) fail(409, 'Medication is used in history or plans. Edit it instead.');
+        if (await first(db, `SELECT id FROM ${table} WHERE user_id=? AND custom_id=? LIMIT 1`, uid, id)) fail(409, 'Medication is used in history or plans. Edit it instead.', 'medication_in_use');
       }
       const old=await first(db,'SELECT * FROM custom_medications WHERE user_id=? AND id=?',uid,id);
-      if(!old)fail(404,'Medication not found.');
+      if(!old)fail(404,'Medication not found.','medication_not_found');
       const [,r]=await changes.save([statement(db, 'DELETE FROM phase_text_overrides WHERE user_id=? AND substance_key=?', uid, id),statement(db, 'DELETE FROM custom_medications WHERE user_id=? AND id=?', uid, id)],{kind:'custom_medication',id,action:'deleted',before:old,after:null});
-      return r.meta.changes ? json({ deleted: true }) : fail(404, 'Medication not found.');
+      return r.meta.changes ? json({ deleted: true }) : fail(404, 'Medication not found.', 'medication_not_found');
     }
   }
-  fail(404, 'Not found.');
+  fail(404, 'Not found.', 'not_found');
 }
 export function createApp({ authenticate = productionIdentity, now = Date.now, loginFetch = (...args) => fetch(...args), supportFetch = (...args) => fetch(...args), coachFetch = (...args) => fetch(...args), reminderFetch = (...args) => fetch(...args), accountFetch = loginFetch, appHandler = api, apiEnabled = API_REQUEST_CORE_ENABLED, oauthEnabled = apiEnabled, oauthFetch, garminEnabled = GARMIN_ENABLED, garminFetch = (...args) => fetch(...args), garminWait = ms => new Promise(resolve => setTimeout(resolve, ms)), intervalsEnabled = INTERVALS_ENABLED, intervalsFetch = (...args) => fetch(...args) } = {}) {
   const apiReader=createApiReader({enabled:apiEnabled,now,mutate:mutateRecord,garminEnabled});
@@ -447,7 +449,7 @@ export function createApp({ authenticate = productionIdentity, now = Date.now, l
         const identity=own?await ownIdentity(request,env,now()):{email:verifiedEmail(await authenticate(request,env))};
         renewedCookie=identity.cookie??null;
         const user=own?identity:await first(env.DB,'SELECT user_id FROM users WHERE email=?',identity.email);
-        if(!user)fail(401,'Signed out. Sign in again');
+        if(!user)throw signedOut();
         if(!own)await activityStatement(env.DB,now(),'user_id=?',user.user_id).run();
         if (user.user_id === REVIEWER_ID) refuseDemo(DEMO_CONNECTION_MESSAGE);
         response=await finishConnect({request,db:env.DB,uid:user.user_id,env,at:now(),sessionHash:own?await sessionDigest(request):'access:'+user.user_id,fetcher:garmin.fetcher,wait:garmin.wait});
@@ -456,19 +458,19 @@ export function createApp({ authenticate = productionIdentity, now = Date.now, l
         const identity=own?await ownIdentity(request,env,now()):{email:verifiedEmail(await authenticate(request,env))};
         renewedCookie=identity.cookie??null;
         const user=own?identity:await first(env.DB,'SELECT user_id FROM users WHERE email=?',identity.email);
-        if(!user)fail(401,'Signed out. Sign in again');
+        if(!user)throw signedOut();
         if(!own)await activityStatement(env.DB,now(),'user_id=?',user.user_id).run();
         if (user.user_id === REVIEWER_ID) refuseDemo(DEMO_CONNECTION_MESSAGE);
         response=await finishIntervalsConnect({request,db:env.DB,uid:user.user_id,env,at:now(),now,sessionHash:own?await sessionDigest(request):'access:'+user.user_id,fetcher:intervals.fetcher,defer});
       } else if(own&&pathname==='/account-undo'){
-        if(request.method!=='GET')fail(405,'Method not allowed.');
+        if(request.method!=='GET')fail(405,'Method not allowed.','method_not_allowed');
         response=new Response(undoDocument(),{headers:{'Content-Type':'text/html; charset=utf-8'}});
       } else if(own&&pathname==='/api/account-undo'){
-        if(request.method!=='POST')fail(405,'Method not allowed.');
-        if((request.headers.has('Origin')&&request.headers.get('Origin')!==url.origin)||request.headers.get('Sec-Fetch-Site')==='cross-site')fail(403,'Cross-origin writes are not allowed.');
-        if(!request.headers.get('Content-Type')?.startsWith('application/json'))fail(415,'Use application/json.');
-        const raw=await request.text();if(raw.length>16384)fail(413,'Request too large.');
-        let body;try{body=JSON.parse(raw);}catch{fail(400,'Invalid JSON.');}
+        if(request.method!=='POST')fail(405,'Method not allowed.','method_not_allowed');
+        if((request.headers.has('Origin')&&request.headers.get('Origin')!==url.origin)||request.headers.get('Sec-Fetch-Site')==='cross-site')fail(403,'Cross-origin writes are not allowed.','cross_origin');
+        if(!request.headers.get('Content-Type')?.startsWith('application/json'))fail(415,'Use application/json.','json_required');
+        const raw=await request.text();if(raw.length>16384)fail(413,'Request too large.','too_large');
+        let body;try{body=JSON.parse(raw);}catch{fail(400,'Invalid JSON.','invalid_json');}
         authContext(request,body);
         const result=await undoEmailApi({request,db:env.DB,body,now});response=json(result);
         if(result.state==='restored')response.headers.set('Set-Cookie',sessionCookie());
@@ -490,18 +492,18 @@ export function createApp({ authenticate = productionIdentity, now = Date.now, l
         renewedCookie = identity.cookie;
         response = await appHandler(request, env, identity.email, now, identity.user_id, supportFetch, coachFetch,accountFetch,defer,apiEnabled,garmin,intervals);
       } else if (pathname === '/login') {
-        if (request.method !== 'GET') fail(405, 'Method not allowed.');
+        if (request.method !== 'GET') fail(405, 'Method not allowed.', 'method_not_allowed');
         loginPage = true;
         response = new Response(loginDocument(env.TURNSTILE_SITE_KEY ?? ''), { headers: { 'Content-Type': 'text/html; charset=utf-8' } });
       } else {
-        if (!['GET','HEAD'].includes(request.method)) fail(405, 'Method not allowed.');
+        if (!['GET','HEAD'].includes(request.method)) fail(405, 'Method not allowed.', 'method_not_allowed');
         if (pathname === '/' || pathname === '/index.html') {
           try { await ownIdentity(request, env, now(), false); }
           catch (error) {
             if (!(error instanceof HttpError) || error.status !== 401) throw error;
             response = new Response(null, { status: 303, headers: { Location: '/login' } });
           }
-        } else if (!shellPath(request.url,url.origin) && !['/sw.js','/login.js','/lib/login-ui.js'].includes(pathname)) fail(404, 'Not found.');
+        } else if (!shellPath(request.url,url.origin) && !['/sw.js','/login.js','/lib/login-ui.js'].includes(pathname)) fail(404, 'Not found.', 'not_found');
         response ??= env.ASSETS ? await env.ASSETS.fetch(request) : new Response('Static assets unavailable', { status: 503 });
       }
     } catch (e) {

@@ -45,14 +45,14 @@ export function renderCoachSettings(state=newCoachState(),settings={timezone:'UT
   };
   // The access history: an event's code says what happened, and the label who it was.
   const event=v=>v.action==='coach_removed'?`${e(v.label)} · ${th('settings.coaching.event.removed')}`:v.after_json===null?`${e(v.label)} · ${th('settings.coaching.event.detailsRemoved')}`:th(JSON.parse(v.after_json).allow_api?'settings.coaching.event.allowed':'settings.coaching.event.withdrew',{},{label:v.label});
-  // The confirmation is found by its label (bindCoaches): its English words stay until round 4 gives it a code.
+  // i18n-4-2: the confirmation is found by its Confirm button's action code (bindCoaches), so its label is the catalog's.
   return `<section class="panel coaching-group" id="coaching">${title}${renderInvitations(state,settings,{feedback:state.incomingFeedback||state.loadFailed,i18n})}<section class="panel coach-section" id="coach-settings"><h3>${th('settings.coaching.coach')}</h3><p>${th('settings.coaching.intro')}</p>
     ${state.loaded&&!state.invites.length&&!state.links.length?`<p class="muted">${th('settings.coaching.noCoaches')}</p>`:''}
     ${state.notice&&!state.incomingFeedback?`<p role="status">${e(state.notice)}</p>`:''}${state.busy&&!state.incomingFeedback?`<p role="status">${th('common.saving')}</p>`:''}
     ${state.uncertain&&!state.incomingFeedback?`<p class="notice">${th('settings.coaching.unconfirmed')}</p>`:''}
     ${(state.conflict||state.uncertain)&&!state.incomingFeedback?action('refresh','',th('settings.coaching.reload')):''}
     <form data-coach-form="invite"><label>${th('settings.coaching.coachEmail')}<input type="email" name="email" required autocomplete="off" value="${e(draft.email)}"></label>${nameFields(draft,i18n)}${planning(draft.can_plan,false,'',i18n)}${state.error&&!state.incomingFeedback&&!state.loadFailed?`<p class="form-error" role="alert">${e(state.error)}</p>`:''}<button type="submit" class="primary"${!state.loaded||state.busy||state.uncertain?' disabled':''}>${th('settings.coaching.invite')}</button></form>
-    ${state.confirm?`<section class="notice" role="region" aria-label="Confirm relationship action"><p>${e(state.confirm.text)}</p><div class="button-row">${action('confirm','',th('settings.coaching.confirm'))}${action('cancel-confirm','',th('common.goBack'))}</div></section>`:''}
+    ${state.confirm?`<section class="notice" role="region" aria-label="${th('settings.coaching.confirmLabel')}"><p>${e(state.confirm.text)}</p><div class="button-row">${action('confirm','',th('settings.coaching.confirm'))}${action('cancel-confirm','',th('common.goBack'))}</div></section>`:''}
     ${state.links.map(r=>row(r,'link')).join('')}${state.invites.map(r=>row(r,'invite')).join('')}
     ${apiEnabled&&state.links.length?`<p class="fine">${th('settings.coaching.apiNote')}</p>`:''}
     ${apiEnabled&&state.access_events?.length?`<details${state.accessHistoryOpen?' open':''}><summary>${th('settings.keys.accessChanges')}</summary>${state.access_events.map(v=>`<p class="fine">${e(formatDay(v.occurred_at,settings,now))}, ${e(formatClock(v.occurred_at,settings))} · ${event(v)}</p>`).join('')}</details>`:''}</section>${renderFollowing(state,i18n)}</section>`;
@@ -176,7 +176,7 @@ export function bindCoaches(root,options) {
   for(const form of root.querySelectorAll('[data-coach-form]')){
     for(const input of form.querySelectorAll('input,button'))input.disabled=state.busy||state.uncertain||!state.loaded;
     const values=()=>{const fields=new FormData(form);return {...Object.fromEntries(fields),can_plan:fields.has('can_plan')};};
-    if(form.dataset.coachForm==='invite')form.oninput=()=>{state.draft=values();state.confirm=null;root.querySelector('[aria-label="Confirm relationship action"]')?.remove();};
+    if(form.dataset.coachForm==='invite')form.oninput=()=>{state.draft=values();state.confirm=null;root.querySelector('[data-coach-action="confirm"]')?.closest('[role="region"]')?.remove();};
     form.onsubmit=event=>{event.preventDefault();event.stopPropagation();controller.submit(form.dataset.coachForm,form.dataset.coachId,values());};
   }
 }
