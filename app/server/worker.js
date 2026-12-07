@@ -59,6 +59,7 @@ import { sessionDigest } from './own-login.js';
 import { logUnexpected } from './error-log.js';
 import { REVIEWER_ID, DEMO_CONNECTION_MESSAGE, refuseDemo } from './reviewer.js';
 import { resetReviewer } from './reviewer-reset.js';
+import { LANGUAGES } from '../public/lib/language.js';
 
 const json = (data, status = 200) => new Response(JSON.stringify(data), { status, headers: { 'Content-Type': 'application/json; charset=utf-8' } });
 // A refusal keeps its English and gains a stable code (auth.js HttpError), which the app reads.
@@ -97,7 +98,9 @@ async function account(db, email, authenticatedUid, at) {
     ...DEFAULT_SITES.map((name, i) => statement(db,
       'INSERT INTO sites(user_id,id,name,position) SELECT ?,?,?,? WHERE NOT EXISTS(SELECT 1 FROM settings WHERE user_id = ?)',
       uid, `site-${i + 1}`, name, i, uid)),
-    statement(db, 'INSERT INTO settings(user_id) VALUES(?) ON CONFLICT(user_id) DO NOTHING', uid),
+    // Round 4 part 3: a new account has no saved language (NULL), so the app follows this device, then the browser; an
+    // account made before migration 0039 reads 'en' (the column default) and stays English until the person chooses.
+    statement(db, 'INSERT INTO settings(user_id,language) VALUES(?,NULL) ON CONFLICT(user_id) DO NOTHING', uid),
   ]);
   await seedEffects(db,uid);
   return uid;
@@ -119,6 +122,18 @@ async function medications(db, uid) {
 const getJabs = (db, uid) => all(db, `SELECT *${unitColumn('jabs')} FROM jabs WHERE user_id = ? ORDER BY occurred_at DESC,id`, uid);
 const getSites = (db, uid) => all(db, 'SELECT * FROM sites WHERE user_id = ? ORDER BY position,name,id', uid);
 const getSettings = (db, uid) => first(db, 'SELECT timezone,time_format,theme,level_average,weight_unit,height_cm,goal_weight_kg,weight_change_start,setup_completed_at FROM settings WHERE user_id = ?', uid);
+// Round 4 part 3: the saved language (42a) is the app's own: it joins the bootstrap and /api/language, never the settings
+// the public API reads and writes (getSettings, which mutateRecord shares with /v1). NULL: nothing chosen yet.
+const getLanguage = async (db, uid) => (await first(db, 'SELECT language FROM settings WHERE user_id = ?', uid))?.language ?? null;
+async function languageApi(request, db, uid, body) {
+  if (request.method === 'PUT') {
+    fields(body, ['language']);
+    // Only a language the app ships; the Settings > General control (round 5) sends one of these codes.
+    if (typeof body.language !== 'string' || !LANGUAGES.includes(body.language)) fail(400, 'Choose a language Peakfade offers.', 'language_unsupported');
+    await run(db, 'UPDATE settings SET language = ? WHERE user_id = ?', body.language, uid);
+  } else if (request.method !== 'GET') fail(405, 'Method not allowed.', 'method_not_allowed');
+  return { language: await getLanguage(db, uid), languages: LANGUAGES };
+}
 async function jabValues(db, uid, body, now, existingId = null) {
   fields(body, ['occurred_at', 'medication_id', 'dose', 'site_id', 'pain', 'notes', 'vial_id', 'timezone', 'used_supply_ids','dose_unit']);
   const old=existingId?await first(db,'SELECT timezone FROM jabs WHERE user_id=? AND id=?',uid,existingId):null;
@@ -176,7 +191,8 @@ export async function api(request, env, email, now, authenticatedUid = null, sup
   }
   const consent=actorUid?await consentRecord(db,actorUid):null;
   if(!consentException&&!consentCurrent(consent))consentRequired();
-  if(resource==='consent'&&!id&&!context.link)return json({...await consentApi({request,db,uid:actorUid,body,now}),auth_mode:authenticatedUid?'own':'access'});
+  // Round 4 part 3: the consent screen comes before the bootstrap, so its read carries the saved language too.
+  if(resource==='consent'&&!id&&!context.link)return json({...await consentApi({request,db,uid:actorUid,body,now}),language:await getLanguage(db,actorUid),auth_mode:authenticatedUid?'own':'access'});
   if(resource==='support'&&!context.link&&!consentCurrent(consent))return json(await supportApi({request,db,uid:actorUid,email,id,body,env,now,fetcher:supportFetch}));
   let resolved,changes;
   if(context.link){
@@ -230,6 +246,8 @@ export async function api(request, env, email, now, authenticatedUid = null, sup
     catch(error){if(error instanceof ApiError)fail(error.status,error.code.replaceAll('_',' '),'metric_'+error.code);throw error;}
   }
   if(resource==='access-grants')return json(await manageKeys({request,db,uid,id,body,at:now(),garmin:garmin.enabled===true}));
+  // Round 4 part 3: the saved language, the account owner's own (the inventory keeps coaches out).
+  if(resource==='language'){if(id||resolved)fail(404,'Not found.','not_found');return json(await languageApi(request,db,uid,body));}
   // Garmin: owner only, absent (404 below) while the switch is off.
   if(garmin.enabled===true&&['garmin','garmin-cycles'].includes(resource)){
     if(resolved)denied();
@@ -250,12 +268,12 @@ export async function api(request, env, email, now, authenticatedUid = null, sup
     return json(historyProjection(page.results,query.limit,{total:count?.results[0].total}));
   }
   if (resource === 'bootstrap' && !id && method === 'GET') {
-    const [jabs, sites, settings, meds] = await Promise.all([getJabs(db, uid), getSites(db, uid), getSettings(db, uid), medications(db, uid)]);
+    const [jabs, sites, settings, meds, language] = await Promise.all([getJabs(db, uid), getSites(db, uid), getSettings(db, uid), medications(db, uid), getLanguage(db, uid)]);
     const attribution=(await db.batch([attributionStatement(db,{subject:'?',args:[uid]},now())]))[0].results;
     const coach_notes=coachNotesProjection((await coachNotesStatement(db,{subject:'?',args:[uid]}).all()).results);
     const garminState=garmin.enabled===true?await garminAppState(db,uid,await garminStatus(db,uid,now())):{};
     const intervalsState=intervals.enabled===true?intervalsAppState(await intervalsSettingsStatus(db,uid,now(),env)):{};
-    return json({ jabs, sites, settings, ...meds, ...await plannerState(db, uid), ...await logsState(db,uid), ...await metricState(db,uid), coach_notes, consent, change_attribution:historyProjection(attribution,attribution.length).events,account_email:email,api_enabled:metricsEnabled, ...(authenticatedUid?{auth_mode:'own'}:{}), ...garminState, ...intervalsState, ...(uid===REVIEWER_ID?{reviewer_demo:true}:{}) });
+    return json({ jabs, sites, settings, language, ...meds, ...await plannerState(db, uid), ...await logsState(db,uid), ...await metricState(db,uid), coach_notes, consent, change_attribution:historyProjection(attribution,attribution.length).events,account_email:email,api_enabled:metricsEnabled, ...(authenticatedUid?{auth_mode:'own'}:{}), ...garminState, ...intervalsState, ...(uid===REVIEWER_ID?{reviewer_demo:true}:{}) });
   }
   if(resource==='support')return json(await supportApi({request,db,uid,email,id,body,env,now,fetcher:supportFetch}));
   if(resource==='export')return exportData({request,db,uid,id,now,garminEnabled:garmin.enabled===true,intervalsEnabled:intervals.enabled===true});

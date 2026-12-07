@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { CONSENT_VERSIONS } from '../public/lib/consent.js';
 // Real in-memory SQLite, not a SQL-string fake. Implements the D1 surface used
 // by this app, including atomic batch/rollback and changes metadata.
-export function database({otherSupplies=true,support=otherSupplies,appetite=support,checkIns=appetite,coaching=checkIns,reminders=coaching,accountEmail=reminders,retention=accountEmail,apiAccess=retention,apiWrites=apiAccess,apiImports=apiWrites,apiOAuth=apiImports,coachNotes=apiOAuth,consent=coachNotes,garmin=apiAccess,intervals=garmin,levelAverage=true,weightStart=apiWrites&&levelAverage,supplyPrices=weightStart,doseUnits=supplyPrices,openOAuth=apiOAuth,optionalSite=true,consented=true}={}) {
+export function database({otherSupplies=true,support=otherSupplies,appetite=support,checkIns=appetite,coaching=checkIns,reminders=coaching,accountEmail=reminders,retention=accountEmail,apiAccess=retention,apiWrites=apiAccess,apiImports=apiWrites,apiOAuth=apiImports,coachNotes=apiOAuth,consent=coachNotes,garmin=apiAccess,intervals=garmin,levelAverage=true,weightStart=apiWrites&&levelAverage,supplyPrices=weightStart,doseUnits=supplyPrices,openOAuth=apiOAuth,optionalSite=true,language=consent&&optionalSite,consented=true}={}) {
   const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync(new URL('../migrations/0001_init.sql',import.meta.url),'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0002_theme.sql',import.meta.url),'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0003_remove_dose_strengths.sql',import.meta.url),'utf8'));
@@ -53,6 +53,8 @@ export function database({otherSupplies=true,support=otherSupplies,appetite=supp
   if(doseUnits)sqlite.exec(readFileSync(new URL('../migrations/0036_dose_units.sql',import.meta.url),'utf8'));
   if(openOAuth)sqlite.exec(readFileSync(new URL('../migrations/0037_oauth_open.sql',import.meta.url),'utf8'));
   if(optionalSite)sqlite.exec(readFileSync(new URL('../migrations/0038_optional_site.sql',import.meta.url),'utf8'));
+  // Round 4 part 3: the saved language and the consent record's language (it alters account_consent, so it needs 0029).
+  if(language)sqlite.exec(readFileSync(new URL('../migrations/0039_language.sql',import.meta.url),'utf8'));
   function prepare(sql){
     const params=[];
     const stmt={sql,params,bind(...values){params.splice(0,params.length,...values);return stmt;},
@@ -68,7 +70,8 @@ export function database({otherSupplies=true,support=otherSupplies,appetite=supp
 }
 // Runtime fixtures only: historical migration tests do not invoke this helper.
 export function fixtureConsent(sqlite){
-  sqlite.exec(`INSERT INTO account_consent SELECT user_id,'${CONSENT_VERSIONS.policy_version}','${CONSENT_VERSIONS.terms_version}','2026-11-18T12:00:00.000Z' FROM users;
+  // Named columns: 0039 adds the consent's language, which these fixture records leave NULL (as an older record reads).
+  sqlite.exec(`INSERT INTO account_consent(user_id,policy_version,terms_version,accepted_at) SELECT user_id,'${CONSENT_VERSIONS.policy_version}','${CONSENT_VERSIONS.terms_version}','2026-11-18T12:00:00.000Z' FROM users;
     CREATE TEMP TRIGGER fixture_consent AFTER INSERT ON main.users BEGIN
-    INSERT INTO account_consent VALUES(NEW.user_id,'${CONSENT_VERSIONS.policy_version}','${CONSENT_VERSIONS.terms_version}','2026-11-18T12:00:00.000Z'); END;`);
+    INSERT INTO account_consent(user_id,policy_version,terms_version,accepted_at) VALUES(NEW.user_id,'${CONSENT_VERSIONS.policy_version}','${CONSENT_VERSIONS.terms_version}','2026-11-18T12:00:00.000Z'); END;`);
 }

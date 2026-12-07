@@ -65,7 +65,8 @@ test('96: an address not approved for the private test is the form\'s refusal, a
     ['followed redirect', () => ({ redirected: true })],
     ['403 without JSON', () => new Response('<html>Forbidden</html>', { status: 403, headers: { 'Content-Type': 'text/html' } })],
     ['403 JSON without a code', () => Response.json({ error: approve }, { status: 403 })],
-    ['403 JSON with another code', () => Response.json({ error: 'Key management requires your signed-in owner session.', code: 'key_owner_session' }, { status: 403 })],
+    // i18n-4-3 (99): key_owner_session, the former example here, is now a refusal; any code not listed still signs out.
+    ['403 JSON with another code', () => Response.json({ error: 'Something else.', code: 'another_code' }, { status: 403 })],
   ]) {
     const decision = await decide(response);
     assert.deepEqual([decision.status, decision.states, decision.message], ['signed-out', ['signed-out'], sessionUI.SIGNED_OUT], name);
@@ -73,6 +74,29 @@ test('96: an address not approved for the private test is the form\'s refusal, a
   // The other listed 403s are unchanged: the shared view's denial and the demo account's refusal (with its demo_code).
   const demo = await decide(() => Response.json({ error: 'The demo account cannot be deleted.', code: 'demo_restricted', demo_code: 'demo_delete' }, { status: 403 }));
   assert.deepEqual([demo.status, demo.code, demo.shown], ['ready', 'demo_restricted', 'The demo account cannot be deleted.']);
+});
+// i18n-4-3, decision 99: four more 403 JSON refusals are shown, not sign-outs, as 96 did for email_not_approved. The same
+// sentences with other statuses, without JSON or without the code still sign out (the 401 and redirects are above).
+test('99: Keys, Intervals.icu and cross-origin 403 refusals are shown with their words, and real sign-outs still sign out', async () => {
+  const decide = async response => {
+    const states = [], client = sessionUI.createApiClient({ onState: value => states.push(value), fetch: async () => response() });
+    let caught = null; try { await client.api('access-grants', 'POST', {}); } catch (error) { caught = error; }
+    return { status: client.status, states, code: caught?.code ?? null, shown: caught ? sessionUI.errorText(caught) : null };
+  };
+  const refusals = { key_owner_session: 'Key management requires your signed-in owner session.', reconnect_ai: 'Reconnect in the AI service to allow this permission.',
+    intervals_soon: 'Intervals.icu is coming soon.', cross_origin: 'Cross-origin writes are not allowed.' };
+  assert.deepEqual([...sessionUI.REFUSALS_403].sort(), ['COACH_ACTION_DENIED', 'cross_origin', 'demo_restricted', 'email_not_approved', 'intervals_soon', 'key_owner_session', 'reconnect_ai']);
+  for (const [code, sentence] of Object.entries(refusals)) {
+    assert.deepEqual(await decide(() => Response.json({ error: sentence, code }, { status: 403 })), { status: 'ready', states: [], code, shown: sentence }, code);
+    for (const [name, response] of [
+      ['403 without the code', () => Response.json({ error: sentence }, { status: 403 })],
+      ['403 without JSON', () => new Response(sentence, { status: 403, headers: { 'Content-Type': 'text/plain' } })],
+      ['401 with the code', () => Response.json({ error: sentence, code }, { status: 401 })],
+      ['redirect', () => ({ type: 'opaqueredirect', status: 0 })],
+    ]) assert.deepEqual((await decide(response)).states, ['signed-out'], `${code}: ${name}`);
+  }
+  // Every other coded 403 the server sends still signs out, here the planning-coach note refusal (not in 99's list).
+  assert.deepEqual((await decide(() => Response.json({ error: 'Only a planning coach can write a coach note. You can remove it.', code: 'note_coach_only' }, { status: 403 }))).states, ['signed-out']);
 });
 test('ordinary validation errors do not sign out and successful JSON remains usable', async () => {
   let response = Response.json({ error: 'Invalid date.' }, { status: 400 });
@@ -246,7 +270,8 @@ for(const existingConsent of [false,true])test(`real app opens consent before an
   await h.consentForm.listeners.submit({preventDefault(){}});assert.equal(h.calls.length,2);
   h.consentForm.elements.health.checked=true;h.consentForm.listeners.change();assert.equal(h.submit.disabled,false);
   await h.consentForm.listeners.submit({preventDefault(){}});assert.equal(h.location.reloaded,true);
-  assert.deepEqual(JSON.parse(h.calls.at(-1).options.body),{...CONSENT_VERSIONS,terms_accepted:true,health_consent:true});
+  // i18n-4-3: with the language the screen was shown in.
+  assert.deepEqual(JSON.parse(h.calls.at(-1).options.body),{...CONSENT_VERSIONS,terms_accepted:true,health_consent:true,language:'en'});
 });
 test('real app keeps an expired edit dialog and values, disables saving, and reloads only on sign-in click', async () => {
   const h = controller(); await settled(); assert.equal(h.registrations, 1);
@@ -289,11 +314,17 @@ test('storage audit permits theme, a device ID and a data-free login flag; healt
     const audited=file==='app.js'?source.replace('globalThis.sessionStorage',''):file==='login.js'?source.replace("sessionStorage.removeItem('peakfade.mode-seen')",''):source;
     assert.doesNotMatch(audited, /indexedDB|sessionStorage|document\.cookie\s*=/, file);
     if (file !== 'theme.js') {
-      const storageSource=file==='app.js'?source.replace("localStorage.removeItem('peakfade.theme')",''):file==='lib/reminders-ui.js'?source.replaceAll('scope.localStorage?.getItem(DEVICE_KEY)','').replaceAll('scope.localStorage?.setItem(DEVICE_KEY,id)','').replaceAll('scope.localStorage?.removeItem(DEVICE_KEY)',''):source;
+      // i18n-4-3: this device's remembered language, like the theme: app.js, login.js and account-undo.js pass localStorage
+      // to language.js (one key, peakfade.language), which reads and writes nothing else.
+      const language=text=>text.replace('Storage=globalThis.localStorage','').replace('storage=globalThis.localStorage','');
+      const storageSource=file==='app.js'?language(source.replace("localStorage.removeItem('peakfade.theme')",'')):['login.js','account-undo.js'].includes(file)?language(source):file==='lib/reminders-ui.js'?source.replaceAll('scope.localStorage?.getItem(DEVICE_KEY)','').replaceAll('scope.localStorage?.setItem(DEVICE_KEY,id)','').replaceAll('scope.localStorage?.removeItem(DEVICE_KEY)',''):source;
       assert.doesNotMatch(storageSource,/localStorage/,file);
       if(file==='lib/reminders-ui.js')assert.match(source,/const DEVICE_KEY='peakfade.push-device'/);
+      if(file==='lib/language.js')assert.match(source,/export const LANGUAGE_KEY='peakfade.language';/);
     }
-    if (file !== 'sw.js') assert.doesNotMatch(source, /caches\.|cache\.put|cache\.add/, file);
+    // i18n-4-3: app.js keeps the saved language (a code, no health data) in one cache entry, which sw.js reads.
+    const cacheSource=file==='app.js'?source.replace("cache.put('/language',new Response(lang))",''):source;
+    if (file !== 'sw.js') assert.doesNotMatch(cacheSource, /caches\.|cache\.put|cache\.add/, file);
   }
   const theme = readFileSync(new URL('theme.js', publicRoot), 'utf8');
   assert.match(theme, /peakfade\.theme/);

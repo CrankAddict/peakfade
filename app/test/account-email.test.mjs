@@ -19,6 +19,7 @@ import { monthLogEntries } from '../public/lib/logs.js';
 import { listsFixture,LISTS_NOW } from '../scripts/lists-fixtures.mjs';
 import { ACCOUNT_EMAIL_VARIANTS } from '../scripts/account-email-fixtures.mjs';
 import { REMINDER_DEFAULTS } from '../public/lib/reminders.js';
+import { deviceLanguage } from '../public/lib/language.js';
 const START=Date.parse('2030-03-14T12:00:00Z'),EMAIL='alex@example.test',BACKUP='backup@example.test',NEW='new@example.test';
 async function harness(t) {
   const DB=database();t.after(()=>DB.close());let clock=START,challenge=0;
@@ -419,7 +420,8 @@ for(const outcome of ['restored','expired','taken','network'])test(`C1: real sig
     if(s==='h1')return {textContent:this.innerHTML.match(/<h1>([^<]+)/)?.[1]};if(s==='input'||s==='[data-login-recovery-status]')return {focus:()=>focused.push(s)};
     if(s==='[data-login-restore]')return restore;return null;
   },querySelectorAll:()=>root.innerHTML.includes('data-login-restore')?[restore]:[]};
-  const context=createContext({renderLogin,renderLoginRecovery,pageTitle:s=>s,document:{querySelector:()=>root,documentElement:{dataset:{}},createElement:()=>({}),head:{append(){}},title:''},
+  // i18n-4-3: login.js's language (this device's, then the browser's, then English: none here, so English).
+  const context=createContext({renderLogin,renderLoginRecovery,deviceLanguage,pageTitle:s=>s,document:{querySelector:()=>root,documentElement:{dataset:{}},createElement:()=>({}),head:{append(){}},title:''},
     window:{addEventListener(){}},location:{replace:u=>redirects.push(u),reload(){}},sessionStorage:{removeItem(){throw new Error('Recovery must not touch storage');}},
     FormData:class{get(){return '123456';}},fetch:async(url,init)=>{calls.push({url,init});if(url.includes('verify-code'))return Response.json({signed_in:false,recovery:{token:'c'.repeat(64),changed_at:'16 Nov 2026, 11:30 (Europe/Copenhagen)'}});return new Promise((resolve,reject)=>{finish=()=>outcome==='network'?reject(new Error('Unknown result')):resolve(Response.json({state:outcome}));});}});
   runInContext(readFileSync(new URL('../public/login.js',import.meta.url),'utf8').replace(/^import .*;\n/gm,''),context);runInContext("email='alex@example.test';show('code')",context);

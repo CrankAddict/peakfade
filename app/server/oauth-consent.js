@@ -2,7 +2,8 @@ import { ownIdentity,sessionDigest,randomToken,hash } from './own-login.js';
 import { stmt,accessGuard,accessBatch,accessEvent } from './api-access-db.js';
 import { feedStatements } from './api-feed.js';
 import { expiryAt } from './api-days.js';
-import { consentDocument } from '../public/lib/oauth-consent.js';
+import { consentDocument, APPROVAL_LANGUAGES, inLanguage } from '../public/lib/oauth-consent.js';
+import { pageTranslator } from '../public/lib/language.js';
 import { APP_ORIGIN,RESOURCE,SCOPES,BITS,oauthFail,OAuthError,paramsFields,consentScopes,formBody,authRedirect } from './oauth-common.js';
 import { heldClient } from './oauth-clients.js';
 import { dynamicId,registrationGuards } from './oauth-registration.js';
@@ -22,11 +23,14 @@ const sessionGuard=(db,uid,digest,at)=>accessGuard(db,'EXISTS(SELECT 1 FROM logi
 // The same rule as the app: no grant for an account without current consent.
 const consentGuard=(db,uid)=>accessGuard(db,'EXISTS(SELECT 1 FROM account_consent WHERE user_id=? AND policy_version=? AND terms_version=?)',uid,CONSENT_VERSIONS.policy_version,CONSENT_VERSIONS.terms_version);
 // The error page's message is drawn from its code (oauth-consent.js in public/lib), the English being the same.
-const consentRefused=()=>consentPage({error:OAUTH_CONSENT_MESSAGE,error_code:'oauth_consent_required'},403);
+// Round 4 part 3: each page in the account's saved language, else the browser's, where the Worker has that language's
+// page texts (pages, APPROVAL_LANGUAGES); English, the page's own copy, until then.
+const consentRefused=words=>consentPage(inLanguage({error:OAUTH_CONSENT_MESSAGE,error_code:'oauth_consent_required'},words),403);
 const personGuard=(db,uid,context)=>accessGuard(db,`EXISTS(SELECT 1 FROM coach_links l JOIN coach_api_permissions p ON p.link_id=l.id JOIN users u ON u.user_id=l.owner_id
   WHERE l.id=? AND l.coach_id=? AND p.allow_api=1)`,context.slice(6),uid);
-export async function authorizeConsent({request,env,db,at,resolveClient,garminEnabled=false}){
+export async function authorizeConsent({request,env,db,at,resolveClient,garminEnabled=false,pages=APPROVAL_LANGUAGES}){
   const url=new URL(request.url);let validated=null;
+  const pageWords=saved=>pageTranslator({saved,acceptLanguage:request.headers.get('Accept-Language')},pages);
   try{
     if(request.headers.has('Authorization')||request.headers.has('X-Peakfade-Context')||request.headers.has('X-API-Key'))oauthFail('invalid_request');
     if(request.method==='GET'){
@@ -47,11 +51,12 @@ export async function authorizeConsent({request,env,db,at,resolveClient,garminEn
       const scopes=consentScopes(p.get('scope'));
       try{await signIn();}catch(error){return signedOut(error);}
       const digest=await sessionDigest(request),csrf=randomToken(),id=crypto.randomUUID();
-      const results=await db.batch([stmt(db,'SELECT timezone FROM settings WHERE user_id=?',identity.user_id),stmt(db,`SELECT 'coach:' || l.id AS context,l.shared_name AS label,l.can_plan
+      const results=await db.batch([stmt(db,'SELECT timezone,language FROM settings WHERE user_id=?',identity.user_id),stmt(db,`SELECT 'coach:' || l.id AS context,l.shared_name AS label,l.can_plan
         FROM coach_links l JOIN coach_api_permissions p ON p.link_id=l.id JOIN users u ON u.user_id=l.owner_id WHERE l.coach_id=? AND p.allow_api=1 ORDER BY l.id LIMIT 100`,identity.user_id),consentStatement(db,identity.user_id)]);
       if(!results[0].results[0])oauthFail('invalid_request');
+      const words=pageWords(results[0].results[0].language);
       // Show what to do instead; no pending request or grant is created.
-      if(!consentCurrent(results[2].results[0]))return consentRefused();
+      if(!consentCurrent(results[2].results[0]))return consentRefused(words);
       const people=[{context:'self',label:'Your data'},...results[1].results];
       await accessBatch(db,[sessionGuard(db,identity.user_id,digest,at),
         stmt(db,'DELETE FROM api_oauth_requests WHERE id IN (SELECT id FROM api_oauth_requests WHERE expires_at<=? ORDER BY expires_at LIMIT 32)',at),
@@ -59,7 +64,7 @@ export async function authorizeConsent({request,env,db,at,resolveClient,garminEn
         stmt(db,`INSERT INTO api_oauth_requests(id,user_id,session_hash,csrf_hash,client_id,client_label,client_host,redirect_uri,state,challenge,resource,scopes,people_json,expires_at,unverified)
           VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`,id,identity.user_id,digest,await hash(csrf),client.client_id,client.label,client.host,client.redirect_uri,p.get('state'),p.get('code_challenge'),RESOURCE,scopes.join(' '),JSON.stringify(people.map(p=>p.context)),at+REQUEST_MS,Number(!!client.unverified))]);
       const {address,device}=redirectIdentity(client.redirect_uri);
-      return consentPage({request_id:id,csrf,form_origin:formSource(client.redirect_uri),client_label:client.label,client_host:client.host,redirect_host:address,...(client.unverified?{unverified:true,device}:{}),scopes,people,timezone:results[0].results[0].timezone,email:identity.email,now:at,...(garminEnabled?{garmin:true}:{})});
+      return consentPage(inLanguage({request_id:id,csrf,form_origin:formSource(client.redirect_uri),client_label:client.label,client_host:client.host,redirect_host:address,...(client.unverified?{unverified:true,device}:{}),scopes,people,timezone:results[0].results[0].timezone,email:identity.email,now:at,...(garminEnabled?{garmin:true}:{})},words));
     }
     if(request.method!=='POST')oauthFail('invalid_request',405);
     if(url.search||request.headers.get('Origin')!==APP_ORIGIN||request.headers.get('Sec-Fetch-Site')==='cross-site')oauthFail('invalid_request',403);
@@ -73,7 +78,7 @@ export async function authorizeConsent({request,env,db,at,resolveClient,garminEn
     if(p.get('decision')==='deny'){await accessBatch(db,[...guards,stmt(db,'DELETE FROM api_oauth_requests WHERE id=?',row.id)]);return authRedirect(row,{error:'access_denied'});}
     if(p.get('decision')!=='allow')oauthFail('invalid_request');
     // The versions may have changed since the screen was shown.
-    if(!consentCurrent(await consentStatement(db,identity.user_id).first()))return consentRefused();
+    if(!consentCurrent(await consentStatement(db,identity.user_id).first()))return consentRefused(pageWords(null));
     const scopes=row.scopes.split(' '),bits=BITS.map((b,i)=>{if(p.has(b)&&(p.get(b)!=='1'||!scopes.includes(SCOPES[i])))oauthFail('invalid_scope');return Number(p.has(b));});
     if(!bits.some(Boolean))oauthFail('invalid_scope');
     // The unticked "Share my Garmin data" box: explicit, per connection, needs Read.
@@ -101,6 +106,6 @@ export async function authorizeConsent({request,env,db,at,resolveClient,garminEn
     if(!(error instanceof OAuthError)&&!(error instanceof HttpError))logUnexpected(error,{request,where:'oauth_consent'});
     const code=error instanceof OAuthError?error.code:error.status===409?'invalid_request':'temporarily_unavailable';
     if(validated)return authRedirect(validated,{error:code});
-    return consentPage({error:'The request is invalid, expired or unavailable. No access was granted.',error_code:'oauth_request_unavailable'},error.status??503);
+    return consentPage(inLanguage({error:'The request is invalid, expired or unavailable. No access was granted.',error_code:'oauth_request_unavailable'},pageWords(null)),error.status??503);
   }
 }

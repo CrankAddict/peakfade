@@ -35,6 +35,9 @@ basic('consent.accept','POST','/api/consent','account');
 basic('setup','POST','/api/setup','account');
 basic('settings.read','GET','/api/settings','subject_read');
 basic('settings.write','PUT','/api/settings','account');
+// Round 4 part 3: the saved language, read and written by the account owner only (Settings > General, round 5).
+basic('language.read','GET','/api/language','self_read');
+basic('language.write','PUT','/api/language','account');
 basic('account-email.read','GET','/api/account-email','self_read');
 basic('access-grants.read','GET','/api/access-grants','account');
 basic('access-grants.create','POST','/api/access-grants','account');

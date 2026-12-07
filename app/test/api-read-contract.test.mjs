@@ -122,6 +122,8 @@ test('B API export preserves its format without app-only notes, CSV paging is lo
   const canonical=value=>Array.isArray(value)?value.map(canonical).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([k,v])=>[k,canonical(v)])):value;
   const appContent=await app.json();assert.deepEqual(appContent.tables.coach_notes,[]);assert.ok(!Object.hasOwn(api.data.content.tables,'coach_notes'));delete appContent.tables.coach_notes;
   assert.equal(appContent.tables.account_consent.length,1);assert.ok(!Object.hasOwn(api.data.content.tables,'account_consent'));delete appContent.tables.account_consent;
+  // i18n-4-3: the saved language joins the app's own download only; the API's settings are as before.
+  assert.equal(appContent.tables.settings[0].language,'en');assert.ok(!Object.hasOwn(api.data.content.tables.settings[0],'language'));delete appContent.tables.settings[0].language;
   assert.deepEqual(canonical(api.data.content),canonical(appContent));
   const q=f.db.sqlite.prepare("INSERT INTO weights(user_id,id,occurred_at,kg) VALUES('owner',?,'2026-11-16T10:00:00Z',80)");for(let i=0;i<2100;i++)q.run('csv'+String(i).padStart(4,'0'));
   let r=ok(await f.call(subject+'exports/weights.csv',k.key)),rows=[];

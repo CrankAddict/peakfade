@@ -77,7 +77,9 @@ export async function supportApi({request,db,uid,email,id,body,env,now,fetcher})
         WHERE user_id=? AND id=? AND email_state='sent' AND copy_state IS NULL`).bind(uid,savedId));
       if(copyClaim.meta.changes) {
         let copyState='sent';
-        try { await sendSupportEmail(env,email,row,fetcher,{copy:true}); } catch { copyState='failed'; }
+        // Round 4 part 3: the person's copy in their saved language; the support team's email stays English.
+        try { const language=(await db.prepare('SELECT language FROM settings WHERE user_id=?').bind(uid).first())?.language??null;
+          await sendSupportEmail(env,email,row,fetcher,{copy:true,language}); } catch { copyState='failed'; }
         await save(db.prepare("UPDATE support_messages SET copy_state=? WHERE user_id=? AND id=? AND copy_state='attempted'").bind(copyState,uid,savedId));
       }
     } catch { /* Best effort once; no retry and no copy error shown. */ }

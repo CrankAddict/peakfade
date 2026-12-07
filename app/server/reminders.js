@@ -70,7 +70,8 @@ function planReadStatements(db,uid,id) {
     stmt(db,`${chain} SELECT o.original_date FROM occurrence_overrides o JOIN chain c ON c.id=o.plan_id WHERE o.user_id=? AND o.plan_id<>? AND o.status='done'`,uid,id,uid,uid,id),
     stmt(db,`${chain} SELECT id FROM chain WHERE replaces_id IS NULL`,uid,id,uid),
     stmt(db,`${chain} SELECT original_at FROM planned_jabs j JOIN chain c ON c.id=j.plan_id WHERE j.user_id=? AND j.logged_jab_id IS NOT NULL`,uid,id,uid,uid),
-    stmt(db,'SELECT p.*,s.timezone AS settings_zone,s.time_format FROM reminder_preferences p JOIN settings s ON s.user_id=p.user_id WHERE p.user_id=?',uid),
+    // Round 4 part 3: with the saved language, which the push and email words follow.
+    stmt(db,'SELECT p.*,s.timezone AS settings_zone,s.time_format,s.language FROM reminder_preferences p JOIN settings s ON s.user_id=p.user_id WHERE p.user_id=?',uid),
     stmt(db,'SELECT s.version,p.enabled FROM reminder_schedule s JOIN reminder_plan_settings p USING(user_id,plan_id) WHERE s.user_id=? AND s.plan_id=?',uid,id),
     // plan-tidy-1 (398a item 2): the switch of the plan's current revision, the
     // newest revision that replaced this one (this one itself when none did).
@@ -157,7 +158,7 @@ export function pushMessage(job,prefs,details={}) {
 async function deliverGroup(db,env,jobs,now,fetcher) {
   const uid=jobs[0].user_id,planId=jobs[0].plan_id,planned=['reminder','again'].includes(jobs[0].kind);
   const reads=planned?planReadStatements(db,uid,planId):[
-    stmt(db,'SELECT p.*,s.timezone AS settings_zone,s.time_format FROM reminder_preferences p JOIN settings s USING(user_id) WHERE p.user_id=?',uid)];
+    stmt(db,'SELECT p.*,s.timezone AS settings_zone,s.time_format,s.language FROM reminder_preferences p JOIN settings s USING(user_id) WHERE p.user_id=?',uid)];
   const offset=reads.length;
   const result=await db.batch([...reads,
     stmt(db,'SELECT email FROM users WHERE user_id=?',uid),
@@ -175,13 +176,13 @@ async function deliverGroup(db,env,jobs,now,fetcher) {
   for(let job of jobs){
     const key=[job.user_id,job.event_key,job.target],email=job.target==='email';
     if (email && uid === REVIEWER_ID) { cancel(job,'cancelled'); continue; }
-    let details={};
+    let details={language:prefs?.language??null};
     if(job.expires_at<now){cancel(job,'expired');continue;}
     if(planned){
       const current=candidates.find(e=>e.event_key===job.event_key&&e.due_at===job.due_at&&e.scheduled_at===job.scheduled_at);
       if(!current){cancel(job,'cancelled');continue;}
       const occurrence=expandPlan(snap.plan,job.scheduled_at,job.scheduled_at,snap.overrides).find(o=>o.original_date===job.original_date);
-      details={medicine:snap.plan.medicine,dose_unit:snap.plan.dose_unit,time_format:prefs.time_format,timezone:snap.plan.timezone};job={...job,dose:occurrence?.dose};
+      details={medicine:snap.plan.medicine,dose_unit:snap.plan.dose_unit,time_format:prefs.time_format,timezone:snap.plan.timezone,language:prefs.language??null};job={...job,dose:occurrence?.dose};
     }else{
       if(!prefs||!(job.kind==='coach'?prefs.coach_changes:prefs.supply_low)){cancel(job,'cancelled');continue;}
       if(job.kind==='supply'){

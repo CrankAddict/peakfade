@@ -141,7 +141,9 @@ import * as entryTime from '../public/lib/entry-time.js';
 import { BRAND } from '../public/lib/brand.js';
 import { DAY } from '../public/lib/engine.js';
 import { appetiteFixture, FIXTURE_NOW } from '../scripts/fixtures.mjs';
-import { i18nOf } from '../public/lib/i18n/labels.js';
+import { i18nOf, viewerTranslator } from '../public/lib/i18n/labels.js';
+// i18n-4-3: app.js's language choice (the saved one, this device's, the browser's, then English).
+import { browserLanguages, rememberLanguage } from '../public/lib/language.js';
 const A='coach:11111111-1111-4111-8111-111111111111',B='coach:22222222-2222-4222-8222-222222222222';
 const meta=(id=A,extra={})=>({id,shared_name:id===A?'Alex':id===B?'Sam':'New person',coach_rename:null,picker_code:id===A?'K4P8':id===B?'R9M3':'N6T2',role:id===B?'planning':'watch',link_version:1,subject_revision:0,checked_at:FIXTURE_NOW,...extra});
 const settled=()=>new Promise(resolve=>setImmediate(resolve));
@@ -167,7 +169,7 @@ function harness({empty=false,storage,hash='#doses',invitations=[],invitationErr
   const own=appetiteFixture();own.account_email='actor@example.test';own.auth_mode='own';own.settings.theme='dark';
   if(empty){for(const key of ['jabs','weights','check_ins','side_effects','vials','plans','feelings','daily_appetite'])own[key]=[];own.substances=own.substances.filter(s=>!s.custom);own.settings.setup_completed_at=null;}
   const following=[{...meta(A),id:A.slice(6),can_plan:0},{...meta(B),id:B.slice(6),can_plan:1}];
-  const context=createContext({renderWellness,loadWellness,hasAppMeasurements,bindAmounts,...render,...chart,...dueUI,bindReferenceAdd,openMedicationDialog,planner,plannerUI,logsUI,logsController,recapUI,dayView,sourcesUI,setupUI,sessionUI,coachUI,remindersUI,bindAccountEmail,bindKeys,keyUIState,clearKeySecret,coachView,viewMode,coachHistory,entryTime,BRAND,DAY,i18nOf,document,location,history,sessionStorage:storage,
+  const context=createContext({renderWellness,loadWellness,hasAppMeasurements,bindAmounts,...render,...chart,...dueUI,bindReferenceAdd,openMedicationDialog,planner,plannerUI,logsUI,logsController,recapUI,dayView,sourcesUI,setupUI,sessionUI,coachUI,remindersUI,bindAccountEmail,bindKeys,keyUIState,clearKeySecret,coachView,viewMode,coachHistory,entryTime,BRAND,DAY,i18nOf,viewerTranslator,browserLanguages,rememberLanguage,document,location,history,sessionStorage:storage,
     Date:class extends Date{static now(){return FIXTURE_NOW;}},performance:{now:()=>clock},navigator:{onLine:true},
     window:{PeakfadeTheme:{apply(value){themes.push(value);}},addEventListener(k,v){windows[k]=v;}},
     setTimeout(fn,delay){timers.set(++timerId,{fn,at:clock+delay});return timerId;},clearTimeout(id){timers.delete(id);},setInterval(fn,delay){timers.set(++timerId,{fn,at:clock+delay,repeat:true});return timerId;},clearInterval(id){timers.delete(id);},

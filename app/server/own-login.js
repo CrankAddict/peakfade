@@ -5,6 +5,7 @@ import { formatTime } from '../public/lib/time.js';
 import { ACTIVE_EMAIL_RESERVATION } from './account-email-data.js';
 import { activityStatement } from './activity.js';
 import { REVIEWER_ID, REVIEWER_CODE_FORMAT, reviewerConfig } from './reviewer.js';
+import { languageCode } from '../public/lib/language.js';
 
 export const SESSION_COOKIE = '__Host-peakfade';
 export const CODE_MS = 10 * 60 * 1000;
@@ -145,7 +146,8 @@ export async function loginApi(request, env, now, fetcher = fetch, defer = work 
     return json({ signed_out: true }, 200, { 'Set-Cookie': sessionCookie() });
   }
   configured(env);
-  fields(body, path.endsWith('/request-code') ? ['email', 'turnstile'] : ['email', 'code']);
+  // Round 4 part 3: the sign-in page may name its language for the code email (login.js; English sends none).
+  fields(body, path.endsWith('/request-code') ? ['email', 'turnstile', 'language'] : ['email', 'code']);
   const email = normalizeEmail(body.email), ip = request.headers.get('CF-Connecting-IP');
   // Cloudflare supplies this header. Do not trust X-Forwarded-For or silently
   // skip a network limit on an unconfigured alternate ingress.
@@ -174,7 +176,8 @@ export async function loginApi(request, env, now, fetcher = fetch, defer = work 
       email,id,digest,now+CODE_MS,REVIEWER_ID,email,Number(demo)).first();
     if (!issued) throw new HttpError(409,'Sign-in changed. Start again.','login_changed');
     if (demo) return json({reviewer:true});
-    try { await sendLoginEmail(env, email, code, fetcher); }
+    // A language the app does not ship, or none, is English; it never refuses a sign-in.
+    try { await sendLoginEmail(env, email, code, fetcher, languageCode(body.language)); }
     catch (error) { await stmt(db, 'DELETE FROM login_codes WHERE email=? AND code_id=?', email, id).run(); throw error; }
     return json({ sent: true, message: 'Check your email for a 6-digit code.' });
   }
@@ -241,8 +244,8 @@ export async function loginApi(request, env, now, fetcher = fetch, defer = work 
   if (!results[3].results.length) throw new HttpError(400, 'That code is invalid or expired. Try again or request a new code.', 'code_invalid');
   const session=results[3].results[0];
   if(session.backup_login){
-    const user=await stmt(db,'SELECT u.email,s.timezone,s.time_format FROM users u LEFT JOIN settings s ON s.user_id=u.user_id WHERE u.user_id=?',session.user_id).first();
-    await defer(sendAccountEmail(env,user.email,{kind:'backup_login',address:email,at:now,settings:{timezone:user.timezone??'UTC',time_format:user.time_format??'24'}},fetcher));
+    const user=await stmt(db,'SELECT u.email,s.timezone,s.time_format,s.language FROM users u LEFT JOIN settings s ON s.user_id=u.user_id WHERE u.user_id=?',session.user_id).first();
+    await defer(sendAccountEmail(env,user.email,{kind:'backup_login',address:email,at:now,settings:{timezone:user.timezone??'UTC',time_format:user.time_format??'24'},language:user.language??null},fetcher));
   }
   return json({ signed_in: true,...(session.backup_login?{backup_login:true}:{}) }, 200, { 'Set-Cookie': sessionCookie(token) });
 }

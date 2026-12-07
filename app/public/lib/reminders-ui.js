@@ -6,7 +6,7 @@ import { english } from './i18n/translator.js';
 import { occurrences } from './planner.js';
 import { BRAND } from './brand.js';
 import { medicationUnit } from './catalog.js';
-import { reminderPreferences,neutralReminder,pushBody } from './reminders.js';
+import { reminderPreferences,neutralReminder,pushBody,reminderWords,REMINDER_WORDS } from './reminders.js';
 import { errorText } from './session.js';
 // i18n-4-2b: the server's refusals on this panel are said by their codes (session.js errorText).
 // i18n-3-8: Settings > Reminders says its words through the catalog (settings.reminders.*), in the
@@ -91,17 +91,20 @@ function nextReminder(data,p,now) {
   // The same occurrences the scheduler reminds about: planned, not logged, with a time.
   return occurrences(data,now,now+lead+PREVIEW_DAYS*86400000).find(o=>ids.has(o.plan_id)&&o.status==='planned'&&!o.logged_jab_id&&o.at!=null&&o.at-lead>=now)??null;
 }
-// The exact texts the next reminder would carry: pushMessage's body and reminderEmail's subject and message.
-export function reminderPreview(data,prefs,now=Date.now()) {
+// The exact texts the next reminder would carry: pushMessage's body and reminderEmail's subject, message and link.
+// i18n-4-3: in the account's saved language (data.language, from the bootstrap; English for none), as the server sends
+// them; texts lets a test supply another language through the same choice.
+export function reminderPreview(data,prefs,now=Date.now(),texts=REMINDER_WORDS) {
   const p=reminderPreferences(prefs),settings=data.settings??{},next=nextReminder(data,p,now),medicine=next?medicineName(data,next.medication_id):'';
+  const language=data.language??null,words=reminderWords(language,texts);
   return {next:next&&{plan_id:next.plan_id,medicine,at:next.at,due:next.at-p.lead_minutes*60000,again:p.again?next.at+PREVIEW_AGAIN_MS:null},
-    push:pushBody({kind:'reminder',dose:next?.dose,scheduled_at:next?.at},p,next?{medicine,dose_unit:medicationUnit(data,next),time_format:settings.time_format,timezone:next.timezone}:{}),
-    email:{subject:'Peakfade reminder',body:neutralReminder('reminder',p)}};
+    push:pushBody({kind:'reminder',dose:next?.dose,scheduled_at:next?.at},p,next?{medicine,dose_unit:medicationUnit(data,next),time_format:settings.time_format,timezone:next.timezone,language,texts}:{language,texts}),
+    email:{subject:words.subject,body:neutralReminder('reminder',p,language,texts),link:words.open}};
 }
-function renderPreview(data,p,now,{t,th}) {
-  const settings=data.settings??{},v=reminderPreview(data,p,now),n=v.next,lead=LEADS.find(([minutes])=>minutes===p.lead_minutes)?.[1];
+function renderPreview(data,p,now,{t,th},texts) {
+  const settings=data.settings??{},v=reminderPreview(data,p,now,texts),n=v.next,lead=LEADS.find(([minutes])=>minutes===p.lead_minutes)?.[1];
   const lock=`<div class="lock-note">${LOGO}<div><p class="lock-head"><strong>Peakfade</strong>${n?`<span>${e(formatClock(n.due,settings))}</span>`:''}</p><p>${e(keepMg(v.push))}</p></div></div>`;
-  const mail=`<div class="mail-note"><p><strong>${e(v.email.subject)}</strong></p><p>${e(v.email.body)}</p><p><span class="mail-link">Open Peakfade</span></p></div>`;
+  const mail=`<div class="mail-note"><p><strong>${e(v.email.subject)}</strong></p><p>${e(v.email.body)}</p><p><span class="mail-link">${e(v.email.link)}</span></p></div>`;
   const day=n&&formatDay(n.due,settings,now,true),time=n&&formatClock(n.due,settings),medicine=n&&keepMg(n.medicine);
   const when=n?(p.lead_minutes?th('settings.reminders.nextLead',{},{day,time,medicine,lead:t(lead)}):th('settings.reminders.next',{},{day,time,medicine}))+(n.again?' '+th('settings.reminders.again',{},{time:formatClock(n.again,settings)}):''):th('settings.reminders.none',{},{days:PREVIEW_DAYS});
   if(p.channel==='email')return `${mail}<p class="fine">${th('settings.reminders.emailNeutral')} ${when}</p>`;

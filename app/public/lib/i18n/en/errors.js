@@ -191,6 +191,7 @@ export const ERRORS=Object.freeze({
   'errors.server.keyOwnerSession':'Key management requires your signed-in owner session.',
   'errors.server.keyPeople':'Choose your data and/or allowed coaching clients.',
   'errors.server.keyPermissions':'Choose each key permission.',
+  'errors.server.languageUnsupported':'Choose a language Peakfade offers.',
   'errors.server.linkChanged':'Selected doses or supply changed. Reload before saving.',
   'errors.server.linkChoose':'Choose 1 to 50 distinct doses and a supply.',
   'errors.server.localDateInvalid':'Use a valid local date.',

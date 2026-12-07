@@ -15,7 +15,8 @@ import { bindAccountEmail } from '../public/lib/account-email-ui.js';
 import { bindKeys, keyUIState, clearKeySecret } from '../public/lib/api-keys-ui.js';
 import { renderConsent,bindConsent } from '../public/lib/consent.js';
 import { bindAmounts } from '../public/lib/amount-field.js';
-import { i18nOf } from '../public/lib/i18n/labels.js';
+import { i18nOf, viewerTranslator } from '../public/lib/i18n/labels.js';
+import { browserLanguages, rememberLanguage } from '../public/lib/language.js';
 
 // Existing VM tests strip import declarations. Supply the real new module and
 // empty actor-scoped read responses without changing their health/API fakes.
@@ -35,6 +36,8 @@ export function installCoachHarness(context) {
   Object.assign(context,{renderConsent,bindConsent,bindAmounts});
   // i18n-4-1: app.js's translator (the data's, English without one).
   context.i18nOf=i18nOf;
+  // i18n-4-3: the viewer's language (the saved one, this device's, the browser's, then English).
+  Object.assign(context,{viewerTranslator,browserLanguages,rememberLanguage});
   context.remindersUI={...remindersUI,readPushDevice:state=>remindersUI.readPushDevice(state,context),clearLocalPush:()=>remindersUI.clearLocalPush(context)};
   const fetch=context.fetch;
   context.fetch=(path,options)=>{

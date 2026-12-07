@@ -1,5 +1,17 @@
 import { formatClock } from './time.js';
-export const REMINDER_TEXTS = Object.freeze(['Something you planned is due','Reminder from Peakfade','Time to check Peakfade']);
+import { fillText, textsFor } from './language.js';
+// i18n-4-3: what a reminder says, by the account's saved language (language.js LANGUAGES; English for none). The server
+// sends these (push and the reminder email), Settings' preview shows them, and sw.js keeps the push fallback (a test
+// holds it equal). The Worker bundles this module and reaches no catalog. Spanish joins here (rounds 5 and 6).
+export const REMINDER_WORDS = Object.freeze({en:Object.freeze({locale:'en-GB',
+  texts:Object.freeze(['Something you planned is due','Reminder from Peakfade','Time to check Peakfade']),
+  coach:'A coach changed your plan',supply:"You've started your last one",
+  dose:'{medicine} {dose} {unit} at {time}. Did you take it?',supplyItem:"You've started your last one: {item}",
+  fallback:'Reminder from Peakfade',subject:'Peakfade reminder',open:'Open Peakfade'})});
+// texts lets a test supply another language through the same choice.
+export const reminderWords = (language, texts = REMINDER_WORDS) => textsFor(texts, language);
+// The English texts by index: the stored choice (text_index), and MCP's reminder_text.
+export const REMINDER_TEXTS = REMINDER_WORDS.en.texts;
 export const REMINDER_DEFAULTS = Object.freeze({enabled:0,channel:'push',lead_minutes:0,again:0,text_index:0,full_details:0,coach_changes:0,supply_low:0});
 export const REMINDER_FIELDS = Object.freeze(Object.keys(REMINDER_DEFAULTS));
 // Settings names another push device by the family the server derives from its
@@ -24,10 +36,11 @@ export function validateReminders(value) {
   if(!Number.isInteger(p.text_index)||p.text_index<0||p.text_index>=REMINDER_TEXTS.length)throw refuse('reminder_text');
   return p;
 }
-export function neutralReminder(kind,prefs) {
-  if(kind==='coach')return 'A coach changed your plan';
-  if(kind==='supply')return "You've started your last one";
-  return REMINDER_TEXTS[prefs.text_index]??REMINDER_TEXTS[0];
+export function neutralReminder(kind,prefs,language,texts=REMINDER_WORDS) {
+  const words=reminderWords(language,texts);
+  if(kind==='coach')return words.coach;
+  if(kind==='supply')return words.supply;
+  return words.texts[prefs.text_index]??words.texts[0];
 }
 // Some catalog names list every strength ("Rybelsus 1.5/4/9 mg",
 // "Oral semaglutide (3/7/14 mg tablets)"). A push already states the dose,
@@ -36,11 +49,13 @@ const STRENGTH_LIST=/\s*(?:\(\s*\d+(?:\.\d+)?(?:\/\d+(?:\.\d+)?)+\s*mg\b[^)]*\)|
 export const pushName=name=>{const full=String(name??''),short=full.replace(STRENGTH_LIST,'').trim();return short||full;};
 // The one push text format: server pushMessage sends it and the Settings
 // preview shows it, so the two cannot drift apart.
-export function pushBody(job,prefs,{medicine='',dose_unit='mg',item='',time_format='24',timezone='UTC'}={}) {
-  let body=neutralReminder(job.kind,prefs);
+// language: the account's saved language (the server's join, or the app's bootstrap); English for none.
+export function pushBody(job,prefs,{medicine='',dose_unit='mg',item='',time_format='24',timezone='UTC',language=null,texts=REMINDER_WORDS}={}) {
+  const words=reminderWords(language,texts);
+  let body=neutralReminder(job.kind,prefs,language,texts);
   if(prefs.full_details){
-    if(['reminder','again'].includes(job.kind)&&medicine)body=`${pushName(medicine)} ${job.dose} ${dose_unit==='IU'?'IU':'mg'} at ${formatClock(job.scheduled_at,{timezone,time_format})}. Did you take it?`;
-    if(job.kind==='supply'&&item)body=`You've started your last one: ${pushName(item)}`;
+    if(['reminder','again'].includes(job.kind)&&medicine)body=fillText(words.dose,{medicine:pushName(medicine),dose:job.dose,unit:dose_unit==='IU'?'IU':'mg',time:formatClock(job.scheduled_at,{timezone,time_format,locale:words.locale})});
+    if(job.kind==='supply'&&item)body=fillText(words.supplyItem,{item:pushName(item)});
   }
   return body;
 }

@@ -53,7 +53,8 @@ export function renderConsent({consent=null,error='',i18n}={}) {
 }
 // i18n-4-2: a refusal of the consent API is said by its code through errorText (the app's session.js errorText, which
 // this module, bundled by the Worker, cannot import); without one it is the server's English.
-export function bindConsent(root,{versions,api,accepted,signOut,deleteAccount,errorText=reason=>reason.message}) {
+// i18n-4-3: language names the language the screen is shown in (the translator's), which the consent record keeps.
+export function bindConsent(root,{versions,api,accepted,signOut,deleteAccount,errorText=reason=>reason.message,language}) {
   const form=root.querySelector('#consent-form'),button=form.querySelector('[type="submit"]'),error=form.querySelector('[data-consent-error]');
   let busy=false;
   const ready=()=>form.elements.terms.checked&&form.elements.health.checked;
@@ -62,7 +63,7 @@ export function bindConsent(root,{versions,api,accepted,signOut,deleteAccount,er
   form.addEventListener('submit',async event=>{
     event.preventDefault();if(busy||!ready())return;
     busy=true;update();error.textContent='';
-    try{await api('consent','POST',{...versions,terms_accepted:true,health_consent:true});accepted();}
+    try{await api('consent','POST',{...versions,terms_accepted:true,health_consent:true,...(typeof language==='string'?{language}:{})});accepted();}
     catch(reason){error.textContent=errorText(reason);}
     finally{busy=false;update();}
   });

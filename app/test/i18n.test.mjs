@@ -42,7 +42,10 @@ import { PLAN_TEXT } from '../public/lib/planner.js';
 import { DOSE_TEXT } from '../public/lib/jab-flow.js';
 import { PRICE_TEXT } from '../public/lib/decimal.js';
 import { HEIGHT_LIMITS, LOGS_TEXT } from '../public/lib/logs.js';
-import { actorName } from '../public/lib/i18n/labels.js';
+import { actorName, CATALOGS, translatorFor, viewerTranslator } from '../public/lib/i18n/labels.js';
+import { deviceLanguage, pageTranslator } from '../public/lib/language.js';
+import { APPROVAL_LANGUAGES, DEVICE_APP } from '../public/lib/oauth-consent.js';
+import { createApiClient } from '../public/lib/session.js';
 import { CONSENT_TEXT, CONSENT_WORDS, consentLine, renderConsent as renderTermsConsent } from '../public/lib/consent.js';
 import { LOGIN_TEXT, loginDocument, renderLogin } from '../public/lib/login-ui.js';
 import { ACCOUNT_TEXT, renderAccountEmail, undoDocument } from '../public/lib/account-email-ui.js';
@@ -655,10 +658,11 @@ test('i18n-4-1 controls: literals put back, removed keys, dates in British Engli
   assert.doesNotMatch(app,/(?:confirm|message)\(\s*['"`][A-Z]/,'no question or notice is written out');
   // account-undo.js's thrown "The request could not be confirmed." is never shown: its catch shows undoUnconfirmed().
   const NEVER_SHOWN="'The request could not be confirmed. Reopen the link to check before trying again.'";
-  assert.ok(undo.includes(NEVER_SHOWN)&&undo.includes("} catch {root.querySelector('[data-undo-error]').textContent=undoUnconfirmed();}"));
+  // i18n-4-3: in the page's language (the translator it loaded, English without one).
+  assert.ok(undo.includes(NEVER_SHOWN)&&undo.includes("} catch {root.querySelector('[data-undo-error]').textContent=undoUnconfirmed(i18n);}"));
   for(const source of [login,undo.replace(NEVER_SHOWN,"''")])assert.doesNotMatch(source,/['"`][A-Z][a-z]+ [a-z]+[^'"`]*\.['"`]/,'login.js and account-undo.js say their sentences through login-ui.js and account-email-ui.js');
-  // The time fields, the session and the shared view get their translator from app.js.
-  for(const call of ['say:words.t','i18n:i18nOf(), onState','hasDraft:()=>dirty||!!editor||!!supportDraft?.message||!!data?.coaching?.draft,i18n:i18nOf(),'])assert.ok(app.includes(call),call);
+  // The time fields, the session and the shared view get their translator from app.js (i18n-4-3: the viewer's, viewerSay).
+  for(const call of ['say:words.t','i18n:viewerSay, onState','hasDraft:()=>dirty||!!editor||!!supportDraft?.message||!!data?.coaching?.draft,i18n:viewerSay,'])assert.ok(app.includes(call),call);
   // Without a translator every new page is English, and the English copies equal the catalog (also the 59a test).
   for(const [name,html] of Object.entries({...convertedPages41(),'Run time 4-1':await runtimeTexts41()}))assert.ok(leftArea(html,name).length>0,name);
   assert.deepEqual([CONSENT_TEXT.terms,CONSENT_TEXT.health],[english.t('shell.consent.terms'),english.t('shell.consent.health')]);
@@ -768,6 +772,55 @@ test('i18n-4-2b controls: literals put back, removed keys, unknown demo codes, t
   const setup=async kg=>{try{await completeSetup(setupDb,'u',{skip:false,time_format:'24',weight_unit:'kg',timezone:'UTC',current_weight_kg:kg},Date.parse('2030-03-14T12:00:00Z'));return 'accepted';}catch(error){return `${error.status} ${error.code} ${error.message}`;}};
   for(const kg of [20,20.0001,80,399.9999,400,null])assert.equal(await setup(kg),'accepted',String(kg));
   for(const kg of [19.9999,400.0001,0,-1,Infinity,'80'])assert.equal(await setup(kg),'400 setup_weight Enter a weight from 20 to 400 kg.',String(kg));
+});
+// i18n-4-3: the pseudo-language reaches the screens through the language choice itself (labels.js viewerTranslator and
+// language.js deviceLanguage, with xx registered beside English), not by handing a translator over: after sign-in by the
+// saved preference, before it by this device's remembered choice or the browser's languages.
+test('i18n-4-3: the pseudo-language chosen by the saved preference, this device or the browser leaves no English on the converted screens, before and after sign-in',async()=>{
+  const catalogs={...CATALOGS,xx:{catalog:pseudoCatalog(),locale:LOCALE}},store=value=>({getItem:()=>value,setItem(){},removeItem(){}});
+  const chosen={
+    'saved preference (after sign-in)':viewerTranslator({saved:'xx',storage:store('en'),browser:['en']},catalogs),
+    'this device (a new account, or before sign-in)':viewerTranslator({saved:null,storage:store('xx'),browser:['en']},catalogs),
+    'the browser':viewerTranslator({storage:store(null),browser:['xx-YY','en']},catalogs),
+    'sign-in and undo pages (login.js, account-undo.js)':translatorFor(deviceLanguage({storage:store('xx'),navigator:{languages:['en']}},Object.keys(catalogs)),catalogs),
+  };
+  const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE);
+  for(const [name,i18n] of Object.entries(chosen)){
+    assert.equal(i18n.lang,'xx',name);assert.equal(i18n.locale,LOCALE,name);
+    for(const [key,entry] of Object.entries(EN))assert.equal(typeof entry==='string'?i18n.t(key):i18n.tn(key,2),typeof entry==='string'?pseudo.t(key):pseudo.tn(key,2),`${name}: ${key}`);
+  }
+  // English stays for an English saved preference (an existing account), whatever this device or the browser says.
+  assert.equal(viewerTranslator({saved:'en',storage:store('xx'),browser:['xx']},catalogs),english);
+  const i18n=chosen['saved preference (after sign-in)'],signIn=chosen['sign-in and undo pages (login.js, account-undo.js)'];
+  for(const [name,html] of Object.entries(pages(i18n)))assert.deepEqual(left(html,name),[],name);
+  const screens={...convertedPages(i18n),...convertedPages2(i18n),...convertedPages3(i18n),...convertedPages4(i18n),...convertedPages5(i18n),...convertedPages6(i18n),...convertedPages7(i18n),...convertedPages8(i18n),...convertedPages9(i18n),...convertedPages41(signIn),...convertedPages42(i18n),
+    'Run time':await runtimeTexts(i18n),'Run time 3':await runtimeTexts3(i18n),'Run time 4':await runtimeTexts4(i18n),'Run time 5':await runtimeTexts5(i18n),'Run time 6':await runtimeTexts6(i18n),'Run time 7':await runtimeTexts7(i18n),
+    'Run time 8':await runtimeTexts8(i18n),'Run time 9':await runtimeTexts9(i18n),'Run time 4-1':await runtimeTexts41(signIn),'Run time 4-2':await runtimeTexts42(i18n),'Run time 4-2b':await runtimeTexts42b(i18n)};
+  for(const [name,html] of Object.entries(screens)){assert.deepEqual(leftArea(html,name),[],name);assert.ok(html.includes('ō'),name);}
+  // The session client speaks the language the app passes it (app.js viewerSay, which follows the choice made later).
+  let current=english;const say=Object.freeze({t:(...args)=>current.t(...args)});
+  const client=createApiClient({fetch:async()=>{throw new TypeError('offline');},i18n:say});current=i18n;
+  await assert.rejects(client.api('bootstrap'),{message:pseudo.t('shell.session.offline')});
+  // The AI connection approval page has no script: the Worker draws it in the saved language, else the browser's, where it
+  // holds that language's page texts (oauth-consent.js APPROVAL_LANGUAGES, language.js pageTranslator). English for now.
+  const approval=i18n=>{const base={client_label:'Ψ',client_host:'ψ.δοκιμή',redirect_host:'ψ.δοκιμή',request_id:'r',csrf:'c',timezone:'UTC',email:'α@β.δοκιμή',now:NOW,...(i18n?{i18n}:{})};
+    return [consentDocument({...base,scopes:['peakfade:read','peakfade:write','peakfade:delete'],people:[{context:'self',label:'Your data'},{context:'coach:1',label:'Πελάτης'}]}),
+      consentDocument({...base,unverified:true,device:true,redirect_host:'δοκιμή:/',client_label:DEVICE_APP,scopes:['peakfade:read'],garmin:true}),
+      ...['oauth_consent_required','oauth_request_unavailable'].map(error_code=>consentDocument({error:'Σφάλμα',error_code,...(i18n?{i18n}:{})}))].join('');};
+  const PAGES={xx:{locale:LOCALE,texts:pseudoCatalog()}};
+  assert.deepEqual(APPROVAL_LANGUAGES,{},'the Worker holds English only, the page\'s own copy');
+  for(const choice of [{saved:'xx',acceptLanguage:'en'},{saved:null,acceptLanguage:'xx-YY, en;q=0.5'},{saved:'zz',acceptLanguage:'xx'}]){
+    const words=pageTranslator(choice,PAGES);assert.equal(words.lang,'xx',JSON.stringify(choice));
+    assert.deepEqual(leftArea(approval(words),'AI connection approval page'),[],JSON.stringify(choice));
+    for(const key of ['settings.approval.title','shell.consent.agreed','settings.approval.signedIn'])assert.equal(words.th(key,{privacy:h=>`<a>${h}</a>`,terms:h=>`<b>${h}</b>`},{email:'α\'<>',date:'1'}),pseudo.th(key,{privacy:h=>`<a>${h}</a>`,terms:h=>`<b>${h}</b>`},{email:'α\'<>',date:'1'}),key);
+  }
+  for(const choice of [{},{saved:'en',acceptLanguage:'xx'},{acceptLanguage:'xx'}])assert.equal(pageTranslator(choice,choice.saved==='en'||!choice.acceptLanguage?PAGES:{}),undefined,JSON.stringify(choice));
+  assert.equal(approval(pageTranslator({acceptLanguage:'xx'})),approval(undefined),'English is the page\'s own copy, byte for byte');
+  // Controls: a key the language lacks shows English through the same choice, and data without a translator is English.
+  const {['shell.login.sendCode']:gone,...missing}=pseudoCatalog();assert.ok(gone);
+  const partial=translatorFor(deviceLanguage({storage:store('xx')},['en','xx']),{...CATALOGS,xx:{catalog:missing,locale:LOCALE}});
+  assert.deepEqual([...new Set(leftArea(convertedPages41(partial)['Sign-in page'],'Sign-in page'))],['Send','code']);
+  assert.ok(leftArea(convertedPages41(undefined)['Sign-in page'],'Sign-in page').length>0);
 });
 test('English is the default everywhere, byte for byte, and the tab pairs keep their shape',async()=>{
   const named=pages(english),bare=pages(undefined);

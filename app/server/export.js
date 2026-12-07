@@ -43,14 +43,15 @@ export async function exportData({request,db,uid,id,now,garminEnabled=false,inte
   const garmin=garminEnabled===true&&id==='data.json'?garminExportStatements(db,uid):[];
   // Intervals.icu likewise: a connection section only for people with a connection row.
   let intervals=intervalsEnabled===true&&id==='data.json'?[intervalsExportStatement(db,uid)]:[];
+  // Round 4 part 3: a consent record names the language it was shown in (NULL: accepted before that was recorded).
   const read=()=>db.batch([...exportStatements(db,uid,id,now(),{notes:true}),
-    ...(id==='data.json'?[db.prepare('SELECT policy_version,terms_version,accepted_at FROM account_consent WHERE user_id=?').bind(uid)]:[]),...garmin,...intervals]);
+    ...(id==='data.json'?[db.prepare('SELECT policy_version,terms_version,accepted_at,language FROM account_consent WHERE user_id=?').bind(uid)]:[]),...garmin,...intervals]);
   // Before migration 0031 (deploy-order mistake) the download works as with the switch off.
   const result=await read().catch(error=>{if(!intervals.length||!missingTables(error))throw error;intervals=[];return read();});
   const intervalsResults=intervals.length?result.splice(result.length-intervals.length):[];
   const garminResults=garmin.length?result.splice(result.length-garmin.length):[];
   const consent=id==='data.json'?result.pop().results:undefined;
-  return renderExport({id,result,now,notes:true,consent,garmin:garmin.length?garminExportSection(garminResults):null,intervals:intervals.length?intervalsExportSection(intervalsResults[0]):null});
+  return renderExport({id,result,now,notes:true,consent,language:true,garmin:garmin.length?garminExportSection(garminResults):null,intervals:intervals.length?intervalsExportSection(intervalsResults[0]):null});
 }
 export function exportStatements(db,uid,id,at=Date.now(),{notes=false}={}) {
   return [...EXPORTED_TABLES.map(table=>db.prepare(`SELECT *${unitColumn(table)} FROM ${table} WHERE user_id=?${metricTableFilter(table)}`).bind(uid)),
@@ -61,10 +62,13 @@ export function exportStatements(db,uid,id,at=Date.now(),{notes=false}={}) {
 }
 // The existing app download and bounded API pages use the identical formatter.
 // Queries, authorization and paging are the caller's responsibility.
-export function renderExport({id,result,now,notes=false,supplyPrices=true,consent,garmin=null,intervals=null}) {
+export function renderExport({id,result,now,notes=false,supplyPrices=true,consent,language=false,garmin=null,intervals=null}) {
   const tables=Object.fromEntries(EXPORTED_TABLES.map((table,i)=>[table,result[i].results]));
   // Daily activity is operational retention metadata, not an exact use log.
   tables.users=tables.users.map(({email_cooldown_until,last_active_at,inactive_after,retention_check_at,...user})=>user);
+  // Round 4 part 3: the saved language joins the app's own download (exportData) like the other settings; the public
+  // API's and MCP's export (api-read-export.js) keeps its settings as they were.
+  if(!language)tables.settings=tables.settings.map(({language:saved,...settings})=>settings);
   const reminders=reminderPreferences(tables.reminder_preferences[0]);
   const zone=tables.settings[0].timezone,stamp=new Date(now()).toISOString();
   let body,type;

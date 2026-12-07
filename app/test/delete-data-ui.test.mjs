@@ -107,7 +107,8 @@ for(const kind of ['entries','account'])test(`${kind} success clears live data, 
   assert.deepEqual(h.sent,[kind]);assert.deepEqual(h.navigations,[kind==='account'?'/cdn-cgi/access/logout':'reload']);
   if(kind==='entries')assertEntriesReload(h);
   else{assert.deepEqual(h.historyUpdates,[]);assert.equal(h.location.href,'https://peakfade.test/cdn-cgi/access/logout');assert.deepEqual(h.reloads,[]);}
-  assert.deepEqual(h.removed,kind==='account'?['peakfade.push-device','peakfade.theme']:['peakfade.push-device']);
+  // i18n-4-3: this device forgets its remembered language with the theme.
+  assert.deepEqual(h.removed,kind==='account'?['peakfade.push-device','peakfade.theme','peakfade.language']:['peakfade.push-device']);
   if(kind==='account')assert.deepEqual(h.themes.at(-1),['system',false]);
   runInContext('draw()',h.context);assert.equal(h.nodes['#app'].innerHTML,'');
 });
@@ -124,7 +125,7 @@ test('own account deletion and device sign-out clear local or broadcast windows 
     if(broadcast)h.channel().onmessage({data:{kind,own:true}});else runInContext(`finishDeletion('${kind}')`,h.context);
     assert.deepEqual(h.navigations,['/login']);assert.equal(h.cacheClears(),1);assert.equal(h.nodes['#app'].innerHTML,'');
     assert.equal(runInContext('data===null && editor===null && crosshair===null',h.context),true);
-    assert.deepEqual(h.removed,['peakfade.push-device','peakfade.theme']);
+    assert.deepEqual(h.removed,['peakfade.push-device','peakfade.theme','peakfade.language']);
     assert.deepEqual(JSON.parse(JSON.stringify(h.sent)),broadcast?[]:[{kind,own:true}]);
   }
 });
@@ -157,7 +158,7 @@ test('233a: account deletion uses one named logout path after clearing locally a
     assert.deepEqual(h.sent,broadcast?[]:['account']);assert.equal(h.cacheClears(),1);
     assert.equal(runInContext('data===null && editor===null && range===null && crosshair===null && month===null',h.context),true);
     assert.equal(h.nodes['#app'].innerHTML,'');assert.equal(h.nodes['#dialog-root'].innerHTML,'');
-    assert.deepEqual(h.removed,['peakfade.push-device','peakfade.theme']);assert.deepEqual(h.themes.at(-1),['system',false]);
+    assert.deepEqual(h.removed,['peakfade.push-device','peakfade.theme','peakfade.language']);assert.deepEqual(h.themes.at(-1),['system',false]);
   }
 });
 test('233a: changing the named logout constant changes both completion paths',async()=>{

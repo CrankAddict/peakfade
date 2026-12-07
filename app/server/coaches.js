@@ -101,7 +101,9 @@ async function sendInvite({db,uid,email,id,env,now,fetcher}) {
     stmt(db,"UPDATE coach_invites SET email_state='sending',attempt_count=attempt_count+1,last_attempt_at=? WHERE id=? AND owner_id=? RETURNING *",at,id,uid),
   ],()=>fail(429,'Email delivery is unavailable. Please try again later.','email_delivery_unavailable'));
   const attempt=claimed.at(-1).results[0];
-  const state=await sendCoachInviteEmail(env,attempt.invited_email,attempt,fetcher);
+  // Round 4 part 3: in the inviting account's saved language (the invited person may have no account yet).
+  const language=(await stmt(db,'SELECT language FROM settings WHERE user_id=?',uid).first())?.language??null;
+  const state=await sendCoachInviteEmail(env,attempt.invited_email,attempt,fetcher,language);
   await stmt(db,"UPDATE coach_invites SET email_state=?,emailed_at=? WHERE id=? AND owner_id=? AND state='pending' AND email_state='sending' AND attempt_count=? AND last_attempt_at=?",
     state,state==='sent'?now():null,id,uid,attempt.attempt_count,at).run();
   const final=await inviteRead(db,id,uid);if(!final)unavailable();

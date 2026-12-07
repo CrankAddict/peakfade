@@ -26,6 +26,7 @@ const groups=[
 ];
 const operational={
   'consent.accept':'App-only account consent; deliberately absent from REST and MCP projections and feed.',
+  'language.write':'i18n-4-3: the app-only saved language; deliberately absent from REST and MCP settings, projections and feed.',
   'plans.note':'App-only coach note; deliberately absent from REST and MCP projections and feed.',
   'occurrences.note':'App-only coach note; deliberately absent from REST and MCP projections and feed.',
   'auth.request-code':'Login codes, throttle and transport only; excluded from every export and health projection.',

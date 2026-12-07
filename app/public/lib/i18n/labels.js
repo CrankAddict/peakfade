@@ -1,12 +1,27 @@
 import { DEFAULT_SITES } from '../catalog.js';
 import { builtinEffect } from '../logs.js';
-import { english } from './translator.js';
+import { chooseLanguage, rememberedLanguage } from '../language.js';
+import { EN } from './en/index.js';
+import { createTranslator, english } from './translator.js';
 
 // The words the app stores (Injection, Good, Vial, Rising and so on) are codes: the code
 // compares them, and what a person reads comes from here. A word without a key is shown as
 // it is stored, and a name a person typed is never translated.
-// The loaded data carries the viewer's translator (data.i18n); without one it is English.
-export const i18nOf=data=>data?.i18n??english;
+// The loaded data carries the viewer's translator (data.i18n); without one it is the fallback, English unless the caller
+// passes the viewer's (app.js, before any data is loaded).
+export const i18nOf=(data,fallback=english)=>data?.i18n??fallback;
+// Round 4 part 3: the catalogs the app ships, by language (language.js LANGUAGES), with the locale of their dates and
+// numbers. Spanish joins here (rounds 5 and 6).
+export const CATALOGS=Object.freeze({en:Object.freeze({catalog:EN,locale:'en-GB'})});
+// A language's translator; English (the one shared translator) for English and for a language without a catalog.
+export function translatorFor(lang,catalogs=CATALOGS) {
+  return lang!=='en'&&Object.hasOwn(catalogs,lang??'')?createTranslator(lang,catalogs[lang].catalog,catalogs[lang].locale):english;
+}
+// The viewer's translator, in 42a's order (language.js chooseLanguage): the saved preference (null before sign-in, or
+// until the person chooses), this device's remembered choice (storage), the browser's languages, then English.
+export function viewerTranslator({saved=null,storage=null,browser=[]}={},catalogs=CATALOGS) {
+  return translatorFor(chooseLanguage({saved,device:rememberedLanguage(storage),browser},Object.keys(catalogs)),catalogs);
+}
 
 const ROUTES={'Injection':'values.route.injection','By mouth':'values.route.byMouth'};
 const PAINS={None:'values.pain.none',Mild:'values.pain.mild',Moderate:'values.pain.moderate',Severe:'values.pain.severe'};

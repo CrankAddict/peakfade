@@ -129,6 +129,8 @@ const SERVER_ERRORS = Object.freeze({
   check_in_one_value:'errors.server.checkInOneValue',check_in_changed:'errors.server.checkInChanged',history_filter:'errors.server.historyFilter',
   history_limit:'errors.server.historyLimit',history_cursor:'errors.server.historyCursor',request_reference:'errors.server.requestReference',
   local_date_invalid:'errors.server.localDateInvalid',
+  // i18n-4-3: the saved language's write path (worker.js /api/language), for the Settings > General control (round 5).
+  language_unsupported:'errors.server.languageUnsupported',
   // 95c: the shared view's "no longer available", the app's own sentence.
   COACH_CONTEXT_UNAVAILABLE:'coach.context.noAccess',
 });
@@ -178,6 +180,8 @@ export function renderAppState(status, loaded = false, { th } = english) {
 export function renderLoadError(message, { th } = english) {
   return `<section class="empty"><h1>${th('shell.session.loadTitle')}</h1><p>${escapeHTML(message)}</p><p>${th('shell.session.loadNext')}</p><button type="button" data-session-reload>${th('shell.session.reload')}</button></section>`;
 }
+// The 403 JSON refusals a screen shows; every other 403 signs out (decisions 96 and 99).
+export const REFUSALS_403 = Object.freeze(['COACH_ACTION_DENIED','demo_restricted','email_not_approved','key_owner_session','reconnect_ai','intervals_soon','cross_origin']);
 export function createApiClient({ fetch, onState = () => {}, now = Date.now, i18n: { t } = english }) {
   let status = 'ready', generation = 0, checking = false, lastCheck = -Infinity;
   const recoveryRead = Symbol();
@@ -227,8 +231,10 @@ export function createApiClient({ fetch, onState = () => {}, now = Date.now, i18
           stop('consent-required');throw Object.assign(new Error(domain.error),{status:403,code:domain.code});
         }
         // 96: Settings > Account's refusal of an address the private test has not approved (account-email.js) is the form's
-        // to show, not a sign-out. Any other 403, and every 401 and redirect, still signs out below.
-        if(response.status===403&&['COACH_ACTION_DENIED','demo_restricted','email_not_approved'].includes(domain?.code)||response.status===404&&domain?.code==='COACH_CONTEXT_UNAVAILABLE')
+        // to show, not a sign-out. 99: so are Keys' key_owner_session and reconnect_ai (api-keys.js), Intervals.icu's
+        // intervals_soon for someone outside the test (intervals/connection.js) and cross_origin (worker.js, own-login.js).
+        // Any other 403 (no code, another code, or not JSON), and every 401 and redirect, still signs out below.
+        if(response.status===403&&REFUSALS_403.includes(domain?.code)||response.status===404&&domain?.code==='COACH_CONTEXT_UNAVAILABLE')
           throw Object.assign(new Error(domain.error),{status:response.status,code:domain.code,...(typeof domain.demo_code==='string'?{demo_code:domain.demo_code}:{})});
       }
       if (response.type === 'opaqueredirect' || response.type === 'opaque' || response.redirected ||

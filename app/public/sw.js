@@ -1,5 +1,16 @@
 importScripts('/lib/shell-cache-classic.js');
 const { CACHE_NAME, CACHE_PREFIX, SHELL_PATHS, shellPath, cacheable } = globalThis.PeakfadeShellCache;
+// i18n-4-3: a push without a usable body says this fallback in the account's saved language, which the app keeps in one
+// cache entry (app.js shareLanguage); English without one. reminders.js REMINDER_WORDS holds the same texts (a test keeps
+// them equal); Spanish joins both (rounds 5 and 6).
+const PUSH_FALLBACK = Object.freeze({ en: 'Reminder from Peakfade' });
+async function pushFallback(caches) {
+  try {
+    const language = await (await (await caches.open('peakfade-language')).match('/language'))?.text();
+    if (Object.hasOwn(PUSH_FALLBACK, language ?? '')) return PUSH_FALLBACK[language];
+  } catch { /* English. */ }
+  return PUSH_FALLBACK.en;
+}
 
 function shellWorker({ origin, caches, fetch }) {
   const requestFor = path => new Request(new URL(path, origin), { credentials: 'same-origin', redirect: 'manual', cache: 'no-store' });
@@ -47,7 +58,7 @@ if (typeof self !== 'undefined' && self.addEventListener) {
   self.addEventListener('fetch', event => { if (worker.handles(event.request)) event.respondWith(worker.respond(event.request)); });
   self.addEventListener('push',event=>event.waitUntil((async()=>{
     let payload={};try{payload=event.data?.json()??{};}catch{/* Use neutral fallback. */}
-    const body=typeof payload.body==='string'&&payload.body.length<=500?payload.body:'Reminder from Peakfade';
+    const body=typeof payload.body==='string'&&payload.body.length<=500?payload.body:await pushFallback(self.caches);
     await self.registration.showNotification('Peakfade',{body,tag:typeof payload.tag==='string'?payload.tag.slice(0,250):undefined,
       icon:'/icons/icon-192.png',badge:'/icons/icon-192.png',data:{url:'/#overview'}});
   })()));

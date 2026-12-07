@@ -37,7 +37,8 @@ import * as coachNotes from './lib/coach-notes.js';
 import * as coachHistory from './lib/coach-history.js';
 import { renderWellness,loadWellness } from './lib/wellness.js';
 import { hasAppMeasurements } from './lib/metric-ui.js';
-import { i18nOf } from './lib/i18n/labels.js';
+import { i18nOf, viewerTranslator } from './lib/i18n/labels.js';
+import { browserLanguages, rememberLanguage } from './lib/language.js';
 
 document.title = BRAND.name;
 const root = document.querySelector('#app'), dialogRoot = document.querySelector('#dialog-root');
@@ -59,8 +60,30 @@ let supportDraft=null,quickCheckInDraft={};
 let reportState=null,reportHash=null;
 let dataRequest=0;
 // i18n-4-1: app.js says its own words through the catalog, and gives the modules it calls the translator the other
-// screens use: the loaded data's (i18nOf(data): data.i18n), English without one. Nothing sets data.i18n yet (the
-// language setting). The session and the shared view are made before any data, so they keep English (i18nOf()).
+// screens use: the loaded data's (i18nOf(data): data.i18n).
+// i18n-4-3: that is the viewer's translator (labels.js viewerTranslator, 42a's order): the saved preference once the
+// account is read (bootstrap, or the consent read before it), this device's remembered choice, the browser's languages,
+// then English. Each load sets it on the data. Before any data (the session client, the shared view, the consent
+// screen and the load states) app.js passes viewerSay, which always speaks the current choice.
+let deviceStorage;try{deviceStorage=globalThis.localStorage;}catch{/* The browser's languages and English still apply. */}
+let savedLanguage=null,viewerI18n=viewerTranslator({storage:deviceStorage,browser:browserLanguages()});
+const viewerSay=Object.freeze({get lang(){return viewerI18n.lang;},get locale(){return viewerI18n.locale;},
+  t:(...args)=>viewerI18n.t(...args),th:(...args)=>viewerI18n.th(...args),tn:(...args)=>viewerI18n.tn(...args)});
+// The account's saved language (null: nothing chosen yet). A saved one is this device's remembered choice from then on,
+// as the theme is, and sw.js says its push fallback in it.
+function chooseViewerLanguage(saved){
+  savedLanguage=typeof saved==='string'?saved:null;
+  if(savedLanguage)rememberLanguage(deviceStorage,savedLanguage);
+  viewerI18n=viewerTranslator({saved:savedLanguage,storage:deviceStorage,browser:browserLanguages()});
+  shareLanguage(savedLanguage);
+}
+// sw.js reads the saved language from this one Cache Storage entry for its push fallback; sign-out and deletion clear it.
+let sharedLanguage;
+function shareLanguage(lang){
+  if(lang===sharedLanguage)return;sharedLanguage=lang;
+  try{const store=globalThis.caches;if(store)void store.open('peakfade-language').then(cache=>lang?cache.put('/language',new Response(lang)):cache.delete('/language')).catch(()=>{});}
+  catch{/* The push fallback stays English. */}
+}
 let averageSave=null, averageRevision=0, lastAverage='off';
 const STALE_VIEW_MS=30*60*1000;
 let loadedAt=null,refreshWanted=false,wakeReading=false,draftObserver=null,lastWakeRead=-Infinity;
@@ -97,6 +120,8 @@ function finishDeletion(kind,broadcast=true,own=data?.auth_mode==='own'||actorOw
   if(kind==='account'||kind==='sign-out'){
     try{localStorage.removeItem('peakfade.theme');}catch{/* Storage may be unavailable. */}
     window.PeakfadeTheme.apply('system',false);
+    // i18n-4-3: this device forgets the language with the theme, and sw.js's copy of it.
+    rememberLanguage(deviceStorage,null);shareLanguage(null);
   }
   // A fresh document also releases controller closures and detached drafts.
   if(kind==='account'||kind==='sign-out')location.replace(logoutPath);
@@ -145,37 +170,39 @@ function sessionState() {
   if(session.status==='consent-required'){void showConsent();return;}
   if(viewer.followed){viewer.unavailable();return;}
   if (session.status === 'ready') return;
-  if (!data) root.innerHTML = shell(`<section class="empty"><h1>Peakfade</h1>${sessionUI.renderAppState(session.status,false,i18nOf(data))}</section>`,'home',{signedIn:false,i18n:i18nOf(data)});
-  sessionUI.lockSessionView({ document, root, dialogRoot, status: session.status, loaded: !!data, i18n: i18nOf(data) });
+  if (!data) root.innerHTML = shell(`<section class="empty"><h1>Peakfade</h1>${sessionUI.renderAppState(session.status,false,i18nOf(data,viewerSay))}</section>`,'home',{signedIn:false,i18n:i18nOf(data,viewerSay)});
+  sessionUI.lockSessionView({ document, root, dialogRoot, status: session.status, loaded: !!data, i18n: i18nOf(data,viewerSay) });
 }
 async function showConsent() {
   if(consentShown||deletionComplete)return;
   const banner=document.querySelector('#connection-state');
   if(banner){banner.hidden=true;banner.innerHTML='';}
   consentShown=true;clearViewedData();following=[];incomingInvitations=[];actorCoaching=coachUI.newCoachState();actorDisplaySettings=null;
-  dueWatch.stop();root.innerHTML=`<main class="login-page" data-consent-screen><p role="status">${i18nOf(data).th('shell.consent.loading')}</p></main>`;
+  dueWatch.stop();root.innerHTML=`<main class="login-page" data-consent-screen><p role="status">${i18nOf(data,viewerSay).th('shell.consent.loading')}</p></main>`;
   try{
     const state=await session.api('consent');actorOwn=state.auth_mode==='own';
-    root.innerHTML=renderConsent({...state,i18n:i18nOf(data)});
-    bindConsent(root,{versions:state.consent_versions,api:(...args)=>session.api(...args),accepted:()=>location.reload(),errorText:error=>sessionUI.errorText(error,i18nOf(data)),
+    // i18n-4-3: the consent read carries the saved language; the record keeps the language the screen is shown in.
+    if(Object.hasOwn(state,'language'))chooseViewerLanguage(state.language);
+    root.innerHTML=renderConsent({...state,i18n:i18nOf(data,viewerSay)});
+    bindConsent(root,{versions:state.consent_versions,api:(...args)=>session.api(...args),accepted:()=>location.reload(),errorText:error=>sessionUI.errorText(error,i18nOf(data,viewerSay)),language:viewerI18n.lang,
       signOut:async event=>{
         const button=event.currentTarget;if(button.disabled)return;button.disabled=true;
         try{if(actorOwn)await session.api('auth/sign-out','POST',{});finishDeletion('sign-out');}
-        catch(error){root.querySelector('[data-consent-error]').textContent=sessionUI.errorText(error,i18nOf(data));button.disabled=false;}
+        catch(error){root.querySelector('[data-consent-error]').textContent=sessionUI.errorText(error,i18nOf(data,viewerSay));button.disabled=false;}
       },deleteAccount:()=>{
-        dialogRoot.innerHTML=logsUI.renderDeleteDialog('account',{i18n:i18nOf(data)});
+        dialogRoot.innerHTML=logsUI.renderDeleteDialog('account',{i18n:i18nOf(data,viewerSay)});
         const dialog=dialogRoot.querySelector('dialog');dialog.dataset.consentDialog='';
         dialog.querySelector('a[download]')?.closest('p')?.remove();
         dialog.querySelector('[data-action="close"]').addEventListener('click',()=>dialog.close());
-        logsController.bindDeleteDialog(dialog,{kind:'account',api:(...args)=>session.api(...args),onDeleted:finishDeletion,canSubmit:()=>!deletionComplete,i18n:i18nOf(data)});
+        logsController.bindDeleteDialog(dialog,{kind:'account',api:(...args)=>session.api(...args),onDeleted:finishDeletion,canSubmit:()=>!deletionComplete,i18n:i18nOf(data,viewerSay)});
         dialog.showModal();
       }});
   }catch(error){
-    const {th}=i18nOf(data);
-    root.innerHTML=`<main class="login-page" data-consent-screen><p role="alert">${escapeHTML(sessionUI.errorText(error,i18nOf(data)))}</p><a href="/">${th('shell.session.reload')}</a> · <a href="mailto:support@peakfade.com">${th('shell.footer.support')}</a></main>`;
+    const {th}=i18nOf(data,viewerSay);
+    root.innerHTML=`<main class="login-page" data-consent-screen><p role="alert">${escapeHTML(sessionUI.errorText(error,i18nOf(data,viewerSay)))}</p><a href="/">${th('shell.session.reload')}</a> · <a href="mailto:support@peakfade.com">${th('shell.footer.support')}</a></main>`;
   }
 }
-const session = sessionUI.createApiClient({ fetch: (...args) => fetch(...args), now:()=>Date.now(), i18n:i18nOf(), onState: status => {
+const session = sessionUI.createApiClient({ fetch: (...args) => fetch(...args), now:()=>Date.now(), i18n:viewerSay, onState: status => {
   if(status==='ready'){sessionUI.unlockSessionView(document);return;}
   if(status==='signed-out'||status==='consent-required')clearWakeRefresh();
   const generation=dataGeneration;sessionState();setTimeout(()=>{if(generation===dataGeneration)sessionState();},0);
@@ -196,7 +223,7 @@ function clearViewedData(){
   document.title=BRAND.name;
 }
 function coverViewedData(checking=false){
-  if(contextCover){contextCover.querySelector('dialog').innerHTML=coachView.coverView(checking,i18nOf(data));return;}
+  if(contextCover){contextCover.querySelector('dialog').innerHTML=coachView.coverView(checking,i18nOf(data,viewerSay));return;}
   root.hidden=true;dialogRoot.hidden=true;for(const dialog of dialogRoot.querySelectorAll('dialog[open]'))dialog.hidden=true;
   if(switchPrompt)switchPrompt.hidden=true;
   chartObserver?.disconnect();clearTimeout(resizeTimer);clearTimeout(previewTimer);clearTimeout(message.timer);
@@ -204,7 +231,7 @@ function coverViewedData(checking=false){
   // A top-layer cover keeps its recovery control usable even when an existing
   // modal editor/detail makes the rest of the document inert. The old modal
   // stays hidden and intact until a fresh access check permits uncovering.
-  contextCover=document.createElement('div');contextCover.id='coach-cover';contextCover.innerHTML=coachView.coverDialog(false,checking,i18nOf(data));
+  contextCover=document.createElement('div');contextCover.id='coach-cover';contextCover.innerHTML=coachView.coverDialog(false,checking,i18nOf(data,viewerSay));
   contextCover.addEventListener('click',event=>{if(event.target.closest('[data-view-self]'))viewer.select('self');});
   root.parentNode.insertBefore(contextCover,root);const dialog=contextCover.querySelector('dialog');
   dialog.addEventListener('cancel',event=>event.preventDefault());dialog.showModal();document.title=BRAND.name;
@@ -219,7 +246,7 @@ function uncoverViewedData(){
 function viewState(){
   if(deletionComplete||consentShown)return;
   if(['loading','connect','unavailable','unknown'].includes(viewer.state)){
-    root.innerHTML=coachView.neutral(viewer.state,i18nOf(data));document.title=BRAND.name;
+    root.innerHTML=coachView.neutral(viewer.state,i18nOf(data,viewerSay));document.title=BRAND.name;
   }
   for(const button of root.querySelectorAll('[data-view-select], [data-view-self], [data-mode-open]'))button.disabled=viewer.busy;
   const bar=root.querySelector('.mode-bar');if(bar&&data)bar.outerHTML=viewMode.modeBar({links:following,invitations:incomingInvitations,context:data.view_context,busy:viewer.busy,i18n:i18nOf(data)});
@@ -266,7 +293,7 @@ async function selectorInvitation(action,id) {
   }).action(action,id);
 }
 const viewer=coachContext.createViewContext({api:(...args)=>session.api(...args),clock:monotonic,clear:clearViewedData,cover:coverViewedData,uncover:uncoverViewedData,changed:viewState,load:()=>load().catch(error=>{if(!error.stale)viewer.unavailable(error);}),
-  hasDraft:()=>dirty||!!editor||!!supportDraft?.message||!!data?.coaching?.draft,i18n:i18nOf(),
+  hasDraft:()=>dirty||!!editor||!!supportDraft?.message||!!data?.coaching?.draft,i18n:viewerSay,
   confirmDiscard:async next=>{
     if(switchPrompt)return false;
     const {t}=i18nOf(data),person=(name,role)=>t('coach.switch.person',{name,role});
@@ -646,7 +673,7 @@ async function flushWakeRefresh(){
   clearWakeRefresh();wakeReading=true;lastWakeRead=Date.now();
   try{await load({automatic:true});}
   catch(error){
-    if(!error.stale&&!data&&session.status==='ready'&&!deletionComplete)root.innerHTML=shell(sessionUI.renderLoadError(sessionUI.errorText(error,i18nOf(data)),i18nOf(data)),'home',{i18n:i18nOf(data)});
+    if(!error.stale&&!data&&session.status==='ready'&&!deletionComplete)root.innerHTML=shell(sessionUI.renderLoadError(sessionUI.errorText(error,i18nOf(data,viewerSay)),i18nOf(data,viewerSay)),'home',{i18n:i18nOf(data,viewerSay)});
   }finally{
     wakeReading=false;
     if(refreshWanted)void flushWakeRefresh();
@@ -680,10 +707,14 @@ async function load({automatic=false}={}) {
     // revision check below still runs before anything of this load is shown.
     if(followed)historyRead=api(coachHistory.HISTORY_FIRST_PAGE).then(value=>({value}),error=>({error}));
     next=await bootstrap;
+    // i18n-4-3: the own bootstrap carries the saved language; a shared view keeps the viewer's own. The data carries
+    // the viewer's translator from here on.
+    if(!followed&&Object.hasOwn(next,'language'))chooseViewerLanguage(next.language);
+    next.i18n=viewerI18n;
     const current=()=>generation===dataGeneration&&request===dataRequest&&!deletionComplete;
     if(!followed)reads=startOwnReads(next,run);
     // Weight and wellness pages do not depend on each other: page both at once.
-    const [weights,wellness]=await Promise.allSettled([next.metric_weights_cursor?logsUI.loadMetricWeights({...next,i18n:i18nOf(data)},api,current):null,next.wellness_cursor?loadWellness({...next,i18n:i18nOf(data)},api,current):null]);
+    const [weights,wellness]=await Promise.allSettled([next.metric_weights_cursor?logsUI.loadMetricWeights({...next,i18n:i18nOf(next)},api,current):null,next.wellness_cursor?loadWellness({...next,i18n:i18nOf(next)},api,current):null]);
     if(weights.status==='rejected')throw weights.reason;
     if(wellness.status==='rejected')throw wellness.reason;
     if(weights.value)next={...next,daily_metric_values:weights.value.daily_metric_values,metric_weights_cursor:weights.value.metric_weights_cursor};
@@ -706,9 +737,9 @@ async function load({automatic=false}={}) {
   if(!viewer.accept(next,started))return;
   measurementRequest++;measurementPending=null;
   // Garmin Settings state survives reloads; Garmin's redirect back may carry an error.
-  if(next.garmin_enabled===true){next.garmin_ui=data?.garmin_ui??{};const message=callbackMessage(location.hash,i18nOf(data));if(message){next.garmin_ui.connectError=message;history.replaceState(null,'','#settings/connections');}}
+  if(next.garmin_enabled===true){next.garmin_ui=data?.garmin_ui??{};const message=callbackMessage(location.hash,i18nOf(next));if(message){next.garmin_ui.connectError=message;history.replaceState(null,'','#settings/connections');}}
   // Intervals.icu likewise: its Settings state survives reloads; its redirect back may carry a message.
-  if(next.intervals_enabled===true){next.intervals_ui=data?.intervals_ui??{};const message=intervalsCallbackMessage(location.hash,i18nOf(data));if(message){next.intervals_ui.connectError=message;history.replaceState(null,'','#settings/connections');}}
+  if(next.intervals_enabled===true){next.intervals_ui=data?.intervals_ui??{};const message=intervalsCallbackMessage(location.hash,i18nOf(next));if(message){next.intervals_ui.connectError=message;history.replaceState(null,'','#settings/connections');}}
   data=logsUI.withEffectiveWeights(next);dueController.reconcile();
   if(averageSave||displayRevision!==averageRevision)data.settings.level_average=averageSave??lastAverage;
   // While Coaching is still loading the picker keeps its people until the read arrives.
@@ -1267,10 +1298,10 @@ if (typeof navigator !== 'undefined' && navigator.onLine === false) session.offl
 // 104b: if the loading screen from index.html is still up about 8 s after the page
 // started, show the load error with Reload instead (styles.css stops animating then).
 // The first draw still replaces it if the data arrives later.
-setTimeout(()=>{if(!data&&!deletionComplete&&!consentShown&&root.querySelector?.('.boot'))root.innerHTML=shell(sessionUI.renderLoadError(i18nOf(data).t('shell.session.slowStart'),i18nOf(data)),'home',{i18n:i18nOf(data)});},Math.max(0,8000-(Number.isFinite(monotonic())?monotonic():0)));
+setTimeout(()=>{if(!data&&!deletionComplete&&!consentShown&&root.querySelector?.('.boot'))root.innerHTML=shell(sessionUI.renderLoadError(i18nOf(data,viewerSay).t('shell.session.slowStart'),i18nOf(data,viewerSay)),'home',{i18n:i18nOf(data,viewerSay)});},Math.max(0,8000-(Number.isFinite(monotonic())?monotonic():0)));
 load().catch(error=>{
   if(error.stale)return;
   if(viewer.followed){viewer.unavailable(error);return;}
   if(session.status!=='ready'){sessionState();return;}
-  root.innerHTML=shell(sessionUI.renderLoadError(sessionUI.errorText(error,i18nOf(data)),i18nOf(data)),'home',{i18n:i18nOf(data)});
+  root.innerHTML=shell(sessionUI.renderLoadError(sessionUI.errorText(error,i18nOf(data,viewerSay)),i18nOf(data,viewerSay)),'home',{i18n:i18nOf(data,viewerSay)});
 });

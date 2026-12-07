@@ -89,18 +89,20 @@ export async function accountEmailApi({request,db,uid,email,id,body,env,now,fetc
         VALUES(?,?,?,?,?,?,?,CASE WHEN ${addressFree} THEN 1 ELSE 0 END,?)
         ON CONFLICT(user_id,purpose) DO UPDATE SET email=excluded.email,base_email=excluded.base_email,base_backup=excluded.base_backup,
         code_id=excluded.code_id,code_hash=excluded.code_hash,eligible=excluded.eligible,expires_at=excluded.expires_at,attempts=0,claim=NULL RETURNING eligible`,
-        uid,purpose,target,email,backup,codeId,codeDigest,target,target,uid,purpose,target,at,uid,purpose,at+CODE_MS)]);
+        uid,purpose,target,email,backup,codeId,codeDigest,target,target,uid,purpose,target,at,uid,purpose,at+CODE_MS),
+      // Round 4 part 3: the code email is worded in the account's saved language.
+      stmt(db,'SELECT language FROM settings WHERE user_id=?',uid)]);
     // In production waitUntil detaches provider latency from the identical
     // used/unused HTTP response. Neither delivery status nor eligibility leaks.
-    await defer(result[4].results[0].eligible?sendAccountEmail(env,target,{kind:purpose+'_code',code},fetcher):Promise.resolve());
+    await defer(result[4].results[0].eligible?sendAccountEmail(env,target,{kind:purpose+'_code',code,language:result[5].results[0]?.language??null},fetcher):Promise.resolve());
     return {message:ACCOUNT_REQUEST_MESSAGE,code:'code_requested'};
   }
-  const settings=await stmt(db,'SELECT timezone,time_format FROM settings WHERE user_id=?',uid).first()??{timezone:'UTC',time_format:'24'};
+  const {language=null,...settings}=await stmt(db,'SELECT timezone,time_format,language FROM settings WHERE user_id=?',uid).first()??{timezone:'UTC',time_format:'24'};
   if(body.action==='remove'){
     await db.batch([actor(),snapshot(),stmt(db,'DELETE FROM account_email_codes WHERE user_id=?',uid),
       clearLoginCodes(db,backup),stmt(db,'DELETE FROM account_backup_emails WHERE user_id=?',uid),
       ...feedStatements(db,uid,{kind:'account',at,visibility:'owner'})]);
-    if(backup)await defer(Promise.all([email,backup].map(to=>sendAccountEmail(env,to,{kind:'backup_removed',address:backup,at,settings},fetcher))));
+    if(backup)await defer(Promise.all([email,backup].map(to=>sendAccountEmail(env,to,{kind:'backup_removed',address:backup,at,settings,language},fetcher))));
     return {removed:true};
   }
   await limited(db,uid,'',at,true);
@@ -129,7 +131,7 @@ export async function accountEmailApi({request,db,uid,email,id,body,env,now,fetc
     if(/ACCOUNT_EMAIL|UNIQUE|malformed JSON/i.test(error.message))invalid();
     throw error;
   }
-  const details={kind:purpose==='change'?'changed':backup?'backup_changed':'backup_added',address:row.email,at,settings,...(purpose==='change'?{undoURL:undoURL.href}:{})};
+  const details={kind:purpose==='change'?'changed':backup?'backup_changed':'backup_added',address:row.email,at,settings,language,...(purpose==='change'?{undoURL:undoURL.href}:{})};
   await defer(Promise.all([...new Set([email,backup].filter(Boolean))].map(to=>sendAccountEmail(env,to,details,fetcher))));
   return {saved:true};
 }

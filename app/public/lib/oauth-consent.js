@@ -48,6 +48,13 @@ export const APPROVAL_TEXT=Object.freeze({
   'settings.keys.whoseDataLeaves':'Only the data chosen under Whose data is included: yours, and that of coaching clients who have allowed API/AI access for you as their coach. Their existing sharing permissions still apply.',
   'settings.keys.yourData':'Your data',
 });
+// i18n-4-3: the page in another language than English, which the Worker draws in the account's saved language, else the
+// browser's (server/oauth-consent.js, language.js pageTranslator): {lang:{locale,texts}}, the texts by catalog key (this
+// page's, with the footer's Privacy and Terms and the Garmin sharing consent's). The page has no script, so the Worker holds
+// them; it reaches no catalog. English is this module's own copy. Spanish joins here (rounds 5 and 6).
+export const APPROVAL_LANGUAGES=Object.freeze({});
+// The page model with its translator (language.js pageTranslator), or as it is for English.
+export const inLanguage=(model,words)=>words?{...model,i18n:words}:model;
 const ERROR_KEYS=Object.freeze({oauth_consent_required:'settings.approval.error.consent',oauth_request_unavailable:'settings.approval.error.unavailable'});
 // t and th as the translator writes them: th keeps the text's apostrophes and escapes the values.
 const fill=(text,values,value)=>text.replace(/\{([a-z][A-Za-z]*)\}/g,(all,name)=>Object.hasOwn(values,name)?value(values[name]):all);

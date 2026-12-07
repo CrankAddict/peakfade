@@ -34,7 +34,7 @@ export async function runInactiveAccounts(env,{budget,now=Date.now,fetcher=fetch
       stmt(db,`UPDATE users SET inactive_after=?,retention_check_at=? WHERE user_id IN
         (SELECT user_id FROM users WHERE retention_check_at IS NULL AND user_id<>? LIMIT 100)`,floor,floor-30*DAY_MS,REVIEWER_ID),
       stmt(db,`SELECT u.*,r.cycle_id,r.deletion_at,r.stage,r.lease,r.lease_until,
-        COALESCE(s.timezone,'UTC') timezone,COALESCE(s.time_format,'24') time_format,b.email backup_email
+        COALESCE(s.timezone,'UTC') timezone,COALESCE(s.time_format,'24') time_format,s.language,b.email backup_email
         FROM users u LEFT JOIN account_retention r USING(user_id) LEFT JOIN settings s USING(user_id)
         LEFT JOIN account_backup_emails b USING(user_id) WHERE u.user_id=(${dueUser}) AND ?>=?`,at,REVIEWER_ID,at+30*DAY_MS,floor),
       stmt(db,`SELECT * FROM account_retention_mail WHERE user_id=(${dueUser}) ORDER BY stage DESC,recipient`,at,REVIEWER_ID),

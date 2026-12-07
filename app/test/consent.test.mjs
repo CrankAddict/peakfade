@@ -30,7 +30,8 @@ for(const existing of [false,true])test(`${existing?'existing':'new'} account: e
   const after=snapshot(h.DB.sqlite);
   for(const table of Object.keys(before).filter(k=>!['users','coach_subject_versions'].includes(k)))assert.deepEqual(after[table],before[table],table);
   const state=await (await h.call('consent')).json();assert.equal(state.consent_required,true);assert.equal(state.consent,null);
-  assert.deepEqual(Object.keys(state).sort(),['auth_mode','consent','consent_required','consent_versions']);
+  // i18n-4-3: the consent read carries the saved language (none yet for a new account; an existing one reads 'en').
+  assert.deepEqual(Object.keys(state).sort(),['auth_mode','consent','consent_required','consent_versions','language']);assert.equal(state.language,existing?'en':null);
 });
 test('both independent true booleans and the displayed versions are required; acceptance alone writes no health defaults',async t=>{
   const h=fixture(t);await h.call('consent');await h.call('consent');
@@ -90,7 +91,8 @@ test('JSON includes consent, entry deletion keeps it and account deletion cascad
   const h=fixture(t,{existing:true});await h.call('consent','POST',accepted);
   const before=h.DB.sqlite.prepare('SELECT * FROM account_consent').get();
   const backup=await (await h.call('export/data.json')).json();
-  assert.deepEqual(backup.tables.account_consent,[{...CONSENT_VERSIONS,accepted_at:new Date(NOW).toISOString()}]);
+  // i18n-4-3: with the language shown, which this request did not name (NULL, as an older record reads).
+  assert.deepEqual(backup.tables.account_consent,[{...CONSENT_VERSIONS,accepted_at:new Date(NOW).toISOString(),language:null}]);
   assert.equal((await h.call('delete-entries','POST',{confirmation:'DELETE'})).status,200);
   assert.deepEqual(h.DB.sqlite.prepare('SELECT * FROM account_consent').get(),before);
   assert.equal((await h.call('bootstrap')).status,200);
