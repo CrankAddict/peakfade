@@ -11,7 +11,7 @@ const fail=(status,message,code)=>{throw new HttpError(status,message,code);};
 export async function linkJabs({db,uid,body,now}) {
   if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!['vial_id','jab_ids'].includes(k)))fail(400,'Unknown or invalid fields.','unknown_fields');
   const validId=id=>typeof id==='string'&&id.length>0&&id.length<=100&&id.trim()===id;
-  if(!validId(body.vial_id)||!Array.isArray(body.jab_ids)||body.jab_ids.length<1||body.jab_ids.length>50||!body.jab_ids.every(validId)||new Set(body.jab_ids).size!==body.jab_ids.length)fail(400,'Choose 1 to 50 distinct doses and a supply.','link_choose');
+  if(!validId(body.vial_id)||!Array.isArray(body.jab_ids)||body.jab_ids.length<1||body.jab_ids.length>50||!body.jab_ids.every(validId)||new Set(body.jab_ids).size!==body.jab_ids.length)fail(400,'Choose a supply and 1 to 50 doses.','link_choose');
   const supply=await first(db,'SELECT * FROM vials WHERE user_id=? AND id=?',uid,body.vial_id);
   if(!supply)fail(404,'Supply not found.','supply_not_found');
   const marks=body.jab_ids.map(()=>'?').join(',');

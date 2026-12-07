@@ -29,7 +29,7 @@ const SERVER_ERRORS = Object.freeze({
   dose_unit_locked:'errors.server.doseUnitLocked',dose_unit_mismatch:'errors.server.doseUnitMismatch',email_auth_unconfigured:'errors.server.emailAuthUnconfigured',
   email_invalid:'errors.server.emailInvalid',email_not_approved:'errors.server.emailNotApproved',entry_not_found:'errors.server.entryNotFound',
   export_not_found:'errors.server.exportNotFound',
-  iana_time_zone:'errors.server.ianaTimeZone',iana_timezone:'errors.server.ianaTimezone',instant_before_now:'errors.server.instantBeforeNow',
+  iana_time_zone:'errors.check.timezone',iana_timezone:'errors.check.timezone',instant_before_now:'errors.server.instantBeforeNow',
   invalid_account_action:'errors.server.invalidAccountAction',invalid_action:'errors.server.invalidAction',invalid_active:'errors.server.invalidActive',
   invalid_average:'errors.server.invalidAverage',invalid_checkin_id:'errors.server.invalidCheckinId',invalid_datetime:'errors.server.invalidDatetime',
   invalid_dose:'errors.server.invalidDose',invalid_effect_name:'errors.server.invalidEffectName',invalid_fields:'errors.server.invalidFields',
@@ -37,7 +37,7 @@ const SERVER_ERRORS = Object.freeze({
   invalid_medication_name:'errors.server.invalidMedicationName',invalid_notes:'errors.server.invalidNotes',invalid_pain:'errors.server.invalidPain',
   invalid_setup_fields:'errors.server.invalidSetupFields',invalid_site:'errors.server.invalidSite',invalid_site_name:'errors.server.invalidSiteName',
   invalid_site_order:'errors.server.invalidSiteOrder',invalid_theme:'errors.server.invalidTheme',invalid_time_settings:'errors.server.invalidTimeSettings',
-  invalid_timezone:'errors.server.invalidTimezone',json_required:'errors.server.jsonRequired',local_time_missing:'errors.server.localTimeMissing',
+  invalid_timezone:'errors.check.timezone',json_required:'errors.server.jsonRequired',local_time_missing:'errors.server.localTimeMissing',
   login_changed:'errors.server.loginChanged',login_check:'shell.login.error.checkFirst',login_check_unavailable:'errors.server.loginCheckUnavailable',
   login_too_many:'errors.server.loginTooMany',login_wait_minute:'errors.server.loginWaitMinute',medication_in_use:'errors.server.medicationInUse',
   medication_not_found:'errors.server.medicationNotFound',method_not_allowed:'errors.server.methodNotAllowed',move_within_revision:'errors.server.moveWithinRevision',
@@ -63,7 +63,7 @@ const SERVER_ERRORS = Object.freeze({
   // The shared checks' codes, for the same sentence from the app's own check or from the server's.
   invalid_date:'errors.check.date',time_12:'errors.check.time12',time_24:'errors.check.time24',clock_gap:'errors.check.clockGap',clock_repeated:'errors.check.clockRepeated',
   plan_fields:'errors.plan.fields',plan_medication:'errors.plan.medication',plan_rule:'errors.plan.rule',plan_dates:'errors.plan.dates',plan_time:'errors.plan.time',
-  plan_timezone:'errors.plan.timezone',plan_dose:'errors.plan.dose',plan_count:'errors.plan.count',plan_interval:'errors.plan.interval',
+  plan_timezone:'errors.check.timezone',plan_dose:'errors.plan.dose',plan_count:'errors.plan.count',plan_interval:'errors.plan.interval',
   plan_interval_missing:'errors.plan.intervalMissing',plan_fold:'errors.plan.fold',plan_weekdays:'errors.plan.weekdays',plan_weekday:'errors.plan.weekday',
   plan_single_dates:'errors.plan.singleDates',plan_single_date:'errors.plan.singleDate',plan_steps:'errors.plan.steps',plan_window:'errors.plan.window',
   dose_instant:'errors.dose.instant',dose_repeat:'errors.dose.repeat',dose_planned_after_now:'errors.dose.plannedAfterNow',dose_repeat_start:'errors.dose.repeatStart',
@@ -108,9 +108,10 @@ const SERVER_ERRORS = Object.freeze({
   cycle_not_found:'errors.server.cycleNotFound',intervals_soon:'errors.server.intervalsSoon',intervals_consent:'errors.server.intervalsConsent',
   intervals_unavailable:'errors.server.intervalsUnavailable',intervals_connected:'errors.server.intervalsConnected',intervals_full:'errors.server.intervalsFull',
   intervals_changed:'errors.server.intervalsChanged',
-  // The medication form: engine.js validatePK's sentence, whose < and > are values (the catalog keeps them for tags).
-  pk_range:['errors.server.pkRange',{greater:'>',less:'<'}],
-  // Wellness and measurements: the measurement API's words (worker.js), and the measurement reads (metric-data.js).
+  // The medication form: the Worker's PK refusal (worker.js pkInput), in plain words (104n).
+  pk_range:'errors.server.pkRange',
+  // Wellness and measurements: the measurement API's codes (worker.js), in the app's own sentences (104o; the API keeps its
+  // words), and the measurement reads (metric-data.js).
   metric_invalid_fields:'errors.server.metricInvalidFields',metric_unknown_metric:'errors.server.metricUnknownMetric',
   metric_invalid_metric_value:'errors.server.metricInvalidMetricValue',metric_invalid_metric_unit:'errors.server.metricInvalidMetricUnit',
   metric_hrv_type_required:'errors.server.metricHrvTypeRequired',metric_invalid_measurement_date:'errors.server.metricInvalidMeasurementDate',
@@ -180,8 +181,8 @@ export function renderAppState(status, loaded = false, { th } = english) {
 export function renderLoadError(message, { th } = english) {
   return `<section class="empty"><h1>${th('shell.session.loadTitle')}</h1><p>${escapeHTML(message)}</p><p>${th('shell.session.loadNext')}</p><button type="button" data-session-reload>${th('shell.session.reload')}</button></section>`;
 }
-// The 403 JSON refusals a screen shows; every other 403 signs out (decisions 96 and 99).
-export const REFUSALS_403 = Object.freeze(['COACH_ACTION_DENIED','demo_restricted','email_not_approved','key_owner_session','reconnect_ai','intervals_soon','cross_origin']);
+// The 403 JSON refusals a screen shows; every other 403 signs out (decisions 96, 99 and 106).
+export const REFUSALS_403 = Object.freeze(['COACH_ACTION_DENIED','demo_restricted','email_not_approved','key_owner_session','reconnect_ai','intervals_soon','cross_origin','note_coach_only']);
 export function createApiClient({ fetch, onState = () => {}, now = Date.now, i18n: { t } = english }) {
   let status = 'ready', generation = 0, checking = false, lastCheck = -Infinity;
   const recoveryRead = Symbol();
@@ -233,7 +234,8 @@ export function createApiClient({ fetch, onState = () => {}, now = Date.now, i18
         // 96: Settings > Account's refusal of an address the private test has not approved (account-email.js) is the form's
         // to show, not a sign-out. 99: so are Keys' key_owner_session and reconnect_ai (api-keys.js), Intervals.icu's
         // intervals_soon for someone outside the test (intervals/connection.js) and cross_origin (worker.js, own-login.js).
-        // Any other 403 (no code, another code, or not JSON), and every 401 and redirect, still signs out below.
+        // 106: so is note_coach_only, the planning-coach note refusal (coach-notes.js). Any other 403 (no code, another
+        // code, or not JSON), and every 401 and redirect, still signs out below.
         if(response.status===403&&REFUSALS_403.includes(domain?.code)||response.status===404&&domain?.code==='COACH_CONTEXT_UNAVAILABLE')
           throw Object.assign(new Error(domain.error),{status:response.status,code:domain.code,...(typeof domain.demo_code==='string'?{demo_code:domain.demo_code}:{})});
       }

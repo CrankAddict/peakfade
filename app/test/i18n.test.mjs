@@ -739,13 +739,13 @@ test('i18n-4-2b controls: literals put back, removed keys, unknown demo codes, t
   assert.deepEqual(put('errors.server.manualWeightOnly','Only manual weight entry is available.'),['Only','manual','weight','entry','is','available']);
   assert.deepEqual(put('settings.keys.coachingClient','Coaching client'),['Coaching','client']);
   assert.deepEqual(put('errors.server.demoDelete','The demo account cannot be deleted.'),['The','demo','account','cannot','be','deleted']);
-  assert.deepEqual(put('errors.server.metricInvalidMetricValue','invalid metric value'),['invalid','metric','value']);
+  assert.deepEqual(put('errors.server.metricInvalidMetricValue','Enter a valid value.'),['Enter','valid','value']);
   assert.deepEqual(put('errors.server.typeDelete','Type DELETE to confirm.',{word:'DELETE'}),['Type','to','confirm']);
   // A removed key shows English: one per screen group of the part.
   const without=key=>{const {[key]:gone,...missing}=pseudoCatalog();assert.ok(gone,key);return createTranslator('xx',missing,LOCALE);};
-  for(const [key,word] of [['errors.server.ianaTimeZone','zone'],['errors.server.checkInNotFound','Check'],['errors.server.builtinEffect','Built'],['errors.server.doseAlreadyLinked','linked'],
-    ['errors.server.keyPermissions','permission'],['errors.server.keyOwnerSession','owner'],['errors.server.coachNameLength','characters'],['errors.server.emailDeliveryUnavailable','delivery'],
-    ['errors.server.reminderLead','planned'],['errors.server.demoPushOnly','push'],['errors.server.intervalsChanged','Reload'],['errors.server.pkRange','PK'],['errors.server.routeInUse','Route'],
+  for(const [key,word] of [['errors.check.timezone','zone'],['errors.server.checkInNotFound','Check'],['errors.server.builtinEffect','Built'],['errors.server.doseAlreadyLinked','linked'],
+    ['errors.server.keyPermissions','permission'],['errors.server.keyOwnerSession','Switch'],['errors.server.coachNameLength','characters'],['errors.server.emailDeliveryUnavailable','delivery'],
+    ['errors.server.reminderLead','planned'],['errors.server.demoPushOnly','push'],['errors.server.intervalsChanged','Reload'],['errors.server.pkRange','bioavailability'],['errors.server.routeInUse','Route'],
     ['errors.server.occurrenceLinked','occurrence'],['errors.server.emailNotApproved','approved'],['coach.context.noAccess','Access'],['errors.metric.manualExists','Manual']])
     assert.ok(leftArea(await runtimeTexts42b(without(key)),page).includes(word),key);
   // A demo refusal without a demo_code the app knows, or a demo_code without the demo code, shows the server's English.
@@ -758,8 +758,11 @@ test('i18n-4-2b controls: literals put back, removed keys, unknown demo codes, t
   // Without a translator the page is English.
   assert.ok(leftArea(await runtimeTexts42b(),page).length>0);
   // 95b, 95c and 95d: the approved sentences, in the catalog and in the shared check's English copy.
-  for(const key of ['errors.plan.timezone','errors.server.ianaTimezone','errors.server.ianaTimeZone','errors.server.invalidTimezone'])assert.equal(english.t(key),'Choose a valid time zone.',key);
-  assert.equal(PLAN_TEXT['errors.plan.timezone'],'Choose a valid time zone.');assert.equal(english.t('errors.server.invalidTimeSettings'),'Invalid timezone or time format.','kept and listed');
+  // 105: the four keys are one; each code says it.
+  assert.equal(english.t('errors.check.timezone'),'Choose a valid time zone.');
+  for(const key of ['errors.plan.timezone','errors.server.ianaTimezone','errors.server.ianaTimeZone','errors.server.invalidTimezone'])assert.ok(!Object.hasOwn(EN,key),key);
+  for(const code of ['plan_timezone','iana_time_zone','iana_timezone','invalid_timezone'])assert.equal(errorText({code,message:'Ψ'}),'Choose a valid time zone.',code);
+  assert.equal(PLAN_TEXT['errors.check.timezone'],'Choose a valid time zone.');assert.equal(english.t('errors.server.invalidTimeSettings'),'Invalid timezone or time format.','kept and listed');
   assert.equal(english.t('coach.context.noAccess'),'Access is no longer available.');assert.equal(english.t('coach.state.unavailableTitle'),'Access is no longer available','a heading keeps its form');
   for(const key of ['errors.check.midnight','errors.server.replacementMidnight'])assert.equal(english.t(key),'Replacement midnight does not exist in this time zone. Choose another date.',key);
   // 95a (Daniel, 5 Dec): setup's weight refusal says the weight field's own sentence in kg, with its code (setup_weight).

@@ -30,7 +30,7 @@ export const PLAN_TEXT = Object.freeze({
   'errors.plan.singleDates': 'Use up to 366 distinct dates within the plan.',
   'errors.plan.steps': 'Use up to 100 dated steps with positive doses.',
   'errors.plan.time': 'Use a valid local time.',
-  'errors.plan.timezone': 'Choose a valid time zone.',
+  'errors.check.timezone': 'Choose a valid time zone.',
   'errors.plan.weekday': 'Choose at least one weekday.',
   'errors.plan.weekdays': 'Use distinct weekdays.',
   'errors.plan.window': 'Plan window must be at most 3660 days.',
@@ -45,8 +45,8 @@ export function validatePlan(input, i18n) {
   requireValue(['interval','weekdays','single'].includes(input.rule), 'errors.plan.rule', 'plan_rule');
   requireValue(validDate(input.start_date) && (input.end_date == null || input.end_date === '' || validDate(input.end_date) && input.end_date >= input.start_date), 'errors.plan.dates', 'plan_dates');
   requireValue(typeof input.local_time === 'string' && /^([01]\d|2[0-3]):[0-5]\d$/.test(input.local_time), 'errors.plan.time', 'plan_time');
-  requireValue(typeof input.timezone === 'string' && input.timezone.length <= 100 && !/^[+-]/.test(input.timezone), 'errors.plan.timezone', 'plan_timezone');
-  try { new Intl.DateTimeFormat('en', { timeZone: input.timezone }); } catch { throw planRefusal(i18n, 'errors.plan.timezone', 'plan_timezone'); }
+  requireValue(typeof input.timezone === 'string' && input.timezone.length <= 100 && !/^[+-]/.test(input.timezone), 'errors.check.timezone', 'plan_timezone');
+  try { new Intl.DateTimeFormat('en', { timeZone: input.timezone }); } catch { throw planRefusal(i18n, 'errors.check.timezone', 'plan_timezone'); }
   requireValue(positive(input.dose), 'errors.plan.dose', 'plan_dose');
   requireValue(input.max_count == null || Number.isInteger(input.max_count) && input.max_count >= 1 && input.max_count <= 10000, 'errors.plan.count', 'plan_count');
   requireValue(input.interval_days == null || Number.isInteger(input.interval_days) && input.interval_days >= 1 && input.interval_days <= 90, 'errors.plan.interval', 'plan_interval');

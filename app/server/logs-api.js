@@ -5,7 +5,6 @@ import { feedBatch } from './api-feed.js';
 import { defaultEffects } from '../public/lib/logs.js';
 import { validDate, localDate, wallInstant } from '../public/lib/planner.js';
 import { entryZone } from './entry-zone.js';
-import { SUPPLIES_NAME } from '../public/lib/catalog.js';
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const rows=async(db,sql,...args)=>(await stmt(db,sql,...args).all()).results;
 const first=(db,sql,...args)=>stmt(db,sql,...args).first();
@@ -48,10 +47,12 @@ export async function logsState(db,uid) {
 }
 export async function validateVialLink(db,uid,vialId,medicationId,existingId=null,route='Injection',unit='mg') {
   if(vialId==null||vialId==='')return null;
-  const id=text(vialId,SUPPLIES_NAME.toLowerCase(),100,true,'invalid_supplies'),v=await first(db,'SELECT * FROM vials WHERE user_id=? AND id=?',uid,id);
-  if(!v || (v.brand_id??v.custom_id)!==medicationId)fail(400,`${SUPPLIES_NAME}: item not found for this medication.`,'supply_item_not_found');
-  if(route==='By mouth'&&unit!=='IU'?v.type!=='Pack':!['Pen','Vial'].includes(v.type))fail(400,`${SUPPLIES_NAME}: choose a pack for By mouth, or a pen or vial for Injection.`,'supply_item_kind');
-  if(!v.active && (!existingId || !(await first(db,'SELECT id FROM jabs WHERE user_id=? AND id=? AND vial_id=?',uid,existingId,id))))fail(400,`${SUPPLIES_NAME}: choose an active item.`,'supply_item_active');
+  // Wording round (104e-h): plain sentences; the check is text()'s (a string of at most 100, not blank, trimmed).
+  if(typeof vialId!=='string'||vialId.length>100||!vialId.trim())fail(400,'Check the supplies and try again.','invalid_supplies');
+  const id=vialId.trim(),v=await first(db,'SELECT * FROM vials WHERE user_id=? AND id=?',uid,id);
+  if(!v || (v.brand_id??v.custom_id)!==medicationId)fail(400,'This supply is not available for this medicine.','supply_item_not_found');
+  if(route==='By mouth'&&unit!=='IU'?v.type!=='Pack':!['Pen','Vial'].includes(v.type))fail(400,'Choose a pack for a medicine taken by mouth, or a pen or vial for an injection.','supply_item_kind');
+  if(!v.active && (!existingId || !(await first(db,'SELECT id FROM jabs WHERE user_id=? AND id=? AND vial_id=?',uid,existingId,id))))fail(400,'Choose an active pen, vial or pack.','supply_item_active');
   return id;
 }
 export async function logsApi({request,db,uid,resource,id,body,now,changes}) {
@@ -102,8 +103,8 @@ export async function logsApi({request,db,uid,resource,id,body,now,changes}) {
   if(resource==='vials') {
     fields(body,['type','name','medication_id','total_mg','total_iu','total_ml','tablets_per_pack','mg_per_tablet','pieces','first_used_override','active','how_many','price','currency']);
     if(id&&body.how_many!==undefined)fail(400,'How many is only available when adding supplies.','how_many_adding');
-    if(!id&&(!Number.isInteger(body.how_many??1)||(body.how_many??1)<1||(body.how_many??1)>50))fail(400,'How many must be a whole number from 1 to 50.','how_many_range');
-    if(!['Vial','Pen','Pack','Other'].includes(body.type)||![undefined,0,1].includes(body.active))fail(400,'Invalid type or active flag.','invalid_supply_type');
+    if(!id&&(!Number.isInteger(body.how_many??1)||(body.how_many??1)<1||(body.how_many??1)>50))fail(400,'Enter a whole number from 1 to 50.','how_many_range');
+    if(!['Vial','Pen','Pack','Other'].includes(body.type)||![undefined,0,1].includes(body.active))fail(400,'Choose a valid supply type.','invalid_supply_type');
     const other=body.type==='Other';
     if(other&&['medication_id','total_mg','total_iu','total_ml','tablets_per_pack','mg_per_tablet'].some(key=>body[key]!=null))fail(400,'Other supplies have pieces, not medicine or strength.','other_supply_pieces');
     if(!other&&body.pieces!=null)fail(400,'Pieces apply only to Other supplies.','pieces_other_only');

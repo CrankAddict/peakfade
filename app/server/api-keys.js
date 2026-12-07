@@ -127,7 +127,7 @@ async function shareGarmin({db,uid,id,body,at}) {
 }
 export async function manageKeys({request,db,uid,id,body,at,garmin=false}) {
   const url=new URL(request.url),context=request.headers.get('X-Peakfade-Context');
-  if(url.search||(context!==null&&context!=='self')||request.headers.has('Authorization'))fail(403,'Key management requires your signed-in owner session.','key_owner_session');
+  if(url.search||(context!==null&&context!=='self')||request.headers.has('Authorization'))fail(403,'Switch back to your own data to manage keys.','key_owner_session');
   if(request.method==='GET'&&!id)return keySettings(db,uid,at,{garmin});
   if(request.method==='POST'&&!id) {
     fields(body,['name','can_read','can_write','can_delete','people','expiry_date',...(garmin?['share_garmin']:[])]);
@@ -135,7 +135,7 @@ export async function manageKeys({request,db,uid,id,body,at,garmin=false}) {
     if(!bits.some(Boolean))fail(400,'Choose at least one permission.','no_permission');
     if(body.share_garmin!==undefined&&typeof body.share_garmin!=='boolean')fail(400,'Choose whether to share Garmin data.','garmin_share_choice');
     if(body.share_garmin&&!bits[0])fail(400,'Garmin data needs Read.','garmin_needs_read');
-    if(!Array.isArray(body.people)||!body.people.length||body.people.length>100||new Set(body.people).size!==body.people.length||body.people.some(c=>typeof c!=='string'||!/^self$|^coach:[0-9a-f-]{36}$/.test(c)))fail(400,'Choose your data and/or allowed coaching clients.','key_people');
+    if(!Array.isArray(body.people)||!body.people.length||body.people.length>100||new Set(body.people).size!==body.people.length||body.people.some(c=>typeof c!=='string'||!/^self$|^coach:[0-9a-f-]{36}$/.test(c)))fail(400,'Choose your own data, coaching clients or both.','key_people');
     const settings=await stmt(db,'SELECT timezone FROM settings WHERE user_id=?',uid).first();if(!settings)throw signedOut();
     let expires=null;try{if(body.expiry_date){dayBoundary(body.expiry_date,settings.timezone);expires=expiryAt(body.expiry_date,settings.timezone);}}catch{fail(400,'Choose a valid expiry date.','key_expiry_date');}
     if(expires!==null&&expires<=at)fail(400,'Choose today or a future expiry date.','key_expiry_past');

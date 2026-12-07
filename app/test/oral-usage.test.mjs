@@ -222,7 +222,7 @@ test('D9/D10 pack forms have no mL, preserve mg doses, planned coverage and the 
   assert.equal(SUPPLIES_NAME,'Supplies');assert.match(logNavigation('vials'),/>Supplies</);
   const runtime=[...readdirSync(new URL(previewName('../public/lib/'),import.meta.url)).filter(f=>f.endsWith('.js')).map(f=>'../public/lib/'+f),'../public/app.js',...readdirSync(new URL(previewName('../server/'),import.meta.url)).filter(f=>f.endsWith('.js')).map(f=>'../server/'+f)];
   assert.equal(runtime.reduce((count,file)=>count+(read(file).match(/SUPPLIES_NAME = 'Supplies'/g)??[]).length,0),1);
-  assert.equal(SHELL_VERSION,'i18n-4-3');assert.ok(SHELL_PATHS.includes('/lib/medication-ui.js'));
+  assert.equal(SHELL_VERSION,'i18n-4-4');assert.ok(SHELL_PATHS.includes('/lib/medication-ui.js'));
   const fields={date:'2030-03-14',time:'10:00',timezone:'Europe/Copenhagen',medication_id:'rybelsus',dose:'6',site_id:'stale',notes:'Draft'};
   assert.equal(addition(fields,data,FIXTURE_NOW).body.jab.site_id,null);assert.equal(addition({...fields,medication_id:'ozempic'},data,FIXTURE_NOW).body.jab.site_id,'stale');
 });
@@ -349,7 +349,7 @@ test('Follow-up server rejects oral pain and wrong-route supplies on normal, Add
   const {call}=harness(t);
   for(const pain of ['None','Mild','Severe',''])for(const [path,body] of [['jabs',{...ORAL,pain}],['add-jab',{jab:{...ORAL,pain}}]])assert.equal((await call('a',path,'POST',body)).status,400);
   const oralPen=(await call('a','vials','POST',{type:'Pen',medication_id:'rybelsus',total_mg:30,total_ml:2})).data;
-  const rejected=await call('a','jabs','POST',{...ORAL,vial_id:oralPen.id});assert.equal(rejected.status,400);assert.match(rejected.data.error,/Supplies/);
+  const rejected=await call('a','jabs','POST',{...ORAL,vial_id:oralPen.id});assert.equal(rejected.status,400);assert.match(rejected.data.error,/^Choose a pack for a medicine taken by mouth/);
   const injectionPack=(await call('a','vials','POST',{type:'Pack',medication_id:'ozempic',tablets_per_pack:10,mg_per_tablet:3})).data;
   assert.equal((await call('a','jabs','POST',{...ORAL,medication_id:'ozempic',site_id:'site-1',vial_id:injectionPack.id})).status,400);
   const pack=(await call('a','vials','POST',{type:'Pack',medication_id:'rybelsus',tablets_per_pack:10,mg_per_tablet:3})).data;

@@ -478,7 +478,7 @@ test('476a: no other app, server or email text limits AI connections to Claude a
   assert.deepEqual(hits.map(([path])=>path),['../public/lib/i18n/en/settings.js']);assert.equal((hits[0][1].match(/Claude|ChatGPT/g)??[]).length,2);assert.ok(hits[0][1].includes('in Claude, ChatGPT or another app that supports MCP.'));
 });
 test('oauth-open-1: the shell version',()=>{
-  assert.equal(SHELL_VERSION,'i18n-4-3');assert.equal(SHELL_PATHS.length,90);for(const path of ['/lib/oauth-consent.js','/lib/api-keys-ui.js'])assert.ok(SHELL_PATHS.includes(path));
+  assert.equal(SHELL_VERSION,'i18n-4-4');assert.equal(SHELL_PATHS.length,90);for(const path of ['/lib/oauth-consent.js','/lib/api-keys-ui.js'])assert.ok(SHELL_PATHS.includes(path));
   // Nothing the MCP chart resource inlines changed, so it needs no rebuild.
   assert.doesNotMatch(read('../mcp-ui/resource.json'),/oauth-consent|api-keys-ui\.js"\]/);
 });

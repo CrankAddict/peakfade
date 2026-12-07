@@ -77,15 +77,17 @@ test('96: an address not approved for the private test is the form\'s refusal, a
 });
 // i18n-4-3, decision 99: four more 403 JSON refusals are shown, not sign-outs, as 96 did for email_not_approved. The same
 // sentences with other statuses, without JSON or without the code still sign out (the 401 and redirects are above).
-test('99: Keys, Intervals.icu and cross-origin 403 refusals are shown with their words, and real sign-outs still sign out', async () => {
+// Decision 106 (wording round): the planning-coach note refusal (note_coach_only) is shown the same way.
+test('99 and 106: Keys, Intervals.icu, cross-origin and coach note 403 refusals are shown with their words, and real sign-outs still sign out', async () => {
   const decide = async response => {
     const states = [], client = sessionUI.createApiClient({ onState: value => states.push(value), fetch: async () => response() });
     let caught = null; try { await client.api('access-grants', 'POST', {}); } catch (error) { caught = error; }
     return { status: client.status, states, code: caught?.code ?? null, shown: caught ? sessionUI.errorText(caught) : null };
   };
-  const refusals = { key_owner_session: 'Key management requires your signed-in owner session.', reconnect_ai: 'Reconnect in the AI service to allow this permission.',
-    intervals_soon: 'Intervals.icu is coming soon.', cross_origin: 'Cross-origin writes are not allowed.' };
-  assert.deepEqual([...sessionUI.REFUSALS_403].sort(), ['COACH_ACTION_DENIED', 'cross_origin', 'demo_restricted', 'email_not_approved', 'intervals_soon', 'key_owner_session', 'reconnect_ai']);
+  const refusals = { key_owner_session: 'Switch back to your own data to manage keys.', reconnect_ai: 'Reconnect in the AI service to allow this permission.',
+    intervals_soon: 'Intervals.icu is coming soon.', cross_origin: 'Cross-origin writes are not allowed.',
+    note_coach_only: 'Only a planning coach can write a coach note. You can remove it.' };
+  assert.deepEqual([...sessionUI.REFUSALS_403].sort(), ['COACH_ACTION_DENIED', 'cross_origin', 'demo_restricted', 'email_not_approved', 'intervals_soon', 'key_owner_session', 'note_coach_only', 'reconnect_ai']);
   for (const [code, sentence] of Object.entries(refusals)) {
     assert.deepEqual(await decide(() => Response.json({ error: sentence, code }, { status: 403 })), { status: 'ready', states: [], code, shown: sentence }, code);
     for (const [name, response] of [
@@ -95,8 +97,8 @@ test('99: Keys, Intervals.icu and cross-origin 403 refusals are shown with their
       ['redirect', () => ({ type: 'opaqueredirect', status: 0 })],
     ]) assert.deepEqual((await decide(response)).states, ['signed-out'], `${code}: ${name}`);
   }
-  // Every other coded 403 the server sends still signs out, here the planning-coach note refusal (not in 99's list).
-  assert.deepEqual((await decide(() => Response.json({ error: 'Only a planning coach can write a coach note. You can remove it.', code: 'note_coach_only' }, { status: 403 }))).states, ['signed-out']);
+  // Every other coded 403 still signs out (106 moved the planning-coach note refusal, the former example, into the list).
+  assert.deepEqual((await decide(() => Response.json({ error: 'Something else.', code: 'another_code' }, { status: 403 }))).states, ['signed-out']);
 });
 test('ordinary validation errors do not sign out and successful JSON remains usable', async () => {
   let response = Response.json({ error: 'Invalid date.' }, { status: 400 });

@@ -23,10 +23,11 @@ function version(body) {
   return body.version;
 }
 // A field's two refusals are code+'_plain' and code+'_length'; each field and limit has its own whole sentence.
-export function coachText(value,label,max,required=true,code) {
+// lengthLabel: the length sentence's own subject where it differs (none since 116a: Rename's label is 'The private name').
+export function coachText(value,label,max,required=true,code,lengthLabel=label) {
   if (typeof value !== 'string' || /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}\p{Cs}<>]/u.test(value) || /@|\b[a-z][a-z0-9+.-]*:[^\s]|www\.|\b[\p{L}\p{N}-]+\.[\p{L}]{2,}(?:\b|\/)|\]\s*\(/iu.test(value)) fail(400,`${label} must be plain, single-line text without links or email addresses.`,code&&code+'_plain');
   const clean=value.trim().normalize('NFC');
-  if ((required&&!clean) || Array.from(clean).length > max) fail(400,`${label} must be ${required?'1-':''}${max} characters${required?'':' or fewer'}.`,code&&code+'_length');
+  if ((required&&!clean) || Array.from(clean).length > max) fail(400,`${lengthLabel} must be ${required?'1-':''}${max} characters${required?'':' or fewer'}.`,code&&code+'_length');
   return clean;
 }
 function names(body) {
@@ -35,7 +36,7 @@ function names(body) {
 }
 function selfContext(request) {
   const url=new URL(request.url),context=request.headers.get('X-Peakfade-Context');
-  if ((context!==null&&context!=='self') || url.search) fail(400,'Relationship management requires self context and no query fields.','relationship_self');
+  if ((context!==null&&context!=='self') || url.search) fail(400,'Switch back to your own data to manage coaching.','relationship_self');
 }
 // A failed guard raises inside the batch, rolling back every earlier statement.
 // No ignored zero-row "guard" is treated as authorization.
@@ -207,7 +208,7 @@ export async function coachApi({request,db,email,authenticatedUid,resource,id,bo
     if(invite)statements.push(stmt(db,"UPDATE coach_invites SET state='cancelled',closed_at=?,version=version+1 WHERE id=? AND owner_id=?",at,id,uid));
     else statements.push(...removeCoachApi(db,id,at),stmt(db,'DELETE FROM coach_link_preferences WHERE link_id=?',id),stmt(db,`DELETE FROM coach_links WHERE id=? AND ${side}=?`,id,uid));
   } else if(following) {
-    const rename=body.rename===null?null:coachText(body.rename,'Rename',40,true,'coach_rename');
+    const rename=body.rename===null?null:coachText(body.rename,'The private name',40,true,'coach_rename');
     statements.push(rename===null?stmt(db,'DELETE FROM coach_link_preferences WHERE link_id=?',id):
       stmt(db,'INSERT INTO coach_link_preferences(link_id,coach_rename) VALUES(?,?) ON CONFLICT(link_id) DO UPDATE SET coach_rename=excluded.coach_rename',id,rename),
       stmt(db,'UPDATE coach_links SET version=version+1 WHERE id=? AND coach_id=?',id,uid));

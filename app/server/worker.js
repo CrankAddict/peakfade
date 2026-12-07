@@ -77,9 +77,10 @@ function positive(value, name, code) {
   return value;
 }
 // Round 4 part 2b: engine.js's one refusal keeps its English (the website copies engine.js unchanged) and gains its code here.
+// Wording round (104n): the Worker says the plain sentence (the catalog's errors.server.pkRange), not engine.js's.
 function pkInput(body) {
   try { return validatePK({ halfLife: body.halfLife, tmax: body.tmax, F: body.F ?? 1 }); }
-  catch (e) { fail(400, e.message, 'pk_range'); }
+  catch { fail(400, 'Check the values: half-life from 0.01 to 876,000 hours, time to peak more than 0 and shorter than about 1.44 times the half-life, and bioavailability more than 0 and at most 1.', 'pk_range'); }
 }
 function customPK(body) {
   const values=[body.halfLife,body.tmax,body.F];

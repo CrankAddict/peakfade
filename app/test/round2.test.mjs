@@ -132,7 +132,7 @@ test('existing replace-from-date rejection and a raced plan deletion roll back t
   const {call,DB}=harness(t),plan={medication_id:'ozempic',rule:'interval',interval_days:7,start_date:'2030-03-01',local_time:'12:00',timezone:'UTC',dose:.8};
   const p=expectStatus(await call('a','plans','POST',plan),201);
   const rejected=await call('a','add-jab','POST',{jab:{...jab,occurred_at:'2030-03-01T11:00:00Z'},repeat_days:7});
-  assert.equal(rejected.status,400);assert.match(rejected.data.error,/today or later/);assert.equal((await call('a','jabs')).data.length,0);
+  assert.equal(rejected.status,400);assert.match(rejected.data.error,/today or a later date/);assert.equal((await call('a','jabs')).data.length,0);
   const batch=DB.batch,prepare=DB.prepare;let ready=false;
   DB.prepare=sql=>{if(sql.startsWith('UPDATE plans SET valid_until_at=')&&sql.includes('active=1'))ready=true;return prepare(sql);};
   DB.batch=async statements=>{if(ready){ready=false;DB.sqlite.prepare('UPDATE plans SET active=0 WHERE id=?').run(p.id);}return batch(statements);};

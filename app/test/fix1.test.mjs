@@ -37,7 +37,7 @@ test('F0 Workers init guard rejects browser-only options and redirect error, acc
   for(const init of [{redirect:'error'},{credentials:'omit'},{mode:'cors'},{referrer:'https://example.test'},{referrerPolicy:'no-referrer'}])assert.throws(()=>workerRequest('https://example.test',init));
   for(const redirect of ['manual','follow'])assert.equal(workerRequest('https://example.test',{redirect,cache:'no-store',signal:new AbortController().signal}).redirect,redirect);
   for(const file of readdirSync(new URL('../server/',import.meta.url)).filter(f=>f.endsWith('.js'))){const source=read('../server/'+file);assert.doesNotMatch(source,/\b(?:credentials|mode|referrer|referrerPolicy)\s*:|redirect\s*:\s*['"]error['"]/);}
-  assert.equal(SHELL_VERSION,'i18n-4-3');for(const path of ['/lib/entry-time.js','/lib/setup.js','/lib/medication-ui.js'])assert.ok(SHELL_PATHS.includes(path));
+  assert.equal(SHELL_VERSION,'i18n-4-4');for(const path of ['/lib/entry-time.js','/lib/setup.js','/lib/medication-ui.js'])assert.ok(SHELL_PATHS.includes(path));
   assert.match(read('../public/styles.css'),/#connection-state\[hidden\]\{display:none\}/);
 });
 test('F1 real grouped zone selects replace datalists and plan edits use Settings zone',()=>{

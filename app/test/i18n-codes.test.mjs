@@ -519,10 +519,11 @@ const serverCodes=()=>{
     for(const m of source.matchAll(/\b(?:text|positive)\(\s*[^,()]+(?:\([^()]*\))?[^,()]*,\s*'([^']+)'\s*,(?:\s*\d+\s*,)?(?:\s*(?:true|false|[a-z]+)\s*,)?\s*'([a-z_]+)'\s*\)/g))add(m[2],`Invalid ${m[1]}.`);
     for(const m of source.matchAll(/\btext\(\s*[^,()]+,\s*SUPPLIES_NAME\.toLowerCase\(\)\s*,\s*\d+\s*,\s*true\s*,\s*'([a-z_]+)'\s*\)/g))add(m[1],`Invalid ${SUPPLIES_NAME.toLowerCase()}.`);
     for(const m of source.matchAll(/\bnumber\(\s*[^,]+,\s*'([^']+)'\s*,\s*[\w.]+\s*,\s*\d+\s*,\s*'([a-z_]+)'\s*\)/g))add(m[2],`Invalid ${m[1]}.`);
-    for(const m of source.matchAll(/\bcoachText\([^,]+(?:\?[^:]+:[^,]+)?,\s*'([^']+)'\s*,\s*(\d+)\s*,\s*(true|false)\s*,\s*'([a-z_]+)'\s*\)/g)){
-      const [,label,max,required,code]=m;
+    // 104b: an optional sixth argument is the length sentence's own subject (Rename's 'The private name').
+    for(const m of source.matchAll(/\bcoachText\([^,]+(?:\?[^:]+:[^,]+)?,\s*'([^']+)'\s*,\s*(\d+)\s*,\s*(true|false)\s*,\s*'([a-z_]+)'\s*(?:,\s*'([^']+)'\s*)?\)/g)){
+      const [,label,max,required,code,lengthLabel=label]=m;
       add(code+'_plain',`${label} must be plain, single-line text without links or email addresses.`);
-      add(code+'_length',`${label} must be ${required==='true'?'1-':''}${max} characters${required==='true'?'':' or fewer'}.`);
+      add(code+'_length',`${lengthLabel} must be ${required==='true'?'1-':''}${max} characters${required==='true'?'':' or fewer'}.`);
     }
   }
   // Codes given with a constant: the 401, the support limit and the support problems, Edit dose's time; and the sign-in
@@ -530,9 +531,8 @@ const serverCodes=()=>{
   add('signed_out',SIGNED_OUT_MESSAGE);add('support_limited',SUPPORT_LIMITED);add('edit_time','Use a time no later than now.');
   add('login_wait_minute','Wait a minute before requesting another code.');add('login_too_many','Too many attempts. Please try again later.');
   for(const [problem,text] of Object.entries(SUPPORT_PROBLEMS))add('support_'+problem,text);
-  // i18n-4-2b: the reminders' check and the PK refusal (both checked against the source below).
+  // i18n-4-2b: the reminders' check (checked against the source below). 104n: the PK refusal is worker.js's own fail call now.
   for(const [code,text] of Object.entries(REMINDER_REFUSALS))add(code,text);
-  add('pk_range',pkMessage);
   return pairs;
 };
 // The measurement API's codes that reach the app (worker.js gives them as metric_<code> with their words); the import's
@@ -565,17 +565,27 @@ test('The server\'s refusals carry codes whose catalog English is the server\'s,
   // i18n-4-2b (95c): the shared view's "no longer available" has its period, the app's own sentence, and is said by its code.
   assert.match(read('../server/view-context.js'),/new HttpError\(404,'Access is no longer available\.'\),\{code:'COACH_CONTEXT_UNAVAILABLE'\}/);
   assert.equal(errorText({code:'COACH_CONTEXT_UNAVAILABLE',message:'Ψ'},english),'Access is no longer available.');
-  // The measurement API's codes: each one the app's requests can meet has its words as the server sends them, the code with
-  // spaces (worker.js); the import's own are the only ones left out, so a new code fails here.
+  // The measurement API's codes: each one the app's requests can meet is known, the server sending the code with spaces
+  // (worker.js); the import's own are the only ones left out, so a new code fails here. 104o: the app says each in its own
+  // sentence; measurement_identity_changed has its own (115a: a value for that day exists in another time zone).
   assert.match(read('../server/worker.js'),/fail\(error\.status,error\.code\.replaceAll\('_',' '\),'metric_'\+error\.code\)/);
   assert.ok(metricCodes.length>=15,String(metricCodes.length));
+  const METRIC_SENTENCES={hrv_type_required:'Choose the HRV type.',hrv_type_conflict:'Use the same HRV type as this source.',invalid_fields:'Some values are not accepted here.',
+    invalid_measurement_date:'Choose a valid date.',invalid_metric_unit:'Choose a valid unit.',invalid_metric_value:'Enter a valid value.',
+    manual_metric_exists:'You already entered this for that day. Edit it instead.',measurement_day_mismatch:'The time is not on the chosen day.',
+    measurement_identity_changed:'You already entered this for that day in another time zone. Edit it instead.',state_changed:'This changed in the meantime. Reload and try again.',method_not_allowed:'Method not allowed.',
+    metric_preferences_replaced:'Source choices changed. Reload the view.',record_unavailable:'This entry is no longer available.',
+    source_unavailable:'This source is no longer available.',unknown_metric:'This measurement is not supported.'};
+  assert.deepEqual(Object.keys(METRIC_SENTENCES).sort(),metricCodes.filter(code=>!METRIC_IMPORT_ONLY.includes(code)).sort());
   for(const code of metricCodes){
     if(METRIC_IMPORT_ONLY.includes(code)){assert.ok(!Object.hasOwn(ERROR_KEYS,'metric_'+code),code);continue;}
-    assert.ok(Object.hasOwn(ERROR_KEYS,'metric_'+code),code);assert.equal(errorText({code:'metric_'+code,message:'Ψ'},english),code.replaceAll('_',' '),code);
+    assert.ok(Object.hasOwn(ERROR_KEYS,'metric_'+code),code);assert.equal(errorText({code:'metric_'+code,message:'Ψ'},english),METRIC_SENTENCES[code],code);
   }
-  // The PK refusal is engine.js's own sentence, forwarded with its code; push's limit is the server's device count.
-  assert.match(read('../server/worker.js'),/catch \(e\) \{ fail\(400, e\.message, 'pk_range'\); \}/);
-  assert.equal(errorText({code:'pk_range',message:'Ψ'},english),pkMessage);assert.match(pkMessage,/ > 0 .* 0 < F/);
+  // 104n: the PK refusal is the Worker's plain sentence (read with the fail calls above); engine.js keeps its own English, as
+  // the website copies it, and no response says it any more. Push's limit is the server's device count.
+  assert.match(read('../server/worker.js'),/catch \{ fail\(400, 'Check the values: [^']+', 'pk_range'\); \}/);
+  assert.equal(errorText({code:'pk_range',message:'Ψ'},english),'Check the values: half-life from 0.01 to 876,000 hours, time to peak more than 0 and shorter than about 1.44 times the half-life, and bioavailability more than 0 and at most 1.');
+  assert.match(pkMessage,/ > 0 .* 0 < F/);
   assert.equal(errorText({code:'push_devices',message:'Ψ'},english),`Push supports up to ${RUN_LIMITS.devices} devices. Turn it off on another device first.`);
   assert.match(read('../server/reminders-api.js'),/catch\(e\)\{fail\(400,e\.message,e\.code\);\}/);
   // The demo account's refusals: one sentence per demo_code, each the catalog's; the code alone (as the public API and

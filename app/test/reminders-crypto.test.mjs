@@ -53,7 +53,7 @@ test('all four email kinds use only fixed neutral text, regardless of medical fi
 test('all four email kinds come from reminders@ with replies to support@; sign-in codes stay on login@',()=>{
   for(const kind of ['reminder','again','coach','supply']){const mail=reminderEmail('owner@example.test',kind,{text_index:0},'https://app.peakfade.com/');
     assert.equal(mail.sender,'Peakfade <reminder@peakfade.com>');assert.deepEqual(mail.custom_headers,[{header:'Reply-To',value:'support@peakfade.com'}]);assert.equal(mail.fastaccept,false);
-    assert.ok(mail.text_body.includes('Change or turn off these emails in Settings › Reminders and notifications.\n'+HELP_LINE+'\n'));assert.ok(mail.html_body.endsWith('<p>'+HELP_LINE+'</p>'));}
+    assert.ok(mail.text_body.includes('Change or turn off these emails in Settings > Reminders and notifications.\n'+HELP_LINE+'\n'));assert.ok(mail.html_body.endsWith('<p>'+HELP_LINE+'</p>'));}
   const login=loginEmail('owner@example.test','123456');assert.equal(login.sender,'Peakfade <login@peakfade.com>');assert.ok(login.text_body.trimEnd().endsWith(HELP_LINE));assert.ok(login.html_body.endsWith('<p>'+HELP_LINE+'</p>'));
 });
 test('no automatic email is sent from support@, and each purpose has its own sender',()=>{

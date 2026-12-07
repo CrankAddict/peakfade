@@ -1,7 +1,7 @@
 import { HttpError } from './auth.js';
 import { SUPPORT_TOPICS, appDetailsText } from '../public/lib/support.js';
 import { neutralReminder, reminderWords } from '../public/lib/reminders.js';
-import { formatTime } from '../public/lib/time.js';
+import { formatTime, formatClock, dateFormat } from '../public/lib/time.js';
 import { fillText, textsFor } from '../public/lib/language.js';
 
 // Round 4 part 3: every person-facing email is worded by a language: the account's saved language (English for none), and
@@ -23,15 +23,21 @@ export const EMAIL_TEXT = Object.freeze({en:Object.freeze({locale:'en-GB',
   accountWhen:'When: {time} ({zone}).',
   accountUndo:'If this was not you, open this link within 7 days and choose Undo email change:\n{url}\n\nOpening the link does not change anything. Undo restores the previous sign-in email, removes the backup email and signs out every device.',
   accountCodeIgnore:'If you did not request this, ignore this email.',accountNotYou:'If this was not you, review your account in Peakfade. Support cannot restore accounts.',
-  accountCodeSubject:'Your Peakfade account confirmation code',accountNoticeSubject:'Peakfade account notice',
+  accountCodeSubject:'Your Peakfade account confirmation code',
+  // Wording round (104r): one subject per account notice.
+  accountChangedSubject:'Peakfade: sign-in email changed',accountBackupAddedSubject:'Peakfade: backup email added',
+  accountBackupChangedSubject:'Peakfade: backup email changed',accountBackupRemovedSubject:'Peakfade: backup email removed',
+  accountBackupLoginSubject:'Peakfade: signed in with your backup email',
   loginSubject:'Your Peakfade sign-in code',loginCode:'Your Peakfade sign-in code is {code}',
   loginEnter:'Enter it in Peakfade within 10 minutes. This code can be used once.',
   loginIgnore:'If you did not request this code, you can ignore this email. Do not share the code with anyone.',
-  reminderSettings:'Change or turn off these emails in Settings › Reminders and notifications.',openLine:'{open}: {url}',
+  reminderSettings:'Change or turn off these emails in Settings > Reminders and notifications.',openLine:'{open}: {url}',
   inviteSubject:"You've been invited to Peakfade",inviteFrom:'{name} has invited you to view their Peakfade data, including their logs and notes.',
   inviteSignIn:'Sign in to Peakfade with {email}, the email this invitation was sent to. Then review the invitation and choose whether to accept. The permission offered is shown before you accept.',
   invitePrivate:'Peakfade is currently private. Your email may need to be approved for app access first. This invitation does not give immediate access. If you cannot reach Peakfade, contact the person who invited you.',
   inviteExpires:'This invitation expires on {expires}. If it expires, ask for another invitation.',
+  // 104q: {expires} is the date (day month year) and 24-hour time in UTC, in this language's locale.
+  inviteExpiresAt:'{date} at {time} (UTC)',
   inviteAlready:'Already use Peakfade? Keep using the same account for your own data. If you were not expecting this invitation, you can ignore it. No data is shared with you unless you accept.',
   supportCopy:'This is a copy of the message you sent to Peakfade support.',supportSubject:'Peakfade support · {topic} · {words}',
   supportTopic:'Topic: {topic}',supportAccount:'Account email: {email}',supportReference:'Reference: {reference}',supportMessage:'Message:',supportDetails:'App details:',
@@ -95,10 +101,12 @@ export function accountEmail(email,{kind,code,address,at,settings,undoURL,langua
   };
   if(!Object.hasOwn(messages,kind))throw new Error('Unknown account email.');
   const isCode=kind.endsWith('_code');
+  const subjects={changed:w.accountChangedSubject,backup_added:w.accountBackupAddedSubject,backup_changed:w.accountBackupChangedSubject,
+    backup_removed:w.accountBackupRemovedSubject,backup_login:w.accountBackupLoginSubject};
   const text=[messages[kind],isCode?w.accountCodeUse:fillText(w.accountWhen,{time:formatTime(at,{...settings,locale:w.locale}),zone:settings.timezone}),
     undoURL?fillText(w.accountUndo,{url:undoURL}):
       isCode?w.accountCodeIgnore:w.accountNotYou,w.help].join('\n\n')+'\n';
-  return {sender:SENDERS.account,to:[email],subject:isCode?w.accountCodeSubject:w.accountNoticeSubject,text_body:text,
+  return {sender:SENDERS.account,to:[email],subject:isCode?w.accountCodeSubject:subjects[kind],text_body:text,
     custom_headers:[{header:'Reply-To',value:'support@peakfade.com'}],fastaccept:false};
 }
 // A failed or ambiguous attempt is never silently resent or allowed to roll back
@@ -161,8 +169,10 @@ export async function sendReminderEmail(env,email,kind,prefs,fetcher=fetch) {
 export function coachInviteEmail(email, row, appRoot, language, texts = EMAIL_TEXT, reminderTexts) {
   const root = new URL(appRoot);
   if (root.protocol !== 'https:' || root.username || root.password || root.pathname !== '/' || root.search || root.hash || /REPLACE_/i.test(appRoot)) throw new Error('Invalid app root');
-  const expires = new Date(row.expires_at).toISOString().replace('T', ' ').replace(':00.000Z', ' UTC');
   const w = emailWords(language, texts), open = reminderWords(language, reminderTexts).open;
+  const at = new Date(row.expires_at), expires = fillText(w.inviteExpiresAt, {
+    date: dateFormat({ timeZone: 'UTC', day: 'numeric', month: 'long', year: 'numeric' }, w.locale).format(at),
+    time: formatClock(at, { timezone: 'UTC', time_format: '24', locale: w.locale }) });
   const paragraphs = [
     fillText(w.inviteFrom, { name: row.shared_name }),
     fillText(w.inviteSignIn, { email }),

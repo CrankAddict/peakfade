@@ -108,7 +108,7 @@ test('changed acceptance terms trigger readback and another explicit acceptance;
   await c.controls.action('cancel-confirm');assert.equal(c.state.confirm,null);assert.equal(c.calls.filter(c=>c.method==='DELETE').length,0);
 });
 test('shell caches new code only; invitation and relationship URLs stay excluded',()=>{
-  assert.equal(SHELL_VERSION,'i18n-4-3');assert.ok(SHELL_PATHS.includes('/lib/coach-ui.js'));
+  assert.equal(SHELL_VERSION,'i18n-4-4');assert.ok(SHELL_PATHS.includes('/lib/coach-ui.js'));
   for(const url of ['/api/coaches','/api/coach-inbox','/api/following','/api/coach-invites/'+crypto.randomUUID(),'/lib/coach-ui.js?name=Alex'])assert.equal(shellPath(url,'https://peakfade.test'),null);
   const app=readFileSync(new URL(previewName('../public/app.js'),import.meta.url),'utf8');
   assert.ok(app.indexOf('if(setupUI.needsSetup')<app.indexOf("if(page==='invitations')"));
@@ -125,7 +125,7 @@ test('generated coach previews cover 360/390, laptop, dark Settings and all requ
     if(kind==='error'){assert.match(page,/<p class="form-error" role="alert">Name must be plain/);assert.doesNotMatch(page,/Reload relationships/);}
     if(kind==='rows'||kind==='incoming')assert.match(page,/28 Mar 2030, 12:00/);
     if(kind==='expired'){assert.match(page,/Expired: /);assert.doesNotMatch(page,/Expires:|Email sent/);}
-    if(kind==='email'){assert.match(page,/does not give immediate access/);assert.match(page,/2030-03-28 11:00 UTC/);assert.doesNotMatch(page,/href="https:\/\/peakfade.test|<nav\b|<footer\b|class="app-shell"|class="sidebar"/);}
+    if(kind==='email'){assert.match(page,/does not give immediate access/);assert.match(page,/28 March 2030 at 11:00 \(UTC\)/);assert.doesNotMatch(page,/href="https:\/\/peakfade.test|<nav\b|<footer\b|class="app-shell"|class="sidebar"/);}
   }
   assert.match(html('coach-settings-laptop'),/--preview-width:1280px/);
   assert.match(html('coach-settings-360-dark'),/data-theme="dark"/);assert.match(html('coach-settings-390-dark'),/data-theme="dark"/);

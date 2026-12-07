@@ -163,7 +163,7 @@ test('consent records keep the language the screen was shown in; an older record
 const pseudoTable=value=>typeof value==='string'?pseudoText(value):Array.isArray(value)?Object.freeze(value.map(pseudoTable)):Object.freeze(Object.fromEntries(Object.entries(value).map(([k,v])=>[k,k==='locale'?'el':pseudoTable(v)])));
 const XX_EMAIL={...EMAIL_TEXT,xx:pseudoTable(EMAIL_TEXT.en)},XX_REMINDER={...REMINDER_WORDS,xx:pseudoTable(REMINDER_WORDS.en)};
 const ROOT='https://app.peakfade.com/',SETTINGS={timezone:'Europe/Copenhagen',time_format:'24'};
-const row={id:'11111111-1111-4111-8111-111111111111',topic:'bug',message:'Ψ χ ω ψ φ υ τ σ ρ π ο ξ ν μ',app_details:JSON.stringify({app_version:'i18n-4-3',browser:'Unknown browser',browser_version:'',os:'Unknown OS',screen_width:390,screen_height:844,display_mode:'browser tab',theme:'dark',timezone:'Europe/Copenhagen'})};
+const row={id:'11111111-1111-4111-8111-111111111111',topic:'bug',message:'Ψ χ ω ψ φ υ τ σ ρ π ο ξ ν μ',app_details:JSON.stringify({app_version:'i18n-4-4',browser:'Unknown browser',browser_version:'',os:'Unknown OS',screen_width:390,screen_height:844,display_mode:'browser tab',theme:'dark',timezone:'Europe/Copenhagen'})};
 // Every email and push text, each kind, for one language (with the texts tables to choose from).
 function messages(language,{email=EMAIL_TEXT,reminder=REMINDER_WORDS}={}) {
   const job={kind:'reminder',event_key:'k',dose:2.5,scheduled_at:Date.parse('2030-03-14T16:00:00Z')},prefs={...REMINDER_DEFAULTS,text_index:1,full_details:1,language};
@@ -185,12 +185,12 @@ test('email and push are worded by the stored language: English is unchanged for
   for(const language of [null,'zz','es','toString'])assert.deepEqual(messages(language),english,String(language));
   assert.deepEqual(plain,english);
   // English pins (the differential in CHECKS compares every text with the baseline's on the same inputs).
-  assert.equal(HELP_LINE,'Need help? Reply to this email or write to support@peakfade.com.');assert.equal(REMINDER_SETTINGS_LINE,'Change or turn off these emails in Settings › Reminders and notifications.');
+  assert.equal(HELP_LINE,'Need help? Reply to this email or write to support@peakfade.com.');assert.equal(REMINDER_SETTINGS_LINE,'Change or turn off these emails in Settings > Reminders and notifications.');
   assert.equal(english.login.html_body,'<p>Your Peakfade sign-in code is <strong>123456</strong></p><p>Enter it in Peakfade within 10 minutes. This code can be used once.</p><p>If you did not request this code, you can ignore this email. Do not share the code with anyone.</p><p>Need help? Reply to this email or write to support@peakfade.com.</p>');
   assert.equal(english['push reminder 1'].body,'Ozempic 2.5 mg at 17:00. Did you take it?');assert.equal(english['push supply 1'].body,"You've started your last one: Ozempic 2 mg");
   assert.equal(english['push reminder 0'].body,'Reminder from Peakfade');assert.deepEqual(REMINDER_TEXTS,['Something you planned is due','Reminder from Peakfade','Time to check Peakfade']);
   assert.equal(english['support copy'].subject,'Peakfade support · Bug report · Ψ χ ω ψ φ υ τ σ ρ π ο ξ');
-  assert.match(english['support copy'].text_body,/^This is a copy of the message you sent to Peakfade support\.\n\nTopic: Bug report\nAccount email: a@example\.test\nReference: 1{8}-[\s\S]*App details:\nPeakfade i18n-4-3, Unknown browser on Unknown OS, 390 × 844, browser tab, dark theme, time zone Europe\/Copenhagen\n\nNeed help\?/);
+  assert.match(english['support copy'].text_body,/^This is a copy of the message you sent to Peakfade support\.\n\nTopic: Bug report\nAccount email: a@example\.test\nReference: 1{8}-[\s\S]*App details:\nPeakfade i18n-4-4, Unknown browser on Unknown OS, 390 × 844, browser tab, dark theme, time zone Europe\/Copenhagen\n\nNeed help\?/);
   assert.equal(supportEmail('a@example.test',row).to[0],'support@peakfade.com');
   // The Worker's English copies equal the catalog where the app shows the same words.
   assert.deepEqual(EMAIL_TEXT.en.topics,SUPPORT_TOPICS);for(const code of Object.keys(SUPPORT_TOPICS))assert.equal(EMAIL_TEXT.en.topics[code],EN['settings.support.topic.'+code],code);
@@ -204,7 +204,7 @@ test('email and push are worded by the stored language: English is unchanged for
 });
 test('pseudo-language: a stored language with its texts words every email and push, the reminder preview and sw.js\'s fallback, leaving data only',async()=>{
   // Data: the brand and addresses, the names, codes and values the code supplies, units and time zone names.
-  const DATA=['Peakfade','support@peakfade.com','a@example.test','b***@e***.test','https://app.peakfade.com/account-undo#t','https://app.peakfade.com/#overview','https://app.peakfade.com/','UTC','Europe/Copenhagen','Ozempic','mg','IU','i18n-4-3','PM','AM'];
+  const DATA=['Peakfade','support@peakfade.com','a@example.test','b***@e***.test','https://app.peakfade.com/account-undo#t','https://app.peakfade.com/#overview','https://app.peakfade.com/','UTC','Europe/Copenhagen','Ozempic','mg','IU','i18n-4-4','PM','AM'];
   const pseudo=messages('xx',{email:XX_EMAIL,reminder:XX_REMINDER});
   for(const [name,mail] of Object.entries(pseudo)){
     const all=text(mail);assert.deepEqual(leftoverEnglish(all,DATA),[],name);assert.ok(all.includes('ō'),name);

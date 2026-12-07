@@ -44,7 +44,7 @@ export function planInserts(db, uid, id, p, med, replaces, from, guardParent=fal
 }
 export function replacementStart(old,date,now) {
   if(!old.active||old.valid_until_at)fail(409,'This plan revision has ended. Edit its current replacement.','revision_ended_replacement');
-  if(date!=null&&(!validDate(date)||date<localDate(now,old.timezone)))fail(400,'Replacement date must be today or later in the original plan timezone.','replacement_date');
+  if(date!=null&&(!validDate(date)||date<localDate(now,old.timezone)))fail(400,"Choose today or a later date in the plan's time zone.",'replacement_date');
   const midnight=date?wallInstant(date,'00:00',old.timezone,'earlier'):now;
   // 95d: the same sentence as the app's own check (planner-ui.js planCarry).
   if(midnight==null)fail(400,'Replacement midnight does not exist in this time zone. Choose another date.','replacement_midnight');

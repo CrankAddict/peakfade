@@ -81,7 +81,7 @@ test('owner app source/deletion operations are unmetered and transactional; off 
 test('72 inert import previews cover both widths/themes, and new public modules are shell allowlisted',()=>{
   assert.equal(IMPORT_VARIANTS.length,72);assert.equal(readdirSync(new URL('../../preview/',import.meta.url)).length,2430);
   for(const variant of IMPORT_VARIANTS){const html=readFileSync(new URL('../../preview/'+variant.name+'.html',import.meta.url),'utf8');assert.match(html,new RegExp('--preview-width:'+variant.width+'px'));assert.match(html,new RegExp('data-theme="'+variant.theme+'"'));assert.doesNotMatch(html,/<script|<form|<iframe|\shref="[#/]/);}
-  assert.equal(SHELL_VERSION,'i18n-4-3');assert.equal(SHELL_PATHS.length,90);for(const file of ['daily-metrics.js','metric-ui.js','wellness-signals.js'])assert.ok(SHELL_PATHS.includes('/lib/'+file));
+  assert.equal(SHELL_VERSION,'i18n-4-4');assert.equal(SHELL_PATHS.length,90);for(const file of ['daily-metrics.js','metric-ui.js','wellness-signals.js'])assert.ok(SHELL_PATHS.includes('/lib/'+file));
 });
 test('every generated preview is free of invalid-value text and imported coach previews have complete banners',()=>{
   const root=new URL('../../preview/',import.meta.url),names=readdirSync(root).filter(name=>name.endsWith('.html'));
