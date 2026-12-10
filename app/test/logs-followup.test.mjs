@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {renderHome,renderJabForm,renderSettings,orderedJabSites,siteArea} from '../public/lib/render.js';
+import { siteName } from '../public/lib/i18n/labels.js';
 import {bindSiteManagement} from '../public/lib/jab-controller.js';
 import {renderHomeWeight,renderWeight} from '../public/lib/logs-ui.js';
 import {plannerFixture,withLogs,weightPreviewFixture,FIXTURE_NOW} from '../scripts/fixtures.mjs';
@@ -108,7 +109,10 @@ test('P8 static jab preview lists the same ordered groups and sites as its nativ
   assert.match(block,/Injection site options \(static preview\)/);assert.match(block,/Every group is shown; nothing folds\./);
   const groups=orderedJabSites(withLogs(plannerFixture()),FIXTURE_NOW).groups;
   assert.deepEqual([...block.matchAll(/<h3>([^<]+)<\/h3>/g)].map(m=>m[1]),headings(groups));
-  assert.deepEqual([...block.matchAll(/<li>([^<]+)<\/li>/g)].map(m=>m[1]),groups.flatMap(g=>g.sites.map(s=>s.name)));
+  // Round 5 part 2a (135a): the picker names the default sites by their display name (the navel names), so the list does.
+  assert.deepEqual([...block.matchAll(/<li>([^<]+)<\/li>/g)].map(m=>m[1]),groups.flatMap(g=>g.sites.map(s=>siteName(s))));
+  const picker=/<select name="site_id"[\s\S]*?<\/select>/.exec(renderJabForm(withLogs(plannerFixture()),{now:FIXTURE_NOW}))[0];
+  for(const [,name] of block.matchAll(/<li>([^<]+)<\/li>/g))assert.ok(picker.includes('>'+name+'</option>'),name);
   assert.match(html,/data-manage-sites data-preview-link>Manage sites<\/span>/);
 });
 import { previewName } from '../scripts/recap-fixtures.mjs';

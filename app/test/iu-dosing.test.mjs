@@ -10,6 +10,7 @@ import { database } from './d1.mjs';
 import { writeFixture, dose, planned } from './api-write-fixtures.mjs';
 import { mcpFixture } from './mcp-fixtures.mjs';
 import { chartMarkup } from '../mcp-ui/charts.js';
+import { undoRound5Part2a } from './round5-2a-words.mjs';
 import { chartData } from '../server/mcp-chart.js';
 import { FIXTURE_NOW as now } from '../scripts/fixtures.mjs';
 import { iuFixture } from '../scripts/iu-previews.mjs';
@@ -43,7 +44,8 @@ test('representative mg screens match the predecessor except for mL spelling and
     "vials-desktop.html": "f36c6cca6f1f2615d9d980e95ce29409d1873aa7091497f886aa0b0222be678c"
 };
   for(const [file,hash] of Object.entries(golden)){
-    const page=readFileSync(new URL('../../preview/'+file,import.meta.url),'utf8');
+    // Round 5 part 2a: first undo exactly this round's English and the removed hint (round5-2a-words.mjs).
+    const page=undoRound5Part2a(readFileSync(new URL('../../preview/'+file,import.meta.url),'utf8'));
     // overview-day-2 (430a): first undo only the two-column Lines selector and the dropped usage-only
     // display:contents rule; this round's other rules sit inside the Overview day block undone below.
     const lines2='.home-levels>:is(.levels,.feeling-panel),.home-side>:is(.feeling-panel,.last-days)',usageOnly='@container preview (min-width:1000px){.home-summary.usage-only .levels';

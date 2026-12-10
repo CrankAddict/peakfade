@@ -62,14 +62,19 @@ export function effectName(type,{t}=english) {
   const n=builtinEffect(type);
   return n<0?type?.name:t(EFFECT_KEYS[n]);
 }
-// For rows that carry an effect's id and stored name (logs.js cycleGrid).
-export const effectNames=(data,i18n=i18nOf(data))=>row=>effectName((data.effect_types??[]).find(type=>type.id===row.id),i18n)??row.name;
+// For rows that carry an effect's id and stored name (logs.js cycleGrid). Round 5 part 2a (134c): cycleGrid's row of
+// check-ins rated Poor (id feeling-poor, logs.js's English "Felt poor") is said in the Recap's words, "Mood was poor".
+export const effectNames=(data,i18n=i18nOf(data))=>row=>row.id==='feeling-poor'?i18n.t('logbook.recap.feeling.poor'):effectName((data.effect_types??[]).find(type=>type.id===row.id),i18n)??row.name;
 // The effect of an entry: its type's name, or the name an older entry was saved with.
 export const entryEffect=(data,entry,i18n=i18nOf(data))=>effectName((data.effect_types??[]).find(type=>type.id===entry.effect_id),i18n)??entry.type;
 export function siteName(site,{t}=english) {
   const n=Number(/^site-([1-9]\d*)$/.exec(site?.id)?.[1]??0)-1;
   return DEFAULT_SITES[n]!==undefined&&DEFAULT_SITES[n]===site.name?t(SITE_KEYS[n]):site?.name;
 }
+// Round 5 part 2a (135a): Settings shows a default site by its display name. Saving that name unchanged keeps the
+// stored name, so the site stays a default site and keeps its display name in every language; another name is saved
+// as typed.
+export const storedSiteName=(site,typed,i18n=english)=>site&&typed===siteName(site,i18n)?site.name:typed;
 // A value's source as entrySource names it. A key a person called "Manual" keeps its name.
 export const sourceLabel=(source,row,{t}=english)=>source==='Manual'&&row?.source_kind!=='api_key'&&!row?.source_id?.startsWith('key:')?t('values.source.manual'):source;
 // i18n-4-2: who made a change or wrote a coach note, by the server's code (server/change-history.js: actor {code, name,

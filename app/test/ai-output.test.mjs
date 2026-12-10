@@ -56,8 +56,10 @@ test('instructions: plain words for sections, estimates, counts and charts; Sect
   assert.match(SIGNAL_METADATA_COMPACT.rules.baseline_7d,/^mean of the values the days D-6\.\.D use, day included, each day's value from whichever source the source rule picks that day/);
   const COMPACT_BEFORE_133={...SIGNAL_METADATA_COMPACT,rules:{...SIGNAL_METADATA_COMPACT.rules,baseline_7d:BASELINE_133}};
   for(const [name,value] of [['MCP_INSTRUCTIONS',MCP_INSTRUCTIONS.replace(...SDNN_148A)],['GARMIN_INSTRUCTIONS',GARMIN_INSTRUCTIONS],['SIGNAL_NOTE',SIGNAL_NOTE],['SIGNAL_METADATA_COMPACT',COMPACT_BEFORE_133],['ESTIMATE_PRECISION',PRECISION_BEFORE_155A],['MCP_VALIDATION_TOOLS',validation]])assert.equal(sha(value),UNCHANGED[name],name);
-  for(const phrase of ['metrics are recorded measurements','doses are logged doses and planned ones (occurrences)','check_ins are how the person felt','side_effects are logged effects','records are settings and reminders',
-    "estimates is Peakfade's estimated medication level per medicine and day",'a model estimate from the logged doses, not a measurement','level_now is the estimate for now','Include estimates for medication level or how much is in the body',
+  // Round 5 part 2a: check_ins are the person's own ratings, as Facts and sources says (134c: no "felt"), and estimates
+  // are the medicine level (131a).
+  for(const phrase of ['metrics are recorded measurements','doses are logged doses and planned ones (occurrences)',"check_ins are the person's own ratings;",'side_effects are logged effects','records are settings and reminders',
+    "estimates is Peakfade's estimated medicine level per medicine and day",'a model estimate from the logged doses, not a measurement','level_now is the estimate for now','Include estimates for medicine level or how much is in the body',
     'percent_of_both_peaks: the estimated level as a percentage of the highest level the model calculates after the latest dose','counts gives each section\'s total','scope this_page_only means add up all pages',
     'recorded values and estimates as separate, labelled series','one clear colour each','recorded values as a line through recorded days, broken where a day has no record','doses as markers or bars at dose times, not a line','one end-of-day value that does not show the rise in the hours after each dose','not a precise curve',
     'Estimates are not medical advice: describe and label, never suggest doses or timing'])assert.ok(MCP_DATA_INSTRUCTIONS.includes(phrase),phrase);
@@ -77,10 +79,10 @@ test('instructions: plain words for sections, estimates, counts and charts; Sect
   }
 });
 
-test('tool descriptions name estimates as the medication level; nothing else in tools/list changes; it stays within 25,000 bytes',async t=>{
+test('tool descriptions name estimates as the medicine level; nothing else in tools/list changes; it stays within 25,000 bytes',async t=>{
   for(const tools of [MCP_TOOLS,MCP_TOOLS_GARMIN]){
-    assert.match(tools.find(x=>x.name==='get_daily_insight').description,/^Read daily records, signals and Peakfade's estimated medication level \(estimates, level_now\), not a measurement\. Signals follow Section 11 wellness rules:/);
-    assert.match(tools.find(x=>x.name==='get_period_insight').description,/^Read a period's daily records, signals and estimated medication level per day \(estimates\)\. Section 11 wellness rules and get_daily_insight's notes apply,/);
+    assert.match(tools.find(x=>x.name==='get_daily_insight').description,/^Read daily records, signals and Peakfade's estimated medicine level \(estimates, level_now\), not a measurement\. Signals follow Section 11 wellness rules:/);
+    assert.match(tools.find(x=>x.name==='get_period_insight').description,/^Read a period's daily records, signals and estimated medicine level per day \(estimates\)\. Section 11 wellness rules and get_daily_insight's notes apply,/);
   }
   assert.equal(sha(revert(MCP_TOOLS)),UNCHANGED.MCP_TOOLS_reverted);assert.equal(sha(revert(MCP_TOOLS_GARMIN)),UNCHANGED.MCP_TOOLS_GARMIN_reverted);
   for(const garminEnabled of [false,true]){

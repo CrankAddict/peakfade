@@ -147,7 +147,7 @@ test('custom medicines retain phases, all check-ins and user text without GLP-1 
   assert.match(html,/Day 0 since dose/);assert.match(html,/Day 0 is the dose day/);
   assert.doesNotMatch(html,/<dt>Watch<|<dt>Tip</);
   for(const kind of ['glp1','testosterone','tablets','mixed','first-use']) {
-    const page=renderHome(overviewAllFixture(kind),{now});for(const label of ['Feel','Hunger','Cravings','Readiness'])assert.match(page,new RegExp('aria-label="'+label+'"'));
+    const page=renderHome(overviewAllFixture(kind),{now});for(const label of ['Mood','Hunger','Cravings','Energy'])assert.match(page,new RegExp('aria-label="'+label+'"'));
   }
   data.phase_text_overrides=['Rising','Peak','Falling','Low'].map(phase=>({substance_key:'overview-testosterone',phase,now_text:'My curve note',watch_text:'My observation',tip_text:'My personal text'}));
   const own=renderHome(data,{now});for(const text of ['My curve note','My observation','My personal text'])assert.ok(own.includes(text));
@@ -161,7 +161,7 @@ test('Facts and sources contains the exact owner purpose statement and preserves
   assert.match(html,/A confirmed backup can also sign you in; Support cannot restore accounts/);
 });
 test('80 added previews cover all four widths and both themes; shell identifiers and 50 assets remain stable',()=>{
-  assert.equal(OVERVIEW_ALL_VARIANTS.length,80);assert.equal(SHELL_VERSION,'i18n-4-4');assert.equal(SHELL_PATHS.length,90);
+  assert.equal(OVERVIEW_ALL_VARIANTS.length,80);assert.equal(SHELL_VERSION,'i18n-5-2a');assert.equal(SHELL_PATHS.length,90);
   for(const {name,width,theme,kind} of OVERVIEW_ALL_VARIANTS) {
     const html=read('../../preview/'+name+'.html');assert.ok(html.includes(`--preview-width:${width}px`));assert.ok(html.includes(`data-theme="${theme}"`));
     assert.doesNotMatch(html,/<script\b|<form\b|href="[#/]/);

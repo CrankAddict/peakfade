@@ -85,7 +85,7 @@ function pkInput(body) {
 function customPK(body) {
   const values=[body.halfLife,body.tmax,body.F];
   if(values.every(v=>v==null))return {halfLife:null,tmax:null,F:null};
-  if(values.some(v=>v==null))fail(400,'Enter all three level fields, or leave all three empty.','pk_incomplete');
+  if(values.some(v=>v==null))fail(400,'Enter half-life, time to peak and bioavailability, or leave all three empty.','pk_incomplete');
   return pkInput(body);
 }
 function fields(body, allowed) {
@@ -142,10 +142,10 @@ async function jabValues(db, uid, body, now, existingId = null) {
   const raw = text(body.occurred_at, 'date/time', 40, true, 'invalid_datetime');
   const date = new Date(raw);
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(raw) || !Number.isFinite(+date) || +date > now() || date.toISOString().slice(0, 19) !== raw.slice(0, 19)) fail(400, 'Use a valid UTC instant at or before now.', 'instant_before_now');
-  const med = text(body.medication_id, 'medication', 100, true, 'invalid_medication');
+  const med = text(body.medication_id, 'medicine', 100, true, 'invalid_medication');
   const brand = await first(db, 'SELECT id,substance_id,route FROM brands WHERE id = ?', med);
   const custom = brand ? null : await first(db, 'SELECT id,route,dose_unit FROM custom_medications WHERE user_id = ? AND id = ?', uid, med);
-  if (!brand && !custom) fail(400, 'Medication not found.', 'medication_not_found');
+  if (!brand && !custom) fail(400, 'Medicine not found.', 'medication_not_found');
   if(body.dose_unit!==undefined && body.dose_unit!==(custom?.dose_unit??'mg'))fail(400,'Dose unit must match the medicine.','dose_unit_mismatch');
   const oral=(brand??custom).route==='By mouth';
   let site=null;
@@ -383,9 +383,9 @@ export async function mutateRecord({request,db,uid,resource,id,body,now,changes=
       await feedBatch(db,uid,[statement(db, 'DELETE FROM pk_overrides WHERE user_id=? AND substance_id=?', uid, id)],{kind:'medications',id,at:now(),invalidate:['medications','levels','period']}); return json({ reset: true });
     }
     if (method === 'POST' && !id || method === 'PUT' && id && !built) {
-      fields(body, ['name', 'route', 'halfLife', 'tmax', 'F', 'dose_unit']); const p = customPK(body), name = text(body.name, 'medication name', 80, true, 'invalid_medication_name');
+      fields(body, ['name', 'route', 'halfLife', 'tmax', 'F', 'dose_unit']); const p = customPK(body), name = text(body.name, 'medicine name', 80, true, 'invalid_medication_name');
       const old=id?await first(db,'SELECT * FROM custom_medications WHERE user_id=? AND id=?',uid,id):null;
-      if(id&&!old)fail(404,'Medication not found.','medication_not_found');
+      if(id&&!old)fail(404,'Medicine not found.','medication_not_found');
       const unit=body.dose_unit===undefined ? old?.dose_unit??'mg' : body.dose_unit;
       if(!['mg','IU'].includes(unit))fail(400,'Choose mg or IU.','choose_dose_unit');
       if(old && unit!==(old.dose_unit??'mg') && await first(db,`SELECT id FROM custom_medications WHERE user_id=? AND id=? AND (${unitLockSQL})`,uid,id))
@@ -393,7 +393,7 @@ export async function mutateRecord({request,db,uid,resource,id,body,now,changes=
       const storedUnit=unit==='IU'?'IU':null;
       const route=body.route??old?.route??'Injection';if(!ROUTES.includes(route))fail(400,'Choose Injection or By mouth.','choose_route');
       if(old&&route!==old.route)for(const table of ['jabs','plans','planned_jabs']){
-        if(await first(db,`SELECT id FROM ${table} WHERE user_id=? AND custom_id=? LIMIT 1`,uid,id))fail(409,'Route is used in history or plans. Add a separate medication for a different route.','route_in_use');
+        if(await first(db,`SELECT id FROM ${table} WHERE user_id=? AND custom_id=? LIMIT 1`,uid,id))fail(409,'Route is used in history or plans. Add a separate medicine for a different route.','route_in_use');
       }
       const key = id ?? `custom-${crypto.randomUUID()}`;
       const guards=id?[rowCheck(db,'custom_medications',uid,id,old)]:[];
@@ -406,12 +406,12 @@ export async function mutateRecord({request,db,uid,resource,id,body,now,changes=
     }
     if (method === 'DELETE' && id) {
       for (const table of ['jabs', 'plans', 'planned_jabs', 'vials']) {
-        if (await first(db, `SELECT id FROM ${table} WHERE user_id=? AND custom_id=? LIMIT 1`, uid, id)) fail(409, 'Medication is used in history or plans. Edit it instead.', 'medication_in_use');
+        if (await first(db, `SELECT id FROM ${table} WHERE user_id=? AND custom_id=? LIMIT 1`, uid, id)) fail(409, 'Medicine is used in history or plans. Edit it instead.', 'medication_in_use');
       }
       const old=await first(db,'SELECT * FROM custom_medications WHERE user_id=? AND id=?',uid,id);
-      if(!old)fail(404,'Medication not found.','medication_not_found');
+      if(!old)fail(404,'Medicine not found.','medication_not_found');
       const [,r]=await changes.save([statement(db, 'DELETE FROM phase_text_overrides WHERE user_id=? AND substance_key=?', uid, id),statement(db, 'DELETE FROM custom_medications WHERE user_id=? AND id=?', uid, id)],{kind:'custom_medication',id,action:'deleted',before:old,after:null});
-      return r.meta.changes ? json({ deleted: true }) : fail(404, 'Medication not found.', 'medication_not_found');
+      return r.meta.changes ? json({ deleted: true }) : fail(404, 'Medicine not found.', 'medication_not_found');
     }
   }
   fail(404, 'Not found.', 'not_found');

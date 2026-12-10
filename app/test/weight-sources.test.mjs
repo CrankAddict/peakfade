@@ -97,7 +97,7 @@ test('five standalone review pages use the requested frames, data, headings and 
     assert.match(opened,/81\.1 kg<\/span> · Garmin/);
     assert.match(opened,/7 h 30 min(?:<\/span><span class="measurement-source">| · )Intervals\.icu/);assert.equal(opened.split('7 h 30 min').length-1,1);
     assert.match(opened,/54 ms · RMSSD(?:<\/span><span class="measurement-source">| · )Manual/);assert.equal(opened.split('54 ms · RMSSD').length-1,1);
-    assert.match(opened,/Check-in<\/strong> · <span class="entry-unit">Feel: OK<\/span> · Manual/);
+    assert.match(opened,/Check-in<\/strong> · <span class="entry-unit">Mood: OK<\/span> · Manual/);
   }
   // Negative control: the old Recap pop-up weight line ("81.1 kg · Garmin" in one paragraph) is gone.
   const opened=pages[2].split('<dialog id="day-view"')[1];

@@ -19,6 +19,7 @@ import * as dueUI from '../public/lib/due-ui.js';
 import * as sessionUI from '../public/lib/session.js';
 import * as entryTime from '../public/lib/entry-time.js';
 import * as setupUI from '../public/lib/setup.js';
+import { siteName } from '../public/lib/i18n/labels.js';
 const previews=['home-phone','plan-phone','plan-editor-phone','graph-desktop','log-jab','switch-drugs'];
 const settings={timezone:'Europe/Copenhagen',time_format:'24'};
 // dose-prefill-1 (454a, 456b): Peakfade never suggests a dose. The only amount a jab dialog
@@ -93,11 +94,13 @@ test('home starts with a Now readout and plain whole-day threshold copy; site la
   const inspected=renderHome(data,{now:FIXTURE_NOW,crosshair:FIXTURE_NOW-DAY});
   assert.ok(inspected.includes(renderReadout(FIXTURE_NOW-DAY,jabs,substances,settings)));
   const form=renderJabForm(data,{now:FIXTURE_NOW}),siteField=/<select name="site_id"[\s\S]*?<\/select>/.exec(form)[0];
+  // Round 5 part 2a (135a): a default site shows its catalog name, so the four middle abdomen sites are named by the navel.
   for(const [,value,label] of siteField.matchAll(/<option value="([^"]+)"[^>]*>([^<]*)<\/option>/g)){
-    assert.equal(label,data.sites.find(s=>s.id===value).name);
+    assert.equal(label,siteName(data.sites.find(s=>s.id===value)));
   }
+  assert.match(siteField,/>Abdomen Right of Navel</);assert.doesNotMatch(siteField,/Abdomen (?:Mid|Upper Mid|Lower Mid)\b/);
   assert.doesNotMatch(form,/site-hint|Suggested:/);
-  assert.ok(siteField.includes('<optgroup label="Last used">'));assert.ok(siteField.includes(rotation(data,FIXTURE_NOW).lastSite.name));
+  assert.ok(siteField.includes('<optgroup label="Last used">'));assert.ok(siteField.includes(siteName(rotation(data,FIXTURE_NOW).lastSite)));
   assert.doesNotMatch(form,/Your rotation|suggested next|· archived/);
   for(const theme of ['system','light','dark']){
     const view=renderSettings({...data,settings:{...settings,theme}});

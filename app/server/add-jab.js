@@ -4,7 +4,6 @@ import { jabFlow, currentPlans, repeatReplacementDate, repeatCarry } from '../pu
 import { occurrence } from '../public/lib/planner.js';
 import { plannerState, planMedication, planInserts, replacementStart, overrideRows, overrideSnapshotSQL, removedOverride } from './planner-api.js';
 import { check } from './change-history.js';
-import { SUPPLIES_NAME } from '../public/lib/catalog.js';
 import { supplyUseStatements, saveWithSupplyUses } from './supply-uses.js';
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const fail=(status,message,code)=>{throw new HttpError(status,message,code);};
@@ -18,7 +17,7 @@ export async function addJab({request,db,uid,body,now,jabValues,changes,intent=n
   let flow;try{flow=jabFlow(body.jab??{},body.repeat_days,settings,time,{plan:intent==='plan'});}catch(error){fail(400,error.message,error.code);}
   // Reuse every normal jab field/ownership check. jabFlow has applied the time
   // rule; the planned branch forbids fields that belong to actual injections.
-  if(flow.planned&&(body.jab.pain!=null||body.jab.vial_id!=null))fail(400,`Pain and ${SUPPLIES_NAME} apply only to logged doses.`,'planned_fields');
+  if(flow.planned&&(body.jab.pain!=null||body.jab.vial_id!=null))fail(400,'Pain and supplies can only be added to a logged dose, not a planned one.','planned_fields');
   if(flow.planned&&body.jab.used_supply_ids!==undefined)fail(400,'Other supplies apply only to logged doses.','planned_supplies');
   const {values,guards}=await jabValues(db,uid,body.jab,()=>flow.at),jabId=flow.planned?null:crypto.randomUUID();
   const state=flow.repeat?await plannerState(db,uid):null;

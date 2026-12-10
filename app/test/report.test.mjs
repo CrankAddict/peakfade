@@ -82,8 +82,8 @@ test('doses list what was taken with its site, and mark skipped, moved and not l
   // 10 Oct was logged without a link; the app's own matching rule counts its planned slot as taken.
   assert.equal(m.rows.filter(r=>r.day==='2026-10-10').length,1);
   const html=text(sheet('full',{period:'12w'}));
-  assert.match(html,/22 Nov to 28 Nov 2026 between 09:10 and 10:40 Ozempic 1 mg 2 Every 6 days Abdomen Lower Left, Abdomen Mid Left Taken, 15 days after the previous dose, 22 Nov 2026 moved from 21 Nov 2026/);assert.match(html,/14 Nov 2026, 09:10 Ozempic 1 mg 1 Skipped/);
-  assert.match(html,/19 Sept? 2026, 09:10 Ozempic 0\.5 mg 1 Not logged/);assert.match(html,/31 Oct to 7 Nov 2026 at 09:10 Ozempic 1 mg 2 Weekly Abdomen Lower Right, Abdomen Lower Mid Taken/);
+  assert.match(html,/22 Nov to 28 Nov 2026 between 09:10 and 10:40 Ozempic 1 mg 2 Every 6 days Abdomen Lower Left, Abdomen Left of Navel Taken, 15 days after the previous dose, 22 Nov 2026 moved from 21 Nov 2026/);assert.match(html,/14 Nov 2026, 09:10 Ozempic 1 mg 1 Skipped/);
+  assert.match(html,/19 Sept? 2026, 09:10 Ozempic 0\.5 mg 1 Not logged/);assert.match(html,/31 Oct to 7 Nov 2026 at 09:10 Ozempic 1 mg 2 Weekly Abdomen Lower Right, Abdomen Below Navel Taken/);
   assert.match(html,/10 taken 1 skipped, 1 moved, 1 not logged/);
 });
 test('a dose moved ahead shows as moved on its original day; one moved out of a past period and taken later still shows there',()=>{
@@ -106,7 +106,7 @@ test('time on the current dose, last dose and next planned dose come from the pe
   assert.deepEqual([med.label,med.step.dose,med.step.from,med.step.doses.length,med.last.day,med.next.dose,new Date(med.next.at).toISOString()],['Ozempic',1,'2026-10-31',4,'2026-11-28',1,at('2026-12-05','09:10')]);
   const html=text(sheet('full'));assert.match(html,/Ozempic 1 mg Semaglutide Every 7 days \(Saturday\) at 09:10 4 weeks Since 31 Oct 2026, 4 doses 28 Nov 2026, 09:10 1 mg 5 Dec 2026, 09:10/);
   assert.match(html,/Planned changes .*2 mg from 2 Jan 2027/);
-  assert.equal(reportHeading(m),'Ozempic summary');assert.equal(reportHeading(model('two')),'Medication summary');assert.equal(reportHeading(model('empty')),'Medication summary');
+  assert.equal(reportHeading(m),'Ozempic summary');assert.equal(reportHeading(model('two')),'Medicine summary');assert.equal(reportHeading(model('empty')),'Medicine summary');
 });
 test('two brands of one substance share its name; schedules read as the plan says',()=>{
   const data=reportFixture('full');data.jabs.find(j=>j.id==='dose-2026-11-28').brand_id='wegovy';
@@ -185,7 +185,7 @@ test('weekly injections share a line with their sites; a dose a day late stays i
   assert.deepEqual(lines(late(1)).map(l=>l[3]),[12]);assert.match(doseText(late(1)),/12 Weekly, 7 to 8 days apart Taken/);
   assert.deepEqual(lines(late(2)).map(l=>[l[3],l[4]]),[[6,null],[6,9]]);assert.match(doseText(late(2)),/Taken, 9 days after the previous dose/);
   // Sites: names alone when each was used once, counts when one came back, and doses without a site stay visible.
-  const sited=reportFixture('full');assert.match(doseText(sited,{period:'12w'}),/5 Weekly Abdomen Mid Left, Abdomen Upper Left, Abdomen Upper Mid, Abdomen Upper Right, Abdomen Mid Right Taken/);
+  const sited=reportFixture('full');assert.match(doseText(sited,{period:'12w'}),/5 Weekly Abdomen Left of Navel, Abdomen Upper Left, Abdomen Above Navel, Abdomen Upper Right, Abdomen Right of Navel Taken/);
   const rotate=person(every('2026-09-05',6,7));rotate.jabs.forEach((j,i)=>{j.site_id=['site-9','site-10','site-9',null,'site-10','site-9'][i];});assert.match(doseText(rotate),/6 Weekly Arm Left 3, Arm Right 2, Not recorded 1 Taken/);
 });
 test('an amount change, another brand or another unit starts a new line',()=>{
@@ -257,7 +257,7 @@ test('interval text: daily, weekly, other intervals, ranges and doses a day',()=
   for(const [days,perDay,expected] of cases)assert.equal(intervalText(line(days,perDay)),expected,expected||'one dose');
 });
 test('notes keep what a grouped line only counts: the dose\'s own time, amount and site; without notes nothing hints at them',()=>{
-  const words=text(sheet('full',{period:'12w',notes:true}));assert.ok(words.includes(`7 Nov 2026, 09:10 · Ozempic 1 mg · Abdomen Lower Mid ${REPORT_NOTES[0]}`),words.slice(-900));assert.ok(words.includes('1 with a note (see Notes)'));
+  const words=text(sheet('full',{period:'12w',notes:true}));assert.ok(words.includes(`7 Nov 2026, 09:10 · Ozempic 1 mg · Abdomen Below Navel ${REPORT_NOTES[0]}`),words.slice(-900));assert.ok(words.includes('1 with a note (see Notes)'));
   assert.ok(text(sheet('year',{period:'first',notes:true})).includes(`23 Aug 2026, 21:40 · Rybelsus 3/7/14 mg 14 mg ${REPORT_NOTES[1]}`),'no site for a dose by mouth');
   for(const kind of ['full','year'])assert.doesNotMatch(sheet(kind,{period:'first'}),/with a note/);
   assert.equal(model('full',{period:'12w'}).rows.some(row=>row.noted),false);
@@ -558,7 +558,7 @@ test('page 1 holds the summary with a filled timeline on A4 and US Letter, by a 
 
 // --- Shell, previews and wording ---
 test('shell: the report\'s files are cached and preloaded under the new version',()=>{
-  assert.equal(SHELL_VERSION,'i18n-4-4');assert.equal(SHELL_PATHS.length,90);for(const path of ['/report.css','/lib/report.js','/lib/report-ui.js'])assert.ok(SHELL_PATHS.includes(path),path);
+  assert.equal(SHELL_VERSION,'i18n-5-2a');assert.equal(SHELL_PATHS.length,90);for(const path of ['/report.css','/lib/report.js','/lib/report-ui.js'])assert.ok(SHELL_PATHS.includes(path),path);
   assert.equal(shellType('/report.css','text/css; charset=utf-8'),true);const index=read('../public/index.html');assert.match(index,/<link rel="modulepreload" href="\/lib\/report\.js">/);assert.match(index,/<link rel="modulepreload" href="\/lib\/report-ui\.js">/);
   // No server file knows the report: no endpoint, no migration.
   const walk=dir=>readdirSync(new URL(dir,import.meta.url),{withFileTypes:true}).flatMap(f=>f.isDirectory()?walk(dir+f.name+'/'):[dir+f.name]);

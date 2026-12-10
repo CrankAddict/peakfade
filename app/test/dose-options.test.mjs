@@ -198,8 +198,8 @@ function entriesFixture() {
 }
 test('488 the search matches the text of every row type, and only that text',()=>{
   const data=entriesFixture(),find=(search,filter='all')=>rowsOf(logsUI.renderAllLogs(data,{now:NOW,search,filter}));
-  for(const [search,count,pattern] of [['semaglutide',10,/Semaglutide/],['rybelsus',1,/Rybelsus/],['by mouth',1,/By mouth/],['Abdomen Mid Right',2,/Abdomen Mid Right/],['pharmacy south',3,/Pharmacy South/],['site not noted',1,/site not noted/],
-    ['nausea',1,/Nausea · Moderate/],['moderate',1,/Nausea/],['after lunch',1,/Nausea/],['feel: poor',1,/Check-in · Feel: Poor · Hunger: Strong/],['hunger',1,/Check-in/],['blue pen',1,/Started using Blue pen/],['82.6',1,/Weight · 82\.6 kg/],['weight',2,/Weight/],['garmin',1,/Weight · 81\.9 kg · Garmin/]]){
+  for(const [search,count,pattern] of [['semaglutide',10,/Semaglutide/],['rybelsus',1,/Rybelsus/],['by mouth',1,/By mouth/],['Abdomen Right of Navel',2,/Abdomen Right of Navel/],['pharmacy south',3,/Pharmacy South/],['site not noted',1,/site not noted/],
+    ['nausea',1,/Nausea · Moderate/],['moderate',1,/Nausea/],['after lunch',1,/Nausea/],['mood: poor',1,/Check-in · Mood: Poor · Hunger: Strong/],['hunger',1,/Check-in/],['blue pen',1,/Started using Blue pen/],['82.6',1,/Weight · 82\.6 kg/],['weight',2,/Weight/],['garmin',1,/Weight · 81\.9 kg · Garmin/]]){
     const rows=find(search);assert.equal(rows.length,count,search+' '+rows.length);assert.ok(rows.every(r=>pattern.test(r)),search+' '+rows[0]);
   }
   // What a row does not show does not match: its date, its time, its id, a manual source.
@@ -246,7 +246,7 @@ test('488 the box: label, clear button, count and list tied together; phone fold
   const older=logsUI.renderAllLogs(data,{now:NOW,search:'J-0981'});assert.match(older,/September 2026/);assert.deepEqual(marked(older),['2026-09-05']);
   assert.equal(logsUI.shownLogsMonth(data,{now:NOW,search:'J-0981'}),'2026-09');assert.equal(logsUI.shownLogsMonth(data,{now:NOW,search:'zzz'}),'2026-11');assert.equal(logsUI.shownLogsMonth(data,{now:NOW,search:'J-0981',month:'2026-08'}),'2026-08');assert.equal(logsUI.shownLogsMonth(data,{now:NOW,search:'J-0981',date:'2026-10-02'}),'2026-10');
   // The site in dose rows is All entries only; the day view keeps its rows.
-  assert.match(html,/<span class="entry-details muted">Abdomen Mid Right · <span class="notes">Batch L-2417, Pharmacy North<\/span><\/span>/);
+  assert.match(html,/<span class="entry-details muted">Abdomen Right of Navel · <span class="notes">Batch L-2417, Pharmacy North<\/span><\/span>/);
   assert.match(html,/<span class="entry-details muted"><span class="notes">Batch L-2417, Pharmacy North, site not noted<\/span><\/span>/);
   assert.doesNotMatch(renderDayView(data,'2026-11-21',{now:NOW}),/Abdomen/);
   // A searched Garmin row names its source, so nothing hidden matched; without a search rows are as before.
@@ -306,7 +306,7 @@ test('495a one shared constant: both first-page reads in app.js use it, nothing 
 
 // ---- Shell, docs and review pages ----
 test('dose-options-1: the shell version and its files (64, with the report 67, with the amount question 69, with the string catalog 75, with its labels 79, with the weight chart and the Overview and Logbook catalogs 84, with the wellness catalog 85)',()=>{
-  assert.equal(SHELL_VERSION,'i18n-4-4');assert.equal(SHELL_PATHS.length,90);
+  assert.equal(SHELL_VERSION,'i18n-5-2a');assert.equal(SHELL_PATHS.length,90);
   for(const file of ['../migrations/0038_optional_site.sql','../scripts/dose-options-previews.mjs'])assert.ok(!read(file).includes(String.fromCharCode(0x2014)),file);
 });
 test('dose-options-1 DEPLOY.md: the read-back after 0038 runs and shows what it says',t=>{

@@ -78,7 +78,8 @@ function choiceOrder(html,select=false){
 test('C: all panels offer best to worst in DOM order with unchanged values, names and description',()=>{
   const data=round5Fixture();
   for(const html of [renderHome(data,opts),renderWellness(data,opts),renderCheckIns(data,{...opts,history:true})]){
-    choiceOrder(html);assert.match(html,/aria-label="Readiness" aria-describedby="readiness-panel-hint"/);
+    // Round 5 part 2a: Readiness is shown as Energy (134c) and its "Do you feel powerful?" hint is gone (134e).
+    choiceOrder(html);assert.match(html,/aria-label="Energy">/);assert.doesNotMatch(html,/readiness-panel-hint|powerful/);
     assert.match(html,/data-rating="high" aria-pressed="true">High/);
   }
   assert.throws(()=>choiceOrder(renderWellness(data,opts).replace('data-rating="high"','data-rating="low"')));
@@ -88,7 +89,7 @@ test('C: new, timed-edit and unknown-time forms retain selected answers and acce
   const data=round5Fixture();
   for(const item of [null,data.check_ins[0],{...data.check_ins[0],time_not_set:1,occurred_at:null,readiness:'low'}]){
     for(const html of [renderCheckInForm(data,{...opts,item}),renderLogForm('checkin',data,{...opts,item})]){
-      choiceOrder(html,true);assert.match(html,/<p id="readiness-hint" class="fine">Do you feel powerful\?<\/p>/);
+      choiceOrder(html,true);assert.doesNotMatch(html,/readiness-hint|powerful/);
       if(item)assert.ok(html.includes(`<option value="${item.readiness}" selected>`));
       assert.doesNotMatch(html,/tabindex="[1-9]/);
     }

@@ -24,7 +24,7 @@ export function renderOAuthPreview({kind}){
   }
   if(kind.startsWith('consent-'))return renderConsent({client_label:kind==='consent-coach'?'Claude':'ChatGPT',client_host:kind==='consent-coach'?'claude.ai':'chatgpt.com',redirect_host:kind==='consent-coach'?'claude.ai':'chatgpt.com',
     scopes:kind==='consent-owner'?['peakfade:read']:['peakfade:read','peakfade:write','peakfade:delete'],selected:kind==='consent-coach'?['coach:example','coach:second']:['self'],
-    people:[{context:'self',label:'Your data'},...(kind==='consent-coach'?[{context:'coach:example',label:'Morgan · Watch only'},{context:'coach:second',label:'Sam · Planning'}]:[])],timezone:'Europe/Copenhagen',email:'alex@example.test',now:API_KEYS_NOW,
+    people:[{context:'self',label:'Your data'},...(kind==='consent-coach'?[{context:'coach:example',label:'Morgan · Read only'},{context:'coach:second',label:'Sam · Planning'}]:[])],timezone:'Europe/Copenhagen',email:'alex@example.test',now:API_KEYS_NOW,
     error:kind==='consent-error'?'The request is invalid, expired or unavailable. No access was granted.':null});
   let html=settingsPage(oauthPreviewData(kind),{now:API_KEYS_NOW,tab:'connections'});
   if(kind==='security-history')html=html.replace('<details><summary>Recent access changes</summary>','<details open><summary>Recent access changes</summary>');

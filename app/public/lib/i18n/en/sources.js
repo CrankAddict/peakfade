@@ -4,7 +4,7 @@
 // The Wellness path's separator is a value ({separator}), because a catalog text holds no loose ">".
 export const SOURCES=Object.freeze({
   'sources.checked':'Checked {date}',
-  'sources.data.checkIns.text':'Feel, Hunger, Cravings and Readiness are your own ratings. Recap counts each distinct answer on each calendar day in the Settings time zone. Different answers on one day each count, so counts can overlap. Missing answers are not the same as None. Tap a day for its exact entries.',
+  'sources.data.checkIns.text':'Mood, Hunger, Cravings and Energy are your own ratings. Recap counts each distinct answer on each calendar day in the Settings time zone. Different answers on one day each count, so counts can overlap. Missing answers are not the same as None. Tap a day for its exact entries.',
   'sources.data.checkIns.title':'Check-ins',
   'sources.data.deleted.title':'Deleted data',
   'sources.data.email.text':'Your sign-in email receives invitations, support replies and reminders you choose. Change it in Settings after confirming the new address. The old address and any confirmed backup receive a seven-day undo link. A confirmed backup can also sign you in; Support cannot restore accounts. Codes and account notices use SMTP2GO.',

@@ -123,14 +123,14 @@ test('polish3 Weight explains unavailable four-week values and omits spans for e
 });
 test('polish3 Feel names are consistent and entry Delete buttons preserve destructive-dialog styles',()=>{
   const data=calendarLogsFixture(),html=renderWellness(data,{now})+logsUI.renderAllLogs(data,{now})+logsUI.exportSettings();
-  assert.match(html,/<h3>Check-ins<\/h3>/);assert.match(html,/Feel: OK/);assert.match(html,/Check-ins · CSV<\/a><a href="\/api\/export\/daily-metrics.csv" download>Daily measurements · CSV<\/a><a href="\/api\/export\/supplies.csv" download>Supplies · CSV/);
+  assert.match(html,/<h3>Check-ins<\/h3>/);assert.match(html,/Mood: OK/);assert.match(html,/Check-ins · CSV<\/a><a href="\/api\/export\/daily-metrics.csv" download>Daily measurements · CSV<\/a><a href="\/api\/export\/supplies.csv" download>Supplies · CSV/);
   assert.doesNotMatch(html,/>Feelings?<|Earlier feelings|No feelings logged/);assert.match(html,/How do you feel right now\?/);
   assert.match(logsUI.renderFeelings({...data,check_ins:[]},{now,history:true}),/Nothing logged yet/);
   for(const row of render.renderJabs(data,{now}).matchAll(/<div class="row-actions">([\s\S]*?)<\/div>/g)){assert.match(row[1],/>Delete<\/button>/);assert.doesNotMatch(row[1],/class="danger"/);}
   assert.match(logsUI.exportSettings(),/class="danger" data-delete-data="entries"/);
   assert.match(logsUI.renderDeleteDialog('account'),/type="submit" class="danger" disabled/);
   for(const mode of ['account','entries']){
-    const dialog=logsUI.renderDeleteDialog(mode);assert.match(dialog,/side effects, check-ins \(Feel, Hunger, Cravings and Readiness\), supplies and plans/);assert.doesNotMatch(dialog,/Feel entries/);
+    const dialog=logsUI.renderDeleteDialog(mode);assert.match(dialog,/side effects, check-ins \(Mood, Hunger, Cravings and Energy\), supplies and plans/);assert.doesNotMatch(dialog,/Feel entries|Mood entries/);
   }
 });
 test('polish3 empty Weight has no date request or reserved desktop chart height',()=>{

@@ -43,8 +43,8 @@ test('review 1: day details show each timed effect once and only answered check-
   data.side_effects=[{id:'e1',effect_id:'effect-1',type:'Nausea',severity:1,occurred_at:'2026-11-13T09:00:00Z',notes:'First note'},{id:'e2',effect_id:'effect-1',type:'Nausea',severity:2,occurred_at:'2026-11-13T18:30:00Z',notes:'Second note'}];
   const html=recapDayView(data,'2026-11-13',opts),checkins=daySection(html,'Check-ins'),effects=daySection(html,'Side effects');
   const records=[...checkins.matchAll(/<button[\s\S]*?<\/button>/g)].map(m=>m[0]);assert.equal(records.length,2);
-  assert.match(records[0],/Hunger: None/);assert.doesNotMatch(records[0],/Feel:|Cravings:|Readiness:/);assert.match(records[0],/09:00/);
-  assert.match(records[1],/Feel: Poor/);assert.match(records[1],/Readiness: Low/);assert.doesNotMatch(records[1],/Hunger:|Cravings:/);assert.doesNotMatch(records.join(''),/Not recorded/);
+  assert.match(records[0],/Hunger: None/);assert.doesNotMatch(records[0],/Mood:|Cravings:|Energy:/);assert.match(records[0],/09:00/);
+  assert.match(records[1],/Mood: Poor/);assert.match(records[1],/Energy: Low/);assert.doesNotMatch(records[1],/Hunger:|Cravings:/);assert.doesNotMatch(records.join(''),/Not recorded/);
   assert.equal((effects.match(/<button/g)??[]).length,2);assert.equal((effects.match(/<strong>Nausea<\/strong>/g)??[]).length,2);
   assert.match(effects,/10:00/);assert.match(effects,/19:30/);assert.match(effects,/First note/);assert.match(effects,/Second note/);assert.doesNotMatch(effects,/, in \d+ entr/);
 });
@@ -94,10 +94,15 @@ test('selected calendar weeks run Monday to Sunday across year boundaries',()=>{
 for(const [day,count] of [['2025-02-14',28],['2024-02-14',29],['2026-11-14',30],['2026-12-14',31]])test(`month ${day} includes exactly ${count} dates`,()=>{
   const p=recapPeriod('month',Date.parse(day+'T12:00Z'),'Europe/Copenhagen',day);assert.equal(p.days.length,count);assert.equal(new Set(p.days).size,count);assert.equal(p.end,day.slice(0,7)+'-'+count);
 });
+// Round 5 part 2a (134c): the app says Mood and Energy; recap.js keeps its English for the Worker and the website.
+const SHOWN={feeling:{empty:"Mood wasn't recorded in this period.",phrases:['Mood was good','Mood was OK','Mood was poor']},
+  readiness:{empty:"Energy wasn't recorded in this period.",phrases:['Energy was high','Energy was OK','Energy was low']}};
+const shown=row=>({...row,...SHOWN[row.key]});
 test('empty and partial rows distinguish missing answers, None, unreached dates and today',()=>{
   const data=empty(),model=recap(data,opts),html=renderRecap(data,opts);
   assert.equal(model.period.reached,6);assert.equal(model.checkinDays,0);assert.equal(model.rows[0].cells.at(-1).state,'future');
-  for(const row of RECAP_ROWS)assert.ok(html.includes(row.empty.replaceAll("'",'&#39;'))||html.includes(row.empty));
+  assert.doesNotMatch(html,/How you felt|Readiness wasn/);
+  for(const row of RECAP_ROWS.map(shown))assert.ok(html.includes(row.empty.replaceAll("'",'&#39;'))||html.includes(row.empty));
   assert.match(html,/This does not tell us whether you had any/);assert.match(html,/today is still in progress/);assert.match(html,/No check-ins or side effects logged in this period/);
   assert.doesNotMatch(html,/No hunger on|medicine dates|Day \d+ since|<form|data-log-new|data-log-edit|data-log-delete|weight-chart/i);
   data.check_ins=[check('one','2026-11-13',{hunger:'none'})];
@@ -109,7 +114,7 @@ test('repeated identical answers count once; conflicting values all count and st
   assert.deepEqual(m.rows[1].counts,[1,0,1]);assert.equal(m.rows[1].recorded,1);assert.equal(m.checkinDays,1);
   for(const index of [0,1,3]){const cell=m.rows[index].cells[4];assert.deepEqual(cell.values,[0,2]);assert.equal(cell.state,'high');assert.equal(cell.mixed,true);}
   assert.deepEqual(data,before);assert.match(renderRecap(data,opts),/Counts can overlap/);
-  assert.match(recapDayView(data,'2026-11-13',opts),/Feel: Good/);assert.match(recapDayView(data,'2026-11-13',opts),/Feel: Poor/);
+  assert.match(recapDayView(data,'2026-11-13',opts),/Mood: Good/);assert.match(recapDayView(data,'2026-11-13',opts),/Mood: Poor/);
   data.check_ins.splice(2);assert.equal(recap(data,opts).rows[1].cells[4].mixed,false);
   data.check_ins.push(check('three','2026-11-13',{hunger:'some'}),check('four','2026-11-13',{hunger:'strong'}));assert.deepEqual(recap(data,opts).rows[1].counts,[1,1,1]);
 });
@@ -117,9 +122,9 @@ test('all twelve wording clauses use singular/plural and omit zero clauses',()=>
   const data=empty();data.check_ins=[];
   for(const row of RECAP_ROWS)for(const [i,value] of row.values.entries())for(const day of ['2026-11-12','2026-11-13'])data.check_ins.push(check(`${row.key}-${i}-${day}`,day,{[row.key]:value}));
   const m=recap(data,opts);
-  for(const row of m.rows)assert.deepEqual(answerClauses(row),row.phrases.map(text=>text+' on 2 days'));
+  for(const row of m.rows)assert.deepEqual(answerClauses(row),shown(row).phrases.map(text=>text+' on 2 days'));
   data.check_ins=data.check_ins.filter(row=>row.local_date==='2026-11-13');
-  for(const row of recap(data,opts).rows)assert.deepEqual(answerClauses(row),row.phrases.map(text=>text+' on 1 day'));
+  for(const row of recap(data,opts).rows)assert.deepEqual(answerClauses(row),shown(row).phrases.map(text=>text+' on 1 day'));
 });
 test('Settings timezone re-buckets instants; date-only records retain dates and future instants are excluded',()=>{
   const data=empty();data.settings.timezone='America/Los_Angeles';

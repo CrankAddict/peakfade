@@ -34,12 +34,12 @@ test('H: phone and laptop Overview remove the entire graph slot while retaining 
 test('H: history, day details, calendar check-ins and calendar recap remain available',()=>{
   const data=round7Fixture();
   for(const html of [renderWellness(data,opts),renderCheckIns(data,{now,history:true}),renderDayView(data,'2026-11-14',opts)]){
-    assert.match(html,/Readiness: High/);assert.match(html,/Time not set/);assert.match(html,/round7-checkin-/);
+    assert.match(html,/Energy: High/);assert.match(html,/Time not set/);assert.match(html,/round7-checkin-/);
   }
   assert.ok(calendarLogDays(data,opts).get('2026-11-14').checkin>=2);
   assert.match(renderPlan(data,{now,month:'2026-11'}),/2 check-ins/);
   const effects=renderRecap(appetiteFixture(),{now:FIXTURE_NOW});
-  assert.match(effects,/<h1>Recap<\/h1>/);assert.match(effects,/Counts can overlap/);assert.match(effects,/Readiness/);
+  assert.match(effects,/<h1>Recap<\/h1>/);assert.match(effects,/Counts can overlap/);assert.match(effects,/Energy/);
 });
 test('I: current-month history includes every logged kind and past skipped/moved/not-logged occurrences only',()=>{
   const data=round7Fixture(),before=structuredClone(data),rows=monthLogEntries(data,'2026-11',opts);

@@ -392,6 +392,8 @@ test('59a: "1 cycle", and the two sentences of logs.js and phases.js choose thei
   // i18n-4-2: also the shared checks' (time.js, planner.js, jab-flow.js, decimal.js, logs.js), which the server and the
   // website say without a translator.
   for(const [key,text] of Object.entries({...GARMIN_TEXT,...LEVEL_TEXT,...ENTRY_TEXT,...BRAND_TEXT,...APPROVAL_TEXT,...METRIC_LOAD_TEXT,...LOGIN_TEXT,...ACCOUNT_TEXT,...CONSENT_WORDS,...TIME_TEXT,...PLAN_TEXT,...DOSE_TEXT,...PRICE_TEXT,...LOGS_TEXT}))assert.equal(text,EN[key],key);
+  // Round 5 part 2a (131a): the shared check and the AI connection approval page say "medicine" too.
+  assert.equal(PLAN_TEXT['errors.plan.medication'],'Choose a medicine.');assert.match(APPROVAL_TEXT['settings.keys.dataLeaves'],/including medicine, dose,/);
 });
 test('i18n-3-2 controls: a removed key, literals put back and pages without their translator are found',()=>{
   const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=convertedPages2(pseudo);
@@ -469,7 +471,7 @@ test('i18n-3-5 controls: literals put back, removed keys, zone names elsewhere, 
   assert.deepEqual(put('Move dialog','plan.move.save','Save move'),['Save','move']);
   // A removed key shows English, in a whole sentence and at run time.
   const without=key=>{const {[key]:gone,...missing}=pseudoCatalog();assert.ok(gone,key);return createTranslator('xx',missing,LOCALE);};
-  assert.ok(leftArea(convertedPages5(without('logbook.recap.feeling.goodDays'))['Recap'],'Recap').includes('Felt'));
+  assert.ok(leftArea(convertedPages5(without('logbook.recap.feeling.goodDays'))['Recap'],'Recap').includes('Mood'));
   assert.ok(leftArea(convertedPages5(without('plan.notice.mixed'))['Plan save notice'],'Plan save notice').includes('skipped'));
   assert.ok(leftArea(await runtimeTexts5(without('plan.editor.chooseAmount')),'Run time 5').includes('amount'));
   // Zone names are allowed on their pages alone; with a British locale the dates and weekdays are English.
@@ -764,7 +766,9 @@ test('i18n-4-2b controls: literals put back, removed keys, unknown demo codes, t
   for(const code of ['plan_timezone','iana_time_zone','iana_timezone','invalid_timezone'])assert.equal(errorText({code,message:'Ψ'}),'Choose a valid time zone.',code);
   assert.equal(PLAN_TEXT['errors.check.timezone'],'Choose a valid time zone.');assert.equal(english.t('errors.server.invalidTimeSettings'),'Invalid timezone or time format.','kept and listed');
   assert.equal(english.t('coach.context.noAccess'),'Access is no longer available.');assert.equal(english.t('coach.state.unavailableTitle'),'Access is no longer available','a heading keeps its form');
-  for(const key of ['errors.check.midnight','errors.server.replacementMidnight'])assert.equal(english.t(key),'Replacement midnight does not exist in this time zone. Choose another date.',key);
+  // Round 5 part 2a (128f): a replacement whose midnight the clocks skip starts at the first existing minute, so its
+  // refusal and both keys are gone.
+  for(const key of ['errors.check.midnight','errors.server.replacementMidnight'])assert.ok(!Object.hasOwn(EN,key),key);
   // 95a (Daniel, 5 Dec): setup's weight refusal says the weight field's own sentence in kg, with its code (setup_weight).
   assert.equal(english.t('errors.server.setupWeight'),'Enter a weight from 20 to 400 kg.');
   assert.equal(english.t('errors.server.setupWeight'),english.t('common.amount.weight',{min:20,max:400,unit:'kg'}),'the field\'s sentence');

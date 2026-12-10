@@ -344,7 +344,7 @@ test('A coach\'s view is made from markup alone, and its controls say what they 
   assert.match(own,/<label>Start date<input name="start_date" type="date"/);
   // Whole headings instead of a word and a name.
   const context={...oralFixture(),view_context:coach('planning')};
-  assert.match(medicationDialog(context),/<h2>Add custom medication<\/h2>/);assert.match(medicationDialog(context,'custom-oral-preview'),/<h2>Edit custom medication<\/h2>/);assert.match(taxonomyDialog(context,'sites'),/<h2>Add injection site<\/h2>/);assert.match(taxonomyDialog(context,'effects'),/<h2>Add side-effect type<\/h2>/);
+  assert.match(medicationDialog(context),/<h2>Add custom medicine<\/h2>/);assert.match(medicationDialog(context,'custom-oral-preview'),/<h2>Edit custom medicine<\/h2>/);assert.match(taxonomyDialog(context,'sites'),/<h2>Add injection site<\/h2>/);assert.match(taxonomyDialog(context,'effects'),/<h2>Add side-effect type<\/h2>/);
   // The save notice takes the place of the first primary button, whatever it says.
   assert.equal(withSaveNotice(`<form>${SAVE_BUTTON}</form>`,'!'),'<form>!<button class="primary" type="submit" hidden>Save plan</button></form>');assert.equal(withSaveNotice('<button class="primary" type="submit">Αποθήκευση</button>','!'),'!<button class="primary" type="submit" hidden>Αποθήκευση</button>');
 });
@@ -542,7 +542,7 @@ const METRIC_IMPORT_ONLY=['empty_metrics','invalid_import_batch','duplicate_impo
 const CHECK_CODES=['invalid_date','time_12','time_24','clock_gap','clock_repeated','plan_fields','plan_medication','plan_rule','plan_dates','plan_time','plan_timezone','plan_dose','plan_count','plan_interval',
   'plan_interval_missing','plan_fold','plan_weekdays','plan_weekday','plan_single_dates','plan_single_date','plan_steps','plan_window','dose_instant','dose_repeat','dose_planned_after_now','dose_repeat_start',
   'price_currency','price_amount','price_currency_missing','height_range','height_feet_range','goal_weight_range','inches_range','feet_whole','weight_start','cycle_count','log_filter','log_date','log_batch',
-  'log_month','midnight_missing'];
+  'log_month'];
 test('The server\'s refusals carry codes whose catalog English is the server\'s, and each code has one sentence',()=>{
   const pairs=serverCodes(),copies={...TIME_TEXT,...PLAN_TEXT,...DOSE_TEXT,...PRICE_TEXT,...LOGS_TEXT,...EN};
   assert.ok(pairs.size>100,String(pairs.size));
@@ -552,6 +552,15 @@ test('The server\'s refusals carry codes whose catalog English is the server\'s,
     assert.ok(Object.hasOwn(ERROR_KEYS,code),code+' is known to the app');
     assert.equal(errorText({code,message:'Ψ'},english),[...texts][0],code);
   }
+  // Round 5 part 2a: the server says the new English of 129a, 131a and 138a, as the catalog does.
+  for(const [code,text] of [['planned_fields','Pain and supplies can only be added to a logged dose, not a planned one.'],
+    ['pk_incomplete','Enter half-life, time to peak and bioavailability, or leave all three empty.'],['invalid_medication','Invalid medicine.'],
+    ['invalid_medication_name','Invalid medicine name.'],['invalid_total_medication','Invalid total medicine.'],['medication_in_use','Medicine is used in history or plans. Edit it instead.'],
+    ['medication_linked','Medicine is linked to logged doses.'],['medication_not_found','Medicine not found.'],['route_in_use','Route is used in history or plans. Add a separate medicine for a different route.']])
+    assert.deepEqual([...pairs.get(code)],[text],code);
+  // 132b: an invalid active flag has its own code and sentence; 128f: the replacement-midnight refusal is gone.
+  assert.deepEqual([...pairs.get('invalid_supply_active')],['Choose whether the supply is active or empty.']);
+  for(const code of ['replacement_midnight','midnight_missing']){assert.ok(!pairs.has(code),code);assert.ok(!Object.hasOwn(ERROR_KEYS,code),code);}
   // Every code the app knows is the server's or a shared check's, and a shared check's English is its copy's.
   // i18n-4-2b: or the measurement API's (metric_<code>), checked below.
   const metricCodes=[...new Set([...read('../server/daily-metrics.js').matchAll(/\bapiFail\(\s*\d{3}\s*,\s*'([a-z_]+)'/g)].map(m=>m[1]))];

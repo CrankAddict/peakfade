@@ -24,7 +24,7 @@ export const PLAN_TEXT = Object.freeze({
   'errors.plan.fold': 'Choose first or second repeated time.',
   'errors.plan.interval': 'Interval must be 1 to 90 days.',
   'errors.plan.intervalMissing': 'Enter an interval.',
-  'errors.plan.medication': 'Choose a medication.',
+  'errors.plan.medication': 'Choose a medicine.',
   'errors.plan.rule': 'Choose a recurrence.',
   'errors.plan.singleDate': 'Choose at least one date.',
   'errors.plan.singleDates': 'Use up to 366 distinct dates within the plan.',

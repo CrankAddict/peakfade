@@ -1,5 +1,7 @@
 // What the app shows for the words it stores (lib/i18n/labels.js maps each stored word to
 // its key). The database keeps its own words; names people typed never come here.
+// Round 5 part 2a: the check-in rows read Mood and Energy (134c) and the abdomen's middle sites are named by the navel
+// (135a); the stored words (feeling, readiness, 'Abdomen Upper Mid' and so on) are unchanged.
 export const VALUES=Object.freeze({
   'values.area.abdomen':'Abdomen',
   'values.area.arm':'Arm',
@@ -8,9 +10,9 @@ export const VALUES=Object.freeze({
   'values.area.other':'Other',
   'values.area.thigh':'Thigh',
   'values.checkIn.cravings':'Cravings',
-  'values.checkIn.feeling':'Feel',
+  'values.checkIn.feeling':'Mood',
   'values.checkIn.hunger':'Hunger',
-  'values.checkIn.readiness':'Readiness',
+  'values.checkIn.readiness':'Energy',
   'values.doseField':'Dose ({unit})',
   'values.effect.burping':'Burping',
   'values.effect.constipation':'Constipation',
@@ -59,12 +61,12 @@ export const VALUES=Object.freeze({
   'values.severityInText.moderate':'moderate',
   'values.severityInText.severe':'severe',
   'values.site.abdomenLowerLeft':'Abdomen Lower Left',
-  'values.site.abdomenLowerMid':'Abdomen Lower Mid',
+  'values.site.abdomenLowerMid':'Abdomen Below Navel',
   'values.site.abdomenLowerRight':'Abdomen Lower Right',
-  'values.site.abdomenMidLeft':'Abdomen Mid Left',
-  'values.site.abdomenMidRight':'Abdomen Mid Right',
+  'values.site.abdomenMidLeft':'Abdomen Left of Navel',
+  'values.site.abdomenMidRight':'Abdomen Right of Navel',
   'values.site.abdomenUpperLeft':'Abdomen Upper Left',
-  'values.site.abdomenUpperMid':'Abdomen Upper Mid',
+  'values.site.abdomenUpperMid':'Abdomen Above Navel',
   'values.site.abdomenUpperRight':'Abdomen Upper Right',
   'values.site.armLeft':'Arm Left',
   'values.site.armRight':'Arm Right',

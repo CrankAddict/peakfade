@@ -12,6 +12,7 @@ import { renderDayView } from '../public/lib/day-view.js';
 import { renderSources } from '../public/lib/sources.js';
 import { SHELL_PATHS, SHELL_VERSION } from '../public/lib/shell-cache.js';
 import { appetiteFixture, dueMatchedFixture, FIXTURE_NOW } from '../scripts/fixtures.mjs';
+import { siteName } from '../public/lib/i18n/labels.js';
 const context={id:'coach:11111111-1111-4111-8111-111111111111',shared_name:'Alex',coach_rename:'Alex, running group',picker_code:'K4P8',role:'watch',link_version:1,subject_revision:0,checked_at:FIXTURE_NOW};
 const forbidden=/<form\b|data-(?:action="(?:log|plan-new)|(?:edit|delete|log-edit|log-new|feeling|appetite|entry-zone|plan-edit|plan-replace|plan-end|plan-delete|occurrence|coach-medication|coach-taxonomy|vial-status|link-jabs|delete-data|sign-out|install-app)=)|href="(?:\/api\/|#(?:support|invitations)|#plan\/new)/;
 // Replace from date is the existing plan-edit revision variant. No planning
@@ -33,7 +34,8 @@ test('every shared page and day dialog retains health facts while owner mutation
   assert.doesNotMatch(view.readOnlyMarkup(renderPlanEditor(d,opts)),/<form\b|<input\b|<textarea\b/);
   assert.doesNotMatch(view.readOnlyMarkup(renderSettings(d,opts)),forbidden);
   const detail=view.detail(d,'jab',d.jabs[0].id);assert.match(detail,/Alex, running group · K4P8/);assert.match(detail,/Date/);assert.match(detail,/Notes/);assert.doesNotMatch(detail,forbidden);
-  const refs=renderSettings(d);for(const row of [...d.sites,...d.effect_types])assert.ok(refs.includes(row.name));
+  // Round 5 part 2a (135a): a default site shows its catalog name (the navel names), not the stored one.
+  const refs=renderSettings(d);for(const row of d.sites)assert.ok(refs.includes(siteName(row)),siteName(row));for(const row of d.effect_types)assert.ok(refs.includes(row.name));
   const overview=view.readOnlyMarkup(renderHome(d,opts));assert.match(overview,/<div class="home-weight"><p class="weight-now"[^>]*>[^<]+<\/p><p class="weight-context fine">[^<]+<\/p><span class="home-weight-label fine">Weight<\/span>/);assert.doesNotMatch(overview,/Log weight/);
 });
 test('shared plan history uses readable calendar dates and only the person\'s used, custom or overridden models',()=>{
@@ -54,10 +56,10 @@ test('shared check-ins retain all four ratings and recap facts, omit due actions
     for(const render of [renderHome,renderWellness,renderAllLogs,renderRecap]){
       const html=view.followedShell(shell(render(d,{now:FIXTURE_NOW}),'home'),d.view_context,[]);
       assert.doesNotMatch(html,/due-card-slot|class="due-card|data-due-|data-checkin-(?:field|choice)|data-log-new=|>Support<|<span><\/span>/);
-      assert.match(html,/Readiness/);
+      assert.match(html,/Energy/);
     }
     const row=d.check_ins.find(r=>r.occurred_at),detail=view.detail(d,'checkin',row.id);
-    for(const label of ['Feel','Hunger','Cravings','Readiness'])assert.ok(detail.includes(label));
+    for(const label of ['Mood','Hunger','Cravings','Energy'])assert.ok(detail.includes(label));
     assert.doesNotMatch(detail,/<form|data-log-edit|data-log-delete/);
   }
 });
@@ -75,7 +77,7 @@ test('coach Overview shares polished lines, weight and phase notes with a compac
       // 405c: a personal Tip, when there is one, sits between All phases and the notes.
       assert.match(html,/<\/details>\s*(?:<dl class="phase-texts phase-tip">(?:(?!<\/dl>)[\s\S])*<\/dl>\s*)?<div class="phase-notes"><p class="fine">Day 0 is the dose day/);
       assert.match(html,/<section class="feeling-panel checkin-panel"[^>]+><h2 id="feeling-title">Latest check-in<\/h2><div class="checkin-controls">/);
-      for(const label of ['Feel','Hunger','Cravings','Readiness'])assert.ok(html.includes('<span>'+label+'</span><span class="readonly-rating">'));
+      for(const label of ['Mood','Hunger','Cravings','Energy'])assert.ok(html.includes('<span>'+label+'</span><span class="readonly-rating">'));
     }
   }
   const owner=renderHome(dueMatchedFixture(),{now:FIXTURE_NOW});
@@ -120,7 +122,7 @@ test('picker uses stable links, sorts effective names then codes, puts self firs
   assert.match(view.coverView(),/Checking access…/);assert.doesNotMatch(view.coverView(),/class="empty|Connect to check access/);
 });
 test('coach modules are nonpersonal shell assets; cache policy still excludes all context-bearing API URLs',()=>{
-  assert.equal(SHELL_VERSION,'i18n-4-4');for(const path of ['/lib/coach-context.js','/lib/coach-view.js','/lib/coach-history.js'])assert.ok(SHELL_PATHS.includes(path));
+  assert.equal(SHELL_VERSION,'i18n-5-2a');for(const path of ['/lib/coach-context.js','/lib/coach-view.js','/lib/coach-history.js'])assert.ok(SHELL_PATHS.includes(path));
   assert.ok(!SHELL_PATHS.some(path=>/\/api(?:\/|$)|coach:|K4P8/.test(path)));
   for(const file of ['coach-context.js','coach-view.js','coach-history.js'])assert.doesNotMatch(readFileSync(new URL(previewName('../public/lib/'+file),import.meta.url),'utf8'),/localStorage|sessionStorage|indexedDB|cache\.put|history\.(?:replaceState|pushState)|location\./);
 });

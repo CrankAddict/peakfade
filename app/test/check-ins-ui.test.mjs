@@ -11,11 +11,12 @@ import { logPayload, logClick } from '../public/lib/logs-controller.js';
 import { createApiClient, lockSessionView } from '../public/lib/session.js';
 import { SHELL_PATHS, SHELL_VERSION, shellPath } from '../public/lib/shell-cache.js';
 const opts={now:FIXTURE_NOW};
-test('four compact optional rows have three choices, one Readiness helper, exact heading, no time field and a Logs editor link',()=>{
+// Round 5 part 2a (134e): the panel no longer has the Energy row's "Do you feel powerful?" hint.
+test('four compact optional rows have three choices, no Energy hint, exact heading, no time field and a Logs editor link',()=>{
   const data=appetiteFixture(),html=renderCheckIns(data,opts);
   assert.match(html,/<h2 id="feeling-title">How do you feel right now\?<\/h2>/);
   for(const row of CHECK_IN_ROWS){const buttons=[...html.matchAll(new RegExp(`<button[^>]+data-checkin="${row.key}"[^>]*>[^<]+</button>`,'g'))].map(m=>m[0]);assert.equal(buttons.length,3);assert.equal(buttons.filter(b=>b.includes('aria-pressed="true"')).length,1);}
-  assert.equal((html.match(/Do you feel powerful\?/g)||[]).length,1);assert.match(html,/Latest check-in today: 11:58 CET/);assert.match(html,/data-log-new="checkin"/);assert.doesNotMatch(html,/<input|type="time"/);
+  assert.doesNotMatch(html,/powerful|readiness-panel-hint/);assert.match(html,/Latest check-in today: 11:58 CET/);assert.match(html,/data-log-new="checkin"/);assert.doesNotMatch(html,/<input|type="time"/);
   assert.doesNotMatch(renderCheckIns({...data,check_ins:[]},opts),/aria-pressed="true"|Latest check-in today/);
   assert.doesNotMatch(renderCheckIns(data,{now:FIXTURE_NOW+CHECK_IN_WINDOW}),/aria-pressed="true"/);
 });
@@ -33,12 +34,12 @@ test('Logs keeps a single row per check-in, supports each optional-value filter 
   const data=appetiteFixture(),rows=allLogEntries(data,opts).filter(row=>row.kind==='checkin');assert.equal(rows.length,data.check_ins.length);
   for(const {key}of CHECK_IN_ROWS){const filtered=logPage(data,{...opts,filter:key}).groups.flatMap(g=>g.entries);assert.ok(filtered.length);assert.ok(filtered.every(row=>row.kind==='checkin'&&row.item[key]!=null));}
   assert.equal(calendarLogDays(data,opts).get('2030-03-14').checkin,3);
-  const html=renderAllLogs(data,{...opts,filter:'checkin'});assert.match(html,/Time not set/);assert.match(html,/12 Mar|14 Mar/);assert.match(html,/Readiness: High/);assert.match(html,/data-log-edit="checkin"/);
+  const html=renderAllLogs(data,{...opts,filter:'checkin'});assert.match(html,/Time not set/);assert.match(html,/12 Mar|14 Mar/);assert.match(html,/Energy: High/);assert.match(html,/data-log-edit="checkin"/);
   assert.match(checkInStamp(data.check_ins.find(r=>r.time_not_set),data.settings,FIXTURE_NOW),/Time not set$/);
 });
 test('Logs form edits all optional values and exact seconds/folds, preserves unknown time and offers Delete',()=>{
   const data=appetiteFixture(),unknown=data.check_ins.find(r=>r.time_not_set),timed=data.check_ins.find(r=>r.id==='current');
-  const html=renderCheckInForm(data,{item:unknown,...opts});assert.match(html,/Time not set/);assert.match(html,/data-checkin-delete/);assert.match(html,/name="time" type="time" value=""/);assert.equal((html.match(/Do you feel powerful\?/g)||[]).length,1);
+  const html=renderCheckInForm(data,{item:unknown,...opts});assert.match(html,/Time not set/);assert.match(html,/data-checkin-delete/);assert.match(html,/name="time" type="time" value=""/);assert.doesNotMatch(html,/powerful|readiness-hint/);
   const f={date:unknown.local_date,time:'',timezone:unknown.timezone,feeling:'Good',hunger:'',cravings:'',readiness:''};assert.equal(logPayload('checkin',f,data,unknown).occurred_at,null);
   const old={...timed,occurred_at:'2029-11-04T06:30:31.456Z',timezone:'America/New_York'};
   assert.equal(logPayload('checkin',{...f,date:'2029-11-04',time:'01:30',timezone:old.timezone,fold:'later'},data,old).occurred_at,old.occurred_at);
@@ -73,6 +74,6 @@ test('offline check-in drafts stay only in the open window and explicit retry re
 test('Next dose is inside Level immediately after Last dose, before check-ins, in the shared phone/laptop DOM',()=>{
   const data=appetiteFixture();for(const width of [320,350,1136]){const html=renderHome(data,{...opts,chartWidth:width}),last=html.indexOf('class="last-jab-line"'),next=html.indexOf('class="next-plans"'),check=html.indexOf('class="feeling-panel checkin-panel"');assert.ok(last<next&&next<check);assert.ok(html.indexOf('</section>',last)>next);assert.equal((html.match(/class="next-plans"/g)||[]).length,1);}
   assert.match(exportSettings(),/check-ins.csv" download>Check-ins · CSV/);
-  assert.equal(SHELL_VERSION,'i18n-4-4');for(const path of ['/lib/check-ins.js','/lib/check-ins-ui.js']){assert.ok(SHELL_PATHS.includes(path));assert.equal(shellPath(path,'https://peakfade.test'),path);}
+  assert.equal(SHELL_VERSION,'i18n-5-2a');for(const path of ['/lib/check-ins.js','/lib/check-ins-ui.js']){assert.ok(SHELL_PATHS.includes(path));assert.equal(shellPath(path,'https://peakfade.test'),path);}
   for(const path of ['/api/check-ins','/api/export/check-ins.csv','/lib/check-ins.js?user=abc'])assert.equal(shellPath(path,'https://peakfade.test'),null);
 });

@@ -94,7 +94,7 @@ test('all Recap rows, measurements, Wellness and coach day details use the same 
         for(const [,name,cells] of groups)assert.deepEqual([...cells.matchAll(/data-recap-day="([^"]+)"/g)].map(m=>m[1]),days,name);
       }
       // 410a: the shared day view shows any day, so days outside the period render too (no RangeError).
-      for(const day of [start,today])assert.match(renderDayView(data,day,{now:opts.now}),/Feel: Good/);
+      for(const day of [start,today])assert.match(renderDayView(data,day,{now:opts.now}),/Mood: Good/);
       for(const day of outside)assert.match(renderDayView(data,day,{now:opts.now}),/id="day-view-title"/);
     }
   }

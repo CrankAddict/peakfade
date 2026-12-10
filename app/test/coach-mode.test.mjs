@@ -28,7 +28,7 @@ test('selector lists self then sorted private/shared names and codes, always rol
   const list=[{id:'b',shared_name:'Sam',picker_code:'B222'},{id:'a',shared_name:'Sam',picker_code:'A111'},{id:'c',shared_name:'Zoe',coach_rename:'Alex',picker_code:'C333',can_plan:true}];
   const html=mode.selector({links:list,invitations:[{id:'incoming',shared_name:'Incoming',can_plan:true,version:1,expires_at:now+86400000}]});
   assert.deepEqual([...html.matchAll(/data-view-select="([^"]+)"/g)].map(m=>m[1]),['self','coach:c','coach:a','coach:b']);
-  assert.match(html,/Shared as Zoe · Planning coach/);assert.match(html,/Sam · A111/);assert.match(html,/Watch only/);
+  assert.match(html,/Shared as Zoe · Planning coach/);assert.match(html,/Sam · A111/);assert.match(html,/Read only/);assert.doesNotMatch(html,/Watch only/);
   assert.match(html,/Pending invitations \(1\)/);assert.match(html,/data-coach-action="accept"/);assert.ok(html.indexOf('Pending invitations')<html.indexOf('data-view-select="self"'));
   assert.match(html,/href="#settings\/coaching" data-mode-destination="settings\/coaching">Manage people you follow/);
   assert.doesNotMatch(html,/data-mode-search/);
@@ -86,7 +86,7 @@ test('native selector lifecycle exposes expanded state, focuses search, filters,
 test('shared Settings contains all medicine/list/text facts; role checks only permit existing actions',()=>{
   for(const role of ['self','watch','planning']){
     const d=modeFixture(role),raw=renderSettings(d,{now,extra:renderTextSettings(d)}),html=role==='self'?raw:view.followedShell(shell(raw,'settings'),d.view_context,links);
-    for(const text of ['Medicines and lists','Custom medications','Injection sites (','Custom effects (','Standard side-effect names','Medicine model details','Phase texts','My medication'])assert.ok(html.includes(text),role+' '+text);
+    for(const text of ['Medicines and lists','Custom medicines','Injection sites (','Custom effects (','Standard side-effect names','Medicine model details','Phase texts','My medication'])assert.ok(html.includes(text),role+' '+text);
     if(role==='self'){assert.match(html,/id="coaching"/);assert.match(html,/>Coaching</);assert.match(html,/data-form="site"|data-form="medication"/);assert.match(html,/data-med-delete/);}
     else{
       assert.match(html,/href="#settings"/);

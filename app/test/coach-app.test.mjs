@@ -243,7 +243,7 @@ for(const minutes of [2,10])test(`real visibility cover preserves the exact DOM 
 test('real confirmation cancels without replacing the view; confirmation clears it and does not migrate an edit',async()=>{
   const h=harness();await settled();await ready(h);h.run('dirty=true');const html=h.root.innerHTML;
   let switching=h.select(B),host=h.parent.children.find(n=>n.innerHTML.includes('view-switch-dialog'));
-  assert.match(host.innerHTML,/Alex · K4P8 · Watch only/);assert.match(host.innerHTML,/Sam · R9M3 · Planning coach/);host.querySelector('dialog').querySelector('[data-view-cancel]').onclick();assert.equal(await switching,false);assert.equal(h.root.innerHTML,html);assert.equal(h.run('dirty'),true);
+  assert.match(host.innerHTML,/Alex · K4P8 · Read only/);assert.match(host.innerHTML,/Sam · R9M3 · Planning coach/);host.querySelector('dialog').querySelector('[data-view-cancel]').onclick();assert.equal(await switching,false);assert.equal(h.root.innerHTML,html);assert.equal(h.run('dirty'),true);
   switching=h.select(B);host=h.parent.children.find(n=>n.innerHTML.includes('view-switch-dialog'));host.querySelector('dialog').querySelector('[data-view-confirm]').onclick();await settled();assert.equal(h.run('data===null'),true);assert.equal(h.run('dirty'),false);assert.match(h.root.innerHTML,/Loading selected data/);h.complete(B);await switching;assert.match(h.document.title,/Sam · R9M3/);
 });
 test('covered modal recovery keeps an existing dialog hidden and does not expose identity in its discard prompt',async()=>{

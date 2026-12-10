@@ -17,6 +17,18 @@ export const tooFarAhead=(at,now)=>at>logLimit(now);
 export const EDIT_TIME_ERROR="Use a time no later than now.";
 export const editLimit=(saved,now)=>Number.isFinite(saved)?Math.max(saved,now):now;
 export const tooLateForEdit=(at,saved,now)=>at>editLimit(saved,now);
+// 128f: where a replacement plan starts on its date, the same in the app (planner-ui.js planCarry) and the server
+// (planner-api.js replacementStart): the date's first existing minute. That is its midnight (the earlier one if it
+// occurs twice), or, where the clocks skip midnight (daylight saving at 00:00, as in America/Santiago or
+// America/Havana), the first minute after the gap, such as 01:00. It never refuses a date.
+export function firstMinute(date,timezone){
+  const midnight=wallInstant(date,'00:00',timezone,'earlier');
+  if(midnight!=null)return midnight;
+  // The first instant whose local date is this date (or the next one, if the whole date is skipped), by halving.
+  let low=Date.parse(date+'T00:00:00Z')-36*3600000,high=low+72*3600000;
+  while(high-low>1){const mid=Math.floor((low+high)/2);if(localDate(mid,timezone)<date)low=mid;else high=mid;}
+  return high;
+}
 // i18n-4-2: jabTiming's refusals by key and code, in the translator passed as option i18n (its t). The server passes
 // none and says this English copy, which test/i18n.test.mjs holds equal to the catalog. FUTURE_LOG_ERROR and
 // EDIT_TIME_ERROR stay the server's English: the app shows both by their codes (jab-controller.js).

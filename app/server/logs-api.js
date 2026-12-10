@@ -104,19 +104,21 @@ export async function logsApi({request,db,uid,resource,id,body,now,changes}) {
     fields(body,['type','name','medication_id','total_mg','total_iu','total_ml','tablets_per_pack','mg_per_tablet','pieces','first_used_override','active','how_many','price','currency']);
     if(id&&body.how_many!==undefined)fail(400,'How many is only available when adding supplies.','how_many_adding');
     if(!id&&(!Number.isInteger(body.how_many??1)||(body.how_many??1)<1||(body.how_many??1)>50))fail(400,'Enter a whole number from 1 to 50.','how_many_range');
-    if(!['Vial','Pen','Pack','Other'].includes(body.type)||![undefined,0,1].includes(body.active))fail(400,'Choose a valid supply type.','invalid_supply_type');
+    if(!['Vial','Pen','Pack','Other'].includes(body.type))fail(400,'Choose a valid supply type.','invalid_supply_type');
+    // 132b: an active flag other than 0 or 1 has its own code and sentence (it answered invalid_supply_type before).
+    if(![undefined,0,1].includes(body.active))fail(400,'Choose whether the supply is active or empty.','invalid_supply_active');
     const other=body.type==='Other';
     if(other&&['medication_id','total_mg','total_iu','total_ml','tablets_per_pack','mg_per_tablet'].some(key=>body[key]!=null))fail(400,'Other supplies have pieces, not medicine or strength.','other_supply_pieces');
     if(!other&&body.pieces!=null)fail(400,'Pieces apply only to Other supplies.','pieces_other_only');
     if(old?.type==='Other'&&!other&&await first(db,'SELECT jab_id FROM jab_supply_uses WHERE user_id=? AND supply_id=? LIMIT 1',uid,id))fail(409,'Other supply is linked to logged doses.','other_supply_linked');
-    const med=other?null:text(body.medication_id,'medication',100,true,'invalid_medication'),brand=other?null:await first(db,'SELECT id FROM brands WHERE id=?',med);
+    const med=other?null:text(body.medication_id,'medicine',100,true,'invalid_medication'),brand=other?null:await first(db,'SELECT id FROM brands WHERE id=?',med);
     const custom=brand?null:await first(db,'SELECT id,dose_unit FROM custom_medications WHERE user_id=? AND id=?',uid,med);
     const iu=custom?.dose_unit==='IU';
     guards=unitGuards(db,uid,custom?.id,iu?'IU':'mg');
     if(iu && body.type==='Pack')fail(400,'Choose a vial or pen for a medicine measured in IU.','iu_supply_kind');
     if(iu ? body.total_mg!=null : body.total_iu!=null)fail(400,'Supply total must match the medicine’s dose unit.','supply_unit_mismatch');
-    if(!other&&!brand&&!custom)fail(400,'Medication not found.','medication_not_found');
-    if(old && (old.brand_id??old.custom_id)!==med && await first(db,'SELECT id FROM jabs WHERE user_id=? AND vial_id=? LIMIT 1',uid,id))fail(409,'Medication is linked to logged doses.','medication_linked');
+    if(!other&&!brand&&!custom)fail(400,'Medicine not found.','medication_not_found');
+    if(old && (old.brand_id??old.custom_id)!==med && await first(db,'SELECT id FROM jabs WHERE user_id=? AND vial_id=? LIMIT 1',uid,id))fail(409,'Medicine is linked to logged doses.','medication_linked');
     const used=body.first_used_override??null;
     if(used!==null&&(!validDate(used)||used>localDate(now(),settings.timezone)))fail(400,'First used must be a valid date at or before today.','first_used_date');
     let mg=null,ml=null,tablets=null,perTablet=null,pieces=null;
@@ -128,11 +130,11 @@ export async function logsApi({request,db,uid,resource,id,body,now,changes}) {
       tablets=number(body.tablets_per_pack,'tablets per pack',1,100000,'invalid_tablets_per_pack');
       if(!Number.isInteger(tablets))fail(400,'Tablets per pack must be a whole number.','tablets_whole');
       perTablet=number(body.mg_per_tablet,'mg per tablet',Number.MIN_VALUE,100000,'invalid_mg_per_tablet');
-      mg=number(tablets*perTablet,'total medication',Number.MIN_VALUE,100000,'invalid_total_medication');
+      mg=number(tablets*perTablet,'total medicine',Number.MIN_VALUE,100000,'invalid_total_medication');
       if(body.total_mg!=null&&body.total_mg!==mg)fail(400,'Pack total must equal tablets times mg per tablet.','pack_total');
     }else{
       if(body.tablets_per_pack!=null||body.mg_per_tablet!=null)fail(400,'Tablet fields apply only to packs.','tablet_fields_packs');
-      mg=number(iu?body.total_iu:body.total_mg,'total medication',Number.MIN_VALUE,100000,'invalid_total_medication');ml=number(body.total_ml,'total fluid',Number.MIN_VALUE,1000,'invalid_total_fluid');
+      mg=number(iu?body.total_iu:body.total_mg,'total medicine',Number.MIN_VALUE,100000,'invalid_total_medication');ml=number(body.total_ml,'total fluid',Number.MIN_VALUE,1000,'invalid_total_fluid');
       if(!Number.isFinite(mg/ml)||mg/ml===0)fail(400,'Strength must be finite and positive.','strength_positive');
     }
     columns=['type','name','brand_id','custom_id','total_mg','total_ml','first_used_override','active','tablets_per_pack','mg_per_tablet','pieces'];

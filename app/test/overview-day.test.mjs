@@ -171,7 +171,9 @@ test('419a and 418a: Facts and sources is unchanged apart from the Tips sentence
     const undone=html.replace('Overview shows a tip only when it fits a side effect you logged in the last 2 days, or when you or your coach saved one for that phase.','Overview shows one at a time.')
       .replace('<h2 id="source-wellness" tabindex="-1">Wellness</h2>','<h2>Wellness</h2>').replace(`<p>${chart.escapeHTML(SIGNAL_HELP)}</p></section>`,'</section>')
       // 525a (29 Nov 2026): the Wellness sentence names weight, Garmin and Intervals.icu and links to the device list.
-      .replace("<p>Weight, resting heart rate, HRV and sleep can be entered by hand or come from Garmin or Intervals.icu. <a href=\"https://peakfade.com/#devices\" target=\"_blank\" rel=\"noreferrer\">See which devices work</a>.</p>","<p>Resting heart rate, HRV and sleep can be entered by hand or come from a connected source.</p>");
+      .replace("<p>Weight, resting heart rate, HRV and sleep can be entered by hand or come from Garmin or Intervals.icu. <a href=\"https://peakfade.com/#devices\" target=\"_blank\" rel=\"noreferrer\">See which devices work</a>.</p>","<p>Resting heart rate, HRV and sleep can be entered by hand or come from a connected source.</p>")
+      // Round 5 part 2a (134c): the check-in names Mood and Energy.
+      .replace('Mood, Hunger, Cravings and Energy are your own ratings.','Feel, Hunger, Cravings and Readiness are your own ratings.');
     assert.equal(createHash('sha256').update(undone).digest('hex'),golden);
   }
   assert.equal(BODY_STATUS_SOURCE,'wellness');assert.equal(sourcesUI.sourceTarget('#sources/wellness'),'source-wellness');
@@ -183,7 +185,7 @@ const plain=html=>text(html).replace(/ /g,' ').replace(/ +/g,' ').trim();
 test('420a: a level card keeps its Last dose line when a usage-only medicine was logged after it (direct negative control)',()=>{
   const data=usageFixture(),html=renderHome(data,{now:NOW}),level=html.split('<div class="levels-grid">')[1].split('</div>')[0];
   const newest=[...data.jabs].sort((a,b)=>b.occurred_at.localeCompare(a.occurred_at))[0];assert.equal(newest.custom_id,'custom-metformin','the newest dose is the usage-only tablet');
-  assert.deepEqual(lastLine(level).map(plain),['Last dose: 5 mg Mounjaro · Sat 21 Nov 09:10 CET · Abdomen Upper Mid']);
+  assert.deepEqual(lastLine(level).map(plain),['Last dose: 5 mg Mounjaro · Sat 21 Nov 09:10 CET · Abdomen Above Navel']);
   assert.match(level,/<p class="last-jab-line">[^]*<\/p><\/article>/,'inside the Tirzepatide card');
   // Negative control: the baseline rule (show the line only when the newest dose overall has a level) hides it here.
   const baselineRule=hasLevelOfNewest=>hasLevelOfNewest?html:html.replace(/<p class="last-jab-line">[\s\S]*?<\/p>/,'');
@@ -198,7 +200,7 @@ test('420a: two level medicines each show their own newest dose and site; a medi
   const html=renderHome(data,{now:NOW}),grid=html.split('<div class="levels-grid">')[1].split('</div>')[0];
   const cards=grid.split('<article class="level-card">').slice(1);
   const lines=cards.map(c=>plain(lastLine(c)[0]??''));
-  assert.deepEqual(lines.sort(),['Last dose: 0.5 mg Ozempic · Wed 25 Nov 08:00 CET · Abdomen Upper Right','Last dose: 5 mg Mounjaro · Sat 21 Nov 09:10 CET · Abdomen Upper Mid'].sort());
+  assert.deepEqual(lines.sort(),['Last dose: 0.5 mg Ozempic · Wed 25 Nov 08:00 CET · Abdomen Upper Right','Last dose: 5 mg Mounjaro · Sat 21 Nov 09:10 CET · Abdomen Above Navel'].sort());
   for(const one of cards)assert.equal(lastLine(one).length,1,'each card its own line');
   const planned=overviewDayFixture();planned.jabs=[];
   assert.equal(lastLine(renderHome(planned,{now:NOW})).length,0);
@@ -433,7 +435,7 @@ test('410a app: from Overview, Plan a dose and Edit plan open the plan editor on
 
 // Shell and review pages.
 test('shell: dose-options-1 is the cache version; the day view module stays in the cached shell and the preload list',()=>{
-  assert.equal(SHELL_VERSION,'i18n-4-4');assert.ok(SHELL_PATHS.includes('/lib/day-view.js'));assert.equal(SHELL_PATHS.length,90);
+  assert.equal(SHELL_VERSION,'i18n-5-2a');assert.ok(SHELL_PATHS.includes('/lib/day-view.js'));assert.equal(SHELL_PATHS.length,90);
   assert.ok(read('../public/index.html').includes('<link rel="modulepreload" href="/lib/day-view.js">'));
   assert.match(read('../public/app.js'),/^import \* as dayView from '\.\/lib\/day-view\.js';$/m);
 });

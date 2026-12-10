@@ -1100,7 +1100,7 @@ import { expandPlan, validatePlan } from '../public/lib/planner.js';
 import { jabTiming } from '../public/lib/jab-flow.js';
 import { supplyPrice } from '../public/lib/decimal.js';
 import { cycleGrid, feetInchesToCm, logPage, monthLogEntries, validateProfile, validateWeightStart } from '../public/lib/logs.js';
-import { canonicalTime, planCarry } from '../public/lib/planner-ui.js';
+import { canonicalTime } from '../public/lib/planner-ui.js';
 import { actorName } from '../public/lib/i18n/labels.js';
 // The server's English for a code, as the server sends it (the catalog's English; test/i18n-codes.test.mjs holds them equal).
 const sent=code=>{const entry=ERROR_KEYS[code];const [key,values={}]=Array.isArray(entry)?entry:[entry];return english.t(key,values);};
@@ -1166,9 +1166,9 @@ export async function runtimeTexts42(i18n) {
   refused(()=>feetInchesToCm(5.5,0,i18n));refused(()=>feetInchesToCm(5,12,i18n));refused(()=>feetInchesToCm(3,3,i18n));refused(()=>feetInchesToCm(8,3,i18n));refused(()=>validateWeightStart('x',i18n));
   refused(()=>cycleGrid(logs,'semaglutide',{now:FIXTURE_NOW,count:0}));refused(()=>logPage(logs,{now:FIXTURE_NOW,filter:'x'}));refused(()=>logPage(logs,{now:FIXTURE_NOW,date:'x'}));
   refused(()=>logPage(logs,{now:FIXTURE_NOW,limit:0}));refused(()=>monthLogEntries(logs,'x',{now:FIXTURE_NOW}));
-  // planner-ui.js canonicalTime and planCarry (a replace date whose midnight the clocks skip)
+  // planner-ui.js canonicalTime. Round 5 part 2a (128f): planCarry no longer refuses a replace date whose midnight the
+  // clocks skip (it starts at the first existing minute), so it has no refusal here.
   refused(()=>canonicalTime('14:30','12',i18n??english));
-  refused(()=>planCarry({...logs,plans:[{...plan,id:'old',timezone:'Asia/Beirut',active:1}],occurrence_overrides:[]},{...plan,timezone:'Asia/Beirut'},{now:Date.parse('2026-03-01'),oldId:'old',fromDate:'2026-03-29'}));
   // The Support page: the server's refusals by code, and the demo account's own one.
   const element=values=>({handlers:{},focus(){},addEventListener(type,run){this.handlers[type]=run;},async fire(type){return this.handlers[type]?.({preventDefault(){}});},...values});
   for(const error of [refusal('support_limited',429),refusal('support_reference_used',409),refusal('support_details_invalid'),Object.assign(new Error('The demo account cannot send support email.'),{status:403,code:'demo_restricted'})]){

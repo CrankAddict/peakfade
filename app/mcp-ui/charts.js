@@ -15,7 +15,7 @@ const inspect=' class="chart" role="group" tabindex="0" aria-label="Point, tap o
 export function chartMarkup(plot,text,width){
   // The full text the AI receives stays available to screen readers; the visible top keeps only the period.
   const cut=text.indexOf('. '),period=cut>0?text.slice(0,cut):'';
-  let html='<h1>Medication level</h1>'+(/^[\p{L}\d ]+$/u.test(period)?'<p class="period" aria-hidden="true">'+escapeHTML(period.replace(' to ',' – '))+'</p>':'')+'<p id="summary" class="visually-hidden">'+escapeHTML(text)+'</p>';
+  let html='<h1>Medicine level</h1>'+(/^[\p{L}\d ]+$/u.test(period)?'<p class="period" aria-hidden="true">'+escapeHTML(period.replace(' to ',' – '))+'</p>':'')+'<p id="summary" class="visually-hidden">'+escapeHTML(text)+'</p>';
   if(plot.substances.length){
     const part=levelParts(plot,width,null);
     html+='<section aria-label="Level graph"><div class="readout" id="level-readout" aria-live="polite">'+part.readout+'</div>'+

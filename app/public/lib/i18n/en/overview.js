@@ -12,7 +12,6 @@ export const OVERVIEW=Object.freeze({
   'overview.checkIn.logTitle':'Log check-in',
   'overview.checkIn.notRecorded':'Not recorded',
   'overview.checkIn.nothing':'Nothing logged yet.',
-  'overview.checkIn.powerful':'Do you feel powerful?',
   'overview.checkIn.timeHint':'Time not set. Leave it blank if you do not know it.',
   'overview.checkIn.timeNotSet':'Time not set',
   'overview.checkIn.title':'How do you feel right now?',

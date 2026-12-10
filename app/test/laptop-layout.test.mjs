@@ -42,7 +42,8 @@ test('check-in rows stay compact across phone and laptop without a day field',()
     const html=read('../../preview/'+name+'.html');
     assert.doesNotMatch(html,/name="feeling_date"/);assert.match(html,/How do you feel right now\?/);
     assert.equal((html.match(/<div class="daily-rating" data-rating-kind=/g)||[]).length,4);
-    assert.equal((html.match(/Do you feel powerful\?/g)||[]).length,1);
+    // Round 5 part 2a (134e): the Energy row has no "Do you feel powerful?" hint any more.
+    assert.equal((html.match(/powerful|readiness-panel-hint/g)||[]).length,0);
     assert.match(html,/Log an earlier check-in/);
   }
 });
@@ -119,7 +120,7 @@ test('L0 phone header, Logs row, Overview spacing/weight and dropdown stay accep
     assert.equal(style(r,'.log-filter').margin,'0 0 16px');
     assert.equal(style(r,'.log-filter select').width,'auto');
   }
-  assert.equal(logFilters('all'),'<label class="log-filter">Show in the list<select name="log_filter"><option value="all" selected>Everything</option><option value="jab">Doses</option><option value="weight">Weight</option><option value="effect">Side effects</option><option value="checkin">Check-ins</option><option value="feeling">Feel</option><option value="hunger">Hunger</option><option value="cravings">Cravings</option><option value="readiness">Readiness</option></select></label>');
+  assert.equal(logFilters('all'),'<label class="log-filter">Show in the list<select name="log_filter"><option value="all" selected>Everything</option><option value="jab">Doses</option><option value="weight">Weight</option><option value="effect">Side effects</option><option value="checkin">Check-ins</option><option value="feeling">Mood</option><option value="hunger">Hunger</option><option value="cravings">Cravings</option><option value="readiness">Energy</option></select></label>');
 });
 
 test('L1 uses one header/nav with current page, link order and focus styling',()=>{

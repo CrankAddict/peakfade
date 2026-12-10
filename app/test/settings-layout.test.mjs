@@ -48,7 +48,7 @@ test('Blocks inside a section use h3, list collapsibles share one block and rows
   assert.equal(coaching[0].open,'<h2 id="coaching-title" tabindex="-1">');
   assert.equal(firstHeading(html,coaching.find(c=>c.open.includes('coach-section')))[0],'h3');
   assert.equal((html.match(/<article class="coach-row"><h4>/g)??[]).length,2);assert.doesNotMatch(html,/<article class="coach-row"><h3>/);
-  for(const block of ['Custom medications','Medicine model details','Coach','Your request usage','Download your data','Backup email'])assert.match(html,new RegExp(`<h3>${block}</h3>`));
+  for(const block of ['Custom medicines','Medicine model details','Coach','Your request usage','Download your data','Backup email'])assert.match(html,new RegExp(`<h3>${block}</h3>`));
   // Coach view keeps the same Medicines and lists structure.
   const watch=renderSettings(modeFixture('watch'),{now,extra:renderTextSettings(modeFixture('watch'))});
   assert.match(watch,/<div class="settings-lists"><section class="panel"><details id="injection-sites">/);assert.doesNotMatch(watch,/id="api-keys"|id="measurements"|id="account"/);
@@ -119,7 +119,7 @@ test('Row checkboxes still change rights and can pause a key',async()=>{
 });
 test('Empty owner keeps every empty state inside the same sections',()=>{
   const html=page('empty');
-  for(const text of ['No custom medications.','You have no coaches yet.','No keys or AI connections yet. Create a key for your own script, device or Shortcut, or connect an AI service.','No values received.','No weight logged','No backup email.'])assert.ok(html.includes(text),text);
+  for(const text of ['No custom medicines.','You have no coaches yet.','No keys or AI connections yet. Create a key for your own script, device or Shortcut, or connect an AI service.','No values received.','No weight logged','No backup email.'])assert.ok(html.includes(text),text);
   assert.match(html,/data-key-action="create">New key<\/button>/);assert.doesNotMatch(html,/class="key-row"|class="coach-row"/);
 });
 test('Coach link API/AI help says the coach can include the data in their own keys',()=>{

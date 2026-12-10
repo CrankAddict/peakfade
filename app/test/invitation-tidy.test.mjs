@@ -30,7 +30,7 @@ test('C2: acceptance is one named and coded status with the role and a primary g
     for(const html of surfaces(s,settings)){
       const part=section(html);
       assert.equal((part.match(/role="status"/g)||[]).length,1);
-      assert.ok(part.includes('Invitation accepted: Sam · A2F6 · '+(can_plan?'Planning coach':'Watch only')));
+      assert.ok(part.includes('Invitation accepted: Sam · A2F6 · '+(can_plan?'Planning coach':'Read only')));
       assert.match(part,/<button type="button" class="primary" data-view-select="coach:[^"]+">Open coach mode/);
       assert.doesNotMatch(part,/You can manage|Settings|Pending invitations|No pending invitations|Reload invitations|signed-in account/);
     }

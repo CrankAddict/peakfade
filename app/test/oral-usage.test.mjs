@@ -173,14 +173,14 @@ test('D2/D5 oral forms, rows and Overview never show a site, and Settings keeps 
   assert.equal(rotation(only,FIXTURE_NOW).next,null);assert.equal(orderedJabSites(only,FIXTURE_NOW).lastId,undefined);
   assert.doesNotMatch(renderJabs(only),/Abdomen/);assert.match(renderHome(only,{now:FIXTURE_NOW}),/last-jab-line[^]*By mouth/);
   const html=renderSettings(data,{now:FIXTURE_NOW});assert.match(html,/<h2 id="medicines-lists-title">Medicines and lists<\/h2>/);assert.doesNotMatch(html,/Medication models/);assert.match(html,/Usage only, no level estimate/);
-  const custom=html.match(/<form data-form="medication" data-id="custom-oral-preview">(.*?)<\/form>/s)[1];assert.match(custom,/name="route"/);assert.match(custom,/Delete medication/);for(const name of ['halfLife','tmax','F'])assert.doesNotMatch(custom.match(new RegExp(`<input name="${name}"[^>]*>`))[0],/required/);
+  const custom=html.match(/<form data-form="medication" data-id="custom-oral-preview">(.*?)<\/form>/s)[1];assert.match(custom,/name="route"/);assert.match(custom,/Delete medicine/);for(const name of ['halfLife','tmax','F'])assert.doesNotMatch(custom.match(new RegExp(`<input name="${name}"[^>]*>`))[0],/required/);
   assert.deepEqual(medicationPayload({name:'Usage',route:'By mouth',halfLife:'',tmax:'',F:''}),{name:'Usage',route:'By mouth',halfLife:null,tmax:null,F:null});
   assert.throws(()=>medicationPayload({name:'Partial',halfLife:'30',tmax:'3',F:''}),/all three/);
 });
 test('D6/D7 every add/edit medication select has one adjacent link and groups only when routes differ',()=>{
   const data=oralFixture();
   for(const html of [renderJabForm(data),renderJabForm(data,{jab:data.jabs[0]}),renderLogForm('vial',data),...data.vials.map(item=>renderLogForm('vial',data,{item})),renderPlanEditor(data),renderPlanEditor(data,{plan:data.plans[0]})]){
-    assert.match(html,/<\/select><\/label><p class="fine"><a href="#add-medication" data-add-medication>Add your own medication<\/a>/);
+    assert.match(html,/<\/select><\/label><p class="fine"><a href="#add-medication" data-add-medication>Add your own medicine<\/a>/);
     const select=html.match(/<select name="medication_id"[^>]*>(.*?)<\/select>/s)[1];assert.doesNotMatch(select,/Add your own/);assert.match(select,/<optgroup label="Injection">/);assert.match(select,/<optgroup label="By mouth">/);
   }
   const choices=[{id:'z',name:'Z custom',custom:true,route:'By mouth'},{id:'a',name:'A custom',custom:true,route:'By mouth'},...MEDICATIONS.filter(m=>m.route==='By mouth')];
@@ -222,7 +222,7 @@ test('D9/D10 pack forms have no mL, preserve mg doses, planned coverage and the 
   assert.equal(SUPPLIES_NAME,'Supplies');assert.match(logNavigation('vials'),/>Supplies</);
   const runtime=[...readdirSync(new URL(previewName('../public/lib/'),import.meta.url)).filter(f=>f.endsWith('.js')).map(f=>'../public/lib/'+f),'../public/app.js',...readdirSync(new URL(previewName('../server/'),import.meta.url)).filter(f=>f.endsWith('.js')).map(f=>'../server/'+f)];
   assert.equal(runtime.reduce((count,file)=>count+(read(file).match(/SUPPLIES_NAME = 'Supplies'/g)??[]).length,0),1);
-  assert.equal(SHELL_VERSION,'i18n-4-4');assert.ok(SHELL_PATHS.includes('/lib/medication-ui.js'));
+  assert.equal(SHELL_VERSION,'i18n-5-2a');assert.ok(SHELL_PATHS.includes('/lib/medication-ui.js'));
   const fields={date:'2030-03-14',time:'10:00',timezone:'Europe/Copenhagen',medication_id:'rybelsus',dose:'6',site_id:'stale',notes:'Draft'};
   assert.equal(addition(fields,data,FIXTURE_NOW).body.jab.site_id,null);assert.equal(addition({...fields,medication_id:'ozempic'},data,FIXTURE_NOW).body.jab.site_id,'stale');
 });

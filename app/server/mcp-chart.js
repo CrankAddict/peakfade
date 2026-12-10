@@ -61,7 +61,7 @@ export function chartData(model,params,now,mayReadWeights){
   });
   const summary={period:{from,to,timezone},as_of:iso(now),medicines};
   const periodText=from===to?recapDate(to):formatDay(start,model.settings,end)+' to '+recapDate(to);
-  let text=periodText+'. '+(medicines.length?'Estimated level now: '+medicines.map(m=>m.name+' '+((m.level_now_iu??m.level_now_mg)==null?'(no logged dose)':levelText(m.level_now_iu??m.level_now_mg,m)+' '+doseUnit(m))).join(', ')+'.':'No medication level data for this period.');
+  let text=periodText+'. '+(medicines.length?'Estimated level now: '+medicines.map(m=>m.name+' '+((m.level_now_iu??m.level_now_mg)==null?'(no logged dose)':levelText(m.level_now_iu??m.level_now_mg,m)+' '+doseUnit(m))).join(', ')+'.':'No medicine level data for this period.');
   if(mayReadWeights){
     const weights=effectiveWeights({settings:model.settings,...model.raw,weights:model.raw.weight_history})
       .filter(w=>{const day=weightDate(w,timezone);return w.date_only?day>=from&&day<=to:Date.parse(w.occurred_at)>=start&&Date.parse(w.occurred_at)<=end;})

@@ -37,7 +37,7 @@ import * as coachNotes from './lib/coach-notes.js';
 import * as coachHistory from './lib/coach-history.js';
 import { renderWellness,loadWellness } from './lib/wellness.js';
 import { hasAppMeasurements } from './lib/metric-ui.js';
-import { i18nOf, viewerTranslator } from './lib/i18n/labels.js';
+import { i18nOf, viewerTranslator, storedSiteName } from './lib/i18n/labels.js';
 import { browserLanguages, rememberLanguage } from './lib/language.js';
 
 document.title = BRAND.name;
@@ -1219,7 +1219,7 @@ for(const target of [root,dialogRoot])target.addEventListener('submit',async eve
     if(form.dataset.form==='effect-type'){const effect=await logsController.saveEffectType(api,{id,name:f.name,active:f.active===undefined?1:Number(f.active)},i18nOf(data));if(current()){effectSaved(effect);message(i18nOf(data).t('medicines.message.effectSaved'));}return;}
     if(form.dataset.form==='phase-text')await api(`phase-texts/${id}`,'PUT',plannerUI.phaseTextPayload(data,id,f));
     if(form.dataset.form==='medication')await api(id?`medications/${id}`:'medications',id?'PUT':'POST',medicationPayload(f,i18nOf(data)));
-    if(form.dataset.form==='site')await api(id?`sites/${id}`:'sites',id?'PUT':'POST',{name:f.name,position:+f.position,active:f.active===undefined?1:+f.active});
+    if(form.dataset.form==='site')await api(id?`sites/${id}`:'sites',id?'PUT':'POST',{name:storedSiteName(id?data.sites.find(s=>s.id===id):null,f.name,i18nOf(data)),position:+f.position,active:f.active===undefined?1:+f.active});
     if(!current())return;await load();if(current())message(i18nOf(data).t('settings.message.saved'));
   }catch(error){if(current()&&!error.stale){message(sessionUI.errorText(error,i18nOf(data)));button.disabled=false;}}
 });

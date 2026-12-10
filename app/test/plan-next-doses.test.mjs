@@ -417,7 +417,7 @@ test('391a item 3: the Log dose dialog shows the save notice before saving; Canc
   assert.equal(d.dialog.open, true); assert.match(h.nodes['#dialog-root'].innerHTML, /id="jab-dialog"/);
   const text = '1 skipped dose no longer fits the new schedule and will be removed: 18 Apr. Save anyway?';
   await d.submit();
-  assert.match(d.parts['#repeat-plan'].innerHTML, /Replaces your current plan for this medication from 28 Mar/);
+  assert.match(d.parts['#repeat-plan'].innerHTML, /Replaces your current plan for this medicine from 28 Mar/);
   assert.ok(d.notice.html?.includes(`<p id="plan-save-notice-text">${text}</p>`), `${d.notice.html} | ${d.parts['#jab-error'].textContent} | ${h.nodes['#message'].textContent}`);
   assert.match(d.notice.html, /data-plan-save="anyway"[^>]*>Save anyway<\/button><button type="button" data-plan-save="cancel">Cancel<\/button>/);
   assert.deepEqual([d.button.hidden, d.button.disabled, d.notice.focused], [true, false, true]);
@@ -541,7 +541,7 @@ test('plan-next-doses-1 previews: seven standalone pages show Next doses, Change
   const across = savedEdit(movedAcrossFixture(), MOVED_ACROSS_CHANGE, MOVED_ACROSS_NOW);
   assert.deepEqual(across.carried.map(o => o.original_date), ['2025-12-04', '2025-12-11'], 'The page is the state a save leaves');
   // 06: Log dose with Repeat every 10 days, the notice in place of the Log dose button.
-  assert.match(pages[5], /name="repeat_days"[^>]*value="10">[\s\S]*Replaces your current plan for this medication from 7 Dec/);
+  assert.match(pages[5], /name="repeat_days"[^>]*value="10">[\s\S]*Replaces your current plan for this medicine from 7 Dec/);
   assert.ok(pages[5].includes('<p id="plan-save-notice-text">2 moved or skipped doses no longer fit the new schedule and will be removed: 11 Dec (skipped), 18 Dec (moved to 19 Dec). Save anyway?</p>'));
   assert.match(pages[5], /data-plan-save="cancel">Cancel<\/button><\/div><\/section><button class="primary full" type="submit" hidden>Log dose<\/button>/);
   assert.deepEqual(jabController.repeatRemoved(repeatFixture(), repeatBody(NEXT_DOSES_NOW), NEXT_DOSES_NOW).map(o => o.original_date), ['2025-12-11', '2025-12-18']);

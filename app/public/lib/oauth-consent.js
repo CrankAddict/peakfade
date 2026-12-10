@@ -37,7 +37,7 @@ export const APPROVAL_TEXT=Object.freeze({
   'settings.approval.unticked':'If Read is unticked, no health-record reading is enabled. The provider may already hold values it sends and receives save receipts.',
   'settings.approval.whoseData':'Whose data this connection can reach',
   'settings.approval.write':'Add or change records, plans and ordinary settings.',
-  'settings.keys.dataLeaves':'Connecting an AI service lets it receive the Peakfade records you allow it to read, including medication, dose, check-in, side-effect and wellness data. Peakfade stores your data in the EU. The AI provider may process or store the copies elsewhere under its own terms. Write access lets it add or change records; Delete lets it remove individual items. Removing this connection stops future access. It does not remove copies already held by the AI service.',
+  'settings.keys.dataLeaves':'Connecting an AI service lets it receive the Peakfade records you allow it to read, including medicine, dose, check-in, side-effect and wellness data. Peakfade stores your data in the EU. The AI provider may process or store the copies elsewhere under its own terms. Write access lets it add or change records; Delete lets it remove individual items. Removing this connection stops future access. It does not remove copies already held by the AI service.',
   'settings.keys.deviceApp':'An app on this device',
   'settings.keys.deviceAppName':'an app on this device',
   'settings.keys.leaves':'What leaves Peakfade',

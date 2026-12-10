@@ -198,7 +198,7 @@ test('the four standalone previews show the requested live forms, reference stat
   assert.match(pages[1], /id="plan-form"[\s\S]*id="medication-dialog"[\s\S]*Reference values filled/);
   assert.ok(pages[1].includes('Reference for Testosterone cypionate'));
   assert.match(pages[1], /name="halfLife"[^>]*value="192"/);
-  assert.match(pages[2], /Planning coach[\s\S]*Add custom medication[\s\S]*Fill from reference list[\s\S]*data-coach-form="medication"/);
+  assert.match(pages[2], /Planning coach[\s\S]*Add custom medicine[\s\S]*Fill from reference list[\s\S]*data-coach-form="medication"/);
   assert.match(pages[3], /<code>#doses<\/code>/);
   assert.match(pages[3], /aria-current="page" data-preview-link>Doses<\/span>[\s\S]*?data-preview-link>Supplies<\/span>/);
 });

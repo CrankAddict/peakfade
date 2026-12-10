@@ -14,7 +14,10 @@ const section=(state,extra={})=>renderIntervalsSettings({intervals_enabled:true,
 test('Intervals.icu Works with line: shown before connecting, first fact, companion app named as not Peakfade',()=>{
   const none=section('none');
   assert.match(none,/Works with/);
-  for(const brand of ['Garmin','Polar','Suunto','COROS','Huawei','Amazfit','Oura','WHOOP','Apple Health','Fitbit','Samsung Health','Health Sync','IntervalsWellnessSync','HealthFit','SmartScaleSync','Withings','Renpho','Eufy','Xiaomi'])assert.ok(none.includes(brand),brand);
+  for(const brand of ['Garmin','Polar','Suunto','COROS','Huawei','Amazfit','Oura','WHOOP','Apple Health','Fitbit','Samsung Health','Intervals.icu Android app','IntervalsWellnessSync','HealthFit','SmartScaleSync','Withings','Renpho','Eufy','Xiaomi'])assert.ok(none.includes(brand),brand);
+  // Round 5 part 2a: the approved Works with text, exactly; Health Sync is no longer named.
+  assert.ok(none.includes('<dt>Works with</dt><dd>Anything that reaches your Intervals.icu wellness records. Garmin, Polar, Suunto, COROS, Huawei, Amazfit, Oura and WHOOP sync there directly. Companion apps cover the rest: the Intervals.icu Android app for Samsung Health, Fitbit and others, IntervalsWellnessSync or HealthFit for Apple Health, and SmartScaleSync for smart scales such as Withings, Renpho, Eufy and Xiaomi. These apps are not made by Peakfade. Which values arrive depends on the device.</dd>'));
+  assert.doesNotMatch(none,/Health Sync/);
   assert.match(none,/not made by Peakfade/);
   assert.ok(none.indexOf('Works with')<none.indexOf('What Peakfade reads'));
   // 521a: IntervalsWellnessSync, HealthFit and SmartScaleSync named; Google Fit left out (its API ends with 2026).

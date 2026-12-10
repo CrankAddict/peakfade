@@ -37,9 +37,9 @@ test('every tools/list variant is at most 24,200 bytes, without $ref',async t=>{
 // What each description must keep (goal 1) and say plainly (goal 2).
 const MEANINGS={
   list_people:[/people whose records this connection can use/,/rights for each/],
-  get_daily_insight:[/^Read daily records/,/Peakfade's estimated medication level \(estimates, level_now\), not a measurement\./,/Section 11 wellness rules/,/amber is caution, not a plan override/,/own feel counts/,/dose_context changes nothing/,
+  get_daily_insight:[/^Read daily records/,/Peakfade's estimated medicine level \(estimates, level_now\), not a measurement\./,/Section 11 wellness rules/,/amber is caution, not a plan override/,/own feel counts/,/dose_context changes nothing/,
     /SDNN rule is a Peakfade extension, not comparable with rMSSD/,/unavailable is not normal/,/body_status is Section 11's readiness_decision/,/modification is training-only, never doses, timing or treatment/,/start_date \(start_rule\)/,/baseline_weigh_in_date/],
-  get_period_insight:[/^Read a period's daily records/,/estimated medication level per day \(estimates\)/,/Section 11 wellness rules and get_daily_insight's notes apply, also to body_status/,/Weight change and weekly rate use start_date \(start_rule\); baseline_weigh_in_date is the starting weigh-in\./],
+  get_period_insight:[/^Read a period's daily records/,/estimated medicine level per day \(estimates\)/,/Section 11 wellness rules and get_daily_insight's notes apply, also to body_status/,/Weight change and weekly rate use start_date \(start_rule\); baseline_weigh_in_date is the starting weigh-in\./],
   get_changes:[/^Check for changes/,/selected people's records/,/If a page is partial, read the next one now; otherwise wait five minutes\./],
   get_waiting_doses:[/due planned doses/,/still need the answer Taken or Not taken/],
   answer_waiting_dose:[/as the person said/,/Taken logs it at its planned amount and time and uses up recorded supplies if named, or links a dose already logged\./,/Not taken skips it\./],
@@ -47,7 +47,7 @@ const MEANINGS={
   import_daily_metrics:[/up to 90 days of recorded measurements, all or none/,/replaces this connection's earlier one for that day/],
   delete_item:[/^Delete or archive one item\./,/current version and a retry key/],
   export_records:[/compact form \(all history, or from and to dates\) or as CSV/,/JSON backup is only in REST and the app/],
-  show_level_chart:[/estimated medication levels and plans/,/each medicine's unit \(mg or IU\)/,/recorded weight/],
+  show_level_chart:[/estimated medicine levels and plans/,/each medicine's unit \(mg or IU\)/,/recorded weight/],
 };
 test('the advertised text keeps each meaning and says what the write tools change',()=>{
   assert.deepEqual(Object.keys(MEANINGS),MCP_TOOLS.map(t=>t.name));

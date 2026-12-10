@@ -124,7 +124,8 @@ test('invalid repeat/real-only fields and cross-account site/vial references fai
   const vial=expectStatus(await call('a','vials','POST',{type:'Pen',name:'A',medication_id:'ozempic',total_mg:6.4,total_ml:1.2,active:1}),201);
   for(const body of [{jab,repeat_days:0},{jab,repeat_days:91},{jab:{...future,pain:'None'}},{jab:{...future,vial_id:vial.id}},{jab:{...jab,pain:'No pain'}},{jab:{...jab,pain:'Unbearable'}},{jab:{...jab,dose:0}}])assert.equal((await call('a','add-jab','POST',body)).status,400,JSON.stringify(body));
   // The planned branch (the plan action since 438a) still refuses fields of actual doses.
-  for(const body of [{jab:{...future,pain:'None'}},{jab:{...future,vial_id:vial.id}}])assert.match((await plan('a',body)).data.error,/apply only to logged doses/,JSON.stringify(body));
+  // Round 5 part 2a (129a): the server's sentence is the app's.
+  for(const body of [{jab:{...future,pain:'None'}},{jab:{...future,vial_id:vial.id}}])assert.equal((await plan('a',body)).data.error,'Pain and supplies can only be added to a logged dose, not a planned one.',JSON.stringify(body));
   for(const change of [{site_id:site.id},{vial_id:vial.id}])assert.equal((await call('b','add-jab','POST',{jab:{...jab,...change},repeat_days:7})).status,400);
   const state=(await call('a','bootstrap')).data;assert.equal(state.jabs.length,0);assert.equal(state.plans.length,0);
 });
@@ -266,7 +267,7 @@ test('real Log dose controller keeps one mode, logs up to an hour ahead, refuses
   await click({action:'log'});unchanged();assert.equal(repeatJab.added.length,1,'the planned-dose checkbox goes before Repeat');assert.equal(repeatJab.added[0][0],'beforebegin');
   // 12:01 with Repeat: one minute ahead is a logged dose; its series starts 7 days later. Pain and supplies stay.
   form.values.time='12:01';form.values.repeat_days='7';form.listeners.input();unchanged();
-  assert.match(replace.innerHTML,/Replaces your current plan for this medication from 21 Mar/);assert.doesNotMatch(replace.innerHTML,/2030/);
+  assert.match(replace.innerHTML,/Replaces your current plan for this medicine from 21 Mar/);assert.doesNotMatch(replace.innerHTML,/2030/);
   // 13:01 is more than an hour ahead: no replacement line, and saving is refused on the time field without a request.
   form.values.time='13:01';form.listeners.input();assert.equal(replace.innerHTML,'');unchanged();
   await form.listeners.submit({preventDefault(){},currentTarget:form});

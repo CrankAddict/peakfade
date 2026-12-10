@@ -53,35 +53,34 @@ test('A/D: whole units retain their font and the redundant heading styles are re
   assert.match(css,/\.text-action\{[^}]*font-size:14px;[^}]*color:var\(--muted\);text-decoration:underline/);
   assert.doesNotMatch(css,/\.last-jab-line\{[^}]*white-space:nowrap|\.last-jab-line a\{/);
 });
+// Round 5 part 2a (134c, 134e): the readiness row is shown as Energy and has no "Do you feel powerful?" description,
+// hidden or visible.
 function panelContract(html){
-  assert.match(html,/role="group" aria-label="Readiness" aria-describedby="readiness-panel-hint"/);
-  assert.equal((html.match(/id="readiness-panel-hint"/g)||[]).length,1);
-  assert.match(html,/<p id="readiness-panel-hint" class="visually-hidden">Do you feel powerful\?<\/p>/);
-  assert.doesNotMatch(html,/<p id="readiness-(?:panel-)?hint"[^>]*(?:aria-hidden| hidden)/);
-  assert.equal((html.match(/Do you feel powerful\?/g)||[]).length,1);
+  assert.match(html,/role="group" aria-label="Energy">/);
+  assert.doesNotMatch(html,/readiness-(?:panel-)?hint|aria-describedby="readiness|powerful/);
 }
-test('B: Overview, Wellness and the shared panel/history retain only the hidden Readiness description',()=>{
+test('B: Overview, Wellness and the shared panel/history show the Energy row without a description',()=>{
   const data=overviewCorrectionFixture();
   for(const html of [renderHome(data,opts),renderWellness(data,opts),renderCheckIns(data,opts),renderCheckIns(data,{...opts,history:true})])panelContract(html);
   assert.match(css,/\.visually-hidden\{[^}]*position:absolute;[^}]*width:1px;height:1px;[^}]*clip-path:inset\(50%\)/);
   assert.doesNotMatch(css,/#readiness-(?:panel-)?hint/,'obsolete hint spacing is removed');
 });
-test('B: Log and Edit dialogs keep their visible hint and a distinct description ID',()=>{
+test('B: Log and Edit dialogs show the Energy field without a hint',()=>{
   const data=overviewCorrectionFixture();
   for(const item of [null,data.check_ins[0]]){
     const form=renderCheckInForm(data,{...opts,item});
-    assert.match(form,/select name="readiness" aria-describedby="readiness-hint"/);
-    assert.match(form,/<p id="readiness-hint" class="fine">Do you feel powerful\?<\/p>/);
-    assert.doesNotMatch(form,/readiness-panel-hint/);
+    assert.match(form,/<label>Energy<select name="readiness">/);
+    assert.doesNotMatch(form,/readiness-(?:panel-)?hint|aria-describedby="readiness|powerful/);
     const combined=renderHome(data,opts)+form;
-    for(const id of ['readiness-hint','readiness-panel-hint'])assert.equal((combined.match(new RegExp(`id="${id}"`,'g'))||[]).length,1);
+    for(const id of ['readiness-hint','readiness-panel-hint'])assert.equal((combined.match(new RegExp(`id="${id}"`,'g'))||[]).length,0);
   }
 });
 test('A/B guards reject any Overview View doses link and a visible panel hint',()=>{
   const html=renderHome(overviewCorrectionFixture(),opts);lastContract(html);headingContract(html);panelContract(html);
   assert.throws(()=>lastContract(html.replace('Last dose:','<a href="#doses">View doses</a>Last dose:')),/no link/);
   assert.throws(()=>headingContract(html.replace('</h3>','</h3><a href="#doses">View doses</a>')));
-  assert.throws(()=>panelContract(html.replace('id="readiness-panel-hint" class="visually-hidden"','id="readiness-panel-hint" class="fine"')));
+  assert.throws(()=>panelContract(html.replace('aria-label="Energy">','aria-label="Energy" aria-describedby="readiness-panel-hint">')));
+  assert.throws(()=>panelContract(html.replace('</section>','<p class="fine">Do you feel powerful?</p></section>')));
   panelContract(html.replace('Latest check-in today:','Latest check-in today: '));
 });
 test('A/B/D: all eighteen real-length and oral/multi review pages retain their width/theme and shared output',()=>{

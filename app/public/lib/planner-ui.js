@@ -4,6 +4,7 @@ import { parseDecimal, decimalMark, decimalText, isOpenAmount } from './decimal.
 import { mg, keepMg, escapeHTML as e, renderChart, renderReadout, renderKey, chartBounds, COLORS } from './chart.js';
 import { formatTime, localInput, formatDay, formatClock, formatPhaseTime, formatCurveTime, dateFormat } from './time.js';
 import { UPCOMING_DAYS, PROJECTION_DAYS, localDate, validDate, addDays, dateDistance, occurrence, occurrences, withLinkedHistory, occurrenceStatus, projectedJabs, validatePlan, wallInstant, carryOverrides } from './planner.js';
+import { firstMinute } from './jab-flow.js';
 import { phaseAt, phaseTexts, phaseDuration, nextPhaseChange, defaultPhaseTexts, overridePhaseTexts, PHASES, WATCH_LIMIT, WATCH_LINES, TIP_LINES } from './phases.js';
 import { yourLogs, sideEffectDays, monthLogEntries } from './logs.js';
 import { renderLogRow, renderMonthCalendar, calendarLogDays, calendarLogLabel, calendarLogMarks, calendarLogKey, calendarLabel } from './logs-ui.js';
@@ -367,8 +368,8 @@ export function renderMoveForm(data,o) {
 // (server/planner-api.js applies the same carryOverrides at save time).
 export function planCarry(data, p, {now=Date.now(), oldId, fromDate}={}) {
   const old=data.plans?.find(v=>v.id===oldId);
-  const boundary=fromDate?wallInstant(fromDate,'00:00',old?.timezone??p.timezone):now;
-  if(boundary==null)throw Object.assign(new Error(i18nOf(data).t('errors.check.midnight')),{code:'midnight_missing'});
+  // 128f: a replace date whose midnight the clocks skip starts at its first existing minute, as the server does.
+  const boundary=fromDate?firstMinute(fromDate,old?.timezone??p.timezone):now;
   const from=old?new Date(Math.max(now,boundary,old.valid_from_at?Date.parse(old.valid_from_at):-Infinity)).toISOString():null;
   return {old,from,...(old?carryOverrides(old,{...p,id:'draft'},data.occurrence_overrides,Date.parse(from)):{carried:[],removed:[]})};
 }

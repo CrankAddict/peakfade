@@ -82,7 +82,7 @@ export const REPORT=Object.freeze({
   'report.footer.estimate':'Estimates from published half-life values, not measured blood levels. Not medical advice.',
   'report.footer.made':'Made with Peakfade, peakfade.com',
   'report.generated':'Generated {time} {zone}',
-  'report.heading.many':'Medication summary',
+  'report.heading.many':'Medicine summary',
   'report.heading.one':'{name} summary',
   'report.interval.apart':'{every}, {least} to {most} days apart',
   'report.interval.daily':'Daily',

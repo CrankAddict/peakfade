@@ -37,7 +37,7 @@ test('F0 Workers init guard rejects browser-only options and redirect error, acc
   for(const init of [{redirect:'error'},{credentials:'omit'},{mode:'cors'},{referrer:'https://example.test'},{referrerPolicy:'no-referrer'}])assert.throws(()=>workerRequest('https://example.test',init));
   for(const redirect of ['manual','follow'])assert.equal(workerRequest('https://example.test',{redirect,cache:'no-store',signal:new AbortController().signal}).redirect,redirect);
   for(const file of readdirSync(new URL('../server/',import.meta.url)).filter(f=>f.endsWith('.js'))){const source=read('../server/'+file);assert.doesNotMatch(source,/\b(?:credentials|mode|referrer|referrerPolicy)\s*:|redirect\s*:\s*['"]error['"]/);}
-  assert.equal(SHELL_VERSION,'i18n-4-4');for(const path of ['/lib/entry-time.js','/lib/setup.js','/lib/medication-ui.js'])assert.ok(SHELL_PATHS.includes(path));
+  assert.equal(SHELL_VERSION,'i18n-5-2a');for(const path of ['/lib/entry-time.js','/lib/setup.js','/lib/medication-ui.js'])assert.ok(SHELL_PATHS.includes(path));
   assert.match(read('../public/styles.css'),/#connection-state\[hidden\]\{display:none\}/);
 });
 test('F1 real grouped zone selects replace datalists and plan edits use Settings zone',()=>{
@@ -119,7 +119,7 @@ test('F5 all selectors use generic/brand/custom order and only last logged medic
   for(const html of [render.renderJabForm(data),plannerUI.renderPlanEditor(data),logsUI.renderLogForm('vial',data)]){const select=html.match(/<select name="medication_id"[^>]*>(.*?)<\/select>/s)[1];const ids=[...select.matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]);assert.deepEqual(ids,[...MEDICATION_ORDER.slice(0,7),'custom-x',...MEDICATION_ORDER.slice(7)]);}
   data.jabs=[{...data.jabs[0],brand_id:'zepbound',occurred_at:'2029-01-01T00:00Z'},{...data.jabs[0],brand_id:'mounjaro',occurred_at:'2030-01-01T00:00Z'}];
   assert.match(render.renderJabForm(data,{now:NOW}),/value="mounjaro" selected/);
-  const select=render.renderJabForm({...data,jabs:[]},{now:NOW}).match(/<select name="medication_id"[^>]*>(.*?)<\/select>/s)[1];assert.doesNotMatch(select,/ selected/);assert.match(select,/value="">Choose medication/);
+  const select=render.renderJabForm({...data,jabs:[]},{now:NOW}).match(/<select name="medication_id"[^>]*>(.*?)<\/select>/s)[1];assert.doesNotMatch(select,/ selected/);assert.match(select,/value="">Choose medicine/);
 });
 test('F6 setup saves or skips once, stores zone and optional initial weight atomically, rejects invalid input',async t=>{
   const {call,DB}=harness(t);let state=(await call('a','bootstrap')).data;assert.equal(setupUI.needsSetup(state.settings),true);

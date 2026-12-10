@@ -21,6 +21,7 @@ import { createApp } from '../server/worker.js';
 import { database } from './d1.mjs';
 import { writeFixture } from './api-write-fixtures.mjs';
 import { plannerFixture, withLogs, FIXTURE_NOW } from '../scripts/fixtures.mjs';
+import { undoRound5Part2a } from './round5-2a-words.mjs';
 import { DUE_MATCH_NOW, DUE_MATCH_CUTOFF, DUE_MATCH_PAGES, dueMatchFixture, addDoseFields } from '../scripts/due-match-previews.mjs';
 
 // 404a (due-match-1). scripts/due-match-previews.mjs holds the real case with made-up ids:
@@ -322,10 +323,11 @@ test('404a an ordinary Log dose with no due slot keeps the plan-tidy-1 markup, a
     return vialLine?before.replace(`aria-live="polite">${vialLine}</p>`,'aria-live="polite" hidden></p>'):before;
   };
   const none=withLogs(plannerFixture());none.plans=[];
-  assert.equal(hash(baseline(renderJabForm(none,{now:FIXTURE_NOW}),'0.8')),'96da11f67ecf1f7c127ae6b74e0fef750280f53a66968fb8207942994ef9d09b');
+  // Round 5 part 2a: undoing exactly this round's English (medicine, the navel site names) as well still gives them.
+  assert.equal(hash(baseline(undoRound5Part2a(renderJabForm(none,{now:FIXTURE_NOW})),'0.8')),'96da11f67ecf1f7c127ae6b74e0fef750280f53a66968fb8207942994ef9d09b');
   const linked=dueMatchFixture();linked.jabs.unshift(probe(linked,Date.parse('2026-11-27T16:02:00Z'),'sample-nov-27'));
   linked.occurrence_overrides.push({plan_id:'sample-weekly-plan-2',original_date:'2026-11-27',scheduled_at:null,status:'done',logged_jab_id:'sample-nov-27'});
-  assert.equal(hash(baseline(renderJabForm(linked,{now:DUE_MATCH_NOW}),'5','≈ 83.3333333333 units (0.83 mL)')),'e4d9e76f172ad6a500d5f78c5c76164bcc41b57ed748098defa53f153c1cadc4');
+  assert.equal(hash(baseline(undoRound5Part2a(renderJabForm(linked,{now:DUE_MATCH_NOW})),'5','≈ 83.3333333333 units (0.83 mL)')),'e4d9e76f172ad6a500d5f78c5c76164bcc41b57ed748098defa53f153c1cadc4');
   assert.equal(jabController.plannedDose(linked,addDoseFields('2026-11-27','17:02'),DUE_MATCH_NOW),null);
   // Live: the slot was already answered, so nothing is added and the request is today's.
   const h=await realCase(t);assert.equal((await h.call('occurrences/'+h.slot,'POST',{jab:dose('2026-11-27T15:58:00.000Z',5)})).status,201);
@@ -359,5 +361,5 @@ test('due-match-1 previews: three standalone pages show the card with Taken and 
   }
 });
 test('due-match-1 shell: the version is bumped and the changed modules stay in the shell',()=>{
-  assert.equal(SHELL_VERSION,'i18n-4-4');for(const path of ['/lib/due.js','/lib/due-ui.js','/lib/jab-controller.js','/app.js'])assert.ok(SHELL_PATHS.includes(path),path);
+  assert.equal(SHELL_VERSION,'i18n-5-2a');for(const path of ['/lib/due.js','/lib/due-ui.js','/lib/jab-controller.js','/app.js'])assert.ok(SHELL_PATHS.includes(path),path);
 });

@@ -16,7 +16,7 @@ test('Settings has always-visible Coach, exact owner wording, default watch, cur
   assert.match(empty,/Your name \(the coach sees this\)<input name="shared_name" required value=""/);assert.match(empty,/Private coach nickname \(only you see this\)<input name="private_label"/);
   assert.ok(empty.includes(PLANNING_HELP.replaceAll("'",'&#39;')));
   const all=renderCoachSettings(coachFixture());
-  for(const word of ['Email sent','Email could not be sent','Email delivery unconfirmed','Pending acceptance. App access may need approval.','Watch only','Planning coach','Resend','Remove','Edit'])assert.ok(all.includes(word),word);
+  for(const word of ['Email sent','Email could not be sent','Email delivery unconfirmed','Pending acceptance. App access may need approval.','Read only','Planning coach','Resend','Remove','Edit'])assert.ok(all.includes(word),word);
   assert.match(renderCoachSettings(coachFixture('expired')),/>Expired</);assert.match(renderCoachSettings(coachFixture('expired')),/>Invite again</);
 });
 test('Coach dates use account time zone and 12/24-hour format, including date rollover and summer time',()=>{
@@ -41,7 +41,7 @@ test('Coach rows show one role, keep planning explanation at the form, and omit 
   const html=renderCoachSettings(state),helper=PLANNING_HELP.replaceAll("'",'&#39;');
   assert.equal(html.split(helper).length-1,1);
   const rows=[...html.matchAll(/<article class="coach-row">([\s\S]*?)<\/article>/g)];assert.equal(rows.length,5);
-  for(const [,row] of rows){assert.equal([...row.matchAll(/Watch only|Planning coach/g)].length,1);assert.doesNotMatch(row,/Can plan doses/);assert.match(row,/Allow the coach to create and edit<\/label>/);}
+  for(const [,row] of rows){assert.equal([...row.matchAll(/Read only|Planning coach/g)].length,1);assert.doesNotMatch(row,/Watch only/);assert.doesNotMatch(row,/Can plan doses/);assert.match(row,/Allow the coach to create and edit<\/label>/);}
   const expired=renderCoachSettings(coachFixture('expired'));
   assert.match(expired,/Expired: /);assert.doesNotMatch(expired,/Expires:|Email sent|Email could not be sent|Email delivery unconfirmed/);
 });
@@ -108,7 +108,7 @@ test('changed acceptance terms trigger readback and another explicit acceptance;
   await c.controls.action('cancel-confirm');assert.equal(c.state.confirm,null);assert.equal(c.calls.filter(c=>c.method==='DELETE').length,0);
 });
 test('shell caches new code only; invitation and relationship URLs stay excluded',()=>{
-  assert.equal(SHELL_VERSION,'i18n-4-4');assert.ok(SHELL_PATHS.includes('/lib/coach-ui.js'));
+  assert.equal(SHELL_VERSION,'i18n-5-2a');assert.ok(SHELL_PATHS.includes('/lib/coach-ui.js'));
   for(const url of ['/api/coaches','/api/coach-inbox','/api/following','/api/coach-invites/'+crypto.randomUUID(),'/lib/coach-ui.js?name=Alex'])assert.equal(shellPath(url,'https://peakfade.test'),null);
   const app=readFileSync(new URL(previewName('../public/app.js'),import.meta.url),'utf8');
   assert.ok(app.indexOf('if(setupUI.needsSetup')<app.indexOf("if(page==='invitations')"));

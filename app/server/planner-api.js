@@ -8,7 +8,7 @@ import { occurrenceLink } from './occurrence-link.js';
 import { planModel } from './read-models.js';
 import { check, rowCheck } from './change-history.js';
 import { prepareNote } from './coach-notes.js';
-import { FUTURE_LOG_ERROR, logLimit, tooFarAhead } from '../public/lib/jab-flow.js';
+import { FUTURE_LOG_ERROR, logLimit, tooFarAhead, firstMinute } from '../public/lib/jab-flow.js';
 const stmt = (db, sql, ...args) => db.prepare(sql).bind(...args);
 const rows = async (db, sql, ...args) => (await stmt(db, sql, ...args).all()).results;
 const first = (db, sql, ...args) => stmt(db, sql, ...args).first();
@@ -32,7 +32,7 @@ export async function planMedication(db, uid, id) {
   const brand = await first(db, 'SELECT id,substance_id FROM brands WHERE id=?', id);
   if (brand) return { brand_id: id, substance_id: brand.substance_id, custom_id: null };
   if (await first(db, 'SELECT id FROM custom_medications WHERE user_id=? AND id=?', uid, id)) return { brand_id: null, substance_id: null, custom_id: id };
-  fail(400, 'Medication not found.', 'medication_not_found');
+  fail(400, 'Medicine not found.', 'medication_not_found');
 }
 export function planInserts(db, uid, id, p, med, replaces, from, guardParent=false) {
   return [stmt(db, 'INSERT INTO plans(user_id,id,substance_id,custom_id,brand_id,rule,interval_days,local_time,timezone,start_date,end_date,dose,max_count,fold,replaces_id,valid_from_at) '+(guardParent?'SELECT ?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,? FROM plans WHERE user_id=? AND id=? AND active=1 AND valid_until_at=?':'VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)'),
@@ -45,10 +45,10 @@ export function planInserts(db, uid, id, p, med, replaces, from, guardParent=fal
 export function replacementStart(old,date,now) {
   if(!old.active||old.valid_until_at)fail(409,'This plan revision has ended. Edit its current replacement.','revision_ended_replacement');
   if(date!=null&&(!validDate(date)||date<localDate(now,old.timezone)))fail(400,"Choose today or a later date in the plan's time zone.",'replacement_date');
-  const midnight=date?wallInstant(date,'00:00',old.timezone,'earlier'):now;
-  // 95d: the same sentence as the app's own check (planner-ui.js planCarry).
-  if(midnight==null)fail(400,'Replacement midnight does not exist in this time zone. Choose another date.','replacement_midnight');
-  return new Date(Math.max(now,midnight,old.valid_from_at?Date.parse(old.valid_from_at):-Infinity)).toISOString();
+  // 128f: the replacement starts at the date's first existing minute (its midnight, or the first minute after a
+  // daylight saving gap at midnight), the same cutoff as the app's (planner-ui.js planCarry); it never refuses.
+  const start=date?firstMinute(date,old.timezone):now;
+  return new Date(Math.max(now,start,old.valid_from_at?Date.parse(old.valid_from_at):-Infinity)).toISOString();
 }
 // The shared checks (planner.js and others) say their English here and give their code with it.
 function validated(fn) { try { return fn(); } catch (error) { fail(400, error.message, error.code); } }

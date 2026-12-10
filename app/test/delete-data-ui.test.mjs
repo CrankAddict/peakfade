@@ -46,8 +46,9 @@ test('both accessible dialogs disclose removal, account sign-out, download and t
     assert.ok(html.includes(escapeHTML(DELETED_DATA)));
     assert.match(html,/This cannot be undone\./);assert.doesNotMatch(html,/occurrence overrides|model overrides|custom medications/);
     if(kind==='account'){assert.match(html,/<p>You will be signed out\.<\/p>/);assert.doesNotMatch(html,/Signing in is handled|Your next sign-in/);}
-    else assert.ok(html.includes('This removes everything you have logged or planned: doses, weights, side effects, check-ins (Feel, Hunger, Cravings and Readiness), supplies and plans, including moved or skipped doses. What you set up stays: your settings, injection sites, your own medications, side effect names, phase texts and level settings, so you can start logging again.'));
-    for(const term of ['your own medications','side effect names','phase texts','level settings'])assert.ok(html.includes(term));
+    // Round 5 part 2a: Mood and Energy (134c) and medicines (131a).
+    else assert.ok(html.includes('This removes everything you have logged or planned: doses, weights, side effects, check-ins (Mood, Hunger, Cravings and Energy), supplies and plans, including moved or skipped doses. What you set up stays: your settings, injection sites, your own medicines, side effect names, phase texts and level settings, so you can start logging again.'));
+    for(const term of ['your own medicines','side effect names','phase texts','level settings'])assert.ok(html.includes(term));
   }
 });
 for(const kind of ['entries','account'])test(`${kind} handler requires exact DELETE, blocks double submission and sends only confirmation`,async()=>{

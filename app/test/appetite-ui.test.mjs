@@ -94,8 +94,9 @@ test('new colours contrast in both themes and compact controls/marks have bounde
 });
 test('data download, deletion wording, plain rating fact and truthful support copy confirmation',()=>{
   assert.match(exportSettings(),/check-ins.csv" download>Check-ins · CSV/);
-  for(const type of ['entries','account'])assert.match(renderDeleteDialog(type),/Hunger, Cravings and Readiness/);
-  const source=renderSources(appetiteFixture());assert.match(source,/Feel, Hunger, Cravings and Readiness are your own ratings\./);assert.match(source,/Recap counts each distinct answer on each calendar day/);
+  // Round 5 part 2a (134c): the check-in labels Mood and Energy.
+  for(const type of ['entries','account'])assert.match(renderDeleteDialog(type),/Mood, Hunger, Cravings and Energy/);
+  const source=renderSources(appetiteFixture());assert.match(source,/Mood, Hunger, Cravings and Energy are your own ratings\./);assert.match(source,/Recap counts each distinct answer on each calendar day/);
   assert.ok(source.indexOf('id="source-your-data"')<source.indexOf('<h3>Check-ins</h3>'));
   for(const [state,copy] of [['sent',false],['failed',false],['sending',true]])assert.doesNotMatch(renderSupport('a@example.test',{saved:{email_state:state,copy_sent:copy},error:''}),/A copy was sent/);
   const sent=renderSupport('<a@example.test>',{saved:{email_state:'sent',copy_sent:true},error:''});assert.match(sent,/A copy was sent to &lt;a@example.test&gt;\./);assert.doesNotMatch(sent,/<a@example/);

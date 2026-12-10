@@ -158,7 +158,7 @@ test('the supply editor clears stock amounts across units, removes Pack for IU a
   await form.fire('input');assert.equal(control('#strength-readout').textContent,'Strength: 5000\u00a0IU/mL');
   medicine.value='ozempic';await form.fire('change',{target:medicine});
   assert.deepEqual(type.options.map(o=>o.value),['Vial','Pen','Pack','Other']);
-  assert.match(fields.innerHTML,/Total medication \(mg\)/);assert.doesNotMatch(fields.innerHTML,/value="5000"/);
+  assert.match(fields.innerHTML,/Total medicine \(mg\)/);assert.doesNotMatch(fields.innerHTML,/value="5000"/);
 });
 function jabHarness(data,t,id=null) {
   // 438a: '.repeat-jab' takes the planned-dose checkbox; the time error goes after '[data-clock-question]'.

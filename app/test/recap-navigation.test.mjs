@@ -96,7 +96,7 @@ test('one and several doses count entries by type and Settings day without mutat
   assert.equal(m.medicines[0].cells[6].count,2);assert.equal(m.medicines[1].cells[6].count,1);assert.equal(m.medicines[1].cells[5].count,1);assert.deepEqual(d,before);
   const html=renderRecap(d,{now});assert.match(html,/Injections: 2 logged doses/);assert.match(html,/By mouth: 1 logged dose/);
   assert.match(html,/recap-medicine-mark logged" aria-hidden="true">2</);assert.match(html,/recap-medicine-mark logged" aria-hidden="true">◆</);
-  assert.ok(html.indexOf('<h2>Medicines</h2>')>html.indexOf('Tap a day square'));assert.ok(html.indexOf('<h2>Medicines</h2>')<html.indexOf('<h3>Feel</h3>'));
+  assert.ok(html.indexOf('<h2>Medicines</h2>')>html.indexOf('Tap a day square'));assert.ok(html.indexOf('<h2>Medicines</h2>')<html.indexOf('<h3>Mood</h3>'));
   assert.doesNotMatch(html,/Preview only|Taken by mouth:|Doses:/);
 });
 test('date-only check-ins/weights are not doses; a date-only medicine value never invents a time',()=>{

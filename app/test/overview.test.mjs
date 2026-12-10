@@ -221,7 +221,7 @@ test('O6 readout is above the graph and reserves the same per-series layout befo
 });
 test('O7 last jab is a single Now line in entry-local time; no rotation section remains',()=>{
   const data=clean();data.jabs[0].timezone='America/New_York';const html=renderHome(data,opts),level=html.split('<section class="levels"')[1].split('</section>')[0];
-  assert.match(level,/Last dose: 0\.8\u00a0mg Ozempic<\/span><span class="jab-summary-break"> · <\/span><span class="jab-summary-details"><span class="jab-summary-unit">Mon 11 Mar 07:00 GMT-4<\/span><span class="jab-summary-unit"><span class="jab-summary-separator" aria-hidden="true"> · <\/span>Abdomen Mid Right/);assert.doesNotMatch(level,/View doses/);
+  assert.match(level,/Last dose: 0\.8\u00a0mg Ozempic<\/span><span class="jab-summary-break"> · <\/span><span class="jab-summary-details"><span class="jab-summary-unit">Mon 11 Mar 07:00 GMT-4<\/span><span class="jab-summary-unit"><span class="jab-summary-separator" aria-hidden="true"> · <\/span>Abdomen Right of Navel/);assert.doesNotMatch(level,/View doses/);
   assert.doesNotMatch(html,/<h2>Last dose|Next site|Suggested:/);assert.equal((html.match(/Last dose:/g)||[]).length,1);
 });
 test('O7 site order uses area groups, Settings order for others, and never preselects a new site',()=>{

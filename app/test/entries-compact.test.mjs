@@ -48,7 +48,7 @@ test('empty details disappear and earlier side effects use the same two groups',
 });
 test('check-in rating phrases and unknown time remain intact and in the original order',()=>{
   const html=renderCheckIns(compactFixture(),{...opts,history:true});
-  assert.match(html,/<span class="entry-unit">Feel: Poor<\/span> · <span class="entry-unit">Hunger: Strong<\/span> · <span class="entry-unit">Cravings: Strong<\/span> · <span class="entry-unit">Readiness: Low<\/span>/);
+  assert.match(html,/<span class="entry-unit">Mood: Poor<\/span> · <span class="entry-unit">Hunger: Strong<\/span> · <span class="entry-unit">Cravings: Strong<\/span> · <span class="entry-unit">Energy: Low<\/span>/);
   assert.match(html,/<p class="entry-date">[^<]*Time not set<\/p>/);
   assert.equal(entryUnits('1.25 mg · Skipped'),'<span class="entry-unit">1.25 mg</span> · <span class="entry-unit">Skipped</span>');
 });
@@ -132,5 +132,5 @@ test('all 80 compact review pages declare their width/theme, full content and st
   const scoped=css.slice(css.indexOf('/* Compact entries:'),css.indexOf('.supply-jab-choice input'));
   assert.doesNotMatch(scoped,/text-overflow|line-clamp|overflow\s*:\s*hidden|font-size:1[0-3]px/);
 });
-test('compact shell retains the 90-path allowlist including recap modules',()=>{assert.equal(SHELL_VERSION,'i18n-4-4');assert.equal(SHELL_PATHS.length,90);});
+test('compact shell retains the 90-path allowlist including recap modules',()=>{assert.equal(SHELL_VERSION,'i18n-5-2a');assert.equal(SHELL_PATHS.length,90);});
 import { previewName } from '../scripts/recap-fixtures.mjs';

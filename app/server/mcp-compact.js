@@ -177,7 +177,7 @@ function refsFor(data,payload,options){
 }
 // AI output 1: plain words for the estimate fields, sent where a page first
 // carries estimates. Terms describe Peakfade's existing calculation only.
-export const ESTIMATE_MEANING="Peakfade's estimated medication level, calculated from the logged doses with the medicine's half-life, time to peak and bioavailability (references.medications). A model estimate, not a measurement and not medical advice.";
+export const ESTIMATE_MEANING="Peakfade's estimated medicine level, calculated from the logged doses with the medicine's half-life, time to peak and bioavailability (references.medications). A model estimate, not a measurement and not medical advice.";
 export const ESTIMATE_TERMS=Object.freeze({
   estimate_at:"the time each day's estimate is for: the end of that day in this reply's time zone, or the time of this read for today",
   dose_at:'time of the latest logged dose at or before that time, in UTC',

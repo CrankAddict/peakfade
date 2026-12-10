@@ -195,8 +195,8 @@ function saveSchema(){
 // because not every client passes the initialize instructions on.
 const descriptions={
   list_people:'List people whose records this connection can use, and its rights for each.',
-  get_daily_insight:"Read daily records, signals and Peakfade's estimated medication level (estimates, level_now), not a measurement. Signals follow Section 11 wellness rules: amber is caution, not a plan override; own feel counts; dose_context changes nothing; SDNN rule is a Peakfade extension, not comparable with rMSSD; unavailable is not normal. body_status is Section 11's readiness_decision; modification is training-only, never doses, timing or treatment. Weight change and rate use start_date (start_rule) and baseline_weigh_in_date.",
-  get_period_insight:"Read a period's daily records, signals and estimated medication level per day (estimates). Section 11 wellness rules and get_daily_insight's notes apply, also to body_status. Weight change and weekly rate use start_date (start_rule); baseline_weigh_in_date is the starting weigh-in.",
+  get_daily_insight:"Read daily records, signals and Peakfade's estimated medicine level (estimates, level_now), not a measurement. Signals follow Section 11 wellness rules: amber is caution, not a plan override; own feel counts; dose_context changes nothing; SDNN rule is a Peakfade extension, not comparable with rMSSD; unavailable is not normal. body_status is Section 11's readiness_decision; modification is training-only, never doses, timing or treatment. Weight change and rate use start_date (start_rule) and baseline_weigh_in_date.",
+  get_period_insight:"Read a period's daily records, signals and estimated medicine level per day (estimates). Section 11 wellness rules and get_daily_insight's notes apply, also to body_status. Weight change and weekly rate use start_date (start_rule); baseline_weigh_in_date is the starting weigh-in.",
   get_changes:"Check for changes to the selected people's records. If a page is partial, read the next one now; otherwise wait five minutes.",
   get_waiting_doses:'List due planned doses that still need the answer Taken or Not taken.',
   answer_waiting_dose:'Answer a waiting dose as the person said. Taken logs it at its planned amount and time and uses up recorded supplies if named, or links a dose already logged. Not taken skips it.',
@@ -204,7 +204,7 @@ const descriptions={
   import_daily_metrics:"Save up to 90 days of recorded measurements, all or none. A new value replaces this connection's earlier one for that day.",
   delete_item:'Delete or archive one item. Needs the current version and a retry key.',
   export_records:'Export records in compact form (all history, or from and to dates) or as CSV. JSON backup is only in REST and the app.',
-  show_level_chart:"Show a chart of estimated medication levels and plans in each medicine's unit (mg or IU), and recorded weight.",
+  show_level_chart:"Show a chart of estimated medicine levels and plans in each medicine's unit (mg or IU), and recorded weight.",
 };
 // Every top-level argument has a description: mcptry counts a tool when all of
 // its arguments have one. Shared arguments share their text.

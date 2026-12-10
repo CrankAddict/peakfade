@@ -53,7 +53,7 @@ test('polish 5/6: log kind/name alone is semibold; laptop dates follow with a sm
   const d=data(),html=renderAllLogs(d,{now});
   assert.match(html,/<span class="log-entry-title"><strong>Ozempic<\/strong> · <span class="entry-unit">0.8\u00a0mg<\/span><\/span><span class="entry-date fine">/);
   assert.match(html,/<strong>Weight<\/strong> · <span class="entry-unit">[\d.]+\u00a0kg/);
-  assert.match(html,/<strong>Check-in<\/strong> · <span class="entry-unit">Feel: (Good|OK|Poor)/);
+  assert.match(html,/<strong>Check-in<\/strong> · <span class="entry-unit">Mood: (Good|OK|Poor)/);
   assert.doesNotMatch(html,/<strong>[^<]*(?:\smg|\skg| · Poor)<\/strong>/);
   assert.match(css,/\.log-entry\{font-weight:400\}/);assert.match(css,/\.log-entry strong\{display:inline;font-weight:600\}/);
   const laptop=css.slice(css.indexOf('/* All entries on laptops:'));
@@ -61,7 +61,7 @@ test('polish 5/6: log kind/name alone is semibold; laptop dates follow with a sm
   assert.match(laptop,/\.log-entry-title\+\.fine\{flex:0 1 auto;margin-top:0;text-align:left;white-space:normal/);
   assert.match(css,/\.log-entry>\.log-entry-title,\.log-entry>span\{display:block/);
   assert.match(renderJabs(d,{now}),/<p class="entry-date">/);assert.match(renderWeightEntries(d,{now}),/<h3 class="log-value">/);
-  assert.match(renderFeelings(d,{now,history:true}),/<p class="entry-subject"><span class="entry-unit">Feel: (Good|OK|Poor)<\/span><\/p><p class="entry-date">[^<]+Time not set<\/p>/);
+  assert.match(renderFeelings(d,{now,history:true}),/<p class="entry-subject"><span class="entry-unit">Mood: (Good|OK|Poor)<\/span><\/p><p class="entry-date">[^<]+Time not set<\/p>/);
   assert.match(css,/\.feeling-history strong\{font-weight:600\}/);assert.match(css,/\.feeling-history \.entry-date\{color:var\(--muted\);font-weight:400/);
   d.choices=d.choices.map(m=>({...m,name:'<img src=x>'}));assert.doesNotMatch(renderAllLogs(d,{now}),/<img/);
 });
@@ -164,7 +164,7 @@ test('timed check-ins keep compact choice order and move earlier date editing in
   assert.match(css,/\.checkin-panel \.daily-rating\{grid-template-columns:74px minmax\(0,1fr\)\}/);
 });
 test('polish previews and shell include the new dialog, comma input and dependency',()=>{
-  assert.equal(SHELL_VERSION,'i18n-4-4');assert.ok(SHELL_PATHS.includes('/lib/decimal.js'));
+  assert.equal(SHELL_VERSION,'i18n-5-2a');assert.ok(SHELL_PATHS.includes('/lib/decimal.js'));
   const link=read('../../preview/supplies-link-jabs-phone.html'),comma=read('../../preview/decimal-comma-phone.html');
   assert.match(link,/Link earlier doses/);assert.equal((link.match(/ checked/g)||[]).length,1);assert.match(link,/supply holds 6.4\u00a0mg/);
   assert.match(comma,/name="weight" type="text" inputmode="decimal" required value="84,9"/);

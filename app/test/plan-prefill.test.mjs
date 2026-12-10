@@ -124,8 +124,10 @@ test('386a: existing ordering and date checks remain, with messages for the Dose
   assert.equal(attempt({step_date:many.slice(0, 100), step_dose:many.slice(0, 100).map(() => '1')})().steps.length, 100);
   // Nearby valid cases keep the existing rules: a later dose on the start date, and any order of rows.
   assert.deepEqual(attempt({step_date:['2026-11-20']})().steps, [{from_date:'2026-11-20', dose:1.2}]);
-  assert.throws(attempt({medication_id:['']}), /^RangeError: Choose a medication\.$/, 'Earlier checks still come first');
+  assert.throws(attempt({medication_id:['']}), /^RangeError: Choose a medicine\.$/, 'Earlier checks still come first');
   // The shared check for API and MCP callers keeps its own wording and fields.
+  // Round 5 part 2a (131a): without a translator it says "medicine" too, as the app does.
+  assert.throws(() => planner.validatePlan({medication_id:'', rule:'interval', interval_days:7, start_date:'2026-11-20', local_time:'17:00', timezone:'UTC', dose:1, steps:[]}), /^RangeError: Choose a medicine\.$/);
   assert.throws(() => planner.validatePlan({...data.plans[0], id:undefined}), /Unknown plan fields/);
   assert.throws(() => planner.validatePlan({medication_id:'ozempic', rule:'interval', interval_days:7, start_date:'2026-11-20', local_time:'17:00', timezone:'UTC', dose:1, steps:[{from_date:'', dose:1}]}), /^RangeError: Use up to 100 dated steps with positive doses\.$/);
 });
@@ -363,7 +365,7 @@ test('plan-prefill-2 previews: three standalone pages show the prefilled Doses l
     assert.ok(list.includes(`name="step_date" value="2026-11-27"`) && list.includes(`name="step_dose" autocomplete="off" value="1${mark}2" aria-label="Dose from 27 Nov (mg)"`));
     assert.match(page, /Device decimal mark: (?:point|comma)/); assert.match(page, /data-draft-graph/, 'The prefilled curve shows');
   }
-  assert.match(pages[2], /<div class="dialog-heading"><h2 id="medication-title">Add your own medication<\/h2><button type="button" data-action="close" data-medication-close aria-label="Close medication dialog">×<\/button><\/div>/);
+  assert.match(pages[2], /<div class="dialog-heading"><h2 id="medication-title">Add your own medicine<\/h2><button type="button" data-action="close" data-medication-close aria-label="Close medicine dialog">×<\/button><\/div>/);
   assert.match(pages[2], /<h1>Edit plan<\/h1>/);
   const css = readFileSync(new URL(PLAN_PREFILL_PAGES[2] + '.html', root), 'utf8').split('<body>')[0];
   assert.ok(css.includes('.dialog-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}'));

@@ -11,6 +11,8 @@ function openLists(html) {
 }
 import { BRAND, pageTitle } from '../public/lib/brand.js';
 import { shell as renderShell, renderHome, renderJabs, renderJabForm, settingsView, settingsNavigation, settingsPage, engineJabs, orderedJabSites } from '../public/lib/render.js';
+// Round 5 part 2a (135a): the static site list shows what the picker shows, the default sites by their display name.
+import { siteName } from '../public/lib/i18n/labels.js';
 import { escapeHTML, rangeFor } from '../public/lib/chart.js';
 import { DAY } from '../public/lib/engine.js';
 import { plannerFixture, withLogs, logsFixture, calendarLogsFixture, phaseDaysFixture, weightPreviewFixture, oralFixture, otherSuppliesFixture, appetiteFixture, FIXTURE_NOW } from './fixtures.mjs';
@@ -289,7 +291,7 @@ export function buildPreviews({only=''}={}) {
     const planDialog=renderJabForm(data,{now:FIXTURE_NOW,at:FIXTURE_NOW,repeatDays:7,staticOpen:true})
       .replace(/\sid="([^"]+)"/g,' id="$1-plan"').replace(/\b(aria-labelledby|aria-describedby)="([^"]+)"/g,'$1="$2-plan"');
     const weightDialog=renderLogForm('weight',data,{now:FIXTURE_NOW,quick:true,staticOpen:true});
-    const siteOptions=`<section class="panel preview-site-options"><h2>Injection site options (static preview)</h2><p class="fine">The native picker uses these headings and options in this order. Every group is shown; nothing folds.</p>${orderedJabSites(data,FIXTURE_NOW).groups.map(group=>`<h3>${escapeHTML(group.label)}</h3><ul>${group.sites.map(site=>`<li>${escapeHTML(site.name)}</li>`).join('')}</ul>`).join('')}</section>`;
+    const siteOptions=`<section class="panel preview-site-options"><h2>Injection site options (static preview)</h2><p class="fine">The native picker uses these headings and options in this order. Every group is shown; nothing folds.</p>${orderedJabSites(data,FIXTURE_NOW).groups.map(group=>`<h3>${escapeHTML(group.label)}</h3><ul>${group.sites.map(site=>`<li>${escapeHTML(siteName(site))}</li>`).join('')}</ul>`).join('')}</section>`;
     const disabled=html=>html.replace(/<(input|select|textarea|button)\b/g,'<$1 disabled').replace(/<(\/?)form\b/g,'<$1div');
     const statePreview=shell(`<header class="page-heading"><h1>App states</h1></header><section class="panel"><h2>Signed out</h2>${renderAppState('signed-out',true)}</section><section class="panel"><h2>Open app offline</h2>${renderAppState('offline',true)}${disabled(renderHome(data,{now:FIXTURE_NOW,chartWidth:width-40,range:rangeFor('1m',FIXTURE_NOW,engineJabs(data))})).replace(/<(\/?)h([123])(?=[\s>])/g,(_,slash,level)=>`<${slash}h${Number(level)+1}`)}</section><section class="panel"><h2>Cold start offline</h2>${renderAppState('offline')}</section>`)
       .replace(/<a\b([^>]*?)\s+href="[#/][^"]*"([^>]*)>([\s\S]*?)<\/a>/g,'<span$1$2 data-preview-link>$3</span>');
@@ -349,7 +351,7 @@ export function buildPreviews({only=''}={}) {
     let coachPreview=null;
     if(coachVariants.some(([variant])=>variant===name)){
       const kind=name.split('-')[1],state=coachFixture(kind);
-      if(kind==='confirm'){state.confirm={text:'Invite morgan@example.test? They will see all your entries and notes after accepting. Watch only.'};state.draft={email:'morgan@example.test',shared_name:'Alex',private_label:'Trainer',can_plan:false};}
+      if(kind==='confirm'){state.confirm={text:'Invite morgan@example.test? They will see all your entries and notes after accepting. Read only.'};state.draft={email:'morgan@example.test',shared_name:'Alex',private_label:'Trainer',can_plan:false};}
       const email=coachInviteEmail('morgan@example.test',{shared_name:"O'Neil & Co",expires_at:FIXTURE_NOW+14*86400000},'https://peakfade.test/');
       coachPreview=kind==='email'?`<main><h1>You've been invited to Peakfade</h1><p class="fine">From: Peakfade &lt;login@example.test&gt;<br>To: morgan@example.test<br>Reply-To: support@example.test</p>${email.html_body.replace(/<a href="[^"]+">([^<]+)<\/a>/,'<span data-preview-link>$1</span>')}</main>`:kind==='settings'?settingsPage({...data,coaching:state},{now:FIXTURE_NOW,extra:renderTextSettings(data),tab:'connections'}):shell(kind==='incoming'?renderIncoming(state,data.settings):kind==='following'?'<header class="page-heading"><h1>Settings</h1></header>'+renderFollowing(state):'<header class="page-heading"><h1>Settings</h1></header>'+renderCoachSettings(state,data.settings),'settings');
     }

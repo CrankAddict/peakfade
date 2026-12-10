@@ -27,7 +27,7 @@ test('planning dialogs repeat the subject at save, require typed doses and expla
   const plan=view.planDialog(d,{}, {now:FIXTURE_NOW});assert.doesNotMatch(plan,/name="dose"[^>]*value=/);assert.match(plan,/name="dose"[^>]*required/);
   assert.match(plan,/Enter the schedule and every dose\./);assert.match(plan,/Plans use this person's time zone\./);assert.doesNotMatch(plan,/Enter your own schedule|Plans use the time zone in Settings/);
   const owner=renderPlanEditor(coachPlanningFixture(true),{now:FIXTURE_NOW});assert.match(owner,/Enter your own schedule and every dose\./);assert.match(owner,/Plans use the time zone in Settings\./);
-  const medication=view.medicationDialog(d,'custom-preview');assert.ok(medication.indexOf('Level fields recalculate the entire history for that medicine.')<medication.indexOf('>Save medication<'));
+  const medication=view.medicationDialog(d,'custom-preview');assert.ok(medication.indexOf('Level fields recalculate the entire history for that medicine.')<medication.indexOf('>Save medicine<'));
   for(const resource of ['sites','effects']){const html=view.taxonomyDialog(d,resource);assert.deepEqual([...html.matchAll(/name="([^"]+)"/g)].map(m=>m[1]),['name']);assert.match(html,/maxlength="80"/);}
 });
 test('owner attribution includes private snapshots and deleted-coach history; coach history excludes private attribution',()=>{

@@ -47,13 +47,13 @@ test('C round 2 existing coach edits get scoped plan identity and current names 
   assert.equal((await read(f,{subject:'?',args:['other']})).results.length,0);
   const k=await f.key('owner',{can_delete:true});assert.equal((await f.save(k.key,'records/medications/custom',{}, {method:'DELETE',token:await f.version(k.key)})).status,200);
   const retained=(await read(f)).results.find(row=>row.entity_kind==='custom_medication');assert.equal(historyIdentity(retained,apiKeysFixture('history')),'PRIVATE_MED');
-  const expired=(await read(f,undefined,NOW+30*86400000)).results.find(row=>row.entity_kind==='custom_medication');assert.equal(expired.identity_json,null);assert.equal(historyIdentity(expired,apiKeysFixture('history')),'Deleted custom medication');
+  const expired=(await read(f,undefined,NOW+30*86400000)).results.find(row=>row.entity_kind==='custom_medication');assert.equal(expired.identity_json,null);assert.equal(historyIdentity(expired,apiKeysFixture('history')),'Deleted custom medicine');
 });
 test('C round 2 history details resolve every reference to a name or removed label, escaped and never an ID',()=>{
   const data=apiKeysFixture('history');data.sites=[{id:'site-secret-id',name:'Left <arm>'}];data.vials=[{id:'supply-secret-id',name:'Travel pen'}];data.jabs=[{id:'dose-secret-id',brand_id:'ozempic',dose:0.8,occurred_at:'2026-11-11T07:00:00Z'}];
   const facts={site_id:'site-secret-id',jab_site_id:'gone-site-id',supply_id:'supply-secret-id',vial_id:'gone-supply-id',brand_id:'ozempic',custom_id:'gone-medication-id',substance_id:'semaglutide',jab_id:'dose-secret-id',logged_jab_id:'gone-dose-id',medication_id:'ozempic',effect_id:'gone-effect-id'};
   data.change_history={events:[event('doses','dose-secret-id',{before_json:JSON.stringify(facts),after_json:JSON.stringify({site_id:'gone-site-id',brand_id:'gone-product-id'})})]};
-  const html=historyPanel(data);for(const text of ['Left &lt;arm&gt;','Travel pen','Ozempic','Semaglutide','Removed site','Removed supply','Removed product','Removed medication','Removed dose','Removed side-effect type'])assert.ok(html.includes(text),text);
+  const html=historyPanel(data);for(const text of ['Left &lt;arm&gt;','Travel pen','Ozempic','Semaglutide','Removed site','Removed supply','Removed product','Removed medicine','Removed dose','Removed side-effect type'])assert.ok(html.includes(text),text);
   assert.doesNotMatch(html,/(?:secret|gone)-[a-z-]*id|Site reference|Supply reference|Product reference|Medication reference|Substance reference|Dose reference|<arm>/);
 });
 test('C round 2 every API history kind identifies its record even when the edit has no identity facts',async t=>{
@@ -79,7 +79,7 @@ test('C round 2 open history previews cover all five requested examples while cl
   for(const variant of API_KEYS_VARIANTS.filter(v=>v.kind.startsWith('history'))){const html=renderApiKeysPreview(variant),open=variant.kind==='history-open';
     assert.equal((html.match(/<details open><summary>Change details/g)??[]).length,open?5:0);
     assert.match(html,/Ozempic 0\.8\u00a0mg, 11 Nov 2026, 08:00/);assert.match(html,/15 Nov 2026, 08:30/);assert.match(html,/Deleted values were removed after 30 days\./);
-    if(open){assert.match(html,/Abdomen Upper Left/);assert.match(html,/Abdomen Upper Mid/);assert.match(html,/>Some<|>Strong</);assert.match(html,/Every 7 days at 08:00, from 11 Nov 2026/);}
+    if(open){assert.match(html,/Abdomen Upper Left/);assert.match(html,/Abdomen Above Navel/);assert.match(html,/>Some<|>Strong</);assert.match(html,/Every 7 days at 08:00, from 11 Nov 2026/);}
   }
 });
 test('C round 2 Deleted data copy keeps Time Travel and accurately distinguishes entry and account erasure',()=>{

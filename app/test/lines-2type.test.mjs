@@ -12,6 +12,7 @@ import { renderWellnessPreview } from '../scripts/wellness-fixtures.mjs';
 import { renderApiKeysPreview } from '../scripts/api-keys-fixtures.mjs';
 import { LINES_VARIANTS, LINES_TEXT_SCALE } from '../scripts/lines-fixtures.mjs';
 import { THICK, THIN, parseHTML, cssModel, lines, isDivider, signature, borderRules, side } from './lines-model.mjs';
+import { undoRound5Part2a } from './round5-2a-words.mjs';
 
 // Lines 2type (Daniel 57885, mock-up 221a): the app uses only the two divider types Settings already used.
 // THICK divides the blocks of a page, closes the menu area (under the submenu when there is one) and sits above the
@@ -100,7 +101,7 @@ test('Lines 2type: the thick line sits on the footer, the submenu and the menu-a
   for(const rule of ['.reminders-panel .reminder-other{min-width:0;padding:8px 0;border-top:1px solid var(--border)}','.page-settings .panel details{border-top:1px solid var(--border);padding:4px 0}','.mode-coach{background:var(--accent);color:var(--on-accent)}'])assert.ok(css.includes(rule),rule);
   assert.match(css,/\.wellness-tile\{[^}]*;border:1px solid var\(--border\);/);
   assert.doesNotMatch(css,/\.log-day>\.log-entry\{|\.page-settings :is\(\.coach-row,\.key-row,\.reminder-plan\)\{|\.page-settings :is\(\.site-form,\.list-name,\.own-effect-row\)\{/,'rules that only set the hairline are gone');
-  assert.equal(SHELL_VERSION,'i18n-4-4');
+  assert.equal(SHELL_VERSION,'i18n-5-2a');
 });
 
 test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages cover tablet and 130% text at 360 px',()=>{
@@ -115,7 +116,8 @@ test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages
   let centered=0;
   for(const name of earlier){
     const html=readFileSync(new URL(name,root),'utf8');
-    const original=html.slice(html.indexOf('<body>'))
+    // Round 5 part 2a: undo exactly this round's English and put back the removed hint (round5-2a-words.mjs) first.
+    const original=undoRound5Part2a(html.slice(html.indexOf('<body>')))
       // The new unit choice on the original mg medicine form.
       .replaceAll('<label>Dose unit<select name="dose_unit"><option selected>mg</option><option>IU</option></select></label>','')
       .replaceAll('<p>Dose unit: <strong>mg</strong></p><p class="fine">The dose unit is locked because this medicine has doses, plans or supplies.</p>','')

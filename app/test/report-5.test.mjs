@@ -13,6 +13,7 @@ import { renderPlan } from '../public/lib/planner-ui.js';
 import { settingsView, settingsRoute } from '../public/lib/render.js';
 import { addDays } from '../public/lib/planner.js';
 import { withEffectiveWeights } from '../public/lib/daily-metrics.js';
+import { undoRound5Part2a } from './round5-2a-words.mjs';
 
 // report-5-1 (Daniel 60627 to 60633, 17a, 18a, 19a): print fill, the phone timeline, the repeated charts and
 // where the report is found. Made-up data (scripts/report-fixtures.mjs and report-stress-fixtures.mjs).
@@ -27,7 +28,8 @@ const sha=text=>createHash('sha256').update(text).digest('hex').slice(0,16);
 // --- Numbers stay (constraint) ---
 // Every word and number of the sheet outside the graphs and their keys; only "Dots mark doses taken." went with its chart.
 // 66a (i18n-3-10): the sleep line reads "3 under 7 h (1 under 5 h)"; restoring its earlier words reproduces the digests.
-const figures=html=>html.replace(/<figure class="report-timeline">[\s\S]*?<\/figure>/g,' ').replace(/<svg[\s\S]*?<\/svg>/g,' ').replace(/<div class="report-key">[\s\S]*?<\/div>(?:<p class="fine">[\s\S]*?<\/p>)?/g,' ')
+// Round 5 part 2a: undoing exactly this round's English (Mood, Energy, medicine, the navel site names) as well.
+const figures=html=>undoRound5Part2a(html).replace(/<figure class="report-timeline">[\s\S]*?<\/figure>/g,' ').replace(/<svg[\s\S]*?<\/svg>/g,' ').replace(/<div class="report-key">[\s\S]*?<\/div>(?:<p class="fine">[\s\S]*?<\/p>)?/g,' ')
   .replace('Dots mark doses taken. ','').replace(/<[^>]+>/g,' ').replace(/\bSept\b/g,'Sep').replace(/\s+/g,' ').trim()
   .replace(/(\d+) under 7 h \((\d+) under 5 h\)/g,'$1 under 7 h, $2 of them under 5 h');
 // Taken from the round before this one (api-off-fixes-1): the figures, and the wide timeline as the screen shows it.
