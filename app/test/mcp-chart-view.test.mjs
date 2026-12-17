@@ -40,8 +40,14 @@ for(const width of [320,390,600,760])for(const theme of ['light','dark']){
     f.receive(message);const plot=sample._meta['peakfade/plot'];
     assert.ok(f.root.innerHTML===chartMarkup(plot,sample.content[0].text,width-28));
     assert.equal(f.calls.at(-1).msg.params.height,830);
+    // dose-readout-1: at first the readout is at now and names each medicine's latest dose; no ring until inspecting.
+    const first=f.root.innerHTML.match(/<div class="readout" id="level-readout" aria-live="polite">([\s\S]*?)<\/div><div id="level"/)[1];
+    assert.deepEqual([...first.matchAll(/<small class="readout-note readout-dose">([^<]*)<\/small>/g)].map(m=>m[1]),['Dose: 0.8 mg · Mon 4 Mar','Dose: 2.5 mg · Mon 11 Mar']);
+    assert.doesNotMatch(f.root.innerHTML,/data-dose-ring/);
     f.inspect('pointerdown',{pointerType:'touch',clientX:width-30});const projected=f.ids.get('level-readout').innerHTML;
     assert.match(projected,/>Planned estimate</);assert.match(f.ids.get('level').innerHTML,/stroke="var\(--crosshair\)"/);
+    assert.match(projected,/<small class="readout-note readout-dose">Planned dose: 2\.5 mg · Fri 22 Mar<\/small>/);
+    assert.deepEqual([...f.ids.get('level').innerHTML.matchAll(/data-dose-ring="([^"]+)"/g)].map(m=>m[1]),['semaglutide','tirzepatide']);
     f.inspect('pointermove',{pointerType:'mouse',clientX:45});assert.notEqual(f.ids.get('level-readout').innerHTML,projected);
     const previous=f.ids.get('level-readout').innerHTML;
     f.inspect('keydown',{key:'ArrowRight',preventDefault(){}});assert.notEqual(f.ids.get('level-readout').innerHTML,previous);

@@ -45,7 +45,11 @@ test('representative mg screens match the predecessor except for mL spelling and
 };
   for(const [file,hash] of Object.entries(golden)){
     // Round 5 part 2a: first undo exactly this round's English and the removed hint (round5-2a-words.mjs).
-    const page=undoRound5Part2a(readFileSync(new URL('../../preview/'+file,import.meta.url),'utf8'));
+    const built=undoRound5Part2a(readFileSync(new URL('../../preview/'+file,import.meta.url),'utf8'));
+    // dose-readout-1 (Daniel D1, D3): undo only the readout's dose line under each level, which only Overview has.
+    const doseLine=/<small class="readout-note readout-dose(?: readout-spacer" aria-hidden="true">|">)[^<]*<\/small>/g;
+    assert.equal((built.match(doseLine)??[]).length,file==='home-phone.html'?1:0,file);
+    const page=built.replace(doseLine,'');
     // overview-day-2 (430a): first undo only the two-column Lines selector and the dropped usage-only
     // display:contents rule; this round's other rules sit inside the Overview day block undone below.
     const lines2='.home-levels>:is(.levels,.feeling-panel),.home-side>:is(.feeling-panel,.last-days)',usageOnly='@container preview (min-width:1000px){.home-summary.usage-only .levels';

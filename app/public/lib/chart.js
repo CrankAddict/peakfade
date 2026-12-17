@@ -1,6 +1,6 @@
 import { doseUnit, levelText } from './catalog.js';
 import { sampleSeries, levelAt, sevenDayAverage, DAY } from './engine.js';
-import { formatClock, formatTime } from './time.js';
+import { formatClock, formatTime, formatDay, numberFormat } from './time.js';
 export const escapeHTML = value => String(value ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // The level graph's words (i18n-3-2). The website and the AI chart use this module, which reaches no
 // catalog: the app passes `say` (its translator's t), and without one these English texts are used,
@@ -10,11 +10,13 @@ export const LEVEL_TEXT = Object.freeze({
   'overview.graph.averageLine': 'A thinner line shows the 7-day average for each medicine.',
   'overview.graph.averageShort': '7-day avg.',
   'overview.graph.curveLabel': 'Estimated drug amount in {unit} over time. Solid history and faded projection.',
+  'overview.graph.dose': 'Dose: {dose} · {day}',
   'overview.graph.logged': 'Logged',
   'overview.graph.now': 'Now',
   'overview.graph.off': 'Off',
   'overview.graph.on': 'On',
   'overview.graph.planned': 'Planned',
+  'overview.graph.plannedDose': 'Planned dose: {dose} · {day}',
   'overview.graph.plannedEstimate': 'Planned estimate',
   'overview.graph.plannedMarker': 'Planned: {name}, {dose}, {time}',
   'overview.graph.projection': 'Dashed projection',
@@ -173,6 +175,17 @@ function iuAxisMax(peak) {
   const step = [1, 2, 5, 10].find(n => n * scale >= target);
   return 4 * step * scale;
 }
+// The dose the readout names (D1, D3): the medicine's latest logged or planned dose at or before `time`,
+// wherever that is on the graph; on a tie the logged one. A flagged jab (the Plan compare twin's) counts as planned.
+function doseAt(time, jabs, planned, id) {
+  let found = null;
+  for (const [list, fromPlan] of [[jabs, false], [planned, true]]) {
+    for (const jab of list) if (jab.substance === id && jab.at <= time && !(found && found.jab.at >= jab.at)) found = { jab, fromPlan, planned: fromPlan || !!jab.planned };
+  }
+  return found;
+}
+// The amount as the Logbook writes it (logs-ui.js): the viewer's locale, up to 3 decimals, then the unit.
+const doseAmount = (dose, s, settings) => amountWithUnit(numberFormat({ maximumFractionDigits: 3 }, settings.locale).format(Number(Number(dose).toFixed(3))), doseUnit(s));
 export function renderChart({ jabs, planned = [], substances, now, start, end, width = 700, settings, crosshair = null, colors = COLORS, notes = {}, say = englishLevel }) {
   const groups = ['mg','IU'].map(unit => substances.filter(s=>doseUnit(s)===unit));
   if (groups.every(group=>group.length)) {
@@ -180,6 +193,7 @@ export function renderChart({ jabs, planned = [], substances, now, start, end, w
       colors:group.map(s=>colors[substances.indexOf(s)%colors.length])})).join('');
   }
   const axis=doseUnit(substances[0]),spokenUnit=say(axis==='IU'?'overview.graph.unitIU':'overview.graph.unitMg');
+  const logged = jabs;
   jabs = [...jabs, ...planned.filter(j => j.at >= now)];
   const average = settings?.level_average === 'on';
   const b = chartBounds(width), rows = sampleSeries(jabs, substances, start, end, 241, average);
@@ -219,6 +233,11 @@ export function renderChart({ jabs, planned = [], substances, now, start, end, w
     const t = Math.min(end, Math.max(start, crosshair));
     svg += `<line x1="${x(t)}" x2="${x(t)}" y1="${b.top}" y2="${b.bottom}" stroke="var(--crosshair)"/>`;
     substances.forEach((s, i) => { svg += `<circle cx="${x(t)}" cy="${y(levelAt(jabs, s.id, t, s))}" r="4.5" stroke="var(--paper)" stroke-width="2" fill="${colors[i % colors.length]}"/>`; });
+    // A ring in the medicine's colour marks the dose the readout names, when its marker below is drawn.
+    substances.forEach((s, i) => {
+      const dose = doseAt(t, logged, planned, s.id), at = dose?.jab.at;
+      if (dose && at >= start && at <= end && (dose.fromPlan ? at >= now : !dose.planned && at <= now)) svg += `<circle data-dose-ring="${escapeHTML(s.id)}" cx="${x(at)}" cy="${b.bottom}" r="7.5" fill="none" stroke="${colors[i % colors.length]}" stroke-width="2"/>`;
+    });
   }
   // Jab markers are the final layer, above every substance and guide line.
   substances.forEach((s, i) => {
@@ -237,7 +256,10 @@ export function renderReadout(time, jabs, substances, settings, planned = [], sa
   return `<span>${escapeHTML(formatTime(time, settings))}</span><div class="readout-values">${substances.map((s, i) => {
     const projected=planned.some(j=>j.substance===s.id&&j.at<=time);
     const average = `<small class="readout-average"><span aria-hidden="true">· ${escapeHTML(say('overview.graph.averageShort'))}</span><span class="visually-hidden">${escapeHTML(say('overview.graph.average'))}</span> ${mg(levelText(sevenDayAverage(doses, s.id, time, s),s),doseUnit(s))}</small>`;
-    return `<strong class="series-${i % COLORS.length}"><span>${escapeHTML(keepMg(s.name))}</span><b>${mg(levelText(levelAt(doses, s.id, time, s),s),doseUnit(s))}</b>${average}<small class="readout-note${projected?'':' readout-spacer'}"${projected?'':' aria-hidden="true"'}>${projected?escapeHTML(say('overview.graph.plannedEstimate')):''}</small></strong>`;
+    // Under the level, the dose behind this point of the curve: one line always kept, blank before the first dose.
+    const last = doseAt(time, jabs, planned, s.id);
+    const dose = last ? `<small class="readout-note readout-dose">${escapeHTML(say(last.planned ? 'overview.graph.plannedDose' : 'overview.graph.dose', { dose: doseAmount(last.jab.dose, s, settings), day: formatDay(last.jab.at, settings, time, true) }))}</small>` : '<small class="readout-note readout-dose readout-spacer" aria-hidden="true"></small>';
+    return `<strong class="series-${i % COLORS.length}"><span>${escapeHTML(keepMg(s.name))}</span><b>${mg(levelText(levelAt(doses, s.id, time, s),s),doseUnit(s))}</b>${average}${dose}<small class="readout-note${projected?'':' readout-spacer'}"${projected?'':' aria-hidden="true"'}>${projected?escapeHTML(say('overview.graph.plannedEstimate')):''}</small></strong>`;
   }).join('')}</div>`;
 }
 export function renderKey(substances, settings, { plannedOnly = false, say = englishLevel } = {}) {

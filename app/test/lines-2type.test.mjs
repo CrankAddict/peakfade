@@ -101,7 +101,7 @@ test('Lines 2type: the thick line sits on the footer, the submenu and the menu-a
   for(const rule of ['.reminders-panel .reminder-other{min-width:0;padding:8px 0;border-top:1px solid var(--border)}','.page-settings .panel details{border-top:1px solid var(--border);padding:4px 0}','.mode-coach{background:var(--accent);color:var(--on-accent)}'])assert.ok(css.includes(rule),rule);
   assert.match(css,/\.wellness-tile\{[^}]*;border:1px solid var\(--border\);/);
   assert.doesNotMatch(css,/\.log-day>\.log-entry\{|\.page-settings :is\(\.coach-row,\.key-row,\.reminder-plan\)\{|\.page-settings :is\(\.site-form,\.list-name,\.own-effect-row\)\{/,'rules that only set the hairline are gone');
-  assert.equal(SHELL_VERSION,'i18n-5-2a');
+  assert.equal(SHELL_VERSION,'dose-readout-1');
 });
 
 test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages cover tablet and 130% text at 360 px',()=>{
@@ -113,11 +113,14 @@ test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages
   const contact='<span><a href="mailto:support@peakfade.com">support@peakfade.com</a></span>';
   const staticTip='<span><span target="_blank" rel="noopener noreferrer" data-preview-link>Tip on Ko-fi</span></span>';
   const staticContact='<span><span data-preview-link>support@peakfade.com</span></span>';
-  let centered=0;
+  let centered=0,dosed=0;
+  const doseLine=/<small class="readout-note readout-dose(?: readout-spacer" aria-hidden="true">|">)[^<]*<\/small>/g;
   for(const name of earlier){
-    const html=readFileSync(new URL(name,root),'utf8');
+    const html=readFileSync(new URL(name,root),'utf8'),body=html.slice(html.indexOf('<body>'));
+    // dose-readout-1 (Daniel D1, D3): first undo only the readout's new dose line under each level.
+    if(body.includes('<small class="readout-note readout-dose'))dosed++;
     // Round 5 part 2a: undo exactly this round's English and put back the removed hint (round5-2a-words.mjs) first.
-    const original=undoRound5Part2a(html.slice(html.indexOf('<body>')))
+    const original=undoRound5Part2a(body.replace(doseLine,''))
       // The new unit choice on the original mg medicine form.
       .replaceAll('<label>Dose unit<select name="dose_unit"><option selected>mg</option><option>IU</option></select></label>','')
       .replaceAll('<p>Dose unit: <strong>mg</strong></p><p class="fine">The dose unit is locked because this medicine has doses, plans or supplies.</p>','')
@@ -210,7 +213,9 @@ test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages
   // "Add" becomes "Log" in the Overview button, the new-dose dialog title and the first-use line (440a, 266 times);
   // the hidden "This will be saved as a planned dose." note is gone (438a, 6 pages); and log-jab.html's second
   // dialog shows a dose logged now with Repeat (Log dose, from 21 Mar) instead of the removed Plan dose state.
-  assert.equal(earlier.length,2350);assert.equal(centered,53);
+  // dose-readout-1 adds the dose line to every level-graph readout (Overview, Plan preview, coach view) on 287 of
+  // these 2350 pages; removing exactly that line, with no other text change, reproduces both digests.
+  assert.equal(earlier.length,2350);assert.equal(centered,53);assert.equal(dosed,287);
   assert.equal(previous.digest('hex'),'7f80146446e79b80537de105bbea68fc1234aea07c2043aaaf226e96e3410d7b');
   assert.equal(hash.digest('hex'),'4e1861a235c07e97c303acf219994dcc98e48643f982caeaf13136c8ae1f00bc');
   assert.equal(LINES_VARIANTS.length,56);

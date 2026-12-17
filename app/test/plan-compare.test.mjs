@@ -188,6 +188,27 @@ test('459a other plans and other medicines draw as before; the compared medicine
   assert.deepEqual(values(plannerUI.draftReadout(sema, t)).at(-1), values(chart.renderReadout(t, sema.jabs, sema.substances, sema.settings, sema.planned)).at(-1));
 });
 
+test('dose-readout-1: the Plan preview names each line\'s dose under its value; the ring marks the draft\'s dose, never the current-plan twin', () => {
+  const {plot} = setup(), doseLines = html => [...html.matchAll(/<small class="readout-note readout-dose">([^<]*)<\/small>/g)].map(m => m[1]);
+  // Wed 2 Dec: the saved plan's last dose is still the logged Sat 28 Nov; the change has a planned 0.5 mg that morning.
+  const wed = cet('2026-12-02', '12:00'), sat = cet('2026-12-05', '12:00');
+  assert.deepEqual(values(plannerUI.draftReadout(plot, wed)).map(v => v[1]), ['Semaglutide · Current plan', 'Semaglutide · With this change']);
+  assert.deepEqual(doseLines(plannerUI.draftReadout(plot, wed)), [`Dose: 1${NBSP}mg · Sat 28 Nov`, `Planned dose: 0.5${NBSP}mg · Wed 2 Dec`]);
+  assert.deepEqual(doseLines(plannerUI.draftReadout(plot, sat)), [`Planned dose: 1${NBSP}mg · Sat 5 Dec`, `Planned dose: 0.5${NBSP}mg · Sat 5 Dec`]);
+  assert.equal((plannerUI.draftReadout(plot, sat).match(/<strong class="series-0">/g) ?? []).length, 2, 'Each line keeps its own row');
+  // The draft medicine's ring sits on its own planned square; the twin has neither markers nor a ring.
+  const svg = plannerUI.draftChart(plot, wed), rings = [...svg.matchAll(/<circle data-dose-ring="([^"]*)" cx="([^"]*)" cy="224" r="7\.5" fill="none" stroke="var\(--series-0\)" stroke-width="2"\/>/g)];
+  assert.deepEqual(rings.map(m => m[1]), ['semaglutide']); assert.doesNotMatch(svg, /plan-current:/);
+  const square = markers(svg).find(m => m[2] === `Planned: Semaglutide, 0.5 mg, ${formatTime(cet('2026-12-02', '09:00'), plot.settings)}`);
+  assert.ok(square && Math.abs(Number(square[1]) + 4 - Number(rings[0][2])) < 1e-9);
+  assert.deepEqual(markers(svg), markers(plannerUI.draftChart(plot)), 'Markers and titles as without a crosshair');
+  assert.doesNotMatch(plannerUI.draftChart(plot), /data-dose-ring/, 'No ring until inspecting');
+  // Before the cutoff (Replace from date) the one line is renderReadout's own, dose line included.
+  const replace = setup(SPLIT_CHANGE, {fromDate:REPLACE_DATE}).plot, between = cet('2026-12-04', '12:00');
+  assert.equal(plannerUI.draftReadout(replace, between), chart.renderReadout(between, replace.jabs, replace.substances, replace.settings, replace.planned));
+  assert.deepEqual(doseLines(plannerUI.draftReadout(replace, between)), [`Dose: 1${NBSP}mg · Sat 28 Nov`]);
+});
+
 // The real app.js controller with the server, as test/plan-tidy.test.mjs, plus an
 // inspectable graph and readout. A weekly Ozempic plan on Thursdays at 10:00 UTC from
 // Thu 28 Feb 2030, 1 mg; three doses logged, and the 21 Mar dose moved to Fri 22 Mar 09:00.
@@ -294,7 +315,7 @@ test('459a wording and versions: short labels that name the two lines, no advice
   for (const words of ['Current plan', 'With this change', 'A fainter line shows the current plan.']) assert.ok(html.includes(words), words);
   // i18n-3-5: the two labels and the note are catalog texts (plan.compare.*).
   assert.doesNotMatch(text + read('../public/lib/i18n/en/plan.js').match(/'plan\.compare\.[^\n]+/g).join('\n'), /better|worse|recommend|suggest|should|advice|optimal|ideal|instead|try /i);
-  assert.equal(SHELL_VERSION, 'i18n-5-2a'); assert.equal(SHELL_PATHS.length, 90);
+  assert.equal(SHELL_VERSION, 'dose-readout-1'); assert.equal(SHELL_PATHS.length, 90);
   assert.doesNotMatch(read('../public/lib/chart.js'), /plan-current|459a/); assert.doesNotMatch(read('../mcp-ui/resource.json'), /plan-current|Current plan/);
 });
 

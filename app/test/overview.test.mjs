@@ -217,6 +217,9 @@ test('O6 readout is above the graph and reserves the same per-series layout befo
   assert.ok(home.indexOf('class="chart-tools"')<home.indexOf('class="range-buttons"'));assert.ok(home.indexOf('id="readout"')<home.indexOf('id="chart"'));assert.match(home,/id="readout" class="readout" aria-live="polite"/);
   const g=graphData(data,now,now+7*DAY),before=renderReadout(now,g.jabs,g.substances,data.settings,g.planned),after=renderReadout(now+3*DAY,g.jabs,g.substances,data.settings,g.planned);
   const tags=html=>html.match(/<\/?[a-z]+/g);assert.deepEqual(tags(before),tags(after));assert.match(before,/readout-spacer/);assert.doesNotMatch(after,/readout-spacer/);
+  // dose-readout-1: under the level, the dose behind the curve; the logged one at now, the planned one after it.
+  assert.match(before,/<\/small><small class="readout-note readout-dose">Dose: 0\.8 mg · Mon 11 Mar<\/small><small class="readout-note readout-spacer" aria-hidden="true"><\/small><\/strong>/);
+  assert.match(after,/<\/small><small class="readout-note readout-dose">Planned dose: 0\.8 mg · Fri 15 Mar<\/small><small class="readout-note">Planned estimate<\/small><\/strong>/);
   const css=read('../public/styles.css');assert.match(css,/\.readout-spacer\{visibility:hidden\}/);assert.match(css,/\.readout-note\{[^}]*min-height:1\.5em/);assert.match(css,/\.readout-values b\{white-space:nowrap/);
 });
 test('O7 last jab is a single Now line in entry-local time; no rotation section remains',()=>{
