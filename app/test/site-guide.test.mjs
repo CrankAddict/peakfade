@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createContext, runInContext } from 'node:vm';
-import { GUIDE_POINTS, GUIDE_OUTLINE, GUIDE_FIGURES, GUIDE_NAVEL, guideNumber, guideDrawing, siteGuide, renderSiteGuideDialog, openSiteGuide } from '../public/lib/site-guide.js';
+import { GUIDE_POINTS, GUIDE_OUTLINE, GUIDE_FIGURES, GUIDE_NAVEL, GUIDE_LABELS, guideNumber, guideDrawing, siteGuide, renderSiteGuideDialog, openSiteGuide } from '../public/lib/site-guide.js';
 import { renderJabForm } from '../public/lib/render.js';
 import { renderSites } from '../public/lib/settings-ui.js';
 import { renderSources, sourceTarget, REFERENCES, SITE_FACTS } from '../public/lib/sources.js';
@@ -33,14 +33,17 @@ test('site-guide-1: 14 markers and 14 list items in the default order, named as 
   assert.deepEqual(items(html),NAMES.map((name,i)=>({n:i+1,current:false,name,where:WHERE[i]})));
   assert.equal(GUIDE_POINTS.length,DEFAULT_SITES.length);
   assert.match(html,/<figcaption class="fine">Sites you added yourself are not on the drawing\.<\/figcaption>/);
-  // site-guide-2: one outline drawn twice. The front figure is mirrored ("Your right" top left), the figure seen from
-  // behind is not ("Your left" on its left); each has its title under the feet.
+  // site-guide-3 (Daniel S7 a, S8): one outline drawn twice. The front figure is flipped, as in a mirror, so on both
+  // figures the person's left is on the drawing's left: "Your left" ends beside the neck and "Your right" starts beside
+  // it, just above the shoulders. Each figure has its title under the feet.
   const figures=[...html.matchAll(/<path class="sg-body" d="([^"]+)" transform="([^"]+)" /g)];
-  assert.deepEqual(figures.map(m=>m[1]===GUIDE_OUTLINE),[true,true]);assert.deepEqual(figures.map(m=>m[2]),['scale(0.5)','translate(254 0) scale(0.5)']);
-  assert.match(html,/<text class="sg-label" x="2" y="24" font-size="16" text-anchor="start" fill="currentColor">Your right<\/text><text class="sg-label" x="239" y="24" font-size="16" text-anchor="end" fill="currentColor">Your left<\/text><text class="sg-inset-title" x="120.5" y="570" font-size="16" text-anchor="middle" fill="currentColor">Seen from the front<\/text>/);
-  assert.match(html,/<text class="sg-label" x="256" y="24" font-size="16" text-anchor="start" fill="currentColor">Your left<\/text><text class="sg-label" x="493" y="24" font-size="16" text-anchor="end" fill="currentColor">Your right<\/text><text class="sg-inset-title" x="374.5" y="570" font-size="16" text-anchor="middle" fill="currentColor">Seen from behind<\/text>/);
+  assert.deepEqual(figures.map(m=>m[1]===GUIDE_OUTLINE),[true,true]);assert.deepEqual(figures.map(m=>m[2]),['translate(242 0) scale(-0.5 0.5)','translate(254 0) scale(0.5)']);
+  assert.match(html,/<text class="sg-label" x="91" y="84" font-size="16" text-anchor="end" fill="currentColor">Your left<\/text><text class="sg-label" x="151" y="84" font-size="16" text-anchor="start" fill="currentColor">Your right<\/text><text class="sg-inset-title" x="121.5" y="570" font-size="16" text-anchor="middle" fill="currentColor">As in a mirror<\/text>/);
+  assert.match(html,/<text class="sg-label" x="345" y="84" font-size="16" text-anchor="end" fill="currentColor">Your left<\/text><text class="sg-label" x="405" y="84" font-size="16" text-anchor="start" fill="currentColor">Your right<\/text><text class="sg-inset-title" x="374.5" y="570" font-size="16" text-anchor="middle" fill="currentColor">Seen from behind<\/text>/);
+  // The top row reads 1, 2, 3 from left to right.
+  assert.deepEqual(markers(html).slice(0,3).map(([n])=>n),[1,2,3]);assert.ok(GUIDE_POINTS[0].x<GUIDE_POINTS[1].x&&GUIDE_POINTS[1].x<GUIDE_POINTS[2].x);
   // The navel, its 5 cm ring (no dashed boxes) and the spine on the figure seen from behind.
-  assert.match(html,/<circle class="sg-keep" cx="120.5" cy="226" r="15.5" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="2 2"\/><circle class="sg-navel" cx="120.5" cy="226" r="2" fill="currentColor"\/>/);
+  assert.match(html,/<circle class="sg-keep" cx="121.5" cy="226" r="15.5" fill="none" stroke="currentColor" stroke-width="1" stroke-dasharray="2 2"\/><circle class="sg-navel" cx="121.5" cy="226" r="2" fill="currentColor"\/>/);
   assert.match(html,/<path class="sg-spine" d="M374.5 92V285" /);assert.doesNotMatch(html,/<rect\b|sg-grid|sg-frame|sg-limb|sg-crease/);
 });
 test('site-guide-1: a site\'s number is its default position, only while it is a default site with its own stored name',()=>{
@@ -87,16 +90,17 @@ test('site-guide-1: CSP-safe markup with an accessible title per instance and no
   assert.doesNotMatch(block,/#[0-9a-f]{3,6}\b|sg-grid|sg-frame|sg-limb|sg-crease/i);
 });
 // site-guide-2: the drawing's geometry against the outline it ships, in drawing units. Markers have radius 12 (with
-// half their 1.5 stroke, 12.75); the outline is the path at GUIDE_FIGURES.scale, moved to each figure's x.
+// half their 1.5 stroke, 12.75); the outline is the path at GUIDE_FIGURES.scale, moved to each figure's x and, for the
+// front figure (site-guide-3), flipped as in a mirror.
 const R=12.75,dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y);
 const OUTLINE=(()=>{const n=GUIDE_OUTLINE.match(/-?\d+/g).map(Number),pts=[[n[0],n[1]]];for(let i=2;i<n.length;i+=2)pts.push([pts.at(-1)[0]+n[i],pts.at(-1)[1]+n[i+1]]);return pts;})();
-const figure=x=>OUTLINE.map(([px,py])=>[x+px*GUIDE_FIGURES.scale,py*GUIDE_FIGURES.scale]);
+const figure=({x,flip})=>OUTLINE.map(([px,py])=>[x+(flip?-1:1)*px*GUIDE_FIGURES.scale,py*GUIDE_FIGURES.scale]);
 const FRONT=figure(GUIDE_FIGURES.front),BACK=figure(GUIDE_FIGURES.back);
 const inside=(poly,{x,y})=>{let c=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const [xi,yi]=poly[i],[xj,yj]=poly[j];if((yi>y)!==(yj>y)&&x<(xj-xi)*(y-yi)/(yj-yi)+xi)c=!c;}return c;};
 const toOutline=(poly,p)=>Math.min(...poly.map((a,i)=>{const b=poly[(i+1)%poly.length],dx=b[0]-a[0],dy=b[1]-a[1],t=Math.max(0,Math.min(1,((p.x-a[0])*dx+(p.y-a[1])*dy)/((dx*dx+dy*dy)||1)));return Math.hypot(p.x-a[0]-t*dx,p.y-a[1]-t*dy);}));
 const crossings=(poly,y)=>poly.flatMap((a,i)=>{const b=poly[(i+1)%poly.length];return (a[1]<=y&&b[1]>y)||(b[1]<=y&&a[1]>y)?[a[0]+(y-a[1])*(b[0]-a[0])/(b[1]-a[1])]:[];}).sort((a,b)=>a-b);
 function geometryProblems(points){
-  const problems=[],navel=GUIDE_NAVEL,front=points.filter((p,i)=>i<8||i>9),mid=navel.x,backMid=GUIDE_FIGURES.back+navel.x;
+  const problems=[],navel=GUIDE_NAVEL,front=points.filter((p,i)=>i<8||i>9),mid=navel.x,backMid=GUIDE_FIGURES.back.x+120.5;
   // Markers on one figure never touch (1 unit apart at least).
   for(const group of [front,points.slice(8,10)])for(let i=0;i<group.length;i++)for(let j=i+1;j<group.length;j++)
     if(dist(group[i],group[j])-2*R<1)problems.push(`markers ${points.indexOf(group[i])+1} and ${points.indexOf(group[j])+1} touch`);
@@ -115,16 +119,17 @@ function geometryProblems(points){
   const crotch=(()=>{for(let y=navel.y;y<550;y+=.5)if(!inside(FRONT,{x:mid,y}))return y;return Infinity;})();
   points.slice(10,12).forEach((p,i)=>{if(!inside(FRONT,p)||toOutline(FRONT,p)<R||p.y<crotch+R||p.y>crotch+60)problems.push(`thigh ${11+i} not on the upper thigh`);});
   // Flanks: on the waist outline (within 1.5 units), clear of the hanging arm.
-  // At waist height the line crosses arm, arm, torso, torso, arm, arm; 13 is the person's left, the viewer's right.
+  // At waist height the line crosses arm, arm, torso, torso, arm, arm; 13 is the person's left, the drawing's left
+  // (site-guide-3: as in a mirror).
   points.slice(12,14).forEach((p,i)=>{
     const c=crossings(FRONT,p.y);
     if(c.length!==6){problems.push(`flank ${13+i} not beside the arm`);return;}
-    const [waist,arm]=i===0?[c[3],c[4]]:[c[2],c[1]];
-    if(Math.abs(p.x-waist)>1.5||(i===0?arm-(p.x+R):p.x-R-arm)<1)problems.push(`flank ${13+i} not on the waist outline, clear of the arm`);
+    const [waist,arm]=i===0?[c[2],c[1]]:[c[3],c[4]];
+    if(Math.abs(p.x-waist)>1.5||(i===0?p.x-R-arm:arm-(p.x+R))<1)problems.push(`flank ${13+i} not on the waist outline, clear of the arm`);
   });
-  // Sides: from the front the person's left (1, 7, 8, 11, 13) is on the viewer's right; from behind it is on the left (9).
-  for(const n of [1,7,8,11,13])if(points[n-1].x<=mid)problems.push(`${n} not on the front figure's right`);
-  for(const n of [3,4,5,12,14])if(points[n-1].x>=mid)problems.push(`${n} not on the front figure's left`);
+  // Sides (site-guide-3): on both figures the person's left (1, 7, 8, 11, 13 and 9) is on the drawing's left.
+  for(const n of [1,7,8,11,13])if(points[n-1].x>=mid)problems.push(`${n} not on the front figure's left`);
+  for(const n of [3,4,5,12,14])if(points[n-1].x<=mid)problems.push(`${n} not on the front figure's right`);
   if(!(points[8].x<backMid&&points[9].x>backMid))problems.push('arms not on their own sides seen from behind');
   return problems;
 }
@@ -135,31 +140,44 @@ test('site-guide-2: every marker sits on its body part of the shipped outline, a
   // Negative controls: Flank Left beside Abdomen Left of Navel, an abdomen site on the ring, Arm Left on the front
   // figure, a thigh at the knee, and the mirrored sides swapped.
   const moved=(n,to)=>geometryProblems(GUIDE_POINTS.map((p,i)=>i===n-1?{...p,...to}:p));
-  assert.ok(moved(13,{x:160,y:236}).some(p=>/^markers (8|13) and (8|13) touch|flank 13 not on the waist/.test(p)));
+  assert.ok(moved(13,{x:82,y:236}).some(p=>/^markers (8|13) and (8|13) touch/.test(p)));
   assert.ok(moved(2,{y:205}).includes('abdomen 2 on the 5 cm ring'));
   assert.ok(moved(9,{x:56}).includes('arm 9 not on the upper arm seen from behind'));
   assert.ok(moved(11,{y:400}).includes('thigh 11 not on the upper thigh'));
-  assert.ok(moved(1,{x:94}).includes("1 not on the front figure's right"));
+  assert.ok(moved(1,{x:148}).includes("1 not on the front figure's left"));
+  // The front figure is the mirror image of site-guide-2's: the same places on the flipped outline.
+  const before={1:147,2:120.5,3:94,4:90.5,5:91,6:120.5,7:150,8:150.5,11:152,12:94,13:169.5,14:71.5};
+  for(const [n,x] of Object.entries(before))assert.equal(GUIDE_POINTS[n-1].x,242-x,n);
 });
-test('site-guide-2: the side labels fit beside the heads and the titles under the figures in every shipped catalog (estimated glyph widths)',()=>{
-  // A label at font size 16 spans y 12 to 24; it must stay 2 units clear of the head in that band and of the figure's edge.
-  const head=poly=>{const xs=[12,16,20,24].flatMap(y=>crossings(poly,y));return [Math.min(...xs),Math.max(...xs)];};
-  const fits=({catalog})=>{
-    const t=key=>catalog[key]??EN[key],problems=[];
-    for(const [x,poly] of [[GUIDE_FIGURES.front,FRONT],[GUIDE_FIGURES.back,BACK]]){
-      const [left,right]=head(poly);
-      for(const key of ['medicines.sites.guide.yourLeft','medicines.sites.guide.yourRight']){
-        const w=textWidth(t(key),16);
-        if(x+2+w>left-2||x+239-w<right+2)problems.push(`${key} at ${x}`);
-      }
+// site-guide-3 (Daniel S8): each label just above its own shoulder. Its box (font size 16: baseline -12 to +3.5) clears
+// the outline by 3 units in every column it spans, stays on its own figure, is centred over the shoulder (between the
+// neck and 10 units past the point where the arm drops away) and keeps 20 units from the other figure's labels.
+const topEdge=(poly,x)=>{let best=Infinity;for(let i=0;i<poly.length;i++){const a=poly[i],b=poly[(i+1)%poly.length];if((a[0]<=x&&b[0]>x)||(b[0]<=x&&a[0]>x))best=Math.min(best,a[1]+(x-a[0])*(b[1]-a[1])/(b[0]-a[0]));}return best;};
+function labelProblems({catalog}){
+  const t=key=>catalog[key]??EN[key],problems=[],{y,left:end,right:start}=GUIDE_LABELS,spans=[];
+  for(const [name,poly,edge] of [['front',FRONT,0],['back',BACK,GUIDE_FIGURES.back.x]]){
+    for(const [side,key] of [['left','medicines.sites.guide.yourLeft'],['right','medicines.sites.guide.yourRight']]){
+      const w=textWidth(t(key),16),x0=side==='left'?edge+end-w:edge+start,x1=x0+w;spans.push([x0,x1]);
+      for(let x=x0;x<=x1;x+=.5)if(topEdge(poly,x)<y+3.5+3){problems.push(`${name} ${side} label touches the outline`);break;}
+      if(x0<edge||x1>edge+242)problems.push(`${name} ${side} label off its figure`);
+      // The shoulder: from the label's neck end outward to where the outline drops more than 30 units below the neck.
+      const neck=side==='left'?edge+end:edge+start,dir=side==='left'?-1:1;let drop=neck;while(Math.abs(drop-neck)<120&&topEdge(poly,drop)<topEdge(poly,neck)+30)drop+=dir;
+      const centre=(x0+x1)/2,outer=drop+10*dir;if(centre<Math.min(neck,outer)||centre>Math.max(neck,outer))problems.push(`${name} ${side} label not over its shoulder`);
     }
-    for(const key of ['medicines.sites.guide.front','medicines.sites.guide.behind'])if(textWidth(t(key),16)>236)problems.push(key);
-    return problems;
-  };
+  }
+  if(spans[2][0]-spans[1][1]<20)problems.push('labels crowd between the figures');
+  if(y+3.5>=Math.min(...GUIDE_POINTS.map(p=>p.y))-R)problems.push('labels reach the markers');
+  for(const key of ['medicines.sites.guide.front','medicines.sites.guide.behind'])if(textWidth(t(key),16)>236)problems.push(key);
+  return problems;
+}
+test('site-guide-3: "Your left" and "Your right" sit just above their own shoulders in every shipped catalog (estimated glyph widths)',()=>{
   assert.deepEqual(Object.keys(CATALOGS),['en']);
-  for(const [lang,entry] of Object.entries(CATALOGS))assert.deepEqual(fits(entry),[],lang);
-  // Negative control: a label wider than its corner fails on both figures.
-  assert.deepEqual(fits({catalog:{...EN,'medicines.sites.guide.yourLeft':'Your own left-hand side'}}),['medicines.sites.guide.yourLeft at 0','medicines.sites.guide.yourLeft at 254']);
+  for(const [lang,entry] of Object.entries(CATALOGS))assert.deepEqual(labelProblems(entry),[],lang);
+  // Negative controls: a label too long for its shoulder, and the site-guide-2 top-corner placement, whose inner labels
+  // sat together between the figures.
+  assert.ok(labelProblems({catalog:{...EN,'medicines.sites.guide.yourLeft':'Your own left-hand side'}}).includes('front left label off its figure'));
+  const corners=[[2,'start',83],[239,'end',71],[256,'start',71],[493,'end',83]].map(([x,a,w])=>a==='start'?[x,x+w]:[x-w,x]);
+  assert.ok(corners[2][0]-corners[1][1]<20,'the old inner labels were 17 units apart');
 });
 test('site-guide-2: the outline stays small and readable on a 360 px phone',()=>{
   // About 1.1 KB of path (the source is 22.6 KB); at 360 px the drawing is 334 px wide (the text column and the side padding).
@@ -212,7 +230,7 @@ test('site-guide-1: Facts and sources has the Injection sites section after Phas
 test('site-guide-1: the English texts say what the instructions say, give no dosing advice and never say where data is kept',()=>{
   const keys=Object.keys(EN).filter(key=>/^(medicines\.sites\.guide\.|sources\.sites\.)/.test(key)||['logbook.dose.whereIsThis','logbook.leave.sources'].includes(key));
   // site-guide-2 adds one key, the front figure's title.
-  assert.equal(keys.length,32);assert.equal(EN['medicines.sites.guide.front'],'Seen from the front');
+  assert.equal(keys.length,32);assert.equal(EN['medicines.sites.guide.front'],'As in a mirror');
   assert.equal(EN['medicines.sites.guide.rule'],RULE+' <link>Facts and sources</link>');
   for(const key of keys){
     const text=EN[key];
@@ -281,7 +299,7 @@ test('site-guide-1: from Settings (also a coach\'s) the guide shows nothing high
   }
 });
 test('site-guide-1: the shell caches and preloads the new module under the new version',()=>{
-  assert.equal(SHELL_VERSION,'site-guide-2');assert.equal(SHELL_PATHS.length,91);assert.ok(SHELL_PATHS.includes('/lib/site-guide.js'));
+  assert.equal(SHELL_VERSION,'site-guide-3');assert.equal(SHELL_PATHS.length,91);assert.ok(SHELL_PATHS.includes('/lib/site-guide.js'));
   assert.match(read('../public/index.html'),/<link rel="modulepreload" href="\/lib\/shell-cache\.js"><link rel="modulepreload" href="\/lib\/site-guide\.js"><link rel="modulepreload" href="\/lib\/sources\.js">/);
   // openSiteGuide is the only new export app.js imports; the report and the rotation are untouched.
   assert.match(read('../public/app.js'),/^import \{ openSiteGuide \} from '\.\/lib\/site-guide\.js';$/m);
