@@ -81,6 +81,7 @@ export const MEDICINES=Object.freeze({
   'medicines.sites.guide.behind':'Seen from behind',
   'medicines.sites.guide.chosen':'<b>{site}</b> is number {number} on the drawing.',
   'medicines.sites.guide.drawing':'Body drawing from the front with the default injection sites, numbered as in the list. The arm sites are on the back of the upper arm, shown seen from behind.',
+  'medicines.sites.guide.front':'Seen from the front',
   'medicines.sites.guide.link':'Where is each site?',
   'medicines.sites.guide.ownSites':'Sites you added yourself are not on the drawing.',
   'medicines.sites.guide.rule':'Medicine instructions: keep at least 5 cm (2 inches) from the navel and use a different site each time. <link>Facts and sources</link>',
