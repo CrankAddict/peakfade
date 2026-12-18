@@ -4,6 +4,7 @@ import { parseDecimal } from './lib/decimal.js';
 import { pageTitle, shell, renderHome, renderJabs, renderJabForm, renderJabSite, renderJabPain, engineJabs, installBody, settingsView, settingsNavigation, settingsRoute, showSettingsTab } from './lib/render.js';
 import { bindAmounts } from './lib/amount-field.js';
 import { updateDoseLabels, medicationPayload, openMedicationDialog } from './lib/medication-ui.js';
+import { openSiteGuide } from './lib/site-guide.js';
 import { bindReferenceAdd } from './lib/reference-ui.js';
 import { keepAmountUnits, formatChartTooltip, hitTest, renderChart, renderReadout, rangeFor, escapeHTML, bindLevelInspection } from './lib/chart.js';
 import { DAY } from './lib/engine.js';
@@ -807,6 +808,8 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
   entryTime.bindTimeFields(dialog.querySelector('form'),{settings:timeSettings,original:original?.occurred_at??occurrence?.scheduled_at,say:words.t});
   jabController.bindSiteManagement(dialog,{i18n:data.i18n,confirmLeave:message=>current()&&confirm(message),navigate:()=>{if(!current())return;if(location.hash==='#settings/sites')draw();else location.hash='#settings/sites';}});
   jabController.bindSupplyManagement(dialog,{i18n:data.i18n,confirmLeave:message=>current()&&confirm(message),navigate:()=>{if(!current())return;if(location.hash==='#supplies')draw();else location.hash='#supplies';}});
+  // site-guide-1: the guide's Facts and sources link over this dialog (pageClick, openSiteGuide) asks first, as Manage sites does.
+  dialog.siteGuideSources=jabController.siteGuideSources(dialog,{i18n:data.i18n,confirmLeave:message=>current()&&confirm(message),navigate:()=>{if(!current())return;if(location.hash==='#sources/injection-sites')draw();else location.hash='#sources/injection-sites';}});
   // 438a: "Plan" in the time error opens the Plan page; Log dose cannot save that time.
   dialog.addEventListener('click',event=>{
     if(!current()||!event.target.closest('[data-plan-link]'))return;
@@ -1054,6 +1057,18 @@ async function pageClick(event){
   if(viewer.followed){const b=event.target.closest('button');if(b&&!coachView.viewAction(b)&&!b.hasAttribute('data-history-more')&&!(canPlan()&&coachView.planningAction(b)))return;}
   const addMedication=event.target.closest('[data-add-medication]');
   if(addMedication?.dataset.addMedication!==undefined&&data&&!viewer.followed){event.preventDefault();const select=addMedication.closest('form').querySelector('[name="medication_id"]');openMedicationDialog({data,select,dialogRoot,api:boundApi(generation),current:()=>current()&&!viewer.followed&&viewer.interactive&&session.status==='ready'});return;}
+  // site-guide-1: "Where is this?" (Log dose, Edit dose) and "Where is each site?" (Settings, also a coach's) open the
+  // site guide over the page, with the site chosen in the form when pressed. Its Facts and sources link closes it and
+  // opens that section; over Log dose it goes through that dialog's question (jab-controller.js siteGuideSources).
+  const siteGuide=event.target.closest('[data-site-guide]');
+  if(siteGuide?.dataset.siteGuide!==undefined&&data){event.preventDefault();
+    const dose=siteGuide.closest('#jab-dialog'),chosen=siteGuide.closest('form')?.querySelector('[name="site_id"]')?.value;
+    openSiteGuide({data,site:data.sites.find(s=>s.id===chosen)??null,dialogRoot,opener:siteGuide,onSources:guide=>{
+      if(!current())return;
+      if(dose?.siteGuideSources){if(dose.siteGuideSources())guide.close();return;}
+      guide.close();if(location.hash==='#sources/injection-sites')draw();else location.hash='#sources/injection-sites';
+    }});
+    return;}
   const link=event.target.closest('[data-see-logs]');
   // 410a: from All entries itself (its calendar opens the day view) the list keeps its filter; elsewhere it shows All.
   if(link?.dataset.seeLogs){event.preventDefault();openLogs(link.dataset.seeLogs,tab!=='all-entries');return;}

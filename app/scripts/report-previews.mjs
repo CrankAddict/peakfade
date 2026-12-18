@@ -57,7 +57,7 @@ function withoutScreen(css){
   throw new Error('Unclosed screen block');
 }
 // Preview only: styles.css without sizes that follow the viewport height (preview.mjs does the same for its pages).
-export const withoutViewportHeight=css=>css.replace(/\bmin-height\s*:\s*100d?vh\b/g,'min-height:0').replace(/\bmax-height\s*:\s*94dvh\b/g,'max-height:none').replace(/\b100d?vh\b/g,'100%');
+export const withoutViewportHeight=css=>css.replace(/\bmin-height\s*:\s*100d?vh\b/g,'min-height:0').replace(/\bmax-height\s*:\s*(?:94dvh|70vh)\b/g,'max-height:none').replace(/\b100d?vh\b/g,'100%');
 // Preview only: the paper keeps its real width and scrolls inside this box on a narrower screen.
 const PAPER_BOX='.report-paper{overflow-x:auto}.report-paper>.preview-frame{max-width:none}';
 const still=html=>html.replace(/<form\b/g,'<div data-preview-form').replace(/<\/form>/g,'</div>').replace(/<a\b([^>]*?)\s+href="[^"]*"([^>]*)>([\s\S]*?)<\/a>/g,'<span$1$2 data-preview-link>$3</span>');

@@ -87,7 +87,8 @@ test('P8 first jab has no Last used group; archived saved sites remain selected 
 test('P8 Manage sites is directly below each native field and empty-state link has the same expanded destination',()=>{
   const data=withLogs(plannerFixture());
   for(const extra of [{},{jab:data.jabs[0]},{occurrence:{...data.jabs[0],at:FIXTURE_NOW,medication_id:'ozempic'}}]){
-    const html=renderJabForm(data,{...opts,...extra});assert.match(html,/<\/select><\/label><p class="fine"><a href="#settings\/sites" data-manage-sites>Manage sites<\/a><\/p>/);
+    // site-guide-1: "Where is this?" shares the row, before Manage sites.
+    const html=renderJabForm(data,{...opts,...extra});assert.match(html,/<\/select><\/label><p class="fine"><a href="#sources\/injection-sites" data-site-guide>Where is this\?<\/a><span aria-hidden="true"> · <\/span><a href="#settings\/sites" data-manage-sites>Manage sites<\/a><\/p>/);
   }
   assert.match(renderJabForm({...data,sites:[]},opts),/No active sites\. <a href="#settings\/sites" data-manage-sites>Add a site in Settings\.<\/a>/);
   assert.match(renderSettings(data,{...opts,sitesOpen:true}),/<details id="injection-sites" open>/);

@@ -173,7 +173,9 @@ test('419a and 418a: Facts and sources is unchanged apart from the Tips sentence
       // 525a (29 Nov 2026): the Wellness sentence names weight, Garmin and Intervals.icu and links to the device list.
       .replace("<p>Weight, resting heart rate, HRV and sleep can be entered by hand or come from Garmin or Intervals.icu. <a href=\"https://peakfade.com/#devices\" target=\"_blank\" rel=\"noreferrer\">See which devices work</a>.</p>","<p>Resting heart rate, HRV and sleep can be entered by hand or come from a connected source.</p>")
       // Round 5 part 2a (134c): the check-in names Mood and Energy.
-      .replace('Mood, Hunger, Cravings and Energy are your own ratings.','Feel, Hunger, Cravings and Readiness are your own ratings.');
+      .replace('Mood, Hunger, Cravings and Energy are your own ratings.','Feel, Hunger, Cravings and Readiness are your own ratings.')
+      // site-guide-1 (18 Dec 2026): the Injection sites section after Phases is the only addition.
+      .replace(/\n    <section class="panel sources-group"><h2 id="source-injection-sites" tabindex="-1">[\s\S]*?<\/section>/,'');
     assert.equal(createHash('sha256').update(undone).digest('hex'),golden);
   }
   assert.equal(BODY_STATUS_SOURCE,'wellness');assert.equal(sourcesUI.sourceTarget('#sources/wellness'),'source-wellness');
@@ -435,7 +437,7 @@ test('410a app: from Overview, Plan a dose and Edit plan open the plan editor on
 
 // Shell and review pages.
 test('shell: dose-options-1 is the cache version; the day view module stays in the cached shell and the preload list',()=>{
-  assert.equal(SHELL_VERSION,'dose-readout-1');assert.ok(SHELL_PATHS.includes('/lib/day-view.js'));assert.equal(SHELL_PATHS.length,90);
+  assert.equal(SHELL_VERSION,'site-guide-1');assert.ok(SHELL_PATHS.includes('/lib/day-view.js'));assert.equal(SHELL_PATHS.length,91);
   assert.ok(read('../public/index.html').includes('<link rel="modulepreload" href="/lib/day-view.js">'));
   assert.match(read('../public/app.js'),/^import \* as dayView from '\.\/lib\/day-view\.js';$/m);
 });

@@ -769,6 +769,40 @@ small{font-size:14px}
 .oauth-consent :is(input,button,a):focus-visible{outline:2px solid var(--accent);outline-offset:3px}
 .api-keys #api-connect-guide{overflow-wrap:anywhere}
 @media(max-width:760px){.oauth-consent{padding:24px 20px}.oauth-consent h1{font-size:27px}}
+/* Site guide (site-guide-1): the drawing of the default injection sites (lib/site-guide.js) takes its colours from the
+   theme, in its dialog and in Facts and sources. Capped at 70% of the window height so a highlighted arm site at the
+   bottom shows without scrolling; laptops put the drawing beside its list. The list's numbers are circles drawn as the
+   Recap swatch dots are (clip-path), with no border or shadow; the chosen one is filled. */
+.site-guide{margin:0}
+.site-guide svg{display:block;width:100%;max-width:300px;height:auto;max-height:70vh;margin:0 auto}
+.site-guide figcaption{margin:8px 0 0;text-align:center}
+.sg-body{fill:var(--hover);stroke:var(--muted)}
+.sg-limb-edge{stroke:var(--muted)}
+.sg-limb{stroke:var(--hover)}
+.sg-grid,.sg-frame{stroke:var(--border)}
+.sg-keep,.sg-spine,.sg-crease{stroke:var(--muted)}
+.sg-navel{fill:var(--muted)}
+.sg-label{fill:var(--text);font-weight:600}
+.sg-inset-title{fill:var(--muted)}
+.sg-dot{fill:var(--paper);stroke:var(--accent)}
+.sg-marker text{fill:var(--text)}
+.sg-chosen .sg-dot{fill:var(--accent)}
+.sg-chosen text{fill:var(--on-accent)}
+.sg-halo{stroke:var(--accent)}
+.site-guide-chosen{margin:0 0 12px}
+.site-guide-rule{font-size:14px;margin:12px 0}
+.site-guide-list{list-style:none;padding:0;margin:12px 0 0;font-size:14px;line-height:1.45}
+.site-guide-list li{display:grid;grid-template-columns:26px minmax(0,1fr);column-gap:10px;align-items:start;padding:7px 0;border-top:1px solid var(--border)}
+.site-guide-list strong{font-weight:600}
+.site-guide-list .muted{display:block}
+.site-guide-number{display:grid;place-items:center;width:24px;height:24px;clip-path:circle(50%);background:radial-gradient(closest-side,var(--paper) calc(100% - 1.5px),var(--accent) calc(100% - 1.5px));font-size:14px;font-weight:700;font-variant-numeric:tabular-nums}
+.site-guide-list [aria-current] .site-guide-number{background:var(--accent);color:var(--on-accent)}
+@media(min-width:761px){
+  #site-guide-dialog{width:min(760px,calc(100% - 24px))}
+  .site-guide-layout{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);column-gap:32px;align-items:start}
+  .site-guide-layout .site-guide-rule,.site-guide-layout .site-guide-list{margin-top:0}
+}
+/* End site guide */
 /* Account consent uses the login layout at both breakpoints. */
 .consent-page .login-card{max-width:560px}
 .consent-choice{display:grid;grid-template-columns:22px minmax(0,1fr);align-items:start;gap:12px;margin:22px 0;font-weight:400;line-height:1.5}

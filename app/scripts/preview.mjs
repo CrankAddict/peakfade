@@ -106,6 +106,8 @@ export function buildPreviews({only=''}={}) {
   const reviewCss=readFileSync(new URL('../public/styles.css',import.meta.url),'utf8')
     .replace(/\bmin-height\s*:\s*100d?vh\b/g,'min-height:0')
     .replace(/\bmax-height\s*:\s*94dvh\b/g,'max-height:none')
+    // site-guide-1: the site guide drawing's height cap.
+    .replace(/\bmax-height\s*:\s*70vh\b/g,'max-height:none')
     .replace(/\bmax-width\s*:\s*90vw\b/g,'max-width:100%')
     .replace(/\bposition\s*:\s*fixed\b/g,'position:absolute')
     .replace(/\bposition\s*:\s*sticky\b/g,'position:static')

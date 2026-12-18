@@ -2,6 +2,7 @@ import { amountWithUnit, keepMg, escapeHTML as e } from './chart.js';
 import { dateFormat } from './time.js';
 import { WATCH, WATCH_SETTLING, DEFAULT_TIPS } from './phases.js';
 import { i18nOf, phaseLabel, routeLabel } from './i18n/labels.js';
+import { siteGuide } from './site-guide.js';
 
 // i18n-3-9: the Facts and sources page says its words through the catalog (sources.*), in the translator the
 // data carries; without one it is English. The checked dates follow settings.locale. Data, not catalog text: the
@@ -37,6 +38,12 @@ export const REFERENCES = {
   whoBMI:{name:'WHO, Obesity and overweight',url:'https://www.who.int/news-room/fact-sheets/detail/obesity-and-overweight'},
   cloudflareTimeTravel:{name:'Cloudflare, D1 Time Travel',url:'https://developers.cloudflare.com/d1/reference/time-travel/'},
   cloudflareD1:{name:'Cloudflare, D1 Data location',url:'https://developers.cloudflare.com/d1/configuration/data-location/'},
+  // site-guide-1 (Coach, checked 18 Dec 2026). The leaflet is in the same EMA document as mounjaroEU, whose name says
+  // SmPC; the Ozempic label is novo-pi.com's, not ozempicUS's FDA copy. Wegovy's US documents are wegovyUS.
+  mounjaroEULeaflet:{name:'Mounjaro EU package leaflet',url:'https://www.ema.europa.eu/en/documents/product-information/mounjaro-epar-product-information_en.pdf'},
+  mounjaroUSIFU:{name:'Mounjaro US Instructions for Use',url:'https://pi.lilly.com/us/mounjaro-us-ifu.pdf'},
+  mounjaroUSMG:{name:'Mounjaro US Medication Guide',url:'https://pi.lilly.com/us/mounjaro-us-mg.pdf'},
+  ozempicUSLabel:{name:'Ozempic US prescribing information',url:'https://www.novo-pi.com/ozempic.pdf'},
 };
 export const WATCH_SOURCES = {
   semaglutide:[['wegovyEU','4.8'],['wegovyUS','6.1'],['proWegovy','']],
@@ -74,9 +81,15 @@ const DATA_FACTS=Object.freeze([
   ['sources.data.support.title','sources.data.support.text',[],'2026-11-13'],
   ['sources.data.reminders.title','sources.data.reminders.text',[],'2026-11-15'],
 ]);
+// site-guide-1: the Injection sites facts, all checked 18 Dec 2026 (Coach). The sections are data, as the citations' names.
+export const SITE_FACTS=Object.freeze([
+  ['sources.sites.areas.title','sources.sites.areas.text',[['mounjaroEULeaflet','section 3'],['mounjaroUSIFU','step 1'],['ozempicUSLabel','section 2.1'],['wegovyUS','Instructions for Use (single-dose pen), step 2']]],
+  ['sources.sites.rule.title','sources.sites.rule.text',[['mounjaroEULeaflet','section 3'],['mounjaroUSIFU','step 1'],['mounjaroUSMG',''],['wegovyUS','with Medication Guide and Instructions for Use'],['ozempicUSLabel','section 2.1, Medication Guide and Instructions for Use']]],
+]);
+const SITES_CHECKED_ON='2026-12-18';
 export function sourceTarget(hash) {
   const group=hash.split('/')[1];
-  return ['medicine-values','side-effects',...Object.keys(WATCH).map(id=>`side-effects-${id}`),'tips','phases','wellness','weight-and-bmi','your-data',...Object.keys(WEIGHT_FACTS)].includes(group)?`source-${group}`:'source-top';
+  return ['medicine-values','side-effects',...Object.keys(WATCH).map(id=>`side-effects-${id}`),'tips','phases','injection-sites','wellness','weight-and-bmi','your-data',...Object.keys(WEIGHT_FACTS)].includes(group)?`source-${group}`:'source-top';
 }
 export function phaseSourceLink(substance,{th}=i18nOf()) {
   const group=Object.hasOwn(WATCH,substance)?`side-effects-${substance}`:'phases';
@@ -127,6 +140,7 @@ export function renderSources(data) {
     ${fact(t('sources.effects.settling'),WATCH_SETTLING,WATCH_SOURCES.settling)}${ownTexts(data,'watch_text')}</section>
     <section class="panel sources-group"><h2 id="source-tips" tabindex="-1">${th('sources.tips.title')}</h2><p class="fine">${th('sources.tips.note')}</p>${DEFAULT_TIPS.map((tip,i)=>fact(t('sources.tips.tip',{number:i+1}),tip.text,TIP_SOURCES[i])).join('')}${ownTexts(data,'tip_text')}</section>
     <section class="panel sources-group"><h2 id="source-phases" tabindex="-1">${th('sources.phases.title')}</h2><p>${th('sources.phases.calculated')}</p><p>${th('sources.phases.text')}</p><p class="fine">${e(checkedText(undefined,i18n,locale))}</p>${ownTexts(data,'now_text')}</section>
+    <section class="panel sources-group"><h2 id="source-injection-sites" tabindex="-1">${th('sources.sites.title')}</h2><p class="fine">${th('sources.sites.note')}</p>${siteGuide({i18n,id:'source-site'})}${SITE_FACTS.map(([title,text,refs])=>fact(t(title),t(text),refs,SITES_CHECKED_ON)).join('')}</section>
     <section class="panel sources-group"><h2 id="source-wellness" tabindex="-1">${th('sources.wellness.title')}</h2><p>${th('sources.wellness.together',{},{separator:'>'})}</p><p>${th('sources.wellness.sources',{link:html=>`<a href="https://peakfade.com/#devices" target="_blank" rel="noreferrer">${html}</a>`})}</p><p>${e(t('wellness.signalHelp'))}</p></section>
     <section class="panel sources-group"><h2 id="source-weight-and-bmi" tabindex="-1">${th('sources.weight.title')}</h2><p class="fine">${th(data.view_context?'sources.weight.noteCoach':'sources.weight.note')}</p>${Object.entries(WEIGHT_FACTS).map(([key,f])=>`<div id="source-${key}" tabindex="-1">${fact(t(WEIGHT_FACT_KEYS[key][0]),t(WEIGHT_FACT_KEYS[key][1]),f.refs??[],WEIGHT_FACT_KEYS[key][2])}</div>`).join('')}</section>
     <section class="panel sources-group"><h2 id="source-your-data" tabindex="-1">${th('sources.data.title')}</h2><p>${th('sources.data.inactive')}</p>${DATA_FACTS.map(([title,text,refs,on])=>fact(t(title),text?t(text):DELETED_DATA,refs,on)).join('')}</section>`;

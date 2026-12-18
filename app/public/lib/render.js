@@ -245,8 +245,9 @@ export function renderJabSite(data,medId,siteId='',now=Date.now()) {
   const i18n=i18nOf(data),{th}=i18n;
   if(data.choices.find(m=>m.id===medId)?.route==='By mouth')return `<p class="fine">${th('logbook.dose.byMouth')}</p>`;
   const ordered=orderedJabSites(data,now,siteId),manage=text=>`<a href="#settings/sites" data-manage-sites>${text}</a>`;
-  // 484: optional, and never preselected.
-  return `<label>${th('logbook.dose.site')} <span class="muted">${th('logbook.form.optional')}</span><select name="site_id"><option value=""${selected(siteId,'')}>${th('logbook.dose.noSite')}</option>${ordered.groups.map(group=>`<optgroup label="${e(group.label)}">${group.sites.map(s=>`<option value="${e(s.id)}"${selected(s.id,siteId)}>${e(keepMg(siteName(s,i18n)))}</option>`).join('')}</optgroup>`).join('')}</select></label><p class="fine">${manage(th('logbook.dose.manageSites'))}</p>${ordered.sites.length?'':`<p class="fine">${th('logbook.dose.noActiveSites',{link:manage})}</p>`}`;
+  // 484: optional, and never preselected. site-guide-1: "Where is this?" opens the site guide (app.js, site-guide.js)
+  // with the site chosen when it is pressed; outside the label, so the select keeps its own name.
+  return `<label>${th('logbook.dose.site')} <span class="muted">${th('logbook.form.optional')}</span><select name="site_id"><option value=""${selected(siteId,'')}>${th('logbook.dose.noSite')}</option>${ordered.groups.map(group=>`<optgroup label="${e(group.label)}">${group.sites.map(s=>`<option value="${e(s.id)}"${selected(s.id,siteId)}>${e(keepMg(siteName(s,i18n)))}</option>`).join('')}</optgroup>`).join('')}</select></label><p class="fine"><a href="#sources/injection-sites" data-site-guide>${th('logbook.dose.whereIsThis')}</a><span aria-hidden="true"> · </span>${manage(th('logbook.dose.manageSites'))}</p>${ordered.sites.length?'':`<p class="fine">${th('logbook.dose.noActiveSites',{link:manage})}</p>`}`;
 }
 export function renderJabPain(data,medId,pain=null,planned=false) {
   if(data.choices.find(m=>m.id===medId)?.route==='By mouth')return '';

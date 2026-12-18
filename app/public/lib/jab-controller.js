@@ -24,6 +24,17 @@ export function bindSupplyManagement(dialog,{navigate,confirmLeave=message=>conf
 export function bindEffectManagement(dialog,{navigate,confirmLeave=message=>confirm(message),i18n=english}={}) {
   bindManagement(dialog,'[data-manage-effects]',i18n.t('logbook.leave.effects'),navigate,confirmLeave);
 }
+// site-guide-1: the site guide opens over Log dose as a sibling dialog (site-guide.js openSiteGuide), so its Facts and
+// sources link is not inside this dialog. The returned function is that link's action: once anything was entered (as
+// bindManagement counts it) it asks first; it closes this dialog and navigates unless the person stays, and says which.
+export function siteGuideSources(dialog,{navigate,confirmLeave=message=>confirm(message),i18n=english}={}) {
+  const form=dialog.querySelector('form');let entered=false;
+  for(const type of ['input','change'])form.addEventListener(type,()=>{entered=true;});
+  return ()=>{
+    if(entered&&!confirmLeave(i18n.t('logbook.leave.sources')))return false;
+    dialog.close();navigate();return true;
+  };
+}
 function bindManagement(dialog,selector,question,navigate,confirmLeave) {
   const form=dialog.querySelector('form');let entered=false;
   // Initial saved/default values do not count as new entry in this dialog.

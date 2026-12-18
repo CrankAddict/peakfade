@@ -328,7 +328,7 @@ function cycleFixture() {
 
 // i18n-3-3: the Log dose dialog, the Doses tab and the Wellness tab.
 import { renderJabForm, renderJabPain } from '../public/lib/render.js';
-import { addition, bindEffectManagement, bindSiteManagement, bindSupplyManagement, plannedDoseHTML, plannedTimeLine } from '../public/lib/jab-controller.js';
+import { addition, bindEffectManagement, bindSiteManagement, bindSupplyManagement, plannedDoseHTML, plannedTimeLine, siteGuideSources } from '../public/lib/jab-controller.js';
 import { loadWellness, openWellness, renderWellness, renderWellnessForm, wellnessPayload } from '../public/lib/wellness.js';
 import { gridSignalText, metricPeriodView } from '../public/lib/metric-ui.js';
 import { recap } from '../public/lib/recap.js';
@@ -378,6 +378,8 @@ export async function runtimeTexts3(i18n) {
     bind(dialog,{navigate(){},confirmLeave:text=>{said.push(text);return false;},i18n});listeners.input();listeners['dialog-click']({target:{closest:()=>true},preventDefault(){}});};
   try {
     for(const bind of [bindSiteManagement,bindSupplyManagement,bindEffectManagement])ask(bind);
+    // site-guide-1: the site guide's Facts and sources link over a touched Log dose.
+    {const listeners={},form={addEventListener:(type,run)=>{listeners[type]=run;}};const leave=siteGuideSources({querySelector:()=>form,close(){}},{navigate(){},confirmLeave:text=>{said.push(text);return false;},i18n});listeners.input();leave();}
     await refused(()=>addition({date:'',time:'',medication_id:data.choices[0].id,dose:'1'},data,FIXTURE_NOW));
     const pay=(metric,fields,item)=>refused(()=>wellnessPayload(body,metric,fields,item,SIGNALS_NOW));
     await pay('weight',{});await pay('sleep_hours',{date:'1999-02-30'});await pay('sleep_hours',{date:'2026-11-10',hours:'x',minutes:'0'});await pay('sleep_hours',{date:'2026-11-10',hours:'24',minutes:'30'});
@@ -649,6 +651,7 @@ export async function runtimeTexts6(i18n) {
 import { renderTextSettings } from '../public/lib/planner-ui.js';
 import { openMedicationDialog, renderMedicationDialog } from '../public/lib/medication-ui.js';
 import { amountMessage, bindAmounts, renderAmountQuestion } from '../public/lib/amount-field.js';
+import { renderSiteGuideDialog } from '../public/lib/site-guide.js';
 import { MiniDocument, MiniEvent, MiniFormData, paste } from './mini-dom.mjs';
 const PICKED={id:'x',builtIn:false,name:'Ψι',route:'Injection',halfLife:5,tmax:1,F:.5,status:'Ωμ',checked:'2026-11-25',sourceText:'Πηγή.',warning:'Προσοχή.',sources:[{name:'Φι',url:'https://example.test/'}]};
 // The plan forms the page names: fixed weekdays with an end date, a number of doses, a later dose, a site, a note
@@ -678,6 +681,8 @@ export function convertedPages7(i18n) {
     'Plan page, coach and empty':page({...logs,view_context:watch})+page(noted)+page(empty)+page(empty,{month:'2030-05'}),
     'Phase texts':renderTextSettings(logs)+renderTextSettings({...logs,phase_text_overrides:own})+renderTextSettings({...logs,view_context:watch})+renderTextSettings({...logs,view_context:watch,phase_text_overrides:own}),
     'Add your own medication':[{staticOpen:true},{query:'zzzz'},{picked:PICKED},{picked:{...PICKED,builtIn:true}}].map(options=>renderMedicationDialog({...options,i18n})).join(''),
+    // site-guide-1: the site guide with nothing chosen, a chosen default site, an arm site and a site the person added.
+    'Site guide':[null,{id:'site-8',name:'Abdomen Mid Left'},{id:'site-9',name:'Arm Left'},{id:'own-1',name:'Ψ'}].map((site,i)=>renderSiteGuideDialog({site,staticOpen:true,i18n,id:'guide-'+i})).join(''),
     // Two readings, one of them marked "(decimal)", in both decimal marks; one reading; a field without a unit.
     'Amount question':question('a1','mg',[{value:5000,decimal:false},{value:5,decimal:true}],'.')+question('a2','IU',[{value:1234,decimal:false},{value:1.234,decimal:true}],',')
       +question('a3','hours',[{value:1.5,decimal:true}],'.')+question('a4','',[{value:1000,decimal:false}],'.'),
@@ -929,7 +934,7 @@ export async function runtimeTexts8(i18n) {
 // so it is no longer cut out.
 import { bindSupport, detailsText, newSupportDraft, renderSupport } from '../public/lib/support-ui.js';
 import { BROWSERS, SYSTEMS } from '../public/lib/support.js';
-import { REFERENCES, renderSources } from '../public/lib/sources.js';
+import { REFERENCES, SITE_FACTS, renderSources } from '../public/lib/sources.js';
 import { renderSetup } from '../public/lib/setup.js';
 import { pageTitle } from '../public/lib/brand.js';
 import { consentDocument, DEVICE_APP, renderConsent } from '../public/lib/oauth-consent.js';
@@ -940,8 +945,9 @@ export const DETAILS9=Object.freeze([
   {app_version:'v9',browser:'Firefox',browser_version:'135.0',os:'Android',screen_width:390,screen_height:844,display_mode:'installed app',theme:'dark',timezone:'UTC'},
   {app_version:'v9',browser:'Unknown browser',browser_version:'',os:'Unknown OS',screen_width:0,screen_height:0,display_mode:'browser tab',theme:'light',timezone:'UTC'},
 ]);
-// The browser and system names, without the two "Unknown" values, which are labels.
-export const part9Texts=()=>[...[...BROWSERS,...SYSTEMS].filter(name=>!name.startsWith('Unknown ')),...Object.values(REFERENCES).map(ref=>ref.name),MCP];
+// The browser and system names, without the two "Unknown" values, which are labels. site-guide-1: also the sections the
+// Injection sites facts cite in words ("step 1"), data as the citations' names are.
+export const part9Texts=()=>[...[...BROWSERS,...SYSTEMS].filter(name=>!name.startsWith('Unknown ')),...Object.values(REFERENCES).map(ref=>ref.name),...SITE_FACTS.flatMap(([,,refs])=>refs.map(([,section])=>section)).filter(Boolean),MCP];
 const CLIENT9='Κλωντ';
 export const part9Later=html=>html.split(`<p>${e(DELETED_DATA)}</p>`).join('');
 function supportPages(i18n) {
