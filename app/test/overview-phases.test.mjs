@@ -6,6 +6,9 @@ import * as plannerUI from '../public/lib/planner-ui.js';
 import { phaseAt } from '../public/lib/phases.js';
 import { plannerFixture, withLogs, FIXTURE_NOW } from '../scripts/fixtures.mjs';
 import { bootApp } from './load-harness.mjs';
+import { DEFAULT_TIPS, PRODUCT_WATCH, WATCH, WATCH_SETTLING } from '../public/lib/phases.js';
+import { escapeHTML } from '../public/lib/chart.js';
+import { combinationAccount, glemwayPlanAccount, PLAN_NOW } from './combination-fixture.mjs';
 
 const { renderPhases, renderAllPhases, graphData, phasesOpenByRule } = plannerUI;
 // 405c (reverses Daniel 57652): one rule at every width. 432a: All phases sits directly under Now
@@ -82,4 +85,56 @@ test('preview: overview-phases.html shows the 432a rule at 360 px and at 1440 px
   for(const frame of frames){assert.ok(ruleHolds(frame));assert.match(frame,/<dt>Watch<\/dt>/);assert.equal(count(frame,OPEN),0);assert.ok(count(frame,FOLDED)>=1);}
   assert.equal([...html.matchAll(/<h1(?:\s[^>]*)?>/g)].length,1);assert.doesNotMatch(html,/<script|<form|href="[#/]/);
   const ids=[...html.matchAll(/\sid="([^"]+)"/g)].map(m=>m[1]);assert.equal(new Set(ids).size,ids.length);
+});
+
+// dose-plans-1 (Glemway/CagriSema step 6, Daniel P3 and P17 a), with the switch on (test/combination-fixture.mjs): a Glemway
+// history whose doses are logged from the plan (linked), one moved and one skipped. One phase row per line, named by line.
+// 405c is kept: Watch and Tip are personal (the day pattern, a tip for nausea logged today, saved texts); the product's
+// default Watch text is in Facts and sources, where the semaglutide row's link opens it. Nothing on the cagrilintide row.
+const times=(html,text)=>html.split(text).length-1;
+test('dose-plans-1: a Glemway history has two phase rows; Watch and Tip once, on the semaglutide row; nothing on the cagrilintide row',async t=>{
+  const {data}=await glemwayPlanAccount(t),html=renderPhases(data,PLAN_NOW),[sema,cagri]=cards(html);
+  assert.equal(cards(html).length,2);
+  assert.match(sema,/^<h2>Semaglutide \(CagriSema\) · Peak<\/h2>/);assert.match(cagri,/^<h2>Cagrilintide \(CagriSema\) · Peak<\/h2>/);
+  assert.equal(count(html,/<dt>Watch<\/dt>/g),1);assert.equal(count(html,/<dt>Tip<\/dt>/g),1);
+  assert.ok(sema.includes('<dt>Watch</dt><dd class="watch-lines"><p>After your recent doses you logged nausea on day 1, 3 of 3 times.</p></dd>'));
+  assert.equal(times(html,`<p>${escapeHTML(DEFAULT_TIPS[0].text)}</p>`),1);assert.ok(sema.includes(`<p>${escapeHTML(DEFAULT_TIPS[0].text)}</p>`));
+  assert.doesNotMatch(cagri,/<dt>(?:Watch|Tip)<\/dt>|your-logs|tip-reason|Feeling sick/);
+  // Each row has one Facts and sources link: the product's Watch text for semaglutide, Phases for cagrilintide.
+  assert.deepEqual(cards(html).map(c=>[...c.matchAll(/class="fine source-link" href="([^"]+)"/g)].map(m=>m[1])),[['#sources/side-effects-glemway'],['#sources/phases']]);
+  for(const text of [PRODUCT_WATCH.glemway,WATCH.semaglutide,WATCH_SETTLING])assert.equal(times(html,escapeHTML(text)),0,text);
+  assert.ok(ruleHolds(html));
+  // The next dose is the moved one (Wed 9 Dec 18:00); the skipped one (15 Dec) is no next dose.
+  for(const card of cards(html))assert.ok(card.includes('<li><span class="phase-name">Next planned dose</span><time datetime="2026-12-09T17:00:00.000Z">'));
+  // Direct violation for the check: the product text copied onto the cagrilintide row is found.
+  assert.throws(()=>assert.doesNotMatch(cagri.replace('</h2>',`</h2><dl class="phase-texts phase-watch"><dt>Watch</dt><dd>${PRODUCT_WATCH.glemway}</dd></dl>`),/<dt>(?:Watch|Tip)<\/dt>/));
+});
+test('dose-plans-1: someone who switches sees one Watch text, the latest dose\'s product\'s, on one semaglutide row; Settings likewise',async t=>{
+  const settingsOf=data=>Object.fromEntries(plannerUI.renderTextSettings(data).split('<details><summary>').slice(1).map(d=>[d.split('<')[0],d.split('</details>')[0]]));
+  const glemway=escapeHTML(PRODUCT_WATCH.glemway),semaglutide=escapeHTML(WATCH.semaglutide);
+  // Wegovy, then Glemway: one semaglutide line from both products, its link to the product's text.
+  const toGlemway=(await glemwayPlanAccount(t,{wegovy:true})).data,[sema,cagri]=cards(renderPhases(toGlemway,PLAN_NOW));
+  assert.equal(cards(renderPhases(toGlemway,PLAN_NOW)).length,2);
+  assert.match(sema,/^<h2>Semaglutide \(CagriSema\) · /);assert.equal(times(sema,'class="fine source-link" href="#sources/side-effects-glemway"'),1);assert.equal(times(sema,'side-effects-semaglutide'),0);
+  assert.doesNotMatch(cagri,/<dt>(?:Watch|Tip)<\/dt>/);assert.match(cagri,/href="#sources\/phases"/);
+  // Glemway, then Wegovy: back to semaglutide's text; cagrilintide decays alone, still with nothing.
+  const toWegovy=(await combinationAccount(t,{now:PLAN_NOW,doses:[['glemway','2026-11-17T08:00:00.000Z',1.7],['glemway','2026-11-24T08:00:00.000Z',1.7],['wegovy','2026-12-01T08:00:00.000Z',2.4]],plans:[]})).data;
+  const back=cards(renderPhases(toWegovy,PLAN_NOW));
+  assert.equal(back.length,2);assert.match(back[0],/^<h2>Semaglutide \(CagriSema\) · /);assert.equal(times(back[0],'href="#sources/side-effects-semaglutide"'),1);assert.equal(times(back[0],'side-effects-glemway'),0);
+  assert.match(back[1],/^<h2>Cagrilintide \(CagriSema\) · /);assert.doesNotMatch(back[1],/<dt>(?:Watch|Tip)<\/dt>/);assert.match(back[1],/href="#sources\/phases"/);
+  // Settings > Medicines: each phase's default Watch is one text, by the same rule; none on Cagrilintide.
+  const onGlemway=settingsOf(toGlemway),onWegovy=settingsOf(toWegovy);
+  assert.deepEqual([times(onGlemway.Semaglutide,glemway),times(onGlemway.Semaglutide,semaglutide),times(onGlemway.Semaglutide,escapeHTML(WATCH_SETTLING))],[4,0,4]);
+  assert.deepEqual([times(onWegovy.Semaglutide,glemway),times(onWegovy.Semaglutide,semaglutide)],[0,4]);
+  for(const shown of [onGlemway,onWegovy]){assert.equal(times(shown.Cagrilintide,glemway)+times(shown.Cagrilintide,escapeHTML(DEFAULT_TIPS[0].text)),0);assert.equal(times(shown.Cagrilintide,'placeholder=""'),8);}
+});
+test('dose-plans-1: saved Watch and Tip texts keep working on each row, as the person\'s own words',async t=>{
+  const a=await glemwayPlanAccount(t);
+  for(const [id,watch,tip] of [['semaglutide','My watch','My tip'],['cagrilintide','Their own watch','']]){
+    const saved=await a.call(`phase-texts/${id}`,'PUT',{phase:'Peak',now_text:'',watch_text:watch,tip_text:tip});assert.equal(saved.status,200,JSON.stringify(saved.data));
+  }
+  const html=renderPhases((await a.call('bootstrap')).data,PLAN_NOW),[sema,cagri]=cards(html);
+  assert.ok(sema.includes('<dt>Watch</dt><dd class="watch-lines"><p>My watch</p><small>Your text</small></dd>'));assert.ok(sema.includes('<p>My tip</p><small>Your text</small>'));
+  assert.ok(cagri.includes('<dt>Watch</dt><dd class="watch-lines"><p>Their own watch</p><small>Your text</small></dd>'));assert.doesNotMatch(cagri,/<dt>Tip<\/dt>/);
+  assert.equal(times(html,escapeHTML(PRODUCT_WATCH.glemway)),0);
 });

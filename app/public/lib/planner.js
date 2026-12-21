@@ -1,5 +1,7 @@
 import { DAY } from './engine.js';
 import { localParts, parseLocal } from './time.js';
+// A planned dose carries its plan's stored substance (a combination's anchor); composition.js expands it.
+import { storedSubstance } from './composition.js';
 
 export const UPCOMING_DAYS = 730;
 export const PROJECTION_DAYS = 3660;
@@ -116,7 +118,7 @@ export function occurrence(plan, date, overrides = []) {
     ...(plan.dose_unit?{dose_unit:plan.dose_unit}:{}),
     at, scheduled_at: at == null ? null : new Date(at).toISOString(), dose: step?.dose ?? plan.dose,
     medication_id: plan.medication_id ?? plan.brand_id ?? plan.custom_id ?? plan.substance_id,
-    substance: plan.substance_id ?? plan.custom_id, timezone: plan.timezone, local_time: plan.local_time,
+    substance: storedSubstance(plan), timezone: plan.timezone, local_time: plan.local_time,
     status: override?.status ?? 'planned', moved: override?.scheduled_at != null, logged_jab_id: override?.logged_jab_id ?? null,
     clock_gap: at == null };
 }

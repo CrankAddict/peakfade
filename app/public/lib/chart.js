@@ -186,6 +186,17 @@ function doseAt(time, jabs, planned, id) {
 }
 // The amount as the Logbook writes it (logs-ui.js): the viewer's locale, up to 3 decimals, then the unit.
 const doseAmount = (dose, s, settings) => amountWithUnit(numberFormat({ maximumFractionDigits: 3 }, settings.locale).format(Number(Number(dose).toFixed(3))), doseUnit(s));
+// dose-graph-1 (Glemway/CagriSema step 5): a combination dose (composition.js expandDoses gives its contributions
+// `parts` and `product`) is stated as on its pen, "1.7 mg/1.7 mg", never summed; any other dose is `one` unchanged.
+const paired = (one, j) => j.parts > 1 ? Array(j.parts).fill(one).join('/') : one;
+// One marker per injection (Daniel 63721): a combination dose feeds two lines but is marked once, in the first of its
+// lines, and named by its product. Every other dose has its marker as before, named by its substance (a line named
+// "Semaglutide (CagriSema)" keeps the plain name for a Wegovy dose: substance_name).
+const markerName = (j, s) => j.parts > 1 ? j.product ?? s.name : s.substance_name ?? s.name;
+function firstOfEvent() {
+  const seen = new Set();
+  return j => { if (!(j.parts > 1)) return true; const key = j.event_id ?? `${j.at}:${j.dose}`; if (seen.has(key)) return false; seen.add(key); return true; };
+}
 export function renderChart({ jabs, planned = [], substances, now, start, end, width = 700, settings, crosshair = null, colors = COLORS, notes = {}, say = englishLevel }) {
   const groups = ['mg','IU'].map(unit => substances.filter(s=>doseUnit(s)===unit));
   if (groups.every(group=>group.length)) {
@@ -233,20 +244,22 @@ export function renderChart({ jabs, planned = [], substances, now, start, end, w
     const t = Math.min(end, Math.max(start, crosshair));
     svg += `<line x1="${x(t)}" x2="${x(t)}" y1="${b.top}" y2="${b.bottom}" stroke="var(--crosshair)"/>`;
     substances.forEach((s, i) => { svg += `<circle cx="${x(t)}" cy="${y(levelAt(jabs, s.id, t, s))}" r="4.5" stroke="var(--paper)" stroke-width="2" fill="${colors[i % colors.length]}"/>`; });
-    // A ring in the medicine's colour marks the dose the readout names, when its marker below is drawn.
+    // A ring in the medicine's colour marks the dose the readout names, when its marker below is drawn (once per injection).
+    const ringed = firstOfEvent();
     substances.forEach((s, i) => {
       const dose = doseAt(t, logged, planned, s.id), at = dose?.jab.at;
-      if (dose && at >= start && at <= end && (dose.fromPlan ? at >= now : !dose.planned && at <= now)) svg += `<circle data-dose-ring="${escapeHTML(s.id)}" cx="${x(at)}" cy="${b.bottom}" r="7.5" fill="none" stroke="${colors[i % colors.length]}" stroke-width="2"/>`;
+      if (dose && at >= start && at <= end && (dose.fromPlan ? at >= now : !dose.planned && at <= now) && ringed(dose.jab)) svg += `<circle data-dose-ring="${escapeHTML(s.id)}" cx="${x(at)}" cy="${b.bottom}" r="7.5" fill="none" stroke="${colors[i % colors.length]}" stroke-width="2"/>`;
     });
   }
   // Jab markers are the final layer, above every substance and guide line.
+  const marked = firstOfEvent(), plannedMarked = firstOfEvent();
   substances.forEach((s, i) => {
     const color = colors[i % colors.length];
-    for (const j of jabs.filter(j => !j.planned && j.substance === s.id && j.at >= start && j.at <= end && j.at <= now)) {
-      svg += `<circle data-jab-marker="${escapeHTML(s.id)}" cx="${x(j.at)}" cy="${b.bottom}" r="4" fill="${color}"><title>${escapeHTML(s.name)}: ${j.dose} ${doseUnit(s)}, ${escapeHTML(formatTime(j.at, settings))}</title></circle>`;
+    for (const j of jabs.filter(j => !j.planned && j.substance === s.id && j.at >= start && j.at <= end && j.at <= now).filter(marked)) {
+      svg += `<circle data-jab-marker="${escapeHTML(s.id)}" cx="${x(j.at)}" cy="${b.bottom}" r="4" fill="${color}"><title>${escapeHTML(markerName(j, s))}: ${paired(`${j.dose} ${doseUnit(s)}`, j)}, ${escapeHTML(formatTime(j.at, settings))}</title></circle>`;
     }
-    for (const j of planned.filter(j => j.substance === s.id && j.at >= Math.max(start,now) && j.at <= end)) {
-      svg += `<rect data-planned-marker="${escapeHTML(s.id)}" x="${x(j.at)-4}" y="${b.bottom-4}" width="8" height="8" fill="var(--paper)" stroke="${color}" stroke-width="2"><title>${escapeHTML(say('overview.graph.plannedMarker',{name:s.name,dose:`${j.dose} ${doseUnit(s)}`,time:formatTime(j.at,settings)}))}</title></rect>`;
+    for (const j of planned.filter(j => j.substance === s.id && j.at >= Math.max(start,now) && j.at <= end).filter(plannedMarked)) {
+      svg += `<rect data-planned-marker="${escapeHTML(s.id)}" x="${x(j.at)-4}" y="${b.bottom-4}" width="8" height="8" fill="var(--paper)" stroke="${color}" stroke-width="2"><title>${escapeHTML(say('overview.graph.plannedMarker',{name:markerName(j, s),dose:paired(`${j.dose} ${doseUnit(s)}`, j),time:formatTime(j.at,settings)}))}</title></rect>`;
     }
   });
   return svg + '</svg>';
@@ -258,7 +271,7 @@ export function renderReadout(time, jabs, substances, settings, planned = [], sa
     const average = `<small class="readout-average"><span aria-hidden="true">· ${escapeHTML(say('overview.graph.averageShort'))}</span><span class="visually-hidden">${escapeHTML(say('overview.graph.average'))}</span> ${mg(levelText(sevenDayAverage(doses, s.id, time, s),s),doseUnit(s))}</small>`;
     // Under the level, the dose behind this point of the curve: one line always kept, blank before the first dose.
     const last = doseAt(time, jabs, planned, s.id);
-    const dose = last ? `<small class="readout-note readout-dose">${escapeHTML(say(last.planned ? 'overview.graph.plannedDose' : 'overview.graph.dose', { dose: doseAmount(last.jab.dose, s, settings), day: formatDay(last.jab.at, settings, time, true) }))}</small>` : '<small class="readout-note readout-dose readout-spacer" aria-hidden="true"></small>';
+    const dose = last ? `<small class="readout-note readout-dose">${escapeHTML(say(last.planned ? 'overview.graph.plannedDose' : 'overview.graph.dose', { dose: paired(doseAmount(last.jab.dose, s, settings), last.jab), day: formatDay(last.jab.at, settings, time, true) }))}</small>` : '<small class="readout-note readout-dose readout-spacer" aria-hidden="true"></small>';
     return `<strong class="series-${i % COLORS.length}"><span>${escapeHTML(keepMg(s.name))}</span><b>${mg(levelText(levelAt(doses, s.id, time, s),s),doseUnit(s))}</b>${average}${dose}<small class="readout-note${projected?'':' readout-spacer'}"${projected?'':' aria-hidden="true"'}>${projected?escapeHTML(say('overview.graph.plannedEstimate')):''}</small></strong>`;
   }).join('')}</div>`;
 }

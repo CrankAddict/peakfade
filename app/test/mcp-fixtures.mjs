@@ -8,7 +8,7 @@ import { cursorCodec } from '../server/api-cursors.js';
 export { intent,NOW };
 export const modernMeta={'io.modelcontextprotocol/protocolVersion':'2026-07-28','io.modelcontextprotocol/clientCapabilities':{},'io.modelcontextprotocol/clientInfo':{name:'Offline test',version:'1'}};
 export async function mcpFixture(t,options={}){
-  const f=await oauthFixture(t,{base:writeFixture(t),mutate:mutateRecord,...options});
+  const f=await oauthFixture(t,{base:writeFixture(t,options),mutate:mutateRecord,...options});
   const rpc=(access,method,params={},options={})=>{
     const modern=options.modern??false,body={jsonrpc:'2.0',...(options.notification?{}:{id:options.id??1}),method,params:{...params,...(modern?{_meta:modernMeta}:{})}};
     return f.mcp(access,{body:JSON.stringify(body),headers:{Accept:'application/json, text/event-stream',...(modern?{'MCP-Protocol-Version':'2026-07-28','Mcp-Method':method,...(method==='tools/call'?{'Mcp-Name':params.name}:{})}:{}),...options.headers}});

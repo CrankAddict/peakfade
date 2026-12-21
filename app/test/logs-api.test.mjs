@@ -9,6 +9,7 @@ import { API_TABLE_POLICIES } from '../server/api-access-lifecycle.js';
 import { OWNED_TABLES,EXPORTED_TABLES, csv, localISO } from '../server/export.js';
 import { LOGIN_USER_TABLES } from '../server/own-login.js';
 import { vialFacts } from '../public/lib/logs.js';
+import { supplyRow } from '../server/combination.js';
 import { GARMIN_TABLE_POLICIES } from '../server/garmin/data.js';
 import { INTERVALS_TABLE_POLICIES } from '../server/intervals/data.js';
 const NOW=Date.parse('2030-06-01T12:00:00Z');
@@ -18,8 +19,10 @@ const vial={type:'Pen',name:'Owned pen',medication_id:'ozempic',total_mg:6.4,tot
 const jab={occurred_at:'2030-05-29T08:00:00.000Z',medication_id:'ozempic',dose:.8,site_id:'site-1',notes:''};
 function harness(t) {
   const DB=database();t.after(()=>DB.close());
-  const clients=Object.fromEntries(['a','b'].map(user=>[user,createApp({authenticate:async()=>({email:`${user}@example.test`,verified:true}),now:()=>NOW})]));
-  async function raw(user,path,method='GET',body) {return clients[user].fetch(new Request('https://journal.test/api/'+path,{method,headers:body===undefined?{}:{'Content-Type':'application/json'},body:body===undefined?undefined:JSON.stringify(body)}),{DB});}
+  // dose-enable-1: this harness is the switch-off Worker (format 9, no pen columns); the deployed switch is on, so it says so.
+  // Its calls carry the app's capability header (session.js), as every app call does.
+  const clients=Object.fromEntries(['a','b'].map(user=>[user,createApp({authenticate:async()=>({email:`${user}@example.test`,verified:true}),now:()=>NOW,combinationEnabled:false})]));
+  async function raw(user,path,method='GET',body) {return clients[user].fetch(new Request('https://journal.test/api/'+path,{method,headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),'X-Peakfade-Capabilities':'combination-1'},body:body===undefined?undefined:JSON.stringify(body)}),{DB});}
   async function call(...args){const r=await raw(...args);return {status:r.status,data:await r.json(),headers:r.headers};}
   return {DB,raw,call};
 }
@@ -136,7 +139,9 @@ test('JSON export covers every owned table, preserves references and excludes th
   const tables=DB.sqlite.prepare("SELECT name FROM sqlite_master WHERE type='table'").all().map(r=>r.name).filter(table=>!Object.hasOwn(COACH_TABLE_POLICIES,table)&&!Object.hasOwn(API_TABLE_POLICIES,table)&&!Object.hasOwn(GARMIN_TABLE_POLICIES,table)&&!Object.hasOwn(INTERVALS_TABLE_POLICIES,table)&&DB.sqlite.prepare(`PRAGMA table_info(${table})`).all().some(c=>c.name==='user_id'));
   assert.deepEqual([...OWNED_TABLES,...LOGIN_USER_TABLES].sort(),tables.sort());assert.deepEqual(Object.keys(x.tables).sort(),[...EXPORTED_TABLES,'coach_notes','account_consent'].sort());
   const uid=x.tables.users[0].user_id;
-  for(const table of EXPORTED_TABLES){assert.ok(x.tables[table].every(row=>row.user_id===uid));assert.deepEqual(x.tables[table],JSON.parse(JSON.stringify(DB.sqlite.prepare(`SELECT ${table==='users'?'user_id,email,created_at':['jabs','plans','plan_steps','planned_jabs'].includes(table)?"*,'mg' AS dose_unit":table==='vials'?"*,CASE WHEN type<>'Other' THEN 'mg' END AS dose_unit":'*'} FROM ${table} WHERE user_id=?`).all(uid))));}
+  // dose-pens-1: format 9 never lists 0041's pens and mg_per_pen (combination.js supplyRow, switch off).
+  for(const table of EXPORTED_TABLES){assert.ok(x.tables[table].every(row=>row.user_id===uid));assert.deepEqual(x.tables[table],JSON.parse(JSON.stringify(DB.sqlite.prepare(`SELECT ${table==='users'?'user_id,email,created_at':['jabs','plans','plan_steps','planned_jabs'].includes(table)?"*,'mg' AS dose_unit":table==='vials'?"*,CASE WHEN type<>'Other' THEN 'mg' END AS dose_unit":'*'} FROM ${table} WHERE user_id=?`).all(uid).map(row=>table==='vials'?supplyRow(row,false):row))));}
+  assert.ok(x.tables.vials.length>0&&x.tables.vials.every(row=>!Object.hasOwn(row,'pens')&&!Object.hasOwn(row,'mg_per_pen')),'format 9 has no pen columns');
   assert.equal(x.catalog.substances.length,6);assert.equal(x.tables.jabs[0].vial_id,x.tables.vials[0].id);assert.equal(x.tables.phase_text_overrides.length,1);
 });
 test('CSV escaping round trips commas, quotes, newlines, Unicode and exact local/UTC times',async t=>{
@@ -158,4 +163,27 @@ test('downloads require authentication and retain attachment, no-store and secur
     assert.equal((await worker.fetch(new Request(`https://journal.test/api/export/${file}`),{DB})).status,503);
   }
   assert.equal((await raw('a','export/missing')).status,404);assert.equal((await raw('a','export/data.json','POST',{})).status,405);
+});
+// dose-pens-1 (Glemway/CagriSema step 10): the Supplies API reads 0041's columns only with the switch on, and only for a
+// CagriSema or Glemway supply; every other supply reads as before. The pens are written as given and the totals worked out.
+test('dose-pens-1: Supplies names pens and mg_per_pen only for a combination supply, only with the switch on',async t=>{
+  const h=harness(t),{DB}=h;
+  const on=createApp({authenticate:async()=>({email:'a@example.test',verified:true}),now:()=>NOW,combinationEnabled:true});
+  // dose-enable-1: as the app calls (session.js), with its capability header.
+  const call=async(path,method='GET',body)=>{const r=await on.fetch(new Request('https://journal.test/api/'+path,{method,headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),'X-Peakfade-Capabilities':'combination-1'},body:body===undefined?undefined:JSON.stringify(body)}),{DB});return {status:r.status,data:await r.json()};};
+  const pen=await h.call('a','vials','POST',vial);assert.equal(pen.status,201);assert.ok(!('pens' in pen.data));
+  const carton=await call('vials','POST',{type:'Pen',name:'Glemway carton',medication_id:'glemway',pens:4,mg_per_pen:2.4,first_used_override:null});
+  assert.equal(carton.status,201,JSON.stringify(carton.data));assert.deepEqual([carton.data.pens,carton.data.mg_per_pen,carton.data.total_mg,carton.data.total_ml],[4,2.4,9.6,3]);
+  const listed=(await call('vials')).data,boot=(await call('bootstrap')).data;
+  for(const rows of [listed,boot.vials]){
+    assert.ok(!('pens' in rows.find(v=>v.id===pen.data.id))&&!('mg_per_pen' in rows.find(v=>v.id===pen.data.id)),'an Ozempic pen reads as before');
+    assert.equal(rows.find(v=>v.id===carton.data.id).pens,4);
+  }
+  // The switch-off app (the same Worker before the enable step) never shows or accepts them.
+  for(const rows of [(await h.call('a','vials')).data,(await h.call('a','bootstrap')).data.vials])assert.ok(rows.every(v=>!('pens' in v)&&!('mg_per_pen' in v)));
+  assert.equal((await h.call('a','vials/'+pen.data.id,'PUT',{...vial,pens:1})).status,400);
+  // A logged dose of the carton's strength uses one pen; the dose stays the amount of each ingredient (2.4), never a sum.
+  const dose=await call('jabs','POST',{...jab,medication_id:'glemway',dose:2.4,vial_id:carton.data.id});assert.equal(dose.status,201,JSON.stringify(dose.data));
+  assert.deepEqual({...DB.sqlite.prepare('SELECT dose,brand_id,vial_id FROM jabs WHERE id=?').get(dose.data.id)},{dose:2.4,brand_id:'glemway',vial_id:carton.data.id});
+  assert.equal(vialFacts((await call('bootstrap')).data.vials.find(v=>v.id===carton.data.id),(await call('bootstrap')).data,NOW).pensLeft,3);
 });

@@ -1,7 +1,14 @@
 import { SUBSTANCES, MEDICATIONS, DEFAULT_SITES } from '../public/lib/catalog.js';
 import { DAY } from '../public/lib/engine.js';
 import { defaultEffects } from '../public/lib/logs.js';
+import { released } from '../server/combination.js';
 export const FIXTURE_NOW = Date.parse('2030-03-14T11:00:00Z');
+// dose-catalog-1 (Glemway/CagriSema step 11): the catalog as the Worker sends it while the combination switch is off,
+// without CagriSema, Glemway and cagrilintide. One shared list, as MEDICATIONS was before they joined it: a fixture
+// that adds a medicine to its choices (coach-fixtures.mjs) still adds it here. dose-enable-1: released() follows the switch,
+// which is on from the enable step, so these lists now hold every entry and the review pages show them; off, as before.
+export const RELEASED_SUBSTANCES = SUBSTANCES.filter(s=>released(s.id));
+export const RELEASED_MEDICATIONS = MEDICATIONS.filter(m=>released(m.id));
 // Entirely synthetic; no screenshot values or identities are copied.
 export function fixture(switchDrugs = false) {
   const sites = DEFAULT_SITES.map((name,i)=>({id:`site-${i+1}`,name,position:i,active:1}));
@@ -10,7 +17,7 @@ export function fixture(switchDrugs = false) {
     dose:0.8,site_id:sites[i].id,pain:'Mild',notes:''}));
   if(switchDrugs){jabs.at(-1).substance_id='tirzepatide';jabs.at(-1).brand_id='mounjaro';jabs.at(-1).dose=2.5;}
   return {settings:{timezone:'Europe/Copenhagen',time_format:'24'},sites,jabs:jabs.reverse(),
-    substances:SUBSTANCES.map(s=>({...s,defaults:{halfLife:s.halfLife,tmax:s.tmax,F:s.F}})),choices:MEDICATIONS};
+    substances:RELEASED_SUBSTANCES.map(s=>({...s,defaults:{halfLife:s.halfLife,tmax:s.tmax,F:s.F}})),choices:RELEASED_MEDICATIONS};
 }
 export function plannerFixture(switchDrugs = false) {
   const data=fixture(switchDrugs);

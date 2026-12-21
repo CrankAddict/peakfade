@@ -3,13 +3,14 @@ import { apiFail } from './api-errors.js';
 import { lookupMcpCredential } from './mcp-credential.js';
 import { boundedText,contentType,OAuthError,oauthJSON,RESOURCE } from './oauth-common.js';
 import { usageBody,usageHeaders } from './api-usage.js';
-import { CHART_URI,MCP_TOOLS,MCP_TOOLS_GARMIN,MCP_VALIDATION_TOOLS,schemaAccepts,toolRequest } from './mcp-tools.js';
+import { CHART_URI,mcpTools,mcpValidationTools,schemaAccepts,toolRequest } from './mcp-tools.js';
 import { chartReader } from './mcp-chart.js';
 import chartHtml from '../mcp-ui/resource.json' with {type:'json'};
 import { MCP_SECTIONS } from './mcp-compact.js';
 import { API_CONSENT_MESSAGE } from './consent.js';
 import { logUnexpected } from './error-log.js';
 import { PREFERENCES_REPLACED_MESSAGE } from './daily-metrics.js';
+import { COMBINATION_ENABLED } from './combination.js';
 
 export const MCP_VERSIONS=Object.freeze(['2026-07-28','2025-11-25','2025-06-18','2025-03-26']);
 export const MCP_BODY_BYTES=160*1024;
@@ -35,6 +36,9 @@ export const MCP_READINESS_INSTRUCTIONS=" Each day's signals also carry Section 
 // AI output 1: what each include section holds, counts and honest charts. Appended
 // after the unchanged Section 11 text and before any Garmin text.
 export const MCP_DATA_INSTRUCTIONS=" Sections: metrics are recorded measurements (weight_kg, sleep_h, hrv_ms, resting_hr_bpm; more weigh-ins in weights) with signals; doses are logged doses and planned ones (occurrences); check_ins are the person's own ratings; side_effects are logged effects; records are settings and reminders. estimates is Peakfade's estimated medicine level per medicine and day, a model estimate from the logged doses, not a measurement; level_now is the estimate for now. Include estimates for medicine level or how much is in the body. percent_of_both_peaks: the estimated level as a percentage of the highest level the model calculates after the latest dose. counts gives each section's total; scope this_page_only means add up all pages. Charts: recorded values and estimates as separate, labelled series, one clear colour each; recorded values as a line through recorded days, broken where a day has no record; doses as markers or bars at dose times, not a line; the daily estimate is one end-of-day value that does not show the rise in the hours after each dose, so plot labelled daily points, not a precise curve. Estimates are not medical advice: describe and label, never suggest doses or timing.";
+// dose-api-1 (Glemway/CagriSema step 8): added only while COMBINATION_ENABLED, after the data text, so the
+// instructions are unchanged when off.
+export const COMBINATION_INSTRUCTIONS=" CagriSema and Glemway are one injection of two ingredients, semaglutide and cagrilintide. Its dose is the amount of each ingredient, never a total to divide: dose 2.4 is 2.4 mg of semaglutide and 2.4 mg of cagrilintide (dose_basis per_component, components); such a record's substance_id is null. Each ingredient has its own estimate and level line, both from the same logged dose (last_actual_dose_id). Saving such a dose or plan needs dose_basis per_component with the person's own amount. In dose_context, medication_id is the product of the latest dose and product_change is a change of product, for example Wegovy to Glemway.";
 // Garmin 1b: added only while GARMIN_ENABLED, so the instructions are unchanged when off.
 export const GARMIN_INSTRUCTIONS=" Values with source_label Garmin come from the person's Garmin account. Keep 'Garmin' with each such value you show, and say 'Insights derived in part from Garmin device-sourced data' with any signal or summary based on them (derived_from_garmin). Never use Garmin data, or this chat, for AI training, evaluation or knowledge bases. Garmin's cycle phase is Garmin's estimate: report it as Garmin's label; never infer fertile or safe days, predict a period, or advise on contraception, pregnancy, cycle or the medicine. If garmin.shared is false, the person has not allowed this connection to receive Garmin data; they can turn it on in Peakfade Settings.";
 const object=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
@@ -99,15 +103,15 @@ async function readMessage(request){
   try{return JSON.parse(text);}catch{protocol(-32700,'Invalid JSON');}
 }
 const rpcResult=(id,modern,value)=>({jsonrpc:'2.0',id,result:{...(modern?{resultType:'complete',_meta:{[prefix+'serverInfo']:serverInfo}}:{}),...value}});
-const toolsFor=garminEnabled=>garminEnabled?MCP_TOOLS_GARMIN:MCP_TOOLS;
+const toolsFor=(garminEnabled,combinationEnabled=false)=>mcpTools({garminEnabled,combinationEnabled});
 function isTextOnly(params,modern){
   const hostUi=params._meta?.[prefix+'clientCapabilities']?.extensions?.[uiExtension];
   return modern&&!(Array.isArray(hostUi?.mimeTypes)&&hostUi.mimeTypes.includes(mimeType));
 }
 // The whole tools/list result, for signed-in and anonymous callers alike.
-function toolList(params,{modern,garminEnabled,usage}){
+function toolList(params,{modern,garminEnabled,combinationEnabled=false,usage}){
   if(!allowed(params,['_meta','cursor'])||params.cursor!==undefined)protocol(-32602,'The complete tool list has no continuation cursor');
-  const tools=toolsFor(garminEnabled);
+  const tools=toolsFor(garminEnabled,combinationEnabled);
   const listed=isTextOnly(params,modern)?tools.map(tool=>{if(tool.name!=='show_level_chart')return tool;const {_meta,...plain}=tool;return plain;}):tools;
   return {tools:listed,...(modern?{ttlMs:0,cacheScope:'private'}:{}),usage};
 }
@@ -115,15 +119,15 @@ function toolList(params,{modern,garminEnabled,usage}){
 // without sign-in. Anything else gives null and the caller sends its 401: a
 // modern client may start with tools/list, so that 401 must start its sign-in.
 // No database, credential, context or usage account is available here.
-export async function anonymousToolList({request,at,garminEnabled=false}){
+export async function anonymousToolList({request,at,garminEnabled=false,combinationEnabled=COMBINATION_ENABLED}){
   try{
     const body=await readMessage(request),{params,modern,notification}=envelope(body,request);
     if(modern||notification||body.method!=='tools/list')return null;
-    return oauthJSON(rpcResult(body.id,modern,toolList(params,{modern,garminEnabled,usage:usageBody(null)})),200,usageHeaders(null,at));
+    return oauthJSON(rpcResult(body.id,modern,toolList(params,{modern,garminEnabled,combinationEnabled,usage:usageBody(null)})),200,usageHeaders(null,at));
   }catch{return null;}
 }
-export async function handleMcp({request,env,db,admission,at,mutate,resolveAuthority,garminEnabled=false}){
-  const instructions=MCP_INSTRUCTIONS+MCP_READINESS_INSTRUCTIONS+MCP_DATA_INSTRUCTIONS+(garminEnabled?GARMIN_INSTRUCTIONS:''),tools=toolsFor(garminEnabled);
+export async function handleMcp({request,env,db,admission,at,mutate,resolveAuthority,garminEnabled=false,combinationEnabled=COMBINATION_ENABLED}){
+  const instructions=MCP_INSTRUCTIONS+MCP_READINESS_INSTRUCTIONS+MCP_DATA_INSTRUCTIONS+(combinationEnabled?COMBINATION_INSTRUCTIONS:'')+(garminEnabled?GARMIN_INSTRUCTIONS:''),tools=toolsFor(garminEnabled,combinationEnabled);
   let body=null,modern=false;
   const usage=admission.body.usage??usageBody(null),timeFormat=admission.rate?.time_format??'24';
   // A JSON-RPC reply has only jsonrpc, id and result or error: official MCP clients reject any other top-level member.
@@ -162,19 +166,19 @@ export async function handleMcp({request,env,db,admission,at,mutate,resolveAutho
       return result({contents:[{uri:CHART_URI,mimeType,_meta,text:chartHtml}],usage});
     }
     const textOnly=isTextOnly(params,modern);
-    if(body.method==='tools/list')return result(toolList(params,{modern,garminEnabled,usage}));
+    if(body.method==='tools/list')return result(toolList(params,{modern,garminEnabled,combinationEnabled,usage}));
     if(body.method!=='tools/call')protocol(-32601,'Method not found',modern?404:400);
     if(!allowed(params,['_meta','name','arguments'])||typeof params.name!=='string')protocol(-32602,'Invalid tool call');
     const tool=tools.find(value=>value.name===params.name),args=params.arguments??{};
     if(!tool)protocol(-32602,'Unknown tool');
     // 140a: per-measurement preferences are gone; old callers get a clear tool error, not a schema error.
     if(tool.name==='save_record'&&args?.type==='metric_preference')return result(toolResult({...admission.body,error:{code:'metric_preferences_replaced',message:PREFERENCES_REPLACED_MESSAGE},usage},{modern,summary:PREFERENCES_REPLACED_MESSAGE,isError:true,at,timeFormat,name:tool.name}));
-    if(!schemaAccepts(MCP_VALIDATION_TOOLS.find(value=>value.name===tool.name).inputSchema,args))protocol(-32602,'Arguments do not match the tool schema');
+    if(!schemaAccepts(mcpValidationTools(combinationEnabled).find(value=>value.name===tool.name).inputSchema,args))protocol(-32602,'Arguments do not match the tool schema');
     if(tool.name==='export_records'&&args.format?.endsWith('.csv')&&args.include!==undefined)protocol(-32602,'include applies to compact exports; CSV keeps its existing columns');
     let operation=null;
     const compact=tool.annotations.readOnlyHint&&tool.name!=='list_people'?{include:[...(args.include??MCP_SECTIONS)].sort(),from:args.from,to:args.to}:null;
     const chart=tool.name==='show_level_chart';
-    const execute=createApiReader({enabled:true,garminEnabled,now:()=>at,mutate,admit:async()=>admission,lookupCurrent:lookupMcpCredential,pageBytes:tool.name==='list_people'?16000:MCP_PAGE_BYTES,compact,chartRead:chart?chartReader(resolveAuthority):null,
+    const execute=createApiReader({enabled:true,garminEnabled,combinationEnabled,now:()=>at,mutate,admit:async()=>admission,lookupCurrent:lookupMcpCredential,pageBytes:tool.name==='list_people'?16000:MCP_PAGE_BYTES,compact,chartRead:chart?chartReader(resolveAuthority,combinationEnabled):null,
       authorizeOperation:async({credential,operation:classified})=>{
         operation=classified;
         const context=classified.context??admission.authority.contexts[0]?.context;

@@ -13,6 +13,7 @@ import { detailSource,entrySource,valueSources,titleLines } from './intervals-ui
 export { withEffectiveWeights,loadMetricWeights } from './daily-metrics.js';
 import { nativeInput, entrySettings, entryStamp, entryUnits, shortZone, timeFields, readableZone } from './entry-time.js';
 import { medicationUnit, SUPPLIES_NAME, latestMedication, jabRoute } from './catalog.js';
+import { pairedDose, doseParts, doseText, doseComponents, sameProduct } from './composition.js';
 import { medicationSelect } from './medication-ui.js';
 import { matchesLogFilter } from './logs.js';
 import { renderCheckIns, renderCheckInForm, checkInText, checkInStamp } from './check-ins-ui.js';
@@ -147,10 +148,18 @@ export function logDayLabel(day,settings,now,{t}=english) {
   if(day===addDays(today,-1))return t('logbook.day.yesterday');
   return dateFormat({timeZone:'UTC',weekday:'short',day:'numeric',month:'short',...(day.slice(0,4)!==today.slice(0,4)?{year:'numeric'}:{})},settings.locale).format(new Date(day)).replace(',','');
 }
+// dose-text-1: a combination dose reads as its pen, "1.7 mg/1.7 mg" (composition.js pairedDose).
 export function loggedDoseAmount(data,jab,amount,withoutUnits) {
-  const units=loggedVialUnits(data,jab,unitWord(i18nOf(data))),text=mg(amount,medicationUnit(data,jab));
+  const units=loggedVialUnits(data,jab,unitWord(i18nOf(data))),text=pairedDose(data,jab,mg(amount,medicationUnit(data,jab)));
   if(!units && withoutUnits)return withoutUnits(text);
   return `<span class="pill">${e(text+units)}</span>`;
+}
+// dose-text-1 (Daniel's P7): where there is room, a combination dose's substances as sub-items under its entry
+// (composition.js doseParts). A list where the entry holds blocks; inside a button (the day view's logged rows) or a
+// line of text, one line each. Nothing for any other medicine.
+export function dosePartsHTML(parts,{inline=false}={}) {
+  if(!parts.length)return '';
+  return inline?`<span class="entry-details muted dose-parts">${parts.map(e).join('<br>')}</span>`:`<ul class="entry-details muted dose-parts">${parts.map(part=>`<li>${e(part)}</li>`).join('')}</ul>`;
 }
 
 // dose-options-1 (488): the site of an injected dose, in the rows of All entries (showSite).
@@ -162,7 +171,7 @@ const rowSource=item=>{const source=entrySource(item);return source==='Manual'?'
 // the calendar finds. An amount is also matched without its thousands mark ("1250" for 1,250 IU).
 export function logRowText(data,row) {
   const {kind,item}=row,i18n=i18nOf(data),{t}=i18n,locale=data.settings.locale,unit=data.settings.weight_unit??'kg',words=[];
-  if(kind==='jab')words.push(medName(data,medicationOf(item)),mg(number(item.dose,locale),medicationUnit(data,item))+loggedVialUnits(data,item,unitWord(i18n)),mg(Number(item.dose.toFixed(3)),medicationUnit(data,item)),jabRoute(data,item)==='By mouth'?routeLabel('By mouth',i18n):rowSite(data,item));
+  if(kind==='jab')words.push(medName(data,medicationOf(item)),pairedDose(data,item,mg(number(item.dose,locale),medicationUnit(data,item)))+loggedVialUnits(data,item,unitWord(i18n)),pairedDose(data,item,mg(Number(item.dose.toFixed(3)),medicationUnit(data,item))),jabRoute(data,item)==='By mouth'?routeLabel('By mouth',i18n):rowSite(data,item));
   if(kind==='weight')words.push(t('logbook.row.weight'),amountWithUnit(number(kgToUnit(item.kg,unit),locale),unit));
   if(kind==='effect')words.push(entryEffect(data,item,i18n),severityLabel(item.severity,i18n,'values.severity.recorded'));
   if(kind==='checkin')words.push(t('logbook.row.checkIn'),checkInText(item,i18n));
@@ -170,20 +179,22 @@ export function logRowText(data,row) {
   return [...words,rowSource(item),item.notes].filter(Boolean).join(' · ');
 }
 export const searchRows=(data,search)=>{const matches=logMatcher(search,unitWords(i18nOf(data)));return matches&&(row=>matches(logRowText(data,row)));};
-export function renderLogRow(data,row,{now=Date.now(),showSource=false,showSite=false}={}) {
+// showParts: a combination dose's substances as sub-items (the day view, which has room for them).
+export function renderLogRow(data,row,{now=Date.now(),showSource=false,showSite=false,showParts=false}={}) {
   const {kind,item,id}=row,i18n=i18nOf(data),{t}=i18n,locale=data.settings.locale,settings=entrySettings(item,data.settings),unit=data.settings.weight_unit??'kg';
-  let label,value,action,valueHTML;
+  let label,value,action,valueHTML,parts='';
   if(kind==='jab'){
     label=medName(data,medicationOf(item));
     const amount=loggedDoseAmount(data,item,number(item.dose,locale),entryUnits);
     valueHTML=` · ${amount}${jabRoute(data,item)==='By mouth'?' · '+entryUnits(routeLabel('By mouth',i18n)):''}`;
     action=`data-edit="${e(id)}"`;
+    if(showParts)parts=dosePartsHTML(doseParts(data,item,mg(number(item.dose,locale),medicationUnit(data,item))),{inline:true});
   }
   if(kind==='weight'){label=t('logbook.row.weight');value=` · ${amountWithUnit(number(kgToUnit(item.kg,unit),locale),unit)}`;action=`data-log-edit="weight" data-id="${e(id)}"`;}
   if(kind==='effect'){label=entryEffect(data,item,i18n);value=` · ${severityLabel(item.severity,i18n,'values.severity.recorded')}`;action=`data-log-edit="effect" data-id="${e(id)}"`;}
   if(kind==='checkin'){label=t('logbook.row.checkIn');value=` · ${checkInText(item,i18n)}`;action=`data-log-edit="checkin" data-id="${e(id)}"`;}
   if(kind==='vial'){label=t('logbook.row.started');value=` ${item.name||supplyLabel(item.type,i18n)}`;action=`data-log-edit="vial" data-id="${e(id)}"`;}
-  if(kind==='occurrence'){label=medName(data,item.medication_id);value=` · ${mg(number(item.dose,locale),medicationUnit(data,item))}`;action=`data-log-day="${e(row.day)}"`;}
+  if(kind==='occurrence'){label=medName(data,item.medication_id);value=` · ${pairedDose(data,item,mg(number(item.dose,locale),medicationUnit(data,item)))}`;action=`data-log-day="${e(row.day)}"`;}
   // Untimed entries show their date too, so every row has the same date line (Daniel 55003).
   const stamp=kind==='checkin'&&item.time_not_set?checkInStamp(item,data.settings,now,i18n):row.at==null?calendarLabel(row.day,data.settings,now):`${logStamp(row.at,settings,now)} ${shortZone(row.at,settings.timezone)}`;
   const state=kind==='occurrence'?occurrenceStatus(item,now):'';
@@ -191,7 +202,7 @@ export function renderLogRow(data,row,{now=Date.now(),showSource=false,showSite=
   const status=moved?`${state==='Moved'?'':`${occurrenceLabel(state,i18n)} · `}${moved}`:occurrenceLabel(state,i18n);
   valueHTML??=kind==='vial'?e(value):value.startsWith(' · ')?` · ${entryUnits(value.slice(3))}`:entryUnits(value);
   const details=[showSite&&kind==='jab'?e(keepMg(rowSite(data,item))):'',item.notes?`<span class="notes">${e(keepMg(item.notes))}</span>`:''].filter(Boolean).join(' · ');
-  return `<button type="button" class="log-entry" data-compact-entry data-log-kind="${kind}" ${action}><span class="entry-heading"><span class="log-entry-title"><strong>${e(keepMg(label))}</strong>${valueHTML}${showSource?' · '+e(sourceLabel(entrySource(item),item,i18n)):''}</span>${stamp?`<span class="entry-date fine">${e(stamp)}</span>`:''}${status?`<span class="entry-status fine log-state">${entryUnits(status)}</span>`:''}</span>${details?`<span class="entry-details muted">${details}</span>`:''}</button>`;
+  return `<button type="button" class="log-entry" data-compact-entry data-log-kind="${kind}" ${action}><span class="entry-heading"><span class="log-entry-title"><strong>${e(keepMg(label))}</strong>${valueHTML}${showSource?' · '+e(sourceLabel(entrySource(item),item,i18n)):''}</span>${stamp?`<span class="entry-date fine">${e(stamp)}</span>`:''}${status?`<span class="entry-status fine log-state">${entryUnits(status)}</span>`:''}</span>${parts}${details?`<span class="entry-details muted">${details}</span>`:''}</button>`;
 }
 // {html, garmin, intervals}: garmin (intervals) when the day's rows include a Garmin
 // (Intervals.icu) weight; the dialog showing them then carries the line under its title.
@@ -379,6 +390,8 @@ function dosePrice(v, basis, unit, {th}=english, locale) {
   const cost = Number(v.price) * basis / total;
   return Number.isFinite(cost) ? `<p class="fine">${th('logbook.supplies.price',{},{price:money(cost,locale),currency:v.currency,dose:mg(basis,unit)})}</p>` : '';
 }
+// dose-pens-1: a CagriSema or Glemway supply's strength as on the pen, "2.4 mg/2.4 mg", never a sum.
+const penStrength=(data,v,locale)=>doseText(v.mg_per_pen,doseComponents(data,medicationOf(v)),'mg',locale);
 export function renderVials(data,{now=Date.now()}={}) {
   const i18n=i18nOf(data),{th,tn}=i18n,locale=data.settings.locale,edit=editWord(data);
   const firstUsed=f=>f.firstUsed?th('logbook.supplies.firstUsed',{},{date:calendarLabel(f.firstUsed,data.settings,now),days:tn('counts.day',f.daysUsed)}):th('logbook.supplies.notUsed');
@@ -387,6 +400,13 @@ export function renderVials(data,{now=Date.now()}={}) {
     if(v.type==='Other'){
       const f=otherSupplyFacts(v,data,now);
       return `<article class="vial-row"><h2>${e(keepMg(v.name))}</h2><p class="muted">${e(supplyLabel('Other',i18n))}</p><p>${th('logbook.supplies.total',{},{amount:tn('counts.piece',v.pieces)})}</p>${v.active?`<p class="vial-remaining">${th('logbook.supplies.leftEstimate',{},{amount:tn('counts.piece',f.piecesLeft)})}</p>`:''}<p>${firstUsed(f)}</p><div class="button-row"><button data-log-edit="vial" data-id="${e(v.id)}">${edit}</button><button data-vial-status="${e(v.id)}">${status(v)}</button></div></article>`;
+    }
+    // dose-pens-1: pens and their strength, pens left, the planned doses they cover and the owner's price per pen. No
+    // amount in mg or mL, no priming line and no partial pen.
+    if(v.pens!=null){
+      const f=vialFacts(v,data,now),price=!data.view_context&&f.penPrice>0&&Number.isFinite(f.penPrice)&&v.currency?`<p class="fine">${th('logbook.supplies.pricePen',{},{price:money(f.penPrice,locale),currency:v.currency})}</p>`:'';
+      const coverage=v.active?(f.until?`<p>${th('logbook.supplies.until',{},{date:formatDay(f.until,data.settings,now,true)})}</p>`:f.plannedCount?`<p>${th('logbook.supplies.noPenFits')}</p>`:''):'';
+      return `<article class="vial-row"><h2>${e(keepMg(v.name||supplyLabel(v.type,i18n)))}</h2><p class="muted">${e(supplyLabel(v.type,i18n))} · ${e(keepMg(medName(data,medicationOf(v))))}</p><p>${th('logbook.supplies.pens',{},{pens:tn('counts.pen',number(v.pens,locale)),strength:penStrength(data,v,locale)})}</p>${v.active?`<p class="vial-remaining">${th('logbook.supplies.pensLeft',{},{pens:tn('counts.pen',number(f.pensLeft,locale))})}</p>`:''}${f.used?'':`<p class="fine">${th('logbook.supplies.noLinked')}</p>`}${price}${coverage}<p>${firstUsed(f)}</p><div class="button-row"><button data-log-edit="vial" data-id="${e(v.id)}">${edit}</button><button data-link-jabs="${e(v.id)}">${th('logbook.supplies.link')}</button><button data-vial-status="${e(v.id)}">${status(v)}</button></div></article>`;
     }
     const f=vialFacts(v,data,now),unit=medicationUnit(data,v);
     const amounts=v.type==='Pack'?`<p>${th('logbook.supplies.perPack',{},{tablets:tn('counts.tablet',number(v.tablets_per_pack,locale)),amount:mg(number(v.mg_per_tablet,locale))})}</p>`:`<p>${th('logbook.supplies.fluid',{},{strength:mg(strengthText(f.strength,unit,locale),unit),total:mg(number(supplyTotal(v),locale),unit),ml:number(v.total_ml,locale)})}</p>`;
@@ -405,10 +425,17 @@ export function linkableJabs(data,supply,{now=Date.now()}={}) {
   const medication=medicationOf(supply);
   if(!supply.active)return [];
   if(!compatibleSupplies(data,medication).some(v=>v.id===supply.id))return [];
-  return data.jabs.filter(j=>j.vial_id==null&&medicationOf(j)===medication&&Date.parse(j.occurred_at)<=now)
+  // A CagriSema-logged dose may use a Glemway-logged pen, and the reverse (composition.js sameProduct).
+  return data.jabs.filter(j=>j.vial_id==null&&sameProduct(data,medicationOf(j),medication)&&Date.parse(j.occurred_at)<=now)
     .sort((a,b)=>b.occurred_at.localeCompare(a.occurred_at)||a.id.localeCompare(b.id));
 }
 export function supplyLinkTotal(supply,data,ids,{now=Date.now()}={}) {
+  // dose-pens-1: a pen supply counts the selected doses against its pens left. One of another strength, or more doses
+  // than pens left, is refused when saved (link-jabs.js); the dialog says so first.
+  if(supply.pens!=null){
+    const {th,tn}=i18nOf(data),locale=data.settings.locale,facts=vialFacts(supply,data,now),chosen=linkableJabs(data,supply,{now}).filter(j=>ids.includes(j.id));
+    return `<p>${th('logbook.link.pens',{},{doses:tn('counts.dose',number(chosen.length,locale)),pens:tn('counts.pen',number(facts.pensLeft,locale))})}</p>${chosen.length>facts.pensLeft?`<p class="notice">${th('logbook.link.overPens')}</p>`:''}${chosen.some(j=>j.dose!==supply.mg_per_pen)?`<p class="notice">${th('logbook.link.otherStrength',{},{strength:penStrength(data,supply,locale)})}</p>`:''}`;
+  }
   const selected=linkableJabs(data,supply,{now}).filter(j=>ids.includes(j.id)).reduce((sum,j)=>sum+j.dose,0);
   const facts=vialFacts(supply,data,now),used=facts.used;
   const {th}=i18nOf(data),locale=data.settings.locale,amount=value=>mg(number(value,locale),unit);
@@ -418,7 +445,7 @@ export function supplyLinkTotal(supply,data,ids,{now=Date.now()}={}) {
 export function renderSupplyLinkDialog(data,supply,{now=Date.now(),selectedIds=[],staticOpen=false}={}) {
   const i18n=i18nOf(data),{th}=i18n,jabs=linkableJabs(data,supply,{now});
   const reason=th(!supply.active?'logbook.link.reopen':!compatibleSupplies(data,medicationOf(supply)).some(v=>v.id===supply.id)?'logbook.link.wrongType':'logbook.link.noDoses');
-  return `<dialog id="supply-link-dialog"${staticOpen?' open class="static-dialog"':''} aria-labelledby="supply-link-title"><form><div class="dialog-heading"><h2 id="supply-link-title">${th('logbook.supplies.link')}</h2><button type="button" data-action="close" aria-label="${th('common.closeDialog')}">×</button></div><p>${e(keepMg(supply.name||supplyLabel(supply.type,i18n)))} · ${e(keepMg(medName(data,medicationOf(supply))))}</p>${jabs.length?`<fieldset><legend>${th('logbook.link.choose')}</legend>${jabs.map(j=>`<label class="supply-jab-choice"><input type="checkbox" name="jab_ids" value="${e(j.id)}"${selectedIds.includes(j.id)?' checked':''}><span>${e(logStamp(Date.parse(j.occurred_at),entrySettings(j,data.settings),now))} ${e(shortZone(Date.parse(j.occurred_at),entrySettings(j,data.settings).timezone))}<span>${mg(number(j.dose,data.settings.locale),medicationUnit(data,j))}</span>${jabRoute(data,j)==='By mouth'?`<span class="fine">${e(routeLabel('By mouth',i18n))}</span>`:`<span class="fine">${e(siteName(data.sites.find(s=>s.id===j.site_id),i18n)??'')}</span>`}</span></label>`).join('')}</fieldset>`:`<p>${reason}</p>`}<div data-link-total aria-live="polite">${supplyLinkTotal(supply,data,selectedIds,{now})}</div><p class="fine">${th('logbook.link.limit')}</p><p role="alert"></p><div class="button-row"><button type="button" data-action="close">${th('common.cancel')}</button><button type="submit" class="primary"${selectedIds.length&&jabs.length?'':' disabled'}>${th('logbook.link.submit')}</button></div></form></dialog>`;
+  return `<dialog id="supply-link-dialog"${staticOpen?' open class="static-dialog"':''} aria-labelledby="supply-link-title"><form><div class="dialog-heading"><h2 id="supply-link-title">${th('logbook.supplies.link')}</h2><button type="button" data-action="close" aria-label="${th('common.closeDialog')}">×</button></div><p>${e(keepMg(supply.name||supplyLabel(supply.type,i18n)))} · ${e(keepMg(medName(data,medicationOf(supply))))}</p>${jabs.length?`<fieldset><legend>${th('logbook.link.choose')}</legend>${jabs.map(j=>`<label class="supply-jab-choice"><input type="checkbox" name="jab_ids" value="${e(j.id)}"${selectedIds.includes(j.id)?' checked':''}><span>${e(logStamp(Date.parse(j.occurred_at),entrySettings(j,data.settings),now))} ${e(shortZone(Date.parse(j.occurred_at),entrySettings(j,data.settings).timezone))}<span>${pairedDose(data,j,mg(number(j.dose,data.settings.locale),medicationUnit(data,j)))}</span>${jabRoute(data,j)==='By mouth'?`<span class="fine">${e(routeLabel('By mouth',i18n))}</span>`:`<span class="fine">${e(siteName(data.sites.find(s=>s.id===j.site_id),i18n)??'')}</span>`}</span></label>`).join('')}</fieldset>`:`<p>${reason}</p>`}<div data-link-total aria-live="polite">${supplyLinkTotal(supply,data,selectedIds,{now})}</div><p class="fine">${th('logbook.link.limit')}</p><p role="alert"></p><div class="button-row"><button type="button" data-action="close">${th('common.cancel')}</button><button type="submit" class="primary"${selectedIds.length&&jabs.length?'':' disabled'}>${th('logbook.link.submit')}</button></div></form></dialog>`;
 }
 export function formVialUnits(data,dose,id,original) {
   const i18n=i18nOf(data),word=unitWord(i18n);
@@ -473,8 +500,10 @@ export function renderLogForm(kind,data,{item=null,now=Date.now(),quick=false,st
     title=th(item?'logbook.form.editEffect':'logbook.effects.log');fields=dateFields(data,item,now)+`${effectPicker(data,effectId?{effect_id:effectId}:item,{addOpen:effectAddOpen})}<label>${th('logbook.form.severity')}<select name="severity" required><option value="">${th('logbook.form.chooseSeverity')}</option>${SEVERITIES.map((_,i)=>`<option value="${i+1}"${selected(i+1,item?.severity)}>${e(severityLabel(i+1,i18n))}</option>`).join('')}</select></label>`+notes(item?.notes,i18n);
   }
   if(kind==='vial') {
-    const type=item?.type??supplyType,other=type==='Other',unit=medicationUnit(data,item??latestMedication(data,now));
-    title=th(item?'logbook.form.editSupply':'logbook.form.addSupplyTitle');fields=`<label>${th('logbook.form.type')}<select name="type" required><option value="">${th('logbook.form.chooseType')}</option>${['Vial','Pen','Pack','Other'].filter(t=>t!=='Pack'||unit!=='IU').map(t=>codeOption(t,supplyLabel(t,i18n),t===type)).join('')}</select></label><label><span id="supply-name-label">${th(other?'logbook.form.name':'logbook.form.nameOptional')}</span><input name="name" maxlength="80"${other?' required':''} value="${e(item?.name??'')}"></label><div id="supply-medicine"${other?' hidden':''}>${medicationSelect(data.choices,item?medicationOf(item):latestMedication(data,now),i18n).replace('<select ',`<select ${other?'disabled ':''}`)}</div><div id="supply-amounts">${supplyFields(type,item,unit,mark,i18n)}${supplyPriceFields(data,type,item,mark)}</div><label>${th('logbook.form.firstUsed')}<input name="first_used_override" type="date" value="${e(item?.first_used_override??'')}"></label><p class="fine">${th('logbook.form.firstUsedHint')}</p>`;
+    // dose-pens-1: CagriSema and Glemway come as pens: the type offers Pen (or Other), and the amounts are pens and a strength per pen.
+    const parts=doseComponents(data,item?medicationOf(item):latestMedication(data,now)),pens=parts.length>1;
+    const type=item?.type??supplyType??(pens?'Pen':null),other=type==='Other',unit=medicationUnit(data,item??latestMedication(data,now));
+    title=th(item?'logbook.form.editSupply':'logbook.form.addSupplyTitle');fields=`<label>${th('logbook.form.type')}<select name="type" required><option value="">${th('logbook.form.chooseType')}</option>${['Vial','Pen','Pack','Other'].filter(t=>t!=='Pack'||unit!=='IU').filter(t=>!pens||['Pen','Other'].includes(t)).map(t=>codeOption(t,supplyLabel(t,i18n),t===type)).join('')}</select></label><label><span id="supply-name-label">${th(other?'logbook.form.name':'logbook.form.nameOptional')}</span><input name="name" maxlength="80"${other?' required':''} value="${e(item?.name??'')}"></label><div id="supply-medicine"${other?' hidden':''}>${medicationSelect(data.choices,item?medicationOf(item):latestMedication(data,now),i18n).replace('<select ',`<select ${other?'disabled ':''}`)}</div><div id="supply-amounts">${supplyFields(type,item,unit,mark,i18n,parts)}${supplyPriceFields(data,type,item,mark)}</div><label>${th('logbook.form.firstUsed')}<input name="first_used_override" type="date" value="${e(item?.first_used_override??'')}"></label><p class="fine">${th('logbook.form.firstUsedHint')}</p>`;
   }
   if(kind==='vial'&&!item)fields+=`<label>${th('logbook.form.howMany')}<input name="how_many" type="number" inputmode="numeric" min="1" max="50" step="1" required value="1"></label><p class="fine">${th('logbook.form.howManyHint')}</p>`;
   return `<dialog id="log-dialog"${staticOpen?' open class="static-dialog"':''} aria-labelledby="log-title"><form><div class="dialog-heading"><h2 id="log-title">${title}</h2><button type="button" data-action="close" aria-label="${th('common.closeDialog')}">×</button></div>${lines}${fields}<p role="alert" class="form-error"></p><button class="primary full" type="submit">${th('common.save')}</button></form></dialog>`;
@@ -492,9 +521,14 @@ export function supplyPriceFields(data,type,item,mark='.') {
 }
 // The strength line, also redrawn as the totals are typed (logs-controller.js).
 export const strengthLine=(amount,fluid,unit,{t,locale}=english)=>{const strength=amount/fluid;return amount>0&&fluid>0&&Number.isFinite(strength)?t('logbook.form.strength',{strength:mg(strengthText(strength,unit,locale),unit)}):t('logbook.form.enterTotals');};
-export function supplyFields(type,item=null,unit='mg',mark='.',i18n=english) {
+// dose-pens-1: the strength line of a CagriSema or Glemway supply, as on the pen ("2.4 mg/2.4 mg"), also redrawn as typed.
+export const penLine=(perPen,parts,{t,locale}=english)=>perPen>0&&Number.isFinite(perPen)?t('logbook.form.penStrength',{strength:doseText(perPen,parts,'mg',locale)}):t('logbook.form.enterPenStrength');
+// `parts` are the chosen medicine's components (composition.js doseComponents): two or more ask for pens and a strength
+// per pen (mg of each), with no total or fluid field.
+export function supplyFields(type,item=null,unit='mg',mark='.',i18n=english,parts=[]) {
   const {t,th}=i18n;
   if(type==='Other')return `<label>${th('logbook.form.pieces')}<input name="pieces" type="number" inputmode="numeric" min="0" max="100000" step="1" required value="${e(item?.pieces??'')}"></label>`;
+  if(parts.length>1)return `<label>${th('logbook.form.pens')}<input name="pens" type="number" inputmode="numeric" min="1" max="100" step="1" required value="${e(item?.pens??'')}"></label><label${unitAttribute('mg',t('logbook.form.mgPerPen'))}>${th('logbook.form.mgPerPen')}<input name="mg_per_pen" type="text" inputmode="decimal" required value="${e(amountText(item?.mg_per_pen??'',mark))}"></label><p id="pen-readout" aria-live="polite">${e(penLine(parseDecimal(item?.mg_per_pen),parts,i18n))}</p><p class="fine">${th('logbook.form.penNote')}</p>`;
   if(type==='Pack')return `<p class="fine">${th('logbook.form.packKind')}</p><label>${th('logbook.form.tabletsPerPack')}<input name="tablets_per_pack" type="text" inputmode="decimal" required value="${e(item?.tablets_per_pack??'')}"></label><label>${th('logbook.form.mgPerTablet')}<input name="mg_per_tablet" type="text" inputmode="decimal" required value="${e(amountText(item?.mg_per_tablet,mark))}"></label><p class="fine">${th('logbook.form.packNote')}</p>`;
   const total=parseDecimal(supplyTotal(item)),fluid=parseDecimal(item?.total_ml),key=unit==='IU'?'logbook.form.totalIU':'logbook.form.totalMg';
   return `<label${unitAttribute(unit==='IU'?'IU':'mg',t(key))}>${th(key)}<input name="${unit==='IU'?'total_iu':'total_mg'}" type="text" inputmode="decimal" required value="${e(amountText(supplyTotal(item),mark))}"></label><label${unitAttribute('mL',t('logbook.form.totalMl'))}>${th('logbook.form.totalMl')}<input name="total_ml" type="text" inputmode="decimal" required value="${e(amountText(item?.total_ml,mark))}"></label><p id="strength-readout" aria-live="polite">${e(strengthLine(total,fluid,unit,i18n))}</p>`;

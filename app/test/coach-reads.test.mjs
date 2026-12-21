@@ -19,7 +19,8 @@ function fixture(t){
   // Deliberately orphaned test relationship models a stale/deleted account
   // even if an external store failed to enforce FK cascading.
   DB.sqlite.exec('PRAGMA foreign_keys=OFF');link(DELETED,'deleted','coach','D1E2',0);DB.sqlite.exec('PRAGMA foreign_keys=ON');
-  const app=createApp({authenticate:async()=>({email:'coach@example.test',verified:true}),now:()=>NOW,coachFetch:async()=>{throw new Error('Unexpected email');}});
+  // dose-enable-1: this database predates migration 0041, which the switch-on Worker needs (DEPLOY.md), so the switch is off.
+  const app=createApp({authenticate:async()=>({email:'coach@example.test',verified:true}),now:()=>NOW,coachFetch:async()=>{throw new Error('Unexpected email');},combinationEnabled:false});
   const call=(path,method='GET',body,context,source)=>app.fetch(new Request('https://peakfade.test/api/'+path,{method,headers:{...(context===undefined?{}:{'X-Peakfade-Context':context}),...(source?{'X-Peakfade-Source':source}:{}),...(body===undefined?{}:{'Content-Type':'application/json'})},...(body===undefined?{}:{body:JSON.stringify(body)})}),{DB});
   return {DB,app,call};
 }

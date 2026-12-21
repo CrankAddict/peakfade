@@ -5,7 +5,7 @@ import { dateFormat, listFormat } from './time.js';
 import { localDate,addDays } from './planner.js';
 import { METRICS,METRIC_LABELS,metricIndex,selectMetric,hasImportedMeasurements,automaticSources,sourceOrder,providerShown } from './daily-metrics.js';
 import { signalContext,hasSignalData,bodyStatusSources,SIGNAL_NAME,SDNN_RULE,MIN_REASON,MIN_BASELINE_VALUES,BODY_STATUS_NAME,formatSeconds } from './wellness-signals.js';
-import { recapMedicine,recapDate,recapGridHeadings,recapGridOffset,recapDayNumber } from './recap.js';
+import { recapMedicine,recapDate,recapGridHeadings,recapGridOffset,recapDayNumber } from './recap.js';import { pairedDose } from './composition.js';
 import { garminOn,garminConnected } from './garmin-ui.js';
 import { intervalsOn,intervalsValue,intervalsConnected,noteLine,INTERVALS_SOURCES,entrySource,valueSources,mergeSources } from './intervals-ui.js';
 import { i18nOf,sourceLabel } from './i18n/labels.js';
@@ -241,17 +241,28 @@ export function sleepPatternText(pattern,i18n=i18nOf()){
   if(pattern.repeat_context)return t('wellness.pattern.short',{usual,short:secondsText(pattern.recent.latest_three_difference_sum_seconds,i18n)})+partial;
   return t('wellness.pattern.notSeen',{usual})+partial;
 }
-function doseText(data,row,day){
+// The lines of one dose-context row. dose-api-1 (Glemway/CagriSema step 8, Daniel's P20): a change of product
+// (wellness-signals.js product_change, only ever with CagriSema or Glemway) is a line of its own, "Changed from Wegovy
+// 2.4 mg to Glemway 2.4 mg/2.4 mg on 10 Nov."; an amount change logged with that same dose is said there, not twice.
+// A combination's amounts are paired as on its pen (composition.js pairedDose); every other row reads as before.
+function doseLines(data,row,day){
   const i18n=i18nOf(data),{t}=i18n,locale=data.settings.locale,name=recapMedicine(data,row.last_dose,t('wellness.dose.medicine')).name,when=row.days_since_last_dose===0?t('wellness.dose.day'):t('wellness.dose.after',{count:row.days_since_last_dose});
-  const change=row.dose_change?' '+t('wellness.dose.changed',{from:mg(row.dose_change.previous_dose,medicationUnit(data,row)),to:mg(row.dose_change.dose,medicationUnit(data,row)),date:recapDate(row.dose_change.date,locale)}):'';
-  return (row.days_since_last_dose?t('wellness.dose.lineLogged',{name,when,date:recapDate(row.last_dose_date,locale)}):t('wellness.dose.line',{name,when}))+change;
+  const unit=medicationUnit(data,row),product=row.product_change,amount=row.dose_change;
+  const same=product&&amount&&amount.date===product.date&&amount.dose===product.dose&&amount.previous_dose===product.previous_dose,dose=row.change_dose??row.last_dose;
+  const change=amount&&!same?' '+t('wellness.dose.changed',{from:pairedDose(data,dose,mg(amount.previous_dose,unit)),to:pairedDose(data,dose,mg(amount.dose,unit)),date:recapDate(amount.date,locale)}):'';
+  const lines=[(row.days_since_last_dose?t('wellness.dose.lineLogged',{name,when,date:recapDate(row.last_dose_date,locale)}):t('wellness.dose.line',{name,when}))+change];
+  if(product){
+    const named=(id,value)=>`${recapMedicine(data,{medication_id:id},t('wellness.dose.medicine')).name} ${pairedDose(data,{medication_id:id},mg(value,unit))}`;
+    lines.push(t('wellness.dose.productChanged',{from:named(product.previous_medication_id,product.previous_dose),to:named(product.medication_id,product.dose),date:recapDate(product.date,locale)}));
+  }
+  return lines;
 }
 // {html, garmin, intervals}: garmin (intervals) when a signal is derived from a Garmin (Intervals.icu) value.
 function signalDetailsView(data,day,{now=Date.now()}={}){
   if(!hasSignalData(data))return {html:'',garmin:false,intervals:false};
   const i18n=i18nOf(data),{th}=i18n,title=th('wellness.signals');
   const signals=signalContext(data,{now}).day(day),recorded=RECAP_METRICS.filter(metric=>shown(signals[metric]));
-  const doses=signals.dose_context.length?`<dt>${th('wellness.doseContext')}</dt><dd><ul>${signals.dose_context.map(row=>`<li>${e(keepMg(doseText(data,row,day)))}</li>`).join('')}</ul><p class="fine">${th('wellness.contextOnly')}</p></dd>`:'';
+  const doses=signals.dose_context.length?`<dt>${th('wellness.doseContext')}</dt><dd><ul>${signals.dose_context.flatMap(row=>doseLines(data,row,day)).map(line=>`<li>${e(keepMg(line))}</li>`).join('')}</ul><p class="fine">${th('wellness.contextOnly')}</p></dd>`:'';
   if(!recorded.length)return {garmin:false,intervals:false,html:`<section class="signal-details"><h3>${title}</h3><p>${th('wellness.noValues')}</p>${doses?`<dl>${doses}</dl>`:''}</section>`};
   // Body status first with one plain reason line, then Sleep, HRV and Resting heart rate.
   // The Recovery Index has no row; the reason line names it in plain words when it decides.

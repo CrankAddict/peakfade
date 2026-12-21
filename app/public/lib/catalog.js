@@ -9,6 +9,11 @@ export const SUBSTANCES = [
   { id: 'retatrutide', name: 'Retatrutide', route: 'Injection', halfLife: 144, tmax: 24, F: 1,
     source: 'Urva S et al. Lancet 2022;400:1869–81, PMID 36354040: half-life approximately 6 days. Peak and F not verified.',
     url: 'https://pubmed.ncbi.nlm.nih.gov/36354040/', warning: 'Investigational. Peak 24 h and bioavailability 100% are unverified assumptions.' },
+  // dose-catalog-1 (Glemway/CagriSema step 11): migration 0040's row, unchanged. Used only within CagriSema and Glemway
+  // (COMBINATIONS below); no catalog entry is cagrilintide alone.
+  { id: 'cagrilintide', name: 'Cagrilintide', route: 'Injection', halfLife: 168, tmax: 48, F: 0.82,
+    source: 'Glemway PI 12.3 (Dec 2026, ref. 5923872): cagrilintide half-life about 1 week, peak 1–3 days, F 82%. Model uses 168 h, 48 h and F 82%. Checked 18 Dec 2026.',
+    url: 'https://www.novo-pi.com/glemway.pdf', warning: '' },
   { id: 'semaglutide-oral', name: 'Oral semaglutide', route: 'By mouth', halfLife: 168, tmax: 1, F: 0.015,
     source: 'Wegovy tablets US PI 12.3, DailyMed, published 30 Jun 2026: half-life about 1 week, peak 1 h, F about 1–2%. Rybelsus/Ozempic tablets US PI 12.3, published 19 Aug 2026: 1.5/4/9 mg tablets, peak about 1 h, F about 1–2%. Model uses 168 h, 1 h and F 1.5%. Checked 12 Nov 2026. US labels verified; EMA PDFs unavailable (HTTP 429), no EU verification.',
     url: 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=ee06186f-2aa3-4990-a760-757579d8f77b', warning: "A pill's level estimate is less certain, because how much is absorbed varies from dose to dose." },
@@ -24,9 +29,12 @@ export const MEDICATIONS = [
   { id: 'wegovy', name: 'Wegovy', substance_id: 'semaglutide', route: 'Injection' },
   { id: 'mounjaro', name: 'Mounjaro', substance_id: 'tirzepatide', route: 'Injection' },
   { id: 'zepbound', name: 'Zepbound', substance_id: 'tirzepatide', route: 'Injection' },
+  // dose-catalog-1: 0040's two entries of one product, each storing its first substance (the anchor).
+  { id: 'glemway', name: 'Glemway', substance_id: 'semaglutide', route: 'Injection' },
   { id: 'semaglutide', name: 'Semaglutide', substance_id: 'semaglutide', route: 'Injection' },
   { id: 'tirzepatide', name: 'Tirzepatide', substance_id: 'tirzepatide', route: 'Injection' },
   { id: 'retatrutide', name: 'Retatrutide', substance_id: 'retatrutide', route: 'Injection' },
+  { id: 'cagrisema', name: 'CagriSema', substance_id: 'semaglutide', route: 'Injection' },
   { id: 'semaglutide-oral', name: 'Oral semaglutide', substance_id: 'semaglutide-oral', route: 'By mouth' },
   { id: 'orforglipron', name: 'Orforglipron', substance_id: 'orforglipron', route: 'By mouth' },
   { id: 'wegovy-tablet', name: 'Wegovy tablet', substance_id: 'semaglutide-oral', route: 'By mouth' },
@@ -35,10 +43,27 @@ export const MEDICATIONS = [
   { id: 'foundayo', name: 'Foundayo', substance_id: 'orforglipron', route: 'By mouth' },
 ];
 export const PAINS = ['None', 'Mild', 'Moderate', 'Severe'];
-export const MEDICATION_ORDER = ['semaglutide','tirzepatide','retatrutide','ozempic','wegovy','mounjaro','zepbound','semaglutide-oral','orforglipron','wegovy-tablet','rybelsus','rybelsus-3-7-14','foundayo'];
+// Within each route the drug names come first, then the brands. So where several entries are one product, the first in
+// this order is its drug name, and that names the product: Semaglutide for Wegovy and Ozempic, CagriSema for Glemway
+// (logs.js productName, composition.js lineName). dose-catalog-1: CagriSema and Glemway are listed, so this rule, not
+// the alphabetical order of unlisted names, makes a medicine with both "CagriSema".
+export const MEDICATION_ORDER = ['semaglutide','tirzepatide','retatrutide','cagrisema','ozempic','wegovy','mounjaro','zepbound','glemway','semaglutide-oral','orforglipron','wegovy-tablet','rybelsus','rybelsus-3-7-14','foundayo'];
 export function orderedMedications(choices) {
   const rank=m=>m.custom?MEDICATION_ORDER.length:MEDICATION_ORDER.indexOf(m.id);
   return [...choices].sort((a,b)=>(rank(a)<0?MEDICATION_ORDER.length:rank(a))-(rank(b)<0?MEDICATION_ORDER.length:rank(b))||a.name.localeCompare(b.name,'en'));
+}
+// dose-catalog-1: each combination product's catalog entries and its substances in label order, as server/combination.js
+// COMBINATION_PRODUCTS gives them to the Worker (test/medicine-reference.test.mjs keeps the two equal). The app's views
+// read a product from the choices the Worker sends (`components`, only while its switch is on); this copy serves the
+// reference search and the Facts entry, which do not depend on those choices.
+export const COMBINATIONS = Object.freeze([
+  Object.freeze({ entries: Object.freeze(['cagrisema','glemway']), components: Object.freeze(['semaglutide','cagrilintide']) }),
+]);
+// A product's name from its catalog entries: one entry's own name, or the brands with the drug name in brackets,
+// "Glemway (CagriSema)".
+export function productTitle(entries) {
+  const [drug,...brands]=orderedMedications(entries);
+  return brands.length?`${brands.map(m=>m.name).join(', ')} (${drug.name})`:drug?.name??'';
 }
 export const SUPPLIES_NAME = 'Supplies';
 export const ROUTES = ['Injection','By mouth'];

@@ -165,3 +165,50 @@ test('A custom model joins the built-in model; each curve keeps its own paramete
   assert.deepEqual([custom.halfLife,custom.tmax,custom.F],[100,14,.7]);
   assert.equal(plot.substances.length,2);assert.equal(r.structuredContent.medicines.length,2);
 });
+
+// dose-graph-1 (Glemway/CagriSema step 5, PLAN CP6), with the switch on as in CP3 to CP5 (test/combination-fixture.mjs).
+// The AI chart draws what the app draws: two named lines, one marker per injection and the readout's pair.
+import { combinationAccount } from './combination-fixture.mjs';
+test('dose-graph-1: the AI chart names both lines, marks each injection once and states the pair; other medicines are as before',async t=>{
+  const T0=Date.parse('2026-11-02T08:00:00.000Z'),at=T0+15*DAY,doses=[['wegovy',new Date(T0).toISOString(),2.4],...[7,14].map(day=>['glemway',new Date(T0+day*DAY).toISOString(),1.7])];
+  const a=await combinationAccount(t,{now:at,doses,plans:[]});
+  const {plot,summary,text}=chartData(a.data,new URLSearchParams(),at,false);
+  assert.deepEqual(plot.substances.map(s=>[s.id,s.name,s.substance_name]),[['semaglutide','Semaglutide (CagriSema)','Semaglutide'],['cagrilintide','Cagrilintide (CagriSema)','Cagrilintide']]);
+  assert.deepEqual(summary.medicines.map(m=>m.name),['Semaglutide (CagriSema)','Cagrilintide (CagriSema)']);
+  assert.match(text,/Estimated level now: Semaglutide \(CagriSema\) [\d.]+ mg, Cagrilintide \(CagriSema\) [\d.]+ mg\./);
+  // A combination's contributions carry its injection, product and parts; a Wegovy dose's are as before.
+  const glemway=plot.jabs.filter(j=>j.parts);
+  assert.deepEqual(glemway.map(j=>[j.substance,j.parts,j.product]).sort(),[['cagrilintide',2,'Glemway'],['cagrilintide',2,'Glemway'],['semaglutide',2,'Glemway'],['semaglutide',2,'Glemway']]);
+  assert.deepEqual(plot.jabs.filter(j=>!j.parts).map(j=>Object.keys(j)),[['at','substance','dose']]);
+  const markup=chartMarkup(plot,text,600),titles=[...markup.matchAll(/data-jab-marker="[^"]+"[^>]*><title>([^,<]+)/g)].map(m=>m[1]).sort();
+  assert.deepEqual(titles,['Glemway: 1.7 mg/1.7 mg','Glemway: 1.7 mg/1.7 mg','Semaglutide: 2.4 mg'],'one marker per injection');
+  assert.match(markup,/readout-dose">Dose: 1\.7 mg\/1\.7 mg · /);
+  // Each line's level is its own; their sum is nowhere in the text or the markup.
+  const sum=summary.medicines.reduce((total,m)=>total+m.level_now_mg,0);
+  assert.doesNotMatch(text+markup,new RegExp(`(?<![\\d.])${sum.toFixed(2).replace('.','\\.')}(?!\\d)`));
+  // With the switch off a Wegovy account's plot is unchanged in shape and name.
+  const off=await combinationAccount(t,{now:at,enabled:false,doses:[doses[0]],plans:[]}),plain=chartData(off.data,new URLSearchParams(),at,false);
+  assert.deepEqual(plain.plot.substances.map(s=>Object.keys(s)),[['id','name','halfLife','tmax','F']]);assert.equal(plain.plot.substances[0].name,'Semaglutide');
+  assert.deepEqual(plain.plot.jabs.map(j=>Object.keys(j)),[['at','substance','dose']]);
+});
+
+// dose-api-1 (Glemway/CagriSema step 8, PLAN section 4): through the MCP tool with the switch on, each line keeps its
+// product (products: the medicines whose doses feed it), with its own high and current value, and the text says what one
+// Glemway dose is. The lines keep the drug name, as in the app (composition.js lineName, CP6): "Semaglutide (CagriSema)".
+// Off, a Wegovy account's result has no new field or sentence.
+test('dose-api-1: show_level_chart keeps product identity per line, with separate highs and current values',async t=>{
+  const seed=(f,glemway)=>f.db.sqlite.exec(`DELETE FROM jabs WHERE id='dose';DELETE FROM plans WHERE id='plan';INSERT INTO jabs(user_id,id,occurred_at,substance_id,brand_id,dose,timezone) VALUES
+    ('owner','w1','2026-11-02T08:00:00.000Z','semaglutide','wegovy',2.4,'Europe/Copenhagen')${glemway?",('owner','g1','2026-11-09T08:00:00.000Z','semaglutide','glemway',2.4,'Europe/Copenhagen'),('owner','g2','2026-11-16T08:00:00.000Z','semaglutide','glemway',2.4,'Europe/Copenhagen')":''}`);
+  const f=await mcpFixture(t,{combinationEnabled:true}),k=await f.key();seed(f,true);
+  const r=(await f.tool(k.key,name)).body.result;assert.equal(r.isError,false,JSON.stringify(r));
+  const medicines=r.structuredContent.medicines;
+  assert.deepEqual(medicines.map(m=>[m.id,m.name,m.products]),[['semaglutide','Semaglutide (CagriSema)',[{id:'wegovy',name:'Wegovy'},{id:'glemway',name:'Glemway'}]],['cagrilintide','Cagrilintide (CagriSema)',[{id:'glemway',name:'Glemway'}]]]);
+  for(const m of medicines){assert.ok(m.level_now_mg>0,m.id);assert.ok(m.highest.amount_mg>=m.level_now_mg,m.id);}
+  assert.notEqual(medicines[0].level_now_mg,medicines[1].level_now_mg,'each line has its own current value');
+  assert.match(r.content[0].text,/Estimated level now: Semaglutide \(CagriSema\) [\d.]+ mg, Cagrilintide \(CagriSema\) [\d.]+ mg\. Glemway: one injection; its dose is the amount of each ingredient, with a line for each ingredient\./);
+  const plot=r._meta[key];assert.deepEqual(plot.jabs.filter(j=>j.parts).map(j=>[j.substance,j.product]).sort(),[['cagrilintide','Glemway'],['cagrilintide','Glemway'],['semaglutide','Glemway'],['semaglutide','Glemway']]);
+  // Off: the same tool on a Wegovy account, as before.
+  const off=await mcpFixture(t),offKey=await off.key();seed(off,false);
+  const plain=(await off.tool(offKey.key,name)).body.result;
+  assert.deepEqual(plain.structuredContent.medicines.map(m=>Object.keys(m)),[['id','name','level_now_mg','highest']]);assert.doesNotMatch(plain.content[0].text,/one injection/);
+});

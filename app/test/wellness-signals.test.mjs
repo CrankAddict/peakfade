@@ -13,7 +13,7 @@ const recapDay=(data,day,options={})=>renderDayView(data,day,{now:options.now,st
 import { renderWellness } from '../public/lib/wellness.js';
 import { followedShell } from '../public/lib/coach-view.js';
 import { shell } from '../public/lib/render.js';
-import { SIGNAL_HELP,SIGNAL_WORDS } from '../public/lib/metric-ui.js';
+import { SIGNAL_HELP,SIGNAL_WORDS,metricDayView } from '../public/lib/metric-ui.js';
 import { SHELL_PATHS,SHELL_VERSION } from '../public/lib/shell-cache.js';
 import { MCP_TOOLS,MCP_VALIDATION_TOOLS } from '../server/mcp-tools.js';
 import { MCP_INSTRUCTIONS,MCP_READINESS_INSTRUCTIONS,MCP_DATA_INSTRUCTIONS,MCP_VERSIONS } from '../server/mcp.js';
@@ -23,6 +23,7 @@ import { withoutAiOutput } from './ai-output-fixtures.mjs';
 import { withoutWeightTrend } from './weight-trend-fixtures.mjs';
 import { mcpFixture } from './mcp-fixtures.mjs';
 import { rpcUsage } from './oauth-fixtures.mjs';
+import { historyAccount, GLEMWAY_ONLY, SWITCHER, PLAN_NOW } from './combination-fixture.mjs';
 import { compactSignals,SIGNAL_METADATA_COMPACT } from '../server/mcp-compact.js';
 
 // Wellness signals 1: Section 11 (protocol 11.113) wellness interpretation, mirrored from sync.py.
@@ -242,7 +243,7 @@ test('coach mode sees the same signals read-only; a person without wellness data
   assert.doesNotMatch(renderRecap(weightOnly,recapOptions),/signal-key|signal-(green|amber|red|unavailable)/,'grids without a wellness value have no key');
 });
 test('the shell carries the new module under a new version; previews cover every requested state',()=>{
-  assert.equal(SHELL_VERSION,'site-guide-3');assert.ok(SHELL_PATHS.includes('/lib/wellness-signals.js'));
+  assert.equal(SHELL_VERSION,'dose-enable-1');assert.ok(SHELL_PATHS.includes('/lib/wellness-signals.js'));
   assert.equal(SIGNAL_VARIANTS.length,32);
   for(const {name,kind,width,theme} of SIGNAL_VARIANTS){
     const html=readFileSync(new URL(`../../preview/${name}.html`,import.meta.url),'utf8');
@@ -485,4 +486,38 @@ test('1c REST and MCP: persistence and the minimum are additive fields; golden b
   const first=r.body.data.days[0].signals;assert.equal(first.hrv.status,'green','17 Oct already has 7 earlier seeded values');
   const early=await f.call('/v1/subjects/self/period?from=2026-10-08&to=2026-10-10',owner.key),days=early.body.data.days.map(d=>[d.day,d.signals.hrv.status,d.signals.hrv.baseline_values,d.signals.hrv.reason]);
   assert.deepEqual(days,[['2026-10-08','unavailable',1,MIN_REASON],['2026-10-09','unavailable',2,MIN_REASON],['2026-10-10',days[2][1],3,days[2][3]]]);assert.notEqual(days[2][1],'unavailable');
+});
+
+// dose-reports-1 (Glemway/CagriSema step 7, PLAN CP8), with the switch on (test/combination-fixture.mjs historyAccount): a
+// Glemway dose gives one dose-context row, with its own amount and its product as the last dose: no cagrilintide row and no
+// summed amount. After a switch from Wegovy the one row follows the latest dose. dose-api-1 (step 8, Daniel's P20) changes
+// this check on purpose: the row is keyed by its product (semaglutide+cagrilintide, with its components), no longer by the
+// substance it stores, and the switch has its own product_change. dose_change still compares numbers only.
+test('dose-reports-1, dose-api-1: Glemway doses give one dose-context row keyed by product, never one per substance and never a sum',async t=>{
+  // The day after Glemway's change from 1.7 to 2.4, and the day after the switch from Wegovy 2.4 to Glemway 2.4 (the same number).
+  const product={date:'2026-11-10',previous_medication_id:'wegovy',previous_dose:2.4,medication_id:'glemway',dose:2.4,unit:'mg'};
+  for(const [doses,day,expected] of [[GLEMWAY_ONLY,'2026-11-25',[['semaglutide+cagrilintide',1,'glemway',2.4,'2026-11-24',1.7,null]]],[SWITCHER,'2026-11-11',[['semaglutide+cagrilintide',1,'glemway',2.4,null,null,product]]]]){
+    const {data}=await historyAccount(t,{doses}),rows=signalContext(data,{now:PLAN_NOW}).day(day).dose_context;
+    assert.deepEqual(rows.map(r=>[r.medication_id,r.days_since_last_dose,r.last_dose.brand_id,r.last_dose.dose,r.dose_change?.date??null,r.dose_change?.previous_dose??null,r.product_change??null]),expected);
+    assert.deepEqual([rows[0].components,rows[0].dose_basis],[['semaglutide','cagrilintide'],'per_component']);
+  }
+});
+
+// dose-api-1 (Glemway/CagriSema step 8, Daniel's P20): in the app's day view a change of product is a dose-context line of its
+// own ("Changed from Wegovy 2.4 mg to Glemway 2.4 mg/2.4 mg on 10 Nov."), and a Glemway amount change is paired as on its pen.
+// Wegovy to Ozempic is one product: its line is the amount change it always was, and no product line is added.
+const manualSleep=(data,days)=>({...data,metric_period:{status:'ready',from:days[0],to:days.at(-1)},daily_metric_values:[...(data.daily_metric_values??[]),...days.map(day=>({id:'sleep-'+day,source_id:'manual',source_kind:'manual',source_label:'Manual',metric:'sleep_hours',
+  local_date:day,timezone:data.settings.timezone,observed_at:null,value:7.5,unit:'h',original_value:7.5,original_unit:'h',hrv_type:null,scale_max:null,created_at:PLAN_NOW,updated_at:PLAN_NOW}))]});
+const doseLines=html=>[...html.matchAll(/<li>([^<]*)<\/li>/g)].map(m=>m[1].replaceAll(' ',' ').replaceAll('&#39;',"'"));
+test('dose-api-1 (P20): the app shows a product change as its own line, pairs a Glemway amount change, and keeps Wegovy to Ozempic as before',async t=>{
+  const view=async(doses,day)=>{const {data}=await historyAccount(t,{doses});return doseLines(metricDayView(manualSleep(data,[day]),day,{now:PLAN_NOW}).html);};
+  const switched=await view(SWITCHER,'2026-11-11');
+  assert.equal(switched.length,2,switched.join(' | '));assert.match(switched[0],/^Glemway: Day 1 after dose \(logged [^)]+\)\.$/);
+  assert.match(switched[1],/^Changed from Wegovy 2\.4 mg to Glemway 2\.4 mg\/2\.4 mg on .+\.$/);
+  const amount=await view(GLEMWAY_ONLY,'2026-11-25');
+  assert.equal(amount.length,1,amount.join(' | '));assert.match(amount[0],/^Glemway: Day 1 after dose \(logged [^)]+\)\. Dose amount changed from 1\.7 mg\/1\.7 mg to 2\.4 mg\/2\.4 mg on .+\.$/);
+  const same=await view([['wegovy','2026-10-27T08:00:00.000Z',2.4],['wegovy','2026-11-03T08:00:00.000Z',2.4],['ozempic','2026-11-10T08:00:00.000Z',1]],'2026-11-11');
+  assert.equal(same.length,1,same.join(' | '));assert.match(same[0],/^Ozempic: Day 1 after dose \(logged [^)]+\)\. Dose amount changed from 2\.4 mg to 1 mg on .+\.$/);
+  // Outside D-6..D the product change is history: the line goes, as an amount change's does.
+  assert.deepEqual((await view(SWITCHER,'2026-11-18')).filter(line=>/^Changed from/.test(line)),[]);
 });

@@ -1,6 +1,6 @@
 // i18n-2: the drawings test/i18n.test.mjs and test/i18n-codes.test.mjs share. Every function takes
 // a translator, or none for English.
-import { DEFAULT_SITES, MEDICATIONS } from '../public/lib/catalog.js';
+import { DEFAULT_SITES } from '../public/lib/catalog.js';
 import { defaultEffects } from '../public/lib/logs.js';
 import { areaLabel, effectName, occurrenceLabel, painLabel, phaseLabel, ratingText, routeLabel, severityInText, severityLabel, siteName, sourceLabel, statusLabel, supplyLabel, unitLabel } from '../public/lib/i18n/labels.js';
 import { doseLabel } from '../public/lib/medication-ui.js';
@@ -16,7 +16,7 @@ import { renderReminders } from '../public/lib/reminders-ui.js';
 import { newReportState, reportModel } from '../public/lib/report.js';
 import { renderReport, scheduleText } from '../public/lib/report-ui.js';
 import { historyIdentity } from '../public/lib/coach-history.js';
-import { appetiteFixture, FIXTURE_NOW, logsFixture, oralFixture, otherSuppliesFixture, phaseDaysFixture } from '../scripts/fixtures.mjs';
+import { appetiteFixture, FIXTURE_NOW, logsFixture, oralFixture, otherSuppliesFixture, phaseDaysFixture, RELEASED_MEDICATIONS } from '../scripts/fixtures.mjs';
 import { signalsFixture, SIGNALS_NOW } from '../scripts/signals-fixtures.mjs';
 import { reminderFixture } from '../scripts/reminders-fixtures.mjs';
 import { reportFixture, REPORT_NOW } from '../scripts/report-fixtures.mjs';
@@ -27,6 +27,8 @@ import { intervalsStatus } from '../scripts/intervals-fixtures.mjs';
 import { clockInstant, clockQuestion, clockState, readableZone, timeFields, typedTimeTexts } from '../public/lib/entry-time.js';
 
 export const PAINS=['None','Mild','Moderate','Severe'],SUPPLIES=['Pen','Vial','Pack','Other'],PHASES=['Rising','Peak','Falling','Low'];
+// dose-entry-1: the ingredients of a combination product's dose field, as its catalog choice lists them.
+const COMBINATION=['semaglutide','cagrilintide'];
 export const REFERENCE_STATUSES=['approved','not approved','research only','supplement'];
 export const formData=values=>({get:name=>[values[name]??null].flat()[0],getAll:name=>[values[name]??[]].flat()});
 const PLAN={medication_id:'ozempic',rule:'interval',interval_days:'7',start_date:'2030-03-14',local_time:'17:00',dose:'1',fold:'earlier'};
@@ -49,7 +51,8 @@ export function codePages(i18n) {
       ...['Abdomen','Arm','Thigh','Flank','Other'].map(code=>areaLabel(code,i18n)),unitLabel('hours',i18n),...[1,2,3,null].flatMap(n=>[severityLabel(n,i18n),severityInText(n,i18n),severityLabel(n,i18n,'values.severity.recorded')]),
       sourceLabel('Manual',{source:'manual'},i18n)]),
     'Built-in side effects and default sites':p([...defaultEffects().map(type=>effectName(type,i18n)),...DEFAULT_SITES.map((name,i)=>siteName({id:`site-${i+1}`,name},i18n))]),
-    'Dose amount label':`${doseLabel('mg',i18n)}</label>${doseLabel('IU',i18n,'dose-amount')}</label>`,
+    // dose-entry-1: a combination product's label (CagriSema, Glemway) says the dose is each ingredient's.
+    'Dose amount label':`${doseLabel('mg',i18n)}</label>${doseLabel('IU',i18n,'dose-amount')}</label>${doseLabel('mg',i18n,'',COMBINATION)}</label>`,
     'Plan status key':planLegend([{clock_gap:true}],i18n),
     'Calendar marks':p([calendarLogLabel({jab:1,weight:1,effect:1,checkin:1},i18n),calendarLogLabel({jab:2,weight:3,effect:4,checkin:5},i18n)]),
     'Search count':p([logSearchCount('x',1,i18n),logSearchCount('x',2,i18n)]),
@@ -154,6 +157,15 @@ export function convertedPages(i18n) {
   const pen=oral.vials.find(v=>v.id==='synthetic-pen'),linkable={...oral,jabs:oral.jabs.map(j=>({...j,vial_id:null}))},ozempic=linkable.jabs.filter(j=>j.brand_id==='ozempic').map(j=>j.id);
   const moved={id:'o1',plan_id:'synthetic-plan',medication_id:'ozempic',dose:.8,original_date:'2030-03-20',moved:1,status:'planned',at:Date.parse('2030-03-21T16:00:00Z'),scheduled_at:'2030-03-21T16:00:00.000Z',timezone:'Europe/Copenhagen'};
   const fromVial={...logs.jabs[0],brand_id:'mounjaro',substance_id:'tirzepatide',vial_id:'synthetic-vial',dose:2.5};
+  // dose-pens-1 (Glemway/CagriSema step 10): a Glemway carton of 4 pens of 2.4 mg/2.4 mg after 3 doses, priced, with a weekly
+  // plan at its strength; the carton with every pen used; one not used yet; and its link dialog with one pen left, two doses
+  // selected and one of them another strength. The two entries carry made-up names, as typed data does on these pages.
+  const penChoices=COMBINATION_CHOICES.map(m=>({...m,name:m.id==='glemway'?'Γκλέμγουεϊ':'Κάγκρι'}));
+  const carton={id:'synthetic-carton',type:'Pen',name:'Κουτί',brand_id:'glemway',custom_id:null,total_mg:9.6,total_ml:3,pens:4,mg_per_pen:2.4,first_used_override:null,active:1,price:'200.00',currency:'Ευρώ'};
+  const penJab=(days,i,dose=2.4,vial=carton.id)=>({id:'synthetic-glemway-'+i,occurred_at:new Date(now-days*86400000).toISOString(),timezone:'Europe/Copenhagen',substance_id:'semaglutide',brand_id:'glemway',custom_id:null,dose,site_id:null,pain:null,notes:'',vial_id:vial});
+  // dose-enable-1: the fixture's catalog already lists the two entries with the switch on; these named ones replace them.
+  const pens={...oral,choices:[...oral.choices.filter(m=>!penChoices.some(p=>p.id===m.id)),...penChoices],vials:[carton],jabs:[penJab(16,0),penJab(9,1),penJab(2,2)],plans:[{...oral.plans[0],id:'glemway-plan',medication_id:'glemway',substance_id:'semaglutide',start_date:'2030-03-19',dose:2.4}]};
+  const pensUsed={...pens,jabs:[...pens.jabs,penJab(1,3)]},pensNew={...pens,jabs:[],vials:[{...carton,price:null,currency:null}]},pensLinking={...pens,jabs:[...pens.jabs,penJab(1,3,2.4,null),penJab(.5,4,1.7,null)]};
   const pages={
     'Overview':overview(oral,{now}),
     'Overview, the 10% line':[lone,levelState(logs,days=>days===0),levelState(logs,days=>days>0&&days<.5),levelState(logs,days=>Math.round(days)===1),plannedOnly].map(d=>overview(d,{now})).join(''),
@@ -179,6 +191,8 @@ export function convertedPages(i18n) {
     'Side effects':renderEffects(logs,{now})+renderEffects(coach(empty),{now}),
     'Supplies':renderVials(priced,{now})+renderVials(supplies,{now})+renderVials(coach(oral),{now})+renderVials({...oral,vials:[{...pen,total_mg:.5}]},{now})+renderVials(empty,{now}),
     'Supply choices':`<select>${fromOptions(oral,'ozempic',{vial_id:'synthetic-empty'},now)}</select>`+penField(oral,'mounjaro',null,false,now)+penField(logs,'mounjaro',fromVial,false,now,'')+penField(empty,'ozempic',null,false,now)+usedSupplyField(supplies,'ozempic',null,false,now)+supplyFields('Vial',null,'IU','.',i18n),
+    'Supplies, pens':renderVials(pens,{now})+renderVials(pensUsed,{now})+renderVials(pensNew,{now})+renderLogForm('vial',pens,{now})+renderLogForm('vial',pens,{now,item:carton})
+      +renderSupplyLinkDialog(pensLinking,carton,{now,selectedIds:['synthetic-glemway-3','synthetic-glemway-4']}),
     'Link earlier doses':renderSupplyLinkDialog(linkable,pen,{now,selectedIds:ozempic})+renderSupplyLinkDialog(linkable,{...pen,total_mg:1},{now,selectedIds:ozempic})+renderSupplyLinkDialog(oral,{...pen,active:0},{now})+renderSupplyLinkDialog({...oral,vials:oral.vials.map(v=>v.id===pen.id?{...v,type:'Pack'}:v)},{...pen,type:'Pack'},{now})+renderSupplyLinkDialog({...oral,jabs:[]},pen,{now}),
     'Log forms':['weight','effect','vial'].map(kind=>renderLogForm(kind,oral,{now})).join('')+renderLogForm('weight',oral,{now,quick:true})+renderLogForm('weight',oral,{now,item:oral.weights[0]})+renderLogForm('weight',corrected,{now,item:corrected.weights.at(-1)})+renderLogForm('effect',oral,{now,item:oral.side_effects[0],effectAddOpen:true})+renderLogForm('vial',oral,{now,item:oral.vials[0]})+renderLogForm('vial',supplies,{now,supplyType:'Other'})+renderLogForm('vial',oral,{now,item:pen})+renderEntryZoneForm('weight',oral,oral.weights[0],now),
     // i18n-4-1: the policy links of Your data are the catalog's (consent.js), so they are no longer cut out.
@@ -229,7 +243,7 @@ export async function runtimeTexts(i18n) {
 
 // i18n-3-2: the Overview pieces of shared modules. The medical texts of phases.js (the sourced tips and
 // Watch lists) are data here, as the medicine facts are on the search pages.
-import { DEFAULT_TIPS, WATCH, WATCH_SETTLING } from '../public/lib/phases.js';
+import { DEFAULT_TIPS, PRODUCT_WATCH, WATCH, WATCH_SETTLING } from '../public/lib/phases.js';
 import { renderCoachNote, renderDoseNotes } from '../public/lib/coach-notes.js';
 import { createDueController } from '../public/lib/due-ui.js';
 import { dueOccurrences } from '../public/lib/due.js';
@@ -243,14 +257,14 @@ import { MIN_REASON, SDNN_RULE } from '../public/lib/wellness-signals.js';
 import { occurrences } from '../public/lib/planner.js';
 // Also data: the coach notes and their attributions (typed by people, named by the server).
 const NOTE_KINDS=['owner-next','owner-due','coach-plan','coach-add','coach-edit','watch'];
-export const dataTexts=()=>[...DEFAULT_TIPS.flatMap(tip=>[tip.text,tip.source]),...Object.values(WATCH),WATCH_SETTLING,
+export const dataTexts=()=>[...DEFAULT_TIPS.flatMap(tip=>[tip.text,tip.source]),...Object.values(WATCH),...Object.values(PRODUCT_WATCH),WATCH_SETTLING,
   ...NOTE_KINDS.flatMap(kind=>ownMedicines(()=>notePreviewData(kind)).data.coach_notes.flatMap(note=>[note.text,note.attribution]))];
-// coachPlanningFixture (scripts/coach-fixtures.mjs) adds its medicine to the shared MEDICATIONS list of
-// catalog.js. Each use here keeps its own copy of the list and puts the shared one back, so later drawings
-// in the same run do not list that medicine again and again.
+// coachPlanningFixture (scripts/coach-fixtures.mjs) adds its medicine to the shared list of the fixtures' catalog
+// (dose-catalog-1: fixtures.mjs RELEASED_MEDICATIONS, before that catalog.js MEDICATIONS). Each use here keeps its own
+// copy of the list and puts the shared one back, so later drawings in the same run do not list that medicine again and again.
 function ownMedicines(build) {
-  const before=MEDICATIONS.length;
-  try{const made=build();made.data.choices=[...made.data.choices];return made;}finally{MEDICATIONS.length=before;}
+  const before=RELEASED_MEDICATIONS.length;
+  try{const made=build();made.data.choices=[...made.data.choices];return made;}finally{RELEASED_MEDICATIONS.length=before;}
 }
 // The date and time fields in each state (entry-time.js, texts passed in): 12-hour and optional, a time
 // the clocks skipped, a time they repeated, and the refusals of an empty or unanswered time.
@@ -283,6 +297,8 @@ export function convertedPages2(i18n) {
     'Body status':Object.keys(OVERVIEW_BODY_STATUS_STATES).map(state=>{const {data,now}=overviewBodyStatusFixture(state);return overviewBodyStatusView(language(data),{now}).html;}).join(''),
     // The day view's body values: every Body status, signal and reason state of the signal fixtures.
     'Day, body values':SIGNAL_DAYS.map(([kind,date])=>day(language(signalsFixture(kind)),date,SIGNALS_NOW)).join(''),
+    // dose-api-1 (P20): a change to a combination product, its own dose-context line.
+    'Day, product change':day(language(productChangeFixture()),'2026-11-10',SIGNALS_NOW),
     'Day, planned rows':['2030-03-15','2030-03-20','2030-03-27','2030-03-28'].map(date=>day(language(overridesFixture()),date,now)).join('')+day(language({...logsFixture(),view_context:{id:'coach:x',role:'watch'},occurrence_overrides:[{plan_id:'synthetic-plan',original_date:'2030-03-08',status:'done',logged_jab_id:logsFixture().jabs[0].id}]}),'2030-03-08',now),
     'Day, cycle':['2030-03-03','2030-03-04','2030-03-05','2030-03-06','2030-03-07','2030-03-10'].map(date=>day(language(cycleFixture()),date,now)).join('')
       +['FIRST_TRIMESTER','SECOND_TRIMESTER','THIRD_TRIMESTER',null].map(phase_type=>day(language({...cycleFixture(),garmin_pregnancy:{phase_type,due_date:phase_type?'2030-08-01':null,updated_at:now}}),'2030-03-10',now)).join(''),
@@ -311,6 +327,14 @@ function signalLines(data,i18n) {
   const pattern=(status,extra={})=>sleepPatternText({status,reference:{median_seconds:26400,median_formatted:'x',observed_nights:20},recent:{observed_nights:5,latest_three_difference_sum_seconds:5400},...extra},i18n);
   return p([...lines,pattern('not_assessed',{reason:'incomplete_reference'}),pattern('not_assessed'),pattern('assessed',{repeat_context:true}),pattern('partial_recent'),
     unavailableText({reason:MIN_REASON,baseline_values:2},data,'ri',i18n),unavailableText({reason:MIN_REASON,baseline_values:2},data,'hrv',i18n),...['ri','hrv','resting_hr'].map(metric=>runText(metric,{persists_over_2_days:true,persistence_days:4},i18n))]);
+}
+// dose-api-1 (P20): the body fixture's weekly medicine on 2 Nov, then a combination product of the same substance on 9 Nov.
+function productChangeFixture() {
+  const data=signalsFixture('body'),weekly=data.choices[0],zone=data.settings.timezone;
+  const combination={id:'synthetic-combination',name:'Δύο',substance_id:weekly.substance_id,route:'Injection',components:COMBINATION};
+  data.choices=[...data.choices,combination];
+  data.jabs=[...data.jabs.filter(j=>j.brand_id!==weekly.id),...[['2026-11-02',weekly],['2026-11-09',combination]].map(([day,choice])=>({id:'switch-'+day,occurred_at:day+'T07:30:00Z',substance_id:weekly.substance_id,brand_id:choice.id,dose:1,timezone:zone,notes:'',site_id:null}))];
+  return data;
 }
 // Signal days of scripts/signals-fixtures.mjs: a run, Pending, building only, no values and each Body status.
 const SIGNAL_DAYS=[['recap-week','2026-11-18'],['recap-week','2026-11-17'],['run','2026-11-18'],['pending','2026-11-17'],['pending-only','2026-11-16'],['body','2026-11-09'],['body','2026-11-11'],['body','2026-11-13'],['body','2026-11-14'],['body','2026-11-15'],['body','2026-11-16'],['recap-week','2026-11-01']];
@@ -463,6 +487,8 @@ function historyEvents(by=BY) {
     change('metrics','metric-1','edited',{...by.key,...facts(sleep,{...sleep,value:8,source_id:'source-1'})}),
     change('metrics','metric-3','edited',{...by.key,...facts({metric:'hrv',value:50,unit:'ms',hrv_type:'RMSSD',original_value:50,original_unit:'ms',source_id:'gone-source'},{metric:'hrv',value:55})}),
     change('sites','site-3','edited',facts({name:'Σίγμα',position:2},{position:3})),
+    // dose-enable-1 (P31 a): a combination supply's pens and strength per pen; its totals are not shown.
+    change('supplies','synthetic-carton','created',facts(null,{type:'Pen',name:'Κουτί',brand_id:'glemway',pens:4,mg_per_pen:2.4,total_mg:9.6,total_ml:3})),
   ];
 }
 // A plan's schedule in each form: every rule, with and without its time and start date.
@@ -551,7 +577,9 @@ export function convertedPages5(i18n) {
     // A dose with other supplies used (otherSuppliesFixture), then each kind of entry.
     'Coach details':detail(language({...otherSuppliesFixture(),view_context:COACHED}),'jab',otherSuppliesFixture().jabs[0].id)+[['jab',coached.jabs[0].id],['weight',coached.weights[0].id],['weight','round4-date-only'],['effect',coached.side_effects[0].id],['vial','synthetic-pen'],['vial','synthetic-empty'],['checkin','current'],['checkin','legacy:2030-03-14'],['day','2030-03-14'],['other','x']].map(([kind,id])=>detail(coached,kind,id)).join(''),
     'Plan editor':[{},{rule:'weekdays'},{rule:'single',date:'2030-03-20'},{plan},{plan,replace:true},{plan:{...plan,rule:'weekdays',weekdays:[1,4],end_date:'2030-06-01',max_count:12,steps:[{from_date:'2030-04-01',dose:1}]},draft:true}].map(options=>renderPlanEditor(moves,{now,...options})).join('')
-      +renderPlanEditor(asCoach,{plan,now})+dateRow('',i18n)+stepRow('2030-04-01','1','IU',{settings:moves.settings,now,i18n})+stepRow('','','mg',{i18n}),
+      +renderPlanEditor(asCoach,{plan,now})+dateRow('',i18n)+stepRow('2030-04-01','1','IU',{settings:moves.settings,now,i18n})+stepRow('','','mg',{i18n})
+      // dose-entry-1: a combination product's later doses, dated and new.
+      +stepRow('2030-04-01','1,7','mg',{settings:moves.settings,now,i18n,components:COMBINATION})+stepRow('','','mg',{i18n,components:COMBINATION}),
     'Next doses':[[plan,{}],[changed,{}],[plan,{replace:true}],[plan,{replace:true,fromDate:'2030-03-25'}],[{...plan,end_date:'2030-03-10'},{}],[{...plan,medication_id:'gone'},{}]].map(([p,options])=>renderNextDoses(moves,p,{now,oldId:plan.id,...options})).join('')
       +renderNextDoses(gap,gap.plans[0],{now,oldId:plan.id})+renderNextDoses({...moves,occurrence_overrides:[]},{...plan,end_date:'2030-03-10'},{now,oldId:plan.id}),
     'Plan save notice':[[overrides[0]],[overrides[1]],overrides.slice(0,2),overrides.slice(1),overrides].map(notice).join('')+withSaveNotice(renderPlanEditor(moves,{plan,now}),notice(overrides.slice(0,1))),
@@ -566,8 +594,9 @@ export async function runtimeTexts5(i18n) {
   const PLAN={medication_id:'ozempic',rule:'interval',interval_days:'7',start_date:'2030-03-14',local_time:'17:00',dose:'1',fold:''};
   // An amount whose two readings were not answered yet (decimal.js openAmount), then a time the clocks skip and one they repeat.
   for(const fields of [{...PLAN,dose:'1,000 ?'},{...PLAN,start_date:'2030-03-31',local_time:'02:30'},{...PLAN,start_date:'2030-10-27',local_time:'02:30'}])refused(()=>readPlanFields(formData(fields),data.settings,data));
-  const field=value=>({value}),row=(start,date)=>({dataset:{doseRow:start?'start':''},querySelector:selector=>selector==='[name="step_date"]'?field(date):selector==='[data-dose-start]'?{set textContent(text){said.push(text);}}:{setAttribute:(name,text)=>said.push(text)}});
-  for(const start of ['2030-03-08',''])syncDoseRows({querySelectorAll:()=>[row(true),row(false,'2030-04-01'),row(false,'')],querySelector:()=>field(start)},{settings:data.settings,now:FIXTURE_NOW,unit:'IU',i18n});
+  // dose-entry-1: each also as a combination product's rows, whose labels say "each ingredient" (data-dose-each).
+  const field=value=>({value}),row=(start,date,each)=>({dataset:{doseRow:start?'start':''},querySelector:selector=>selector==='[name="step_date"]'?field(date):selector==='[data-dose-start]'?{set textContent(text){said.push(text);}}:{setAttribute:(name,text)=>said.push(text),closest:()=>({dataset:each?{doseEach:COMBINATION.join(' ')}:{}})}});
+  for(const each of [false,true])for(const start of ['2030-03-08',''])syncDoseRows({querySelectorAll:selector=>selector==='[data-dose-row]'?[row(true,'',each),row(false,'2030-04-01',each),row(false,'',each)]:[],querySelector:()=>field(start)},{settings:data.settings,now:FIXTURE_NOW,unit:'IU',i18n});
   return said.map(text=>`<p>${e(text)}</p>`).join('');
 }
 
@@ -934,7 +963,7 @@ export async function runtimeTexts8(i18n) {
 // so it is no longer cut out.
 import { bindSupport, detailsText, newSupportDraft, renderSupport } from '../public/lib/support-ui.js';
 import { BROWSERS, SYSTEMS } from '../public/lib/support.js';
-import { REFERENCES, SITE_FACTS, renderSources } from '../public/lib/sources.js';
+import { PRODUCT_REFERENCES, REFERENCES, SITE_FACTS, renderSources } from '../public/lib/sources.js';
 import { renderSetup } from '../public/lib/setup.js';
 import { pageTitle } from '../public/lib/brand.js';
 import { consentDocument, DEVICE_APP, renderConsent } from '../public/lib/oauth-consent.js';
@@ -947,7 +976,12 @@ export const DETAILS9=Object.freeze([
 ]);
 // The browser and system names, without the two "Unknown" values, which are labels. site-guide-1: also the sections the
 // Injection sites facts cite in words ("step 1"), data as the citations' names are.
-export const part9Texts=()=>[...[...BROWSERS,...SYSTEMS].filter(name=>!name.startsWith('Unknown ')),...Object.values(REFERENCES).map(ref=>ref.name),...SITE_FACTS.flatMap(([,,refs])=>refs.map(([,section])=>section)).filter(Boolean),MCP];
+// dose-plans-1: the two catalog entries of one combination product, as the Worker sends them with the switch on.
+const COMBINATION_CHOICES=Object.freeze([{id:'cagrisema',name:'CagriSema',substance_id:'semaglutide',route:'Injection',components:COMBINATION},
+  {id:'glemway',name:'Glemway',substance_id:'semaglutide',route:'Injection',components:COMBINATION}]);
+// dose-plans-1: also a combination product's label citation and its catalog entries' names (COMBINATION_CHOICES).
+export const part9Texts=()=>[...[...BROWSERS,...SYSTEMS].filter(name=>!name.startsWith('Unknown ')),...Object.values(REFERENCES).map(ref=>ref.name),...SITE_FACTS.flatMap(([,,refs])=>refs.map(([,section])=>section)).filter(Boolean),MCP,
+  ...Object.values(PRODUCT_REFERENCES).map(ref=>ref.name),...COMBINATION_CHOICES.map(m=>m.name)];
 const CLIENT9='Κλωντ';
 export const part9Later=html=>html.split(`<p>${e(DELETED_DATA)}</p>`).join('');
 function supportPages(i18n) {
@@ -958,7 +992,10 @@ function supportPages(i18n) {
 function sourcesPages(i18n) {
   const language=data=>({...data,i18n,settings:{...data.settings,...(i18n?{locale:i18n.locale}:{})}});
   const own=[{substance_key:'semaglutide',phase:'Rising',now_text:'Σ',watch_text:'Τ\nΥ',tip_text:'Φ'}],coach={id:'coach:x',role:'watch',shared_name:'Κάπα'};
-  return renderSources(language(oralFixture()))+renderSources({...language(logsFixture()),phase_text_overrides:own})+renderSources({...language(logsFixture()),view_context:coach,phase_text_overrides:own});
+  return renderSources(language(oralFixture()))+renderSources({...language(logsFixture()),phase_text_overrides:own})+renderSources({...language(logsFixture()),view_context:coach,phase_text_overrides:own})
+    +renderSources({...language(logsFixture()),choices:[...logsFixture().choices.filter(m=>!COMBINATION_CHOICES.some(c=>c.id===m.id)),...COMBINATION_CHOICES]})
+    // dose-enable-1: the fixtures' catalog follows the switch (on); the catalog without the product (switch off, a rollback).
+    +renderSources({...language(logsFixture()),choices:logsFixture().choices.filter(m=>!COMBINATION_CHOICES.some(c=>c.id===m.id))});
 }
 const APPROVAL_NOW=Date.parse('2030-03-14T12:00:00Z');
 function approvalPages(i18n) {

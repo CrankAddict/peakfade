@@ -7,6 +7,8 @@
 // training layer and never dose, timing or treatment advice.
 import { addDays,dateDistance,validDate } from './planner.js';
 import { metricIndex,selectMetric,providerShown } from './daily-metrics.js';
+import { componentsOf } from './composition.js';
+import { medicationOf } from './logs.js';
 
 export const SIGNAL_NAME='Wellness signals';
 export const SIGNAL_METRICS=Object.freeze(['sleep_hours','hrv','resting_hr']);
@@ -274,7 +276,7 @@ export function signalContext(data,{now=Date.now(),zone=data.settings?.timezone?
     }
     return picks.get(key);
   }
-  const doses=doseHistory(data.jabs??[],zone,now),cache=new Map();
+  const doses=doseHistory(data.jabs??[],zone,now,data),cache=new Map();
   function baseline(metric,row,day){
     const values=[];
     for(let i=-6;i<=0;i++){
@@ -467,38 +469,47 @@ export function localDater(zone){
 }
 // Logged doses (never planned ones), dated in the person's time zone and
 // counted the same way as calendar_days_since_last_dose.
-function doseHistory(jabs,zone,now){
+function doseHistory(jabs,zone,now,data){
   const groups=new Map(),dateOf=localDater(zone);
   for(const jab of jabs){
-    const medication=jab.substance_id??jab.custom_id;if(!medication)continue;
+    // Grouped by the dose's stored substance, a combination product's first component. Each dose keeps its product
+    // (logs.js productOf: semaglutide for Wegovy and Ozempic, semaglutide+cagrilintide for CagriSema and Glemway).
+    const parts=componentsOf(data,jab),medication=parts[0];if(!medication)continue;
     const dateOnly=validDate(jab.occurred_at),at=Date.parse(jab.occurred_at);
     if(!dateOnly&&!(Number.isFinite(at)&&at<=now))continue;
     const date=dateOnly?jab.occurred_at:dateOf(at);if(!validDate(date))continue;
     if(!groups.has(medication))groups.set(medication,[]);
-    groups.get(medication).push({id:String(jab.id),at,date,dose:Number(jab.dose),jab});
+    groups.get(medication).push({id:String(jab.id),at,date,dose:Number(jab.dose),jab,parts,product:parts.join('+')});
   }
   for(const list of groups.values())list.sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
   return groups;
 }
 // Daily tablets would show "dose day" every day. Only medicines whose logged
 // doses are spaced at least two calendar days apart get dose context.
+// dose-api-1 (Glemway/CagriSema step 8, Daniel's P20): a row is keyed by the product of its latest dose, and a
+// change of product inside D-6..D is its own product_change. Only CagriSema and Glemway have a product key of their
+// own (semaglutide+cagrilintide, with components and dose_basis per_component on the row), so every other history,
+// Wegovy to Ozempic included, has its substance as key and no product_change, exactly as before.
 function doseContext(groups,day){
   const out=[];
-  for(const [medication_id,list] of groups){
+  for(const [,list] of groups){
     const upTo=list.filter(d=>d.date<=day);if(!upTo.length)continue;
     const last=upTo.at(-1),days=dateDistance(last.date,day);if(days>34)continue;
     const dates=[...new Set(upTo.map(d=>d.date))].slice(-5);
     if(dates.length>=2&&median(dates.slice(1).map((date,i)=>dateDistance(dates[i],date)))<2)continue;
-    const start=addDays(day,-6);let change=null;
-    for(let i=1;i<upTo.length;i++)if(upTo[i].date>=start&&upTo[i].dose!==upTo[i-1].dose)change={date:upTo[i].date,previous_dose:upTo[i-1].dose,dose:upTo[i].dose,unit:upTo[i].jab.dose_unit??'mg'};
-    out.push({medication_id,...(last.jab.dose_unit==='IU'?{dose_unit:'IU'}:{}),last_dose_id:last.id,last_dose_date:last.date,days_since_last_dose:days,dose_change:change,affects_colour:false,last_dose:last.jab});
+    const start=addDays(day,-6);let change=null,changed=null,product=null;
+    for(let i=1;i<upTo.length;i++)if(upTo[i].date>=start&&upTo[i].dose!==upTo[i-1].dose){change={date:upTo[i].date,previous_dose:upTo[i-1].dose,dose:upTo[i].dose,unit:upTo[i].jab.dose_unit??'mg'};changed=upTo[i];}
+    for(let i=1;i<upTo.length;i++)if(upTo[i].date>=start&&upTo[i].product!==upTo[i-1].product)product={date:upTo[i].date,previous_medication_id:medicationOf(upTo[i-1].jab),previous_dose:upTo[i-1].dose,medication_id:medicationOf(upTo[i].jab),dose:upTo[i].dose,unit:upTo[i].jab.dose_unit??'mg'};
+    // change_dose (app only, like last_dose): the dose of an amount change whose product is not the latest dose's.
+    out.push({medication_id:last.product,...(last.parts.length>1?{components:last.parts,dose_basis:'per_component'}:{}),...(last.jab.dose_unit==='IU'?{dose_unit:'IU'}:{}),last_dose_id:last.id,last_dose_date:last.date,days_since_last_dose:days,dose_change:change,...(product?{product_change:product}:{}),affects_colour:false,last_dose:last.jab,
+      ...(changed&&changed.product!==last.product?{change_dose:changed.jab}:{})});
   }
   return out;
 }
 // Public projection: the internal last_dose entry stays with the app renderer.
 export function publicSignals(signals){
   if(!signals)return null;
-  return {...signals,dose_context:signals.dose_context.map(({last_dose,...row})=>row)};
+  return {...signals,dose_context:signals.dose_context.map(({last_dose,change_dose,...row})=>row)};
 }
 // Section 11's combined result per day D, as sync.py computes it for its latest day.
 export const READINESS_METADATA=freeze({method:'section11_readiness_decision',source:'sync.py _compute_readiness_decision, _generate_alerts (RI, HRV, resting HR), _get_phase_modifiers, _build_modification',

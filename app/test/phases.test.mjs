@@ -4,6 +4,10 @@ import { phaseAt, classifyPhase, defaultPhaseTexts, phaseTexts, validatePhaseTex
 import { formatPhaseTime, formatCurveTime } from '../public/lib/time.js';
 import { DAY, HOUR, summary } from '../public/lib/engine.js';
 import { SUBSTANCES } from '../public/lib/catalog.js';
+import { PRODUCT_WATCH, watchProduct, latestDose } from '../public/lib/phases.js';
+import { expandDoses } from '../public/lib/composition.js';
+import { escapeHTML } from '../public/lib/chart.js';
+import { renderSources, sourceTarget, phaseSourceLink, watchProducts, PRODUCT_REFERENCES, PRODUCT_WATCH_SOURCES, REFERENCES, WATCH_SOURCES } from '../public/lib/sources.js';
 const s=SUBSTANCES[0],base=Date.parse('2026-11-01T16:00:00Z'),settings={timezone:'Europe/Copenhagen',time_format:'24'};
 const jab=(at,dose=.8,substance=s.id)=>({at,dose,substance,brand_id:'ozempic'});
 test('single-dose phase bands and no-next transition estimates follow the curve',()=>{
@@ -56,7 +60,8 @@ test('Watch stays substance-based across dose changes and all phase defaults are
     const t=defaultPhaseTexts(substance,phase,{increased:false,medication_id:substance==='custom-one'||substance==='retatrutide'?undefined:medication_id});
     if(substance!=='retatrutide')validatePhaseText({phase,now_text:t.now_text,watch_text:t.watch_text,tip_text:t.tip_text});
     if(substance==='retatrutide'){assert.equal(t.watch_text,WATCH.retatrutide);assert.deepEqual(t.tips,DEFAULT_TIPS);}
-    else if(substance==='custom-one'||SUBSTANCES.find(s=>s.id===substance)?.route==='By mouth'){assert.equal(t.watch_text,'');assert.equal(t.tip_text,'');}
+    // dose-catalog-1: cagrilintide, in the catalog since step 11, has no Watch or Tip of its own (Daniel's P3 and P17 a).
+    else if(substance==='custom-one'||substance==='cagrilintide'||SUBSTANCES.find(s=>s.id===substance)?.route==='By mouth'){assert.equal(t.watch_text,'');assert.equal(t.tip_text,'');assert.deepEqual(t.tips,[]);}
     else{assert.equal(t.watch_text.split('\n').length,2);assert.equal(t.tips.length,5);assert.equal(t.watch_text,defaultPhaseTexts(substance,phase,{increased:true,medication_id}).watch_text);}
   }
 });
@@ -167,4 +172,84 @@ test('curve display rounds to the nearest local hour, including half-hour ties, 
   assert.equal(stamp('2030-10-05T15:15:00Z',halfHourChange),'Sun 6 Oct, around 03:00');
   assert.equal(stamp('2030-04-06T14:50:00Z',halfHourChange),'Sun 7 Apr, around 02:00');
   assert.equal(formatPhaseTime(Date.parse('2030-03-13T14:49:00Z'),settings,now),'Wed 13 Mar, 15:49');
+});
+
+// dose-plans-1 (Glemway/CagriSema step 6, Daniel P3 and P17 a): one product-level Watch text for CagriSema and Glemway, from
+// the US label 6.1, on the line of the product's first substance only, by the product of that line's latest logged dose.
+// Made-up data with the switch on, as the Worker sends it: Wegovy and the two catalog entries of the combination.
+const GLEMWAY_LINE_1='The most common side effects include nausea, constipation, tiredness, vomiting, diarrhoea, stomach pain and headache.';
+const CAGRI={id:'cagrilintide',name:'Cagrilintide',halfLife:168,tmax:48,F:.82,route:'Injection'},COMBO=['semaglutide','cagrilintide'];
+const WEGOVY={id:'wegovy',name:'Wegovy',substance_id:'semaglutide',route:'Injection'};
+const switchedOn=(jabs=[])=>({settings,substances:[s,CAGRI],jabs,choices:[WEGOVY,{id:'cagrisema',name:'CagriSema',substance_id:'semaglutide',route:'Injection',components:COMBO},{id:'glemway',name:'Glemway',substance_id:'semaglutide',route:'Injection',components:COMBO}]});
+const switchedOff=(jabs=[])=>({settings,substances:[s],jabs,choices:[WEGOVY]});
+const logged=(id,iso,dose=1.7)=>({id:`${id}-${iso}`,occurred_at:iso,timezone:settings.timezone,brand_id:id,substance_id:'semaglutide',custom_id:null,dose});
+test('dose-plans-1: the Glemway Watch text is exact, belongs to the product, and the substances\' texts are unchanged',()=>{
+  assert.deepEqual(PRODUCT_WATCH,{glemway:GLEMWAY_LINE_1});
+  assert.ok(GLEMWAY_LINE_1.length<=WATCH_LIMIT);assert.deepEqual(builtInProblems(GLEMWAY_LINE_1),[]);
+  assert.deepEqual(WATCH,{semaglutide:'The most common side effects include nausea, diarrhoea, vomiting, constipation, stomach pain, headache and tiredness.',
+    tirzepatide:'The most common side effects include nausea, diarrhoea, vomiting, constipation, stomach pain, indigestion and tiredness.',
+    retatrutide:'From clinical trials: the most common side effects were stomach and bowel problems, such as nausea, diarrhoea, vomiting and constipation. They were mostly mild to moderate and more common at higher doses.'});
+  for(const phase of PHASES){
+    // Line 1 is the product's, line 2 the settling line unchanged; the default tips come with it, as for the other medicines.
+    const t=defaultPhaseTexts('semaglutide',phase,{product:'glemway'});
+    assert.equal(t.watch_text,`${GLEMWAY_LINE_1}\n${WATCH_SETTLING}`);assert.deepEqual(t.tips,DEFAULT_TIPS);assert.equal(t.tip_text,DEFAULT_TIPS.map(tip=>tip.text).join('\n'));
+    validatePhaseText({phase,now_text:t.now_text,watch_text:t.watch_text,tip_text:t.tip_text});
+    // Nearby: no product, or an id that is no product's, keeps semaglutide's own text; cagrilintide has neither Watch nor tips.
+    for(const product of [null,undefined,'wegovy','cagrisema'])assert.equal(defaultPhaseTexts('semaglutide',phase,{product}).watch_text,`${WATCH.semaglutide}\n${WATCH_SETTLING}`,String(product));
+    const cagri=defaultPhaseTexts('cagrilintide',phase,{});assert.deepEqual([cagri.watch_text,cagri.tip_text,cagri.tips],['','',[]]);
+  }
+});
+test('dose-plans-1: either catalog entry gives the one product, on its first substance\'s line only, by the latest logged dose',()=>{
+  const on=switchedOn();
+  for(const id of ['glemway','cagrisema']){
+    assert.equal(watchProduct(on,{brand_id:id},'semaglutide'),'glemway',id);
+    assert.equal(watchProduct(on,{brand_id:id},'cagrilintide'),null,`${id}: never on the cagrilintide line`);
+  }
+  assert.equal(watchProduct(on,{brand_id:'wegovy'},'semaglutide'),null);assert.equal(watchProduct(on,null,'semaglutide'),null);
+  assert.equal(watchProduct(switchedOff(),{brand_id:'glemway'},'semaglutide'),null,'Switch off: the Worker sends no combination');
+  // The switch rule: the latest logged dose of the line decides, so a person who switches has one text, never two.
+  const toGlemway=switchedOn([logged('wegovy','2026-11-03T08:00:00.000Z',2.4),logged('glemway','2026-11-10T08:00:00.000Z')]);
+  const toWegovy=switchedOn([logged('glemway','2026-11-03T08:00:00.000Z'),logged('wegovy','2026-11-10T08:00:00.000Z',2.4)]);
+  assert.equal(latestDose(toGlemway,'semaglutide').brand_id,'glemway');assert.equal(latestDose(toWegovy,'semaglutide').brand_id,'wegovy');
+  assert.equal(latestDose(toWegovy,'cagrilintide').brand_id,'glemway','a combination dose counts for each of its substances');
+  assert.equal(latestDose(toGlemway,'semaglutide',Date.parse('2026-11-05T00:00:00Z')).brand_id,'wegovy','only doses logged by then');
+  assert.equal(latestDose(switchedOn(),'semaglutide'),null);
+  const now=Date.parse('2026-11-11T12:00:00Z');
+  for(const [data,product] of [[toGlemway,'glemway'],[toWegovy,null]]){
+    const jabs=expandDoses(data,data.jabs),sema=phaseAt(jabs,[],s,now,settings),cagri=phaseAt(jabs,[],CAGRI,now,settings);
+    assert.equal(watchProduct(data,latestDose(data,'semaglutide',now),'semaglutide'),product);
+    const t=phaseTexts(data,'semaglutide',sema,now),c=phaseTexts(data,'cagrilintide',cagri,now);
+    assert.equal(t.product,product);assert.equal(c.product,null);
+    // 405c: Overview's Watch and Tip stay personal; the product decides the defaults and the Facts and sources link.
+    assert.deepEqual([t.watch_text,t.tips,c.watch_text,c.tips],['',[],'',[]]);
+    assert.match(phaseSourceLink('semaglutide',undefined,t.product),new RegExp(`href="#sources/side-effects-${product??'semaglutide'}"`));
+  }
+  // A saved Watch or Tip text keeps working after the switch, marked as the person's own.
+  const jabs=expandDoses(toGlemway,toGlemway.jabs),sema=phaseAt(jabs,[],s,now,settings);
+  const saved=phaseTexts({...toGlemway,phase_text_overrides:[{substance_key:'semaglutide',phase:sema.phase,now_text:'',watch_text:'My watch',tip_text:'My tip'}]},'semaglutide',sema,now);
+  assert.deepEqual([saved.watch_text,saved.tips,saved.customized,saved.product],['My watch',[{text:'My tip',source:'Your text',url:null}],true,'glemway']);
+});
+test('dose-plans-1: Facts and sources lists the Glemway text once, cited to the US label 6.1, and says it is the product\'s; switch off unchanged',()=>{
+  const on=switchedOn([logged('glemway','2026-11-10T08:00:00.000Z')]),html=renderSources(on),group=html.split('id="source-side-effects"')[1].split('id="source-tips"')[0];
+  assert.deepEqual(watchProducts(on),[{id:'glemway',name:'Glemway (CagriSema)'}]);
+  assert.deepEqual(PRODUCT_WATCH_SOURCES,{glemway:[['glemwayUS','6.1']]});assert.deepEqual(PRODUCT_REFERENCES,{glemwayUS:{name:'Glemway US PI',url:'https://www.novo-pi.com/glemway.pdf'}});
+  assert.equal(html.split(escapeHTML(GLEMWAY_LINE_1)).length-1,1,'once on the page');
+  assert.equal(group.split('<div id="source-side-effects-glemway" tabindex="-1">')[1].split('</div>')[0],
+    `<article class="source-fact"><h3>Glemway (CagriSema)</h3><p>${GLEMWAY_LINE_1}</p><ul class="source-links"><li><a href="https://www.novo-pi.com/glemway.pdf" target="_blank" rel="noopener noreferrer">Glemway US PI 6.1</a></li></ul><p class="fine">Checked 19 Dec 2026</p></article>`);
+  // After the substances' entries and before the settling line, which keeps its own sources.
+  const at=text=>group.indexOf(text);
+  assert.ok(at('id="source-side-effects-retatrutide"')<at('id="source-side-effects-glemway"')&&at('id="source-side-effects-glemway"')<at('<h3>Starting the medicine or increasing the dose</h3>'));
+  const settling=group.split('<h3>Starting the medicine or increasing the dose</h3>')[1].split('</article>')[0];
+  assert.deepEqual([...settling.matchAll(/href="([^"]+)"/g)].map(m=>m[1]),WATCH_SOURCES.settling.map(([key])=>REFERENCES[key].url));
+  assert.ok(settling.startsWith(`<p>${escapeHTML(WATCH_SETTLING)}</p>`));
+  // sources.effects.note stays true with the switch on: this text belongs to the product, not to each substance.
+  assert.match(group,/^ tabindex="-1">Side effects<\/h2><p class="fine">Default Watch text applies to the substance, including every brand and generic name\. For Glemway \(CagriSema\), it applies to the product as a whole, not to each substance\.<\/p>/);
+  assert.equal(sourceTarget('#sources/side-effects-glemway',on),'source-side-effects-glemway');
+  assert.match(phaseSourceLink('cagrilintide'),/href="#sources\/phases"/);
+  // Switch off: no entry, no new words, the note as before, and that address opens the top of the page as before.
+  const off=renderSources(switchedOff());
+  assert.doesNotMatch(off,/glemway|Glemway|CagriSema|as a whole/);
+  assert.match(off,/<p class="fine">Default Watch text applies to the substance, including every brand and generic name\.<\/p>/);
+  assert.equal(sourceTarget('#sources/side-effects-glemway',switchedOff()),'source-top');assert.equal(sourceTarget('#sources/side-effects-glemway'),'source-top');
+  assert.equal(sourceTarget('#sources/side-effects-semaglutide',switchedOff()),'source-side-effects-semaglutide');
 });

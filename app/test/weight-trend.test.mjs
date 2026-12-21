@@ -227,7 +227,8 @@ test('REST and MCP: both values with their days next to the weight facts, absent
   const f=await mcpFixture(t,{garminEnabled:true});seedMonth(f.db);f.set(MONTH_NOW);const c=await f.connect(),k=await f.key();
   const kg=day=>Math.round((92.4-MONTH_WEIGHTS.indexOf(day)*0.3)*10)/10;
   // REST as deployed with Garmin on (the shared fixture reader has it off).
-  const reader=createApiReader({enabled:true,now:f.now,mutate:mutateRecord,garminEnabled:true});
+  // dose-enable-1: with the combination switch as the MCP fixture has it (off), so REST and MCP records compare one to one.
+  const reader=createApiReader({enabled:true,now:f.now,mutate:mutateRecord,garminEnabled:true,combinationEnabled:false});
   const period=async(from=MONTH.from,to=MONTH.to,key=k.key,subject='self')=>{const r=await reader(new Request(`https://api.peakfade.com/v1/subjects/${subject}/period?from=${from}&to=${to}`,{headers:{Authorization:'Bearer '+key}}),f.env);assert.equal(r.status,200);return r.json();};
   const daily=async()=>(await f.tool(c.access_token,'get_daily_insight',{})).body.result.structuredContent.data;
   const weightOf=(body,day)=>body.data.days.find(d=>d.day===day).weight;

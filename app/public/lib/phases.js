@@ -1,6 +1,7 @@
 import { levelAt, peakAfterLast, HOUR } from './engine.js';
 import { dateDistance, localDate } from './planner.js';
-import { sideEffectDays, attributeEffect, builtinEffect } from './logs.js';
+import { sideEffectDays, attributeEffect, builtinEffect, productOf, productKeys } from './logs.js';
+import { componentsOf, doseComponents, sameProduct } from './composition.js';
 
 export const PHASES = ['Rising','Peak','Falling','Low'];
 export const TIP_LABEL = 'Tip';
@@ -68,6 +69,29 @@ export const WATCH = {
   tirzepatide: 'The most common side effects include nausea, diarrhoea, vomiting, constipation, stomach pain, indigestion and tiredness.',
   retatrutide: 'From clinical trials: the most common side effects were stomach and bowel problems, such as nausea, diarrhoea, vomiting and constipation. They were mostly mild to moderate and more common at higher doses.',
 };
+// dose-plans-1 (Glemway/CagriSema step 6, Daniel P3 and P17 a): a combination product's own Watch text, from its label
+// (Glemway US PI 6.1), keyed by the product's brand id. It belongs to the product, not to a substance: both catalog
+// entries (CagriSema and Glemway) are this one product. Like a substance's, it is followed by WATCH_SETTLING, and the
+// default tips come with it. It is shown only on the line of the product's first substance, never on another line.
+export const PRODUCT_WATCH = Object.freeze({
+  glemway: 'The most common side effects include nausea, constipation, tiredness, vomiting, diarrhoea, stomach pain and headache.',
+});
+// The product whose Watch text a line shows, by the dose that line's phase counts from (its latest logged dose): that
+// dose's combination product when it has a Watch text and `substance` is its first substance, else null (the
+// substance's own text, or none). So someone who switches between Wegovy and Glemway sees one text, the latest dose's,
+// and a combination's later substance (cagrilintide) never gets one.
+export function watchProduct(data, dose, substance) {
+  const id=dose?.medication_id??dose?.brand_id??dose?.custom_id,parts=doseComponents(data,id);
+  if(!parts.length||parts[0]!==substance)return null;
+  return Object.keys(PRODUCT_WATCH).find(key=>sameProduct(data,id,key))??null;
+}
+// A line's latest logged dose at `now` (every logged dose by default), as phaseAt picks it: the last by time, and on a
+// tie the later in the data's order. A combination dose counts for each of its substances.
+export function latestDose(data, substance, now = Infinity) {
+  let last=null;
+  for(const dose of data.jabs??[]){const at=Date.parse(dose.occurred_at);if(at<=now&&componentsOf(data,dose).includes(substance)&&(!last||at>=Date.parse(last.occurred_at)))last=dose;}
+  return last;
+}
 // The units are written by `unit` (the app passes its catalog's; the Worker bundles this module and
 // reaches no catalog, so the default is English).
 const ENGLISH_UNIT = (unit, count) => `${count} ${unit}`;
@@ -97,11 +121,13 @@ export function computedNow(phase, state, settings, now) {
 }
 export function defaultPhaseTexts(substance, phase, state = {}) {
   const { now = Date.now(), settings = { timezone: 'UTC', time_format: '24' } } = state;
-  const known = Object.hasOwn(WATCH,substance);
+  // dose-plans-1: `product` is watchProduct's answer for this line; a product's text replaces the substance's.
+  const product = Object.hasOwn(PRODUCT_WATCH,state.product??'') ? state.product : null;
+  const known = product!=null || Object.hasOwn(WATCH,substance);
   // Labels do not tie these effects to curve phases. Repeat across phases.
   const tips = known ? DEFAULT_TIPS.map(t=>({...t})) : [];
   return { now_text: computedNow(phase,state,settings,now),
-    watch_text: known ? `${WATCH[substance]}${substance==='retatrutide'?'':`\n${WATCH_SETTLING}`}` : '',
+    watch_text: product ? `${PRODUCT_WATCH[product]}\n${WATCH_SETTLING}` : known ? `${WATCH[substance]}${substance==='retatrutide'?'':`\n${WATCH_SETTLING}`}` : '',
     tip_text: tips.map(t=>t.text).join('\n'), tips,
     customized: false };
 }
@@ -141,13 +167,16 @@ const effectTip = (type, name) => {
 // all five stay in Facts and sources.
 // 431a: the most recent triggering entry also names why the Tip is shown: its effect
 // name, lowercased as Watch does, and whether it was logged today or yesterday.
+// dose-reports-1 (Glemway/CagriSema step 7): `substance` is a product key (logs.js productOf), as historyKey gives it. A
+// combination product has a Tip when it has its own Watch text (PRODUCT_WATCH), as a substance does with WATCH.
+const watched = (data, key) => Object.hasOwn(WATCH,key) || Object.keys(PRODUCT_WATCH).some(id=>productOf(data,{medication_id:id})===key);
 export function recentEffect(data, substance, now, shown = storedName) {
-  if(!Object.hasOwn(WATCH,substance))return null;
-  const zone=data.settings.timezone,today=localDate(now,zone);
+  if(!watched(data,substance))return null;
+  const zone=data.settings.timezone,today=localDate(now,zone),keyOf=productKeys(data,data.jabs??[]);
   const recent=(data.side_effects??[]).map(entry=>{
     const at=Date.parse(entry.occurred_at),type=data.effect_types?.find(e=>e.id===entry.effect_id),name=type?.name??entry.type;
     return {...entry,name,age:dateDistance(localDate(at,zone),today),tip:effectTip(type,name)};
-  }).filter(entry=>Date.parse(entry.occurred_at)<=now && entry.age>=0 && entry.age<=1 && attributeEffect(entry,data.jabs??[],zone).some(a=>a.substance===substance))
+  }).filter(entry=>Date.parse(entry.occurred_at)<=now && entry.age>=0 && entry.age<=1 && attributeEffect(entry,data.jabs??[],zone,keyOf).some(a=>a.substance===substance))
     .filter(entry=>entry.tip!=null).sort((a,b)=>Date.parse(b.occurred_at)-Date.parse(a.occurred_at)||a.tip-b.tip||String(a.id).localeCompare(String(b.id)));
   if(!recent.length)return null;
   const name=shown({id:recent[0].effect_id,name:recent[0].name}).toLocaleLowerCase('en'),when=recent[0].age===0?'today':'yesterday';
@@ -156,13 +185,23 @@ export function recentEffect(data, substance, now, shown = storedName) {
 export function recentEffectTip(data, substance, now) {
   return recentEffect(data,substance,now)?.tip??null;
 }
+// dose-reports-1 (Glemway/CagriSema step 7): the symptom history a line's row reads (its day pattern, "Your logs" and Tip):
+// the product of the dose the row counts from (phaseAt's last), as logs.js productOf keys it, so after a switch between
+// Wegovy and Glemway each product has its own. Only the line of a product's first substance has one; a combination's
+// later line (cagrilintide) has none (null). Without that dose (a state made by hand) the line's own key, as before.
+export function historyKey(data, dose, substance) {
+  if(!dose)return substance;
+  return componentsOf(data,dose)[0]===substance?productOf(data,dose):null;
+}
 // 405c: Watch is personal only: your own day pattern, or a saved Watch text. The
 // default side-effect list and the settling line stay in Facts and sources.
 export function phaseTexts(data, substance, state, now = Date.now(), days, shown) {
   data={...data,settings:data.settings??{timezone:'UTC',time_format:'24'}};
-  const defaults=defaultPhaseTexts(substance,state.phase,{...state,now,settings:data.settings});
-  const pattern=ownDayPattern(days??sideEffectDays({...data,jabs:data.jabs??[],substances:data.substances??[]},{now}),substance,state.day,shown);
-  const recent=recentEffect(data,substance,now,shown),tip=recent?.tip??null;
+  // dose-plans-1: the product whose Watch text this line's defaults and Facts and sources link use (watchProduct).
+  const product=watchProduct(data,state.last,substance),history=historyKey(data,state.last,substance);
+  const defaults={...defaultPhaseTexts(substance,state.phase,{...state,now,settings:data.settings,product}),product,history};
+  const pattern=history==null?null:ownDayPattern(days??sideEffectDays({...data,jabs:data.jabs??[],substances:data.substances??[]},{now}),history,state.day,shown);
+  const recent=history==null?null:recentEffect(data,history,now,shown),tip=recent?.tip??null;
   // tip_recent carries the reason's facts (name, today or yesterday), so the app can say it in the reader's language.
   const result={...defaults,watch_text:pattern?.text??'',tip_text:tip?.text??'',tips:tip?[tip]:[],tip_reason:recent?.reason??'',tip_recent:recent?{name:recent.name,when:recent.when}:null,pattern,customizedFields:{}};
   const override = (data.phase_text_overrides ?? []).find(o => o.substance_key === substance && o.phase === state.phase);

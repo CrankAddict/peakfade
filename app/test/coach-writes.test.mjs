@@ -12,7 +12,8 @@ function fixture(t){
   insert(DB.sqlite,'users',{user_id:'coach',email:'coach@example.test'});
   currentRetention(DB);
   insert(DB.sqlite,'coach_links',{id:LINK,owner_id:'a',coach_id:'coach',shared_name:'Alex',private_label:'Dietitian',can_plan:1,picker_code:'K4P8',actor_ref:'C7Q2',created_at:NOW});
-  const app=createApp({authenticate:async request=>({email:request.headers.get('Test-Actor')??'coach@example.test',verified:true}),now:()=>NOW});
+  // dose-enable-1: this database predates migration 0041, which the switch-on Worker needs (DEPLOY.md), so the switch is off.
+  const app=createApp({authenticate:async request=>({email:request.headers.get('Test-Actor')??'coach@example.test',verified:true}),now:()=>NOW,combinationEnabled:false});
   const call=async(path,method='GET',body,{self=false,actor,source,requestId=crypto.randomUUID(),revision,version=1,context='coach:'+LINK}={})=>{
     revision??=DB.sqlite.prepare("SELECT revision FROM coach_subject_versions WHERE user_id='a'").get()?.revision??0;
     return app.fetch(new Request('https://peakfade.test/api/'+path,{method,headers:{'Content-Type':'application/json',...(source?{'X-Peakfade-Source':source}:{}),...(!self?{'X-Peakfade-Context':context,'X-Peakfade-Request':requestId,'X-Peakfade-Link-Version':String(version),'X-Peakfade-Revision':String(revision)}:{}),...(actor?{'Test-Actor':actor}:{})},...(body===undefined?{}:{body:JSON.stringify(body)})}),{DB});

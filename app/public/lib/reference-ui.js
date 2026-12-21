@@ -1,11 +1,15 @@
 import { escapeHTML as e } from './chart.js';
-import { canSearch, matchingName, searchReference } from './reference.js';
+import { canSearch, listedReference, matchingName, searchReference } from './reference.js';
 import { decimalMark, decimalText, fillAmount } from './decimal.js';
 import { english } from './i18n/translator.js';
 import { routeLabel, statusLabel } from './i18n/labels.js';
 import { dateFormat } from './time.js';
 
-const builtInMessage = (entry, {t}) => t('medicines.reference.builtIn', {name: entry.name});
+// dose-catalog-1: a substance that comes only within a combination product (reference.js `product`) is shown and picked
+// as that product: "Glemway (CagriSema)" when a product name matched, "Cagrilintide in Glemway (CagriSema)" when its own did.
+const builtInMessage = (entry, {t}) => t('medicines.reference.builtIn', {name: entry.product ?? entry.name});
+const shownName = (entry, term, {t}) => !entry.product ? entry.name : term && term !== entry.name ? entry.product
+  : t('medicines.reference.inProduct', {name: entry.name, product: entry.product});
 const matchMessage = (query, matches, {t, tn}) => !canSearch(query) ? '' : matches.length
   ? tn('medicines.reference.matches', matches.length) : t('medicines.reference.none');
 
@@ -13,8 +17,8 @@ export function referenceRows(matches, query = '', i18n = english) {
   const {th} = i18n;
   return matches.map(entry => {
     const term = matchingName(entry, query);
-    const alias = term && term !== entry.name ? ` (${e(term)})` : '';
-    return `<li><button type="button" data-reference-id="${e(entry.id)}">${e(entry.name)}${alias} · ${e(routeLabel(entry.route, i18n))}${entry.builtIn ? ` · ${th('medicines.reference.inList')}` : ''}</button></li>`;
+    const alias = !entry.product && term && term !== entry.name ? ` (${e(term)})` : '';
+    return `<li><button type="button" data-reference-id="${e(entry.id)}">${e(shownName(entry, term, i18n))}${alias} · ${e(routeLabel(entry.route, i18n))}${entry.builtIn ? ` · ${th('medicines.reference.inList')}` : ''}</button></li>`;
   }).join('');
 }
 export function referenceSource(entry, i18n = english) {
@@ -25,9 +29,12 @@ export function referenceSource(entry, i18n = english) {
   const tags = { b: text => `<strong>${text}</strong>`, time: text => `<time datetime="${e(entry.checked)}">${text}</time>` };
   return `<p class="fine">${th('medicines.reference.checked', tags, {name: entry.name, status: statusLabel(entry.status, i18n), date})}</p><p class="fine">${e(entry.sourceText)}</p>${entry.warning ? `<p class="fine"><strong>${th('medicines.reference.note')}</strong> ${e(entry.warning)}</p>` : ''}<ul class="source-links">${links}</ul>`;
 }
-export function renderReferenceSearch({query = '', picked = null, i18n = english} = {}) {
+// dose-catalog-1 r2: `choices` is the person's catalog (data.choices). A product it does not list is neither found nor
+// picked (reference.js listedReference), so with the switch off the search is as before step 11.
+export function renderReferenceSearch({query = '', picked: chosen = null, i18n = english, choices} = {}) {
+  const picked = chosen && listedReference(choices, [chosen]).length ? chosen : null;
   const {t, th} = i18n, filled = picked && !picked.builtIn;
-  const matches = filled ? [] : searchReference(query);
+  const matches = filled ? [] : searchReference(query, listedReference(choices));
   const message = picked?.builtIn ? builtInMessage(picked, i18n) : filled ? t('medicines.reference.filled') : matchMessage(query, matches, i18n);
   return `<div data-reference-search><label for="medicine-reference-query">${th('medicines.reference.fill')}</label><input type="search" id="medicine-reference-query" autocomplete="off" value="${e(query)}" aria-describedby="medicine-reference-hint" aria-controls="medicine-reference-results">
     <p class="fine" id="medicine-reference-hint">${th('medicines.reference.hint')}</p><p class="fine" role="status" data-reference-status>${e(message)}</p>
@@ -36,7 +43,7 @@ export function renderReferenceSearch({query = '', picked = null, i18n = english
 }
 
 // The search is outside the form. Enter there can never implicitly save a draft.
-export function bindReferenceAdd(section, current, locale, i18n = english) {
+export function bindReferenceAdd(section, current, locale, i18n = english, choices) {
   const search = section.querySelector('[data-reference-search]');
   const input = search.querySelector('input');
   const results = search.querySelector('ul');
@@ -51,7 +58,7 @@ export function bindReferenceAdd(section, current, locale, i18n = english) {
   }
   function refresh() {
     if (!current()) return;
-    const items = searchReference(input.value);
+    const items = searchReference(input.value, listedReference(choices));
     list(items, matchMessage(input.value, items, i18n));
   }
   function pick(entry) {

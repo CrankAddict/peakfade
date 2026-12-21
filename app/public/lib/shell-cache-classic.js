@@ -2,12 +2,12 @@
 globalThis.PeakfadeShellCache = (() => {
   // Bump with every shell release. This list contains public, non-personalized
   // files only; API URLs and arbitrary navigation paths are never cache keys.
-  const SHELL_VERSION = 'site-guide-3';
+  const SHELL_VERSION = 'dose-enable-1';
   const CACHE_PREFIX = 'peakfade-shell-';
   const CACHE_NAME = CACHE_PREFIX + SHELL_VERSION;
   const SHELL_PATHS = Object.freeze([
     '/', '/styles.css', '/theme.js', '/app.js', '/manifest.webmanifest',
-    '/lib/brand.js', '/lib/catalog.js', '/lib/chart.js', '/lib/engine.js',
+    '/lib/brand.js', '/lib/catalog.js', '/lib/composition.js', '/lib/chart.js', '/lib/engine.js',
     '/lib/jab-controller.js', '/lib/jab-flow.js', '/lib/logs-controller.js',
     '/lib/view-mode.js', '/lib/settings-ui.js', '/lib/list-disclosure.js', '/lib/logs-ui.js', '/lib/logs.js', '/lib/phases.js', '/lib/planner-ui.js',
     '/lib/planner.js', '/lib/render.js', '/lib/sources.js', '/lib/site-guide.js', '/lib/time.js',

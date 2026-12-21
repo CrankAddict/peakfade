@@ -11,8 +11,8 @@ export const checkIn={mode:'manual',occurred_at:'2026-11-16T08:00:00.000Z',timez
 export const supply={type:'Other',name:'PRIVATE_SUPPLY',pieces:12};
 export const phase={phase:'Rising',now_text:'Saved text',watch_text:'Saved watch',tip_text:'Saved tip'};
 export const intent=(at=NOW)=>new Date(at).toISOString()+':'+crypto.randomUUID();
-export function writeFixture(t){
-  const f=fixture(t),sql=f.db.sqlite;
+export function writeFixture(t,options={}){
+  const f=fixture(t,options),sql=f.db.sqlite;
   sql.exec(`INSERT INTO sites(user_id,id,name,position) VALUES('owner','site','PRIVATE_SITE',0);
     INSERT INTO effect_types(user_id,id,name,builtin) VALUES('owner','effect','PRIVATE_EFFECT',0);
     INSERT INTO custom_medications(user_id,id,name,route) VALUES('owner','custom','PRIVATE_MED','By mouth');

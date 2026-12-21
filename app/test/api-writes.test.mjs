@@ -276,3 +276,45 @@ test('C API planning invalidates stale app coach saves while a fresh app save st
   const call=revision=>app.fetch(new Request('https://app.peakfade.com/api/plans',{method:'POST',headers:{'Content-Type':'application/json','X-Peakfade-Context':context,'X-Peakfade-Request':crypto.randomUUID(),'X-Peakfade-Link-Version':'1','X-Peakfade-Revision':String(revision)},body:JSON.stringify(planned)}),{DB:f.db});
   assert.equal((await call(old)).status,409);assert.equal((await call(current)).status,201);
 });
+
+// dose-api-1 (Glemway/CagriSema step 8, PLAN section 4): with the switch on, a CagriSema or Glemway dose says what its one
+// amount means. Without dose_basis per_component it is refused (400 dose_basis_required) and nothing is written; with it
+// the amount is stored exactly as sent, never halved, through the same app handler as the app's own write.
+const glemway={...dose,medication_id:'glemway',dose:2.4},basis={dose_basis:'per_component'};
+const glemwayRows=f=>f.db.sqlite.prepare("SELECT brand_id,substance_id,dose FROM jabs WHERE brand_id='glemway' ORDER BY dose,occurred_at").all().map(row=>({...row}));
+const failure=r=>[r.status,r.body.error?.code??null];
+test('dose-api-1: a combination write without dose_basis is refused, and the server never halves a dose',async t=>{
+  const f=writeFixture(t,{combinationEnabled:true}),k=await f.key('owner',{can_write:true});
+  // Refused before any write: a dose, a batch with one such record, a plan, both dose actions and a planned dose's log.
+  for(const [path,body] of [['records/doses',glemway],['records/doses',{records:[{...glemway,...basis},glemway]}],['records/plans',{...planned,medication_id:'glemway',dose:2.4}],
+    ['dose-actions',{action:'log',jab:glemway}],['dose-actions',{action:'log_and_plan',jab:glemway,repeat_days:7}],['occurrences/plan:2026-11-16/actions',{action:'log',jab:glemway}]]){
+    const r=await f.save(k.key,path,body,{token:path.startsWith('occurrences')?await f.version(k.key):undefined});assert.deepEqual(failure(r),[400,'dose_basis_required'],path);
+  }
+  assert.deepEqual(failure(await f.save(k.key,'records/doses',{...glemway,dose_basis:'total'})),[400,'invalid_dose_basis']);
+  assert.deepEqual(failure(await f.save(k.key,'records/doses',{...dose,dose_basis:'sum'})),[400,'invalid_dose_basis'],'any medicine: only per_component');
+  assert.deepEqual(glemwayRows(f),[]);assert.equal(f.db.sqlite.prepare("SELECT count(*) n FROM plans WHERE brand_id='glemway'").get().n,0);
+  // Accepted: each amount stored as sent, the anchor kept as before.
+  assert.equal((await f.save(k.key,'records/doses',{...glemway,...basis})).status,200);
+  assert.equal((await f.save(k.key,'records/doses',{records:[{...glemway,...basis,occurred_at:'2026-11-15T08:00:00.000Z'},{...glemway,...basis,dose:1.7,occurred_at:'2026-11-14T08:00:00.000Z'}]})).status,200);
+  assert.equal((await f.save(k.key,'dose-actions',{action:'log',jab:{...glemway,...basis,dose:0.5,occurred_at:'2026-11-13T08:00:00.000Z'}})).status,200);
+  assert.deepEqual(glemwayRows(f).map(r=>[r.substance_id,r.dose]),[['semaglutide',0.5],['semaglutide',1.7],['semaglutide',2.4],['semaglutide',2.4]]);
+  const plan=await f.save(k.key,'records/plans',{...planned,medication_id:'glemway',dose:2.4,steps:[{from_date:'2026-12-01',dose:1.7}],...basis});assert.equal(plan.status,200,JSON.stringify(plan.body));
+  const saved=f.db.sqlite.prepare("SELECT id,dose FROM plans WHERE brand_id='glemway'").get();assert.equal(saved.dose,2.4);
+  assert.deepEqual(f.db.sqlite.prepare('SELECT dose FROM plan_steps WHERE plan_id=?').all(saved.id).map(s=>s.dose),[1.7]);
+  // An update needs the basis too, and stores its amount as sent.
+  const id=f.db.sqlite.prepare("SELECT id FROM jabs WHERE brand_id='glemway' AND dose=1.7").get().id,edit={...glemway,occurred_at:'2026-11-14T08:00:00.000Z',dose:2};
+  assert.deepEqual(failure(await f.save(k.key,'records/doses/'+id,edit,{method:'PUT',token:await f.version(k.key)})),[400,'dose_basis_required']);
+  assert.equal((await f.save(k.key,'records/doses/'+id,{...edit,...basis},{method:'PUT',token:await f.version(k.key)})).status,200);
+  assert.equal(f.db.sqlite.prepare('SELECT dose FROM jabs WHERE id=?').get(id).dose,2);
+  // A medicine of one substance needs no basis and may send it; the stored row is the same either way.
+  for(const body of [{...dose,occurred_at:'2026-11-12T08:00:00.000Z'},{...dose,...basis,occurred_at:'2026-11-11T08:00:00.000Z'}])assert.equal((await f.save(k.key,'records/doses',body)).status,200);
+  assert.deepEqual(f.db.sqlite.prepare("SELECT brand_id,substance_id,dose FROM jabs WHERE occurred_at IN ('2026-11-12T08:00:00.000Z','2026-11-11T08:00:00.000Z')").all().map(row=>({...row})),Array(2).fill({brand_id:'ozempic',substance_id:'semaglutide',dose:1}));
+});
+test('dose-api-1: with the switch off a dose write is as before; dose_basis stays an unknown field and Glemway an unknown medicine',async t=>{
+  const f=writeFixture(t),k=await f.key('owner',{can_write:true});
+  assert.equal((await f.save(k.key,'records/doses',dose)).status,200);
+  assert.deepEqual(failure(await f.save(k.key,'records/doses',{...dose,...basis})),[422,'invalid_value']);
+  assert.deepEqual(failure(await f.save(k.key,'records/doses',{...glemway,...basis})),[422,'invalid_value']);
+  assert.deepEqual(failure(await f.save(k.key,'records/doses',glemway)),[422,'invalid_value']);
+  assert.deepEqual(glemwayRows(f),[]);
+});

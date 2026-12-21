@@ -7,7 +7,9 @@ import * as plannerUI from '../public/lib/planner-ui.js';
 import { decimalMark, decimalText, parseDecimal, supplyPrice } from '../public/lib/decimal.js';
 import { renderLogForm, profileSettings, supplyFields, supplyPriceFields } from '../public/lib/logs-ui.js';
 import { openLog, profilePayload } from '../public/lib/logs-controller.js';
-import { pkFields, customMedicationFields, medicationPayload, renderMedicationDialog } from '../public/lib/medication-ui.js';
+import { pkFields, customMedicationFields, medicationPayload, renderMedicationDialog, refreshDosePreviews, updateDoseLabels } from '../public/lib/medication-ui.js';
+import { renderJabForm } from '../public/lib/render.js';
+import { MiniDocument } from './mini-dom.mjs';
 import { renderReferenceAdd, renderMedicinesAndLists } from '../public/lib/settings-ui.js';
 import { bindReferenceAdd } from '../public/lib/reference-ui.js';
 import { REFERENCE } from '../public/lib/reference.js';
@@ -307,16 +309,54 @@ test('467a no decimal input in the app fills a number without the device mark',(
     }
   }
   // Every decimal input there is; a new one must be added here and use the mark.
-  assert.deepEqual(found.sort(),['lib/logs-ui.js ${unit===\'IU\'?\'total_iu\':\'total_mg\'}','lib/logs-ui.js goal_weight','lib/logs-ui.js height_cm','lib/logs-ui.js height_inches','lib/logs-ui.js mg_per_tablet','lib/logs-ui.js price','lib/logs-ui.js tablets_per_pack','lib/logs-ui.js total_ml','lib/logs-ui.js weight','lib/logs-ui.js weight',
+  assert.deepEqual(found.sort(),['lib/logs-ui.js ${unit===\'IU\'?\'total_iu\':\'total_mg\'}','lib/logs-ui.js goal_weight','lib/logs-ui.js height_cm','lib/logs-ui.js height_inches','lib/logs-ui.js mg_per_pen','lib/logs-ui.js mg_per_tablet','lib/logs-ui.js price','lib/logs-ui.js tablets_per_pack','lib/logs-ui.js total_ml','lib/logs-ui.js weight','lib/logs-ui.js weight',
     'lib/medication-ui.js F','lib/medication-ui.js halfLife','lib/medication-ui.js tmax','lib/planner-ui.js dose','lib/planner-ui.js step_dose','lib/render.js dose','lib/setup.js ${name}','lib/setup.js height_cm','lib/setup.js height_inches','lib/wellness.js value'].sort());
   // The app's own calls pass no locale, so the mark is the device's. i18n-3-7: the medication dialog gets the
   // viewer's translator, and still no locale. i18n-4-1: so does app.js's medicine search (the data's translator).
-  for(const [file,call] of [['app.js','bindReferenceAdd(referenceAdd,live,undefined,i18nOf(data))'],['app.js','settingsView(data,{now:clock,tab:settingsRoute(location.hash)'],['app.js','coachView.medicationDialog(data,id)'],['lib/logs-controller.js','renderLogForm(kind,data,{item,quick,now:openedAt})'],['lib/wellness.js','renderWellnessForm(data,{metric,item})'],['lib/medication-ui.js',"insertAdjacentHTML('beforeend',renderMedicationDialog({i18n}))"],['lib/medication-ui.js','bindReferenceAdd(dialog,()=>dialog.open&&current(),undefined,i18n)']])
+  // dose-catalog-1 r2: the two medicine searches also get the person's catalog (data.choices) after it, still no locale.
+  for(const [file,call] of [['app.js','bindReferenceAdd(referenceAdd,live,undefined,i18nOf(data),data.choices)'],['app.js','settingsView(data,{now:clock,tab:settingsRoute(location.hash)'],['app.js','coachView.medicationDialog(data,id)'],['lib/logs-controller.js','renderLogForm(kind,data,{item,quick,now:openedAt})'],['lib/wellness.js','renderWellnessForm(data,{metric,item})'],['lib/medication-ui.js',"insertAdjacentHTML('beforeend',renderMedicationDialog({i18n}))"],['lib/medication-ui.js','bindReferenceAdd(dialog,()=>dialog.open&&current(),undefined,i18n,data.choices)']])
     assert.ok(readFileSync(new URL(file,dir),'utf8').includes(call),call);
 });
 
+// dose-entry-1 (Glemway/CagriSema step 3). With the switch on (createApp combinationEnabled, as in CP3's
+// tests), a combination product's amounts open in the device mark, and so does their "= 1.7 mg/1.7 mg";
+// what a person types keeps its own mark and digits.
+test('dose-entry-1 (switch on): the dose of each ingredient opens in the device mark with its preview; on a comma device only the amounts differ; typed text keeps its mark',async t=>{
+  const DB=database();t.after(()=>DB.close());
+  const app=createApp({authenticate:async()=>({email:'decimal-entry@example.test',verified:true}),now:()=>NOW,combinationEnabled:true});
+  // dose-enable-1: as the app calls (session.js), with its capability header.
+  const call=async(path,method='GET',body)=>{const response=await app.fetch(new Request('https://peakfade.test/api/'+path,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),'X-Peakfade-Capabilities':'combination-1'},body:body?JSON.stringify(body):undefined}),{DB});return {status:response.status,data:await response.json()};};
+  await call('settings','PUT',{timezone:ZONE,time_format:'24'});
+  assert.equal((await call('jabs','POST',{medication_id:'cagrisema',occurred_at:'2026-11-21T08:00:00.000Z',timezone:ZONE,dose:2.25,site_id:null,notes:''})).status,201);
+  assert.equal((await call('plans','POST',{medication_id:'glemway',rule:'interval',interval_days:7,local_time:'09:00',timezone:ZONE,start_date:'2026-12-02',end_date:null,max_count:null,dose:0.25,fold:'earlier',weekdays:[],dates:[],steps:[{from_date:'2026-12-30',dose:1.7}]})).status,201);
+  const data=(await call('bootstrap')).data,nb=' ';
+  const forms={'Edit dose':locale=>renderJabForm(data,{jab:data.jabs[0],now:NOW,locale}),'Edit plan':locale=>plannerUI.renderPlanEditor(data,{plan:data.plans[0],now:NOW,locale})};
+  const expected={'Edit dose':[['2.25','2,25']],'Edit plan':[['0.25','0,25'],['1.7','1,7']]};
+  const parts=html=>[...html.matchAll(/<input[^>]*name="(?:dose|step_dose)"[^>]*>|<(p|span) class="fine" data-dose-each-preview[^>]*>[^<]*<\/\1>/g)].map(match=>match[0]);
+  for(const [name,render] of Object.entries(forms)){
+    const point=render('en-GB'),comma=render('da-DK');
+    for(const [html,i] of [[point,0],[comma,1]]){
+      const values=expected[name].map(pair=>pair[i]);
+      assert.deepEqual(parts(html).filter(part=>part.startsWith('<input')).map(part=>decode(/\svalue="([^"]*)"/.exec(part)[1])),values,name);
+      assert.deepEqual(parts(html).filter(part=>!part.startsWith('<input')).map(part=>part.replace(/<[^>]*>/g,'')),values.map(value=>`= ${value}${nb}mg/${value}${nb}mg`),name);
+    }
+    // The comma page is the point page with only the amounts and their previews changed.
+    let html=comma;const from=parts(comma),to=parts(point);assert.equal(from.length,to.length);
+    from.forEach((part,i)=>{html=html.replace(part,()=>to[i]);});
+    assert.notEqual(comma,point);assert.equal(html,point,name);
+  }
+  // Typed text keeps its own mark and digits on a comma device; an emptied field hides the preview.
+  const page=new MiniDocument(forms['Edit dose']('da-DK')),form=page.querySelector('#jab-form'),dose=form.querySelector('[name="dose"]'),preview=()=>{const p=form.querySelector('[data-dose-each-preview]');return p.hidden?'hidden':p.textContent.replaceAll(nb,' ');};
+  for(const [typed,shown] of [['1.7','= 1.7 mg/1.7 mg'],['1,70','= 1,70 mg/1,70 mg'],['0,0625','= 0,0625 mg/0,0625 mg'],['','hidden'],['0','hidden'],['abc','hidden']]){dose.value=typed;refreshDosePreviews(form);assert.equal(preview(),shown,typed);}
+  // The field follows the medicine both ways: a product of one substance has no preview, a combination gets it back, empty.
+  dose.value='2,25';updateDoseLabels(form,'mg',undefined,[]);assert.deepEqual([dose.value,dose.closest('label').firstChild.nodeValue,!!form.querySelector('[data-dose-each],[data-dose-each-preview]')],['','Dose (mg)',false]);
+  dose.value='2,4';updateDoseLabels(form,'mg',undefined,['semaglutide','cagrilintide']);assert.deepEqual([dose.value,dose.closest('label').firstChild.nodeValue,dose.closest('label').dataset.doseEach,preview()],['','Dose of each ingredient (mg)','semaglutide cagrilintide','hidden']);
+  dose.value='2,4';refreshDosePreviews(form);assert.equal(preview(),'= 2,4 mg/2,4 mg');
+  updateDoseLabels(form,'mg',undefined,['semaglutide','cagrilintide']);assert.deepEqual([dose.value,preview()],['2,4','= 2,4 mg/2,4 mg'],'the same product keeps it');
+});
+
 test('decimal-fields-1: the shell version; nothing under server/ names the mark',()=>{
-  assert.equal(SHELL_VERSION,'site-guide-3');assert.equal(SHELL_PATHS.length,91);
+  assert.equal(SHELL_VERSION,'dose-enable-1');assert.equal(SHELL_PATHS.length,92);
   for(const path of ['decimal','logs-ui','medication-ui','planner-ui','reference-ui','settings-ui','coach-view','wellness','render'])assert.ok(SHELL_PATHS.includes(`/lib/${path}.js`),path);
   for(const name of readdirSync(new URL('../server/',import.meta.url),{recursive:true}).filter(n=>n.endsWith('.js')))assert.doesNotMatch(read('../server/'+name),/decimalMark|decimalText/,name);
 });

@@ -78,3 +78,30 @@ test('a split local day cannot advance past next-day date-only weights in anothe
   const pages=await allPages(f,c.access_token,'get_period_insight',{from:'2026-11-16',to:'2026-11-17',timezone:'America/Los_Angeles'}),rows=pages.flatMap(p=>decodeCompact(p).data.days.flatMap(d=>[...(d.weights??[]),...(d.metrics?.weight?[d.metrics.weight]:[])]));
   assert.equal(new Set(rows.map(r=>r.id)).size,2007);assert.ok(rows.some(r=>r.id==='next-day'&&r.notes==='keep next day'));assert.ok(pages.some(p=>p.data.days.some(d=>d.day_complete===false)));
 });
+
+// dose-api-1 (Glemway/CagriSema step 8, PLAN section 4): with the switch on, a compact read states a CagriSema or Glemway
+// dose's basis and components, has an estimate for each ingredient, keeps a dose context's product change and says that
+// percent_of_both_peaks is one medicine's. Off, the same Wegovy-to-Ozempic history reads exactly as before.
+test('dose-api-1: compact reads state the paired dose, an estimate per ingredient and a product change; off, as before',async t=>{
+  for(const combinationEnabled of [false,true]){
+    const f=await mcpFixture(t,{combinationEnabled});seedDailyHistory(f.db,{days:30});const c=await f.connect({bits:rights});
+    f.db.sqlite.exec(`DELETE FROM jabs WHERE id='dose';INSERT INTO jabs(user_id,id,occurred_at,substance_id,brand_id,dose,timezone) VALUES
+      ('owner','w1','2026-11-02T08:00:00.000Z','semaglutide','wegovy',2.4,'Europe/Copenhagen'),('owner','w2','2026-11-09T08:00:00.000Z','semaglutide','${combinationEnabled?'glemway':'ozempic'}',2.4,'Europe/Copenhagen')`);
+    const pages=await allPages(f,c.access_token,'get_daily_insight',{date:'2026-11-10',context_days:2}),data=decodeCompact(pages[0]).data,text=JSON.stringify(pages);
+    const day=data.days.find(d=>d.day==='2026-11-10'),logged=data.days.find(d=>d.day==='2026-11-09').doses.find(d=>d.id==='w2');
+    if(!combinationEnabled){
+      assert.equal(data.estimate_metadata.percent_of_both_peaks,'app peak and latest-dose peak');
+      assert.deepEqual(day.signals.dose_context,[{medication_id:'semaglutide',days_since_last_dose:1}]);assert.deepEqual(day.estimates.map(e=>e.medication_id),['semaglutide']);
+      assert.doesNotMatch(text,/dose_basis|components|product_change|of one medicine/);continue;
+    }
+    assert.equal(data.estimate_metadata.percent_of_both_peaks,'app peak and latest-dose peak of one medicine');
+    assert.deepEqual([logged.brand_id,logged.substance_id,logged.dose,logged.dose_basis,logged.components],['glemway',undefined,2.4,'per_component',[{substance_id:'semaglutide',dose_mg:2.4},{substance_id:'cagrilintide',dose_mg:2.4}]]);
+    assert.deepEqual(day.estimates.map(e=>e.medication_id).sort(),['cagrilintide','semaglutide']);assert.deepEqual(data.level_now.map(e=>e.medication_id).sort(),['cagrilintide','semaglutide']);
+    assert.deepEqual(day.signals.dose_context,[{medication_id:'semaglutide+cagrilintide',components:['semaglutide','cagrilintide'],days_since_last_dose:1,
+      product_change:{date:'2026-11-09',previous_medication_id:'wegovy',previous_dose:2.4,medication_id:'glemway',dose:2.4,unit:'mg'}}]);
+    assert.match(data.signal_metadata.rules.dose_context,/product_change is the latest change of product in D-6\.\.D, for example Wegovy to Glemway/);
+    // The references name the product and both substances, the cagrilintide one with its source note.
+    assert.deepEqual(data.references.medication_choices.find(m=>m.id==='glemway').components,['semaglutide','cagrilintide']);
+    assert.match(data.references.medications.find(m=>m.id==='cagrilintide').source_warning,/^Used only within CagriSema and Glemway/);
+  }
+});

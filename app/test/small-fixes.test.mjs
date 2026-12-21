@@ -26,7 +26,8 @@ function snapshot(text='Plain, "quoted"\næ') {
 }
 async function download(id,data) {
   const before=structuredClone(data),statements=[];
-  const db={prepare(sql){const statement={table:[...sql.matchAll(/FROM (\w+)/g)].at(-1)[1],bind(uid){assert.equal(uid,'synthetic');return this;}};statements.push(statement);return statement;},
+  // dose-enable-1: with the switch on the catalog reads bind no user (combination.js catalogFilter); every bound value is this one.
+  const db={prepare(sql){const statement={table:[...sql.matchAll(/FROM (\w+)/g)].at(-1)[1],bind(...values){for(const uid of values)assert.equal(uid,'synthetic');return this;}};statements.push(statement);return statement;},
     async batch(batch){assert.deepEqual(batch,statements);return batch.map(({table})=>({results:data.tables[table]??data.catalog[table]??[]}));}};
   const response=await exportData({request:new Request('https://peakfade.test/api/export/'+id),db,uid:'synthetic',id,now:()=>FIXTURE_NOW});
   assert.deepEqual(data,before,'export must not mutate stored text');
@@ -94,7 +95,8 @@ test('CSV guard covers secondary text cells and preserves numeric negatives and 
     for(const [field,value] of Object.entries(fields))assert.equal(row[header.indexOf(field)],value);
   }
   const json=await (await download('data.json',data)).text();
-  assert.equal(json,JSON.stringify({format:'peakfade',format_version:9,exported_at:new Date(FIXTURE_NOW).toISOString(),timezone:ZONE,...data,coaching:{outgoing_invites:[],active_coaches:[],following:[],last_shared_name:null,changes:[]},reminders:REMINDER_DEFAULTS,api_access:{keys:[],connections:[],usage:[],coach_permissions:[],access_changes:[]}},null,2)+'\n');
+  // dose-enable-1: with the switch on (deployed) data.json is format 10 and its catalog adds brand_components (none here).
+  assert.equal(json,JSON.stringify({format:'peakfade',format_version:10,exported_at:new Date(FIXTURE_NOW).toISOString(),timezone:ZONE,...data,catalog:{...data.catalog,brand_components:[]},coaching:{outgoing_invites:[],active_coaches:[],following:[],last_shared_name:null,changes:[]},reminders:REMINDER_DEFAULTS,api_access:{keys:[],connections:[],usage:[],coach_permissions:[],access_changes:[]}},null,2)+'\n');
 });
 test('Supplies retains the shared guard exactly once, including custom medicine names',async()=>{
   for(const value of [...triggers,'\tplain','\rplain','\nplain','ordinary',"'already"]){

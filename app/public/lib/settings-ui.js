@@ -1,6 +1,6 @@
 import { keepMg, escapeHTML as e } from './chart.js';
 import { hasLevel } from './catalog.js';
-import { pkFields, customMedicationFields, referenceMedicationFields } from './medication-ui.js';
+import { pkFields, customMedicationFields, referenceMedicationFields, combinationProducts, listedProduct } from './medication-ui.js';
 import { renderReferenceSearch } from './reference-ui.js';
 import { renderOwnEffects, scrollRow } from './logs-ui.js';
 import { attribution } from './coach-history.js';
@@ -41,18 +41,25 @@ export function showSettingsTab(root,tab) {
   }
   return true;
 }
-export function renderReferenceAdd({query = '', picked = null, locale, i18n = english} = {}) {
+// dose-catalog-1 r2: `choices`, the person's catalog, decides which products the search finds (reference-ui.js).
+export function renderReferenceAdd({query = '', picked = null, locale, i18n = english, choices} = {}) {
   return `<details data-reference-add${query || picked ? ' open' : ''}><summary>${i18n.th('medicines.add.summary')}</summary>
-    ${renderReferenceSearch({query, picked, i18n})}
+    ${renderReferenceSearch({query, picked, i18n, choices})}
     <form data-form="medication">${referenceMedicationFields(picked, locale, i18n)}<button class="primary">${i18n.th('medicines.add.submit')}</button></form></details>`;
 }
 
+// dose-catalog-1 (Glemway/CagriSema step 11): a default model's line, the product a substance comes with when only a
+// combination contains it (medication-ui.js combinationProducts). r1: it is the first line of the opened row, not part of
+// the row's summary, so the summary keeps every row's shape and the name keeps its width. Daniel's P5: a custom medicine
+// made for the product before it was listed (medication-ui.js listedProduct) stays as it is; a note under it says so.
+const withProduct=(data,s)=>s.custom?null:combinationProducts(data).find(p=>p.own.includes(s.id))?.name??null;
 function medicine(data,s,locale,i18n) {
   const {th,tn}=i18n,owner=!data.view_context,planning=data.view_context?.role==='planning';
   const facts=!hasLevel(s)?`<p>${th('medicines.model.usageOnly')}</p>`:`<dl class="medicine-values"><dt>${th('medicines.values.halfLife')}</dt><dd>${e(tn('medicines.values.hours',s.halfLife))}</dd><dt>${th('medicines.values.peak')}</dt><dd>${e(tn('medicines.values.hours',s.tmax))}</dd><dt>${th('medicines.values.bioavailability')}</dt><dd>${s.F}</dd></dl>`;
   const edit=owner?`<form data-form="medication" data-id="${e(s.id)}">${s.custom?customMedicationFields(s,locale,i18n):pkFields(s,false,locale,i18n)}<div class="button-row"><button class="primary">${s.custom?th('medicines.model.saveMedication'):th('medicines.model.save')}</button><button type="button" data-med-delete="${e(s.id)}">${s.custom?th('medicines.model.delete'):th('medicines.model.reset')}</button></div></form>`:`${facts}${planning&&s.custom?`<button type="button" data-coach-medication="${e(s.id)}">${th('medicines.model.edit')}</button>`:''}`;
   const kind=!hasLevel(s)?th('medicines.model.usageOnly'):s.custom?th('medicines.model.custom'):s.overridden?(owner?th('medicines.model.yourOverride'):th('medicines.model.savedOverride')):th('medicines.model.default');
-  return `<details><summary>${e(keepMg(s.name))} <span class="muted">${kind} · ${e(routeLabel(s.route,i18n))}</span></summary><p>${e(keepMg(s.source))} ${s.url?`<a href="${e(s.url)}" target="_blank" rel="noreferrer">${th('medicines.model.source')}</a>`:''}</p>${s.warning?`<p class="notice">${e(s.warning)}</p>`:''}${s.defaults?`<p class="fine">${th('medicines.model.defaults',{},{halfLife:s.defaults.halfLife,peak:s.defaults.tmax,bioavailability:s.defaults.F})}</p>`:''}${edit}${owner?'':attribution(data,'custom_medication',s.id)}</details>`;
+  const product=withProduct(data,s),listed=listedProduct(data,s);
+  return `<details><summary>${e(keepMg(s.name))} <span class="muted">${kind} · ${e(routeLabel(s.route,i18n))}</span></summary>${product?`<p>${th('medicines.model.withProduct',{},{product})}</p>`:''}<p>${e(keepMg(s.source))} ${s.url?`<a href="${e(s.url)}" target="_blank" rel="noreferrer">${th('medicines.model.source')}</a>`:''}</p>${s.warning?`<p class="notice">${e(s.warning)}</p>`:''}${s.defaults?`<p class="fine">${th('medicines.model.defaults',{},{halfLife:s.defaults.halfLife,peak:s.defaults.tmax,bioavailability:s.defaults.F})}</p>`:''}${edit}${owner?'':attribution(data,'custom_medication',s.id)}</details>${listed?`<p class="notice">${th('medicines.custom.productListed',{},{product:listed})}</p>`:''}`;
 }
 // The owner's fields and a coach's rows show the display names (labels.js siteName). Round 5 part 2a (135a): saving a
 // default site's display name unchanged sends back its stored name (labels.js storedSiteName, app.js).
@@ -65,6 +72,6 @@ export function renderSites(data,{sitesOpen=false,i18n=i18nOf(data)}={}) {
 }
 export function renderMedicinesAndLists(data,options={}) {
   const i18n=options.i18n??i18nOf(data),{th}=i18n,owner=!data.view_context,planning=data.view_context?.role==='planning',custom=data.substances.filter(s=>s.custom),models=data.substances.filter(s=>!s.custom),standard=(data.effect_types??[]).filter(t=>t.builtin);
-  const add=owner?renderReferenceAdd({locale:options.locale,i18n}):planning?`<button type="button" data-coach-medication="">${th('medicines.add.coach')}</button>`:'';
+  const add=owner?renderReferenceAdd({locale:options.locale,i18n,choices:data.choices}):planning?`<button type="button" data-coach-medication="">${th('medicines.add.coach')}</button>`:'';
   return `<div class="settings-shared" aria-labelledby="medicines-lists-title"><h2 id="medicines-lists-title">${th('medicines.title')}</h2><section class="panel custom-medications"><h3>${th('medicines.custom.title')}</h3><p class="muted">${th('medicines.custom.note')}</p>${custom.map(s=>medicine(data,s,options.locale,i18n)).join('')||`<p>${th('medicines.custom.none')}</p>`}${add}<p class="fine">${th('medicines.custom.peakRule')}</p></section><div class="settings-lists">${renderSites(data,options)}${renderOwnEffects(data,options)}<section class="panel"><details id="standard-effects"><summary class="disclosure-toggle">${th('medicines.effects.standard',{},{count:standard.length})}</summary><ul>${standard.map(t=>`<li>${e(effectName(t,i18n))}${t.active?'':` · ${th('common.archived')}`}</li>`).join('')}</ul></details></section></div><section class="panel medicine-models"><h3>${th('medicines.model.title')}</h3>${options.sources??''}${models.map(s=>medicine(data,s,options.locale,i18n)).join('')}</section>${options.extra??''}</div>`;
 }

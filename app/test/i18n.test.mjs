@@ -191,6 +191,14 @@ function fixture(change={}) {
   for(const [key,value] of Object.entries(change))data[key]=key==='settings'?{...data.settings,...value}:value;
   return data;
 }
+// dose-catalog-1: the catalog with a combination product, in Greek as the fixture: its two entries with their components,
+// the substance only it contains, and a custom medicine with the product's name.
+function combinationFixture() {
+  const parts=['a','ω'],only={id:'ω',name:'Ωμέγα',route:'Injection',halfLife:168,tmax:48,F:.82,source:'Πηγή',url:'https://example.test/',warning:'',defaults:{halfLife:168,tmax:48,F:.82}};
+  const custom={id:'κ',name:'Κάγκρι',route:'Injection',custom:true,halfLife:2,tmax:1,F:1,source:'Πηγή'};
+  return fixture({substances:[...substances,only,custom],choices:[...substances.map(s=>({id:s.id,name:s.name,route:s.route,substance_id:s.id})),{id:custom.id,name:custom.name,route:custom.route,substance_id:custom.id,custom:true},
+    {id:'cagrisema',name:'Κάγκρι',route:'Injection',substance_id:'a',components:parts},{id:'glemway',name:'Γκλέμ',route:'Injection',substance_id:'a',components:parts}]});
+}
 const panel=(html,tab)=>{const part=html.split(`id="settings-tab-${tab}"`)[1].split('<div class="settings-tab"')[0];return part.slice(part.indexOf('>')+1);};
 const message=run=>{try{run();}catch(error){return error.message;}return assert.fail('no error');};
 // The live search's own messages, from its event handlers.
@@ -223,11 +231,15 @@ function pages(i18n) {
     'Install':['hint','ready','installed'].map(state=>installSettings(state,i18n)+installBody(state,i18n)).join(''),
     'Medicines':panel(view(owner,{sitesOpen:true,effectsOpen:true,renamingEffect:'e3'}).html,'medicines'),
     'Medicines, none custom':renderMedicinesAndLists(fixture({substances:substances.slice(0,2)}),{i18n,sources:settingsSources(i18n)}),
+    // dose-catalog-1: with the switch on, the substance only a combination contains says which product it comes with, and
+    // a custom medicine named after the product says that the product is now listed.
+    'Medicines, combination product':renderMedicinesAndLists(combinationFixture(),{i18n,sources:settingsSources(i18n)}),
     'Medicines, planning coach':panel(view(coach('planning')).html,'medicines'),
     'Medicines, watch only':panel(view(coach('watch')).html,'medicines'),
     'Custom medicine form':customMedicationFields({},undefined,i18n)+customMedicationFields(substances[2],undefined,i18n),
     'Custom medicine errors':[message(()=>medicationPayload({name:'Ψι',route:'Injection',halfLife:'5',tmax:'',F:''},i18n)),message(()=>medicationPayload({name:'Ψι',route:'x',halfLife:'',tmax:'',F:''},i18n))].map(text=>`<p>${text}</p>`).join(''),
-    'Medicine search':['','anastrozole','testosterone','semaglutide','zzzz'].map(query=>renderReferenceAdd({query,i18n})).join(''),
+    // dose-catalog-1 r2: in a catalog that lists the combination product (combinationFixture's entries), as the search finds it.
+    'Medicine search':['','anastrozole','testosterone','semaglutide','cagrilintide','glemway','zzzz'].map(query=>renderReferenceAdd({query,i18n,choices:combinationFixture().choices})).join(''),
     'Medicine search, picked':renderReferenceSearch({picked:entry,i18n})+renderReferenceSearch({picked:{...entry,builtIn:true},i18n})+referenceSource(entry,i18n),
     'Medicine search, live':searchMessages(i18n),
     ...codePages(i18n),

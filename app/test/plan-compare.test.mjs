@@ -26,6 +26,7 @@ import { levelText } from '../public/lib/catalog.js';
 import { SHELL_VERSION, SHELL_PATHS } from '../public/lib/shell-cache.js';
 import { editedPlan } from '../scripts/plan-moves-previews.mjs';
 import { PLAN_COMPARE_NOW as NOW, PLAN_COMPARE_PAGES, SPLIT_CHANGE, REPLACE_DATE, INSPECTED_AT, weeklySemaglutideFixture } from '../scripts/plan-compare-previews.mjs';
+import { combinationAccount, glemwayPlanAccount, PLAN_NOW, COMBO_PLANS, WEGOVY_BEFORE } from './combination-fixture.mjs';
 
 // plan-compare-1 (Daniel 459a). Made-up data from scripts/plan-compare-previews.mjs, seen on
 // Sat 28 Nov 2026 at 14:00 (Europe/Copenhagen, CET): semaglutide 1 mg every 7 days on
@@ -315,7 +316,7 @@ test('459a wording and versions: short labels that name the two lines, no advice
   for (const words of ['Current plan', 'With this change', 'A fainter line shows the current plan.']) assert.ok(html.includes(words), words);
   // i18n-3-5: the two labels and the note are catalog texts (plan.compare.*).
   assert.doesNotMatch(text + read('../public/lib/i18n/en/plan.js').match(/'plan\.compare\.[^\n]+/g).join('\n'), /better|worse|recommend|suggest|should|advice|optimal|ideal|instead|try /i);
-  assert.equal(SHELL_VERSION, 'site-guide-3'); assert.equal(SHELL_PATHS.length, 91);
+  assert.equal(SHELL_VERSION, 'dose-enable-1'); assert.equal(SHELL_PATHS.length, 92);
   assert.doesNotMatch(read('../public/lib/chart.js'), /plan-current|459a/); assert.doesNotMatch(read('../mcp-ui/resource.json'), /plan-current|Current plan/);
 });
 
@@ -353,4 +354,57 @@ test('plan-compare-1 review pages: names, widths, themes, one h1, no form, scrip
   // 01: the readout at its default time, Sat 12 Dec 14:00; 03: one value, no comparison words.
   assert.deepEqual(values(readoutOf(pages[0])).map(v => v[2]), [shownLevel(WEEKLY, NOW + 14 * DAY), shownLevel(SPLIT, NOW + 14 * DAY)]);
   assert.deepEqual(values(readoutOf(pages[2])).map(v => v[1]), ['Semaglutide']); assert.doesNotMatch(pages[2], /Current plan|With this change|plan-current/);
+});
+
+// dose-plans-1 (Glemway/CagriSema step 6, PLAN CP7), with the switch on (test/combination-fixture.mjs glemwayPlanAccount): a
+// weekly Glemway plan whose doses of 10 Nov to 1 Dec are logged from the plan (linked), 8 Dec moved to Wed 9 Dec 18:00 and
+// 15 Dec skipped, seen on Wed 2 Dec 2026 at 13:00 in Copenhagen. The change is 2.4 from now. Compare works per line.
+const at = list => list.map(j => [new Date(j.at).toISOString(), j.substance, j.dose]);
+const glemwayPlot = async (t, change = {dose:2.4, steps:[]}) => { const a = await glemwayPlanAccount(t); return {...a, plot:plannerUI.draftPlot(a.data, editedPlan(a.plan, change), {now:PLAN_NOW, oldId:a.planId, chartWidth:350})}; };
+test('dose-plans-1: editing a Glemway plan compares both its lines, each with its own current-plan line and values, never a sum', async t => {
+  const {plot} = await glemwayPlot(t);
+  assert.deepEqual(plot.compare.lines.map(line => line.name), ['Semaglutide (CagriSema)', 'Cagrilintide (CagriSema)']); assert.equal(plot.compare.substance, 'semaglutide');
+  assert.deepEqual(plot.substances.map(s => s.name), ['Semaglutide (CagriSema)', 'Cagrilintide (CagriSema)']);
+  // Both projections: the moved dose at its new time, no skipped dose; each injection feeds each line once.
+  const days = ['2026-12-09T17:00:00.000Z', '2026-12-22T08:00:00.000Z', '2026-12-29T08:00:00.000Z'], each = doses => days.flatMap((day, i) => ['semaglutide', 'cagrilintide'].map(id => [day, id, doses[i]]));
+  assert.deepEqual(at(plot.compare.planned), each([1.7, 2.4, 2.4])); assert.deepEqual(at(plot.planned), each([2.4, 2.4, 2.4]));
+  // The linked doses are the logged doses under both lines: four injections, each feeding both lines.
+  const events = list => list.map(j => `${j.event_id}:${j.substance}`).sort();
+  assert.deepEqual(events(plot.compare.jabs), events(plot.jabs)); assert.equal(new Set(plot.jabs.map(j => j.event_id)).size, 4); assert.equal(plot.jabs.length, 8);
+  // The chart: a fainter current-plan line under each line, in its colour; the note once; markers as without the comparison.
+  const svg = plannerUI.draftChart(plot);
+  assert.deepEqual(paths(svg).map(l => [l.kind, l.id]), [['projection plan-current', 'semaglutide'], ['projection plan-current', 'cagrilintide'], ['history', 'semaglutide'], ['projection', 'semaglutide'], ['history', 'cagrilintide'], ['projection', 'cagrilintide']]);
+  assert.match(svg, /data-plan-current="semaglutide" d="[^"]+" fill="none" stroke="var\(--series-0\)"/); assert.match(svg, /data-plan-current="cagrilintide" d="[^"]+" fill="none" stroke="var\(--series-1\)"/);
+  assert.equal((svg.match(/A fainter line shows the current plan\./g) ?? []).length, 1); assert.doesNotMatch(svg, /plan-current:/);
+  assert.deepEqual(markers(svg), markers(chart.renderChart({...plot, crosshair:null})));
+  // The readout from the cutoff: each line's current plan before its change, each its own level; none is the two added.
+  const time = PLAN_NOW + 10 * DAY, rows = values(plannerUI.draftReadout(plot, time)), [sema, cagri] = plot.substances;
+  const level = (list, s) => levelAt(list, s.id, time, s), shown = (value, s) => `${levelText(value, s)}${NBSP}mg`;
+  const current = [...plot.compare.jabs, ...plot.compare.planned], change = [...plot.jabs, ...plot.planned];
+  assert.deepEqual(rows, [['series-0', 'Semaglutide (CagriSema) · Current plan', shown(level(current, sema), sema)], ['series-0', 'Semaglutide (CagriSema) · With this change', shown(level(change, sema), sema)],
+    ['series-1', 'Cagrilintide (CagriSema) · Current plan', shown(level(current, cagri), cagri)], ['series-1', 'Cagrilintide (CagriSema) · With this change', shown(level(change, cagri), cagri)]]);
+  for (const list of [current, change]) assert.ok(!rows.some(r => r[2] === shown(level(list, sema) + level(list, cagri), sema)), 'No summed value');
+  assert.deepEqual([...plannerUI.draftReadout(plot, time).matchAll(/<small class="readout-note readout-dose">([^<]*)<\/small>/g)].map(m => m[1]),
+    [`Planned dose: 1.7${NBSP}mg/1.7${NBSP}mg · Wed 9 Dec`, `Planned dose: 2.4${NBSP}mg/2.4${NBSP}mg · Wed 9 Dec`, `Planned dose: 1.7${NBSP}mg/1.7${NBSP}mg · Wed 9 Dec`, `Planned dose: 2.4${NBSP}mg/2.4${NBSP}mg · Wed 9 Dec`]);
+  // Inspecting from the cutoff: one hollow current-plan point per line, in its colour.
+  assert.deepEqual([...plannerUI.draftChart(plot, time).matchAll(/<circle data-plan-current="([^"]+)" cx="[^"]+" cy="[^"]+" r="4\.5" stroke="([^"]+)" stroke-width="2" fill="var\(--paper\)"\/>/g)].map(m => [m[1], m[2]]),
+    [['semaglutide', 'var(--series-0)'], ['cagrilintide', 'var(--series-1)']]);
+  // The key names the two line styles once, in the neutral colour of the key's other symbols.
+  const muted = current => `<svg class="key-symbol" viewBox="0 0 28 12" aria-hidden="true"><line x1="1" x2="27" y1="6" y2="6" stroke="var(--muted)" stroke-width="2.5" class="projection${current ? ' plan-current' : ''}" stroke-dasharray="5 3"/></svg>`;
+  assert.ok(plannerUI.draftKey(plot).endsWith(`<div class="legend plan-compare"><span class="muted">${muted(true)}Current plan</span><span class="muted">${muted(false)}With this change</span></div>`));
+});
+test('dose-plans-1: between Wegovy and Glemway only the semaglutide line compares, coloured as before; an untouched Glemway plan compares nothing', async t => {
+  const {data, plan, planId, plot:toWegovy} = await glemwayPlot(t, {medication_id:'wegovy'});
+  assert.deepEqual(toWegovy.compare.lines.map(line => line.id), ['semaglutide']);
+  assert.deepEqual(paths(plannerUI.draftChart(toWegovy)).filter(l => l.attr === 'plan-current').map(l => l.id), ['semaglutide']);
+  assert.ok(plannerUI.draftKey(toWegovy).endsWith(`<div class="legend plan-compare"><span class="series-0">${keyLine(true)}Current plan</span><span class="series-0">${keyLine(false)}With this change</span></div>`));
+  assert.deepEqual(values(plannerUI.draftReadout(toWegovy, PLAN_NOW + 10 * DAY)).map(r => r[1]), ['Semaglutide (CagriSema) · Current plan', 'Semaglutide (CagriSema) · With this change', 'Cagrilintide (CagriSema)']);
+  const untouched = plannerUI.draftPlot(data, editedPlan(plan, {}), {now:PLAN_NOW, oldId:planId, chartWidth:350});
+  assert.equal(untouched.compare, undefined); assert.doesNotMatch(plannerUI.draftPlotMarkup(untouched), /plan-compare|plan-current/);
+  // A Wegovy plan changed to Glemway: semaglutide compares; cagrilintide is the change's new line, with one value.
+  const w = await combinationAccount(t, {now:PLAN_NOW, doses:WEGOVY_BEFORE, plans:[{...COMBO_PLANS[1], start_date:'2026-11-10', local_time:'09:00'}]}), saved = w.plan('wegovy');
+  const toGlemway = plannerUI.draftPlot(w.data, editedPlan(saved, {medication_id:'glemway', dose:1.7}), {now:PLAN_NOW, oldId:saved.id, chartWidth:350});
+  assert.deepEqual(toGlemway.compare.lines.map(line => line.id), ['semaglutide']); assert.deepEqual(toGlemway.substances.map(s => s.name), ['Semaglutide (CagriSema)', 'Cagrilintide (CagriSema)']);
+  // The one semaglutide line keeps the name the graph gives it (a Glemway dose feeds it), under both plans.
+  assert.deepEqual(values(plannerUI.draftReadout(toGlemway, PLAN_NOW + 10 * DAY)).map(r => r[1]), ['Semaglutide (CagriSema) · Current plan', 'Semaglutide (CagriSema) · With this change', 'Cagrilintide (CagriSema)']);
 });

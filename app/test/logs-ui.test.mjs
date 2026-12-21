@@ -93,3 +93,48 @@ test('all eleven previews are self-contained and the added fixtures use shared r
   assert.ok(renderHome(withLogs(plannerFixture()),{now:FIXTURE_NOW}).includes('After your recent doses you logged'));
 });
 import { previewName } from '../scripts/recap-fixtures.mjs';
+
+// dose-text-1 (Glemway/CagriSema step 4, PLAN CP5), with the switch on as in CP3 and CP4 (test/combination-fixture.mjs).
+// One injection is one entry; its dose reads as on the pen, "1.7 mg/1.7 mg", never a sum.
+import { combinationAccount, COMBO_NOW, NBSP } from './combination-fixture.mjs';
+import { renderAllLogs, logRowText, searchRows } from '../public/lib/logs-ui.js';
+import { allLogEntries } from '../public/lib/logs.js';
+import { renderDayView } from '../public/lib/day-view.js';
+const pair=amount=>`${amount}${NBSP}mg/${amount}${NBSP}mg`;
+const logRows=html=>[...html.matchAll(/<button type="button" class="log-entry"[\s\S]*?<\/button>/g)].map(m=>m[0]).filter(row=>row.includes('data-log-kind="jab"'));
+test('dose-text-1: Logbook rows show a combination dose as on the pen, one entry per injection, and a search for "1.7" finds it',async t=>{
+  const a=await combinationAccount(t),{data}=a,now=COMBO_NOW,html=renderAllLogs(data,{now}),rows=logRows(html),row=id=>rows.find(r=>r.includes(`data-edit="${a.ids[id]}"`));
+  assert.equal(rows.length,3,'one entry per injection');
+  assert.ok(row('glemway').includes(`<strong>Glemway</strong> · <span class="entry-unit">${pair('1.7')}</span>`));
+  assert.ok(row('cagrisema').includes(`<strong>CagriSema</strong> · <span class="entry-unit">${pair('1')}</span>`));
+  assert.ok(row('wegovy').includes(`<strong>Wegovy</strong> · <span class="entry-unit">2.4${NBSP}mg</span>`),'another medicine is unchanged');
+  // A compact row stays one line: no substances under it, and never a summed amount.
+  assert.doesNotMatch(html,/dose-parts|Cagrilintide|(?<![\d.])3[.,]4(?!\d)|(?<![\d.])2(?: | )mg/);
+  // The search text is what the row shows; "1.7" finds the Glemway entry and nothing else.
+  const entries=allLogEntries(data,{now}),jab=id=>entries.find(r=>r.item.id===a.ids[id]);
+  assert.equal(logRowText(data,jab('glemway')),`Glemway · ${pair('1.7')} · ${pair('1.7')} · Abdomen Upper Left`);
+  assert.equal(logRowText(data,jab('wegovy')),`Wegovy · 2.4${NBSP}mg · 2.4${NBSP}mg · Abdomen Upper Left`);
+  for(const search of ['1.7','1.7 mg/1.7 mg','glemway 1.7'])assert.deepEqual(entries.filter(searchRows(data,search)).map(r=>r.item.id),[a.ids.glemway],search);
+  assert.deepEqual(entries.filter(searchRows(data,'2.4')).map(r=>r.item.id),[a.ids.wegovy]);
+  const found=renderAllLogs(data,{now,search:'1.7'});assert.deepEqual(logRows(found).map(r=>/data-edit="([^"]+)"/.exec(r)[1]),[a.ids.glemway]);
+  assert.match(found,/1 matching entry/);
+});
+test('dose-text-1: the day view (Plan calendar, Recap, Wellness, All entries and Last 7 days) lists a combination dose\'s substances under it',async t=>{
+  const a=await combinationAccount(t),{data}=a,now=COMBO_NOW;
+  // A logged dose: its pair on the line and each substance on its own line under it, inside the row.
+  const logged=renderDayView(data,'2026-11-30',{now});
+  assert.ok(logged.includes(`<strong>Glemway</strong> · <span class="entry-unit">${pair('1.7')}</span>`));
+  assert.ok(logged.includes(`<span class="entry-details muted dose-parts">Semaglutide 1.7${NBSP}mg<br>Cagrilintide 1.7${NBSP}mg</span></button>`));
+  // A planned dose: the same, as a list; the Wegovy dose planned the same day has none.
+  const planned=renderDayView(data,'2026-12-01',{now});
+  assert.ok(planned.includes(`Glemway · <span class="entry-unit">${pair('1.7')}</span></strong>`));
+  assert.ok(planned.includes(`<ul class="entry-details muted dose-parts"><li>Semaglutide 1.7${NBSP}mg</li><li>Cagrilintide 1.7${NBSP}mg</li></ul>`));
+  assert.equal((planned.match(/dose-parts/g)??[]).length,1);assert.ok(planned.includes(`Wegovy · <span class="entry-unit">2.4${NBSP}mg</span></strong>`));
+  assert.doesNotMatch(renderDayView(data,'2026-11-16',{now}),/dose-parts|\/2\.4/,'a Wegovy day is unchanged');
+});
+test('dose-text-1: with the switch off nothing new shows, and every other medicine\'s text is unchanged',async t=>{
+  const off=await combinationAccount(t,{enabled:false,doses:[['wegovy','2026-11-16T08:00:00.000Z',2.4]],plans:[]}),now=COMBO_NOW;
+  assert.ok(!off.data.choices.some(m=>m.components));
+  const html=renderAllLogs(off.data,{now})+renderDayView(off.data,'2026-11-16',{now});
+  assert.doesNotMatch(html,/dose-parts|\/2\.4|Glemway|CagriSema/);assert.ok(html.includes(`<strong>Wegovy</strong> · <span class="entry-unit">2.4${NBSP}mg</span>`));
+});

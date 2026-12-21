@@ -19,7 +19,9 @@ export async function oauthFixture(t,options={}){
   let fetches=0;
   const fetcher=options.fetcher??(async(id,init)=>{fetches++;assert.equal(init.method,'GET');assert.equal(init.redirect,'manual');assert.equal(init.credentials,undefined);assert.equal(init.headers.Authorization,undefined);assert.equal(init.headers.Cookie,undefined);
     return new Response(JSON.stringify({client_id:id,client_name:'Untrusted displayed name',redirect_uris:[id.startsWith('https://claude.ai')?'https://claude.ai/api/mcp/auth_callback':REDIRECT]}),{headers:{'Content-Type':'application/json','Cache-Control':'max-age=300'}});});
-  const env={...f.env,AUTH_MODE:'own'},router=createOAuth({enabled:true,now:f.now,fetcher,...options});
+  // dose-enable-1: the switch is on in the source now; like its base fixture (api-read-fixtures.mjs), this one is off
+  // unless a test turns it on with combinationEnabled.
+  const env={...f.env,AUTH_MODE:'own'},router=createOAuth({enabled:true,now:f.now,fetcher,combinationEnabled:false,...options});
   async function send(path,{method='GET',body,uid=null,headers={},origin=ISSUER}={}){
     const response=await router(new Request(origin+path,{method,headers:{'CF-Connecting-IP':'192.0.2.1',...(uid?{Cookie:sessionCookie(sessions[uid])}:{}),...headers},...(body===undefined?{}:{body})}),env);
     const text=await response.text();let data;try{data=JSON.parse(text);}catch{data=text;}return {status:response.status,headers:response.headers,body:data,text};

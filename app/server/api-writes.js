@@ -18,6 +18,8 @@ import { CHECK_IN_WINDOW } from '../public/lib/check-ins.js';
 import { prepareMetrics,MAIN_SOURCE_KEY,PREFERENCES_REPLACED_MESSAGE } from './daily-metrics.js';
 import { API_CONSENT_MESSAGE } from './consent.js';
 import { logUnexpected } from './error-log.js';
+import { COMBINATION_ENABLED,released } from './combination.js';
+import { doseBasisBody } from './api-doses.js';
 
 export const WRITE_LIMITS=Object.freeze({records:100,bytes:128*1024,receipt_ms:86400000});
 const entryKinds=['doses','weights','side-effects','check-ins'];
@@ -75,9 +77,10 @@ function route(path,method){
   if(method==='POST'&&resource==='archives'&&['sites','effects','medication-model','phase-text'].includes(kind)&&id)return {context:match[1],resource,kind,id};
   apiFail(405,'method_not_allowed');
 }
-async function factsFor(db,uid,r,body,at){
+async function factsFor(db,uid,r,body,at,combinationEnabled=COMBINATION_ENABLED){
   const facts={};
-  if(r.kind==='medications')facts.medicationKind=await stmt(db,'SELECT id FROM substances WHERE id=?',r.id??'').first()?'built_in':'custom';
+  // An unreleased substance is not a built-in model while the switch is off (combination.js).
+  if(r.kind==='medications')facts.medicationKind=released(r.id??'',combinationEnabled)&&await stmt(db,'SELECT id FROM substances WHERE id=?',r.id??'').first()?'built_in':'custom';
   if(r.kind==='check-ins'){
     const old=r.id?await stmt(db,'SELECT * FROM check_ins WHERE user_id=? AND id=?',uid,r.id).first():body.mode==='quick'?await stmt(db,'SELECT * FROM check_ins WHERE user_id=? AND quick=1 AND time_not_set=0 AND first_saved_at>=? AND first_saved_at<=? ORDER BY first_saved_at DESC,id DESC LIMIT 1',uid,iso(at-CHECK_IN_WINDOW),iso(at)).first():null;
     facts.resultEmpty=['feeling','hunger','cravings','readiness'].every(k=>(Object.hasOwn(body,k)?body[k]:old?.[k])==null);
@@ -100,7 +103,10 @@ function operationFor(request,path,r,body,facts){
 // 391a: so do those of a log_and_plan or plan dose action that replaces a plan.
 function apiChanges(db,uid,at,coach,report={}){return {coach,save:(statements,event,guards=[])=>(event.removed_overrides&&(report.removed_overrides=event.removed_overrides),db.batch([...guards,...statements,stmt(db,'INSERT INTO coach_subject_versions(user_id,revision) VALUES(?,1) ON CONFLICT(user_id) DO UPDATE SET revision=revision+1',uid),...feedStatements(db,uid,{kind:{plan:'plans',occurrence:'occurrences',custom_medication:'medications',site:'sites',effect:'effects'}[event.kind],id:event.id,at,
   action:event.kind==='custom_medication'&&event.action==='deleted'?'deleted':'invalidate'})]))};}
-async function prepareOne({db,mutate,uid,r,method,body,facts,at,requestId,report}){
+async function prepareOne({db,mutate,uid,r,method,body,facts,at,requestId,report,combinationEnabled=COMBINATION_ENABLED}){
+  // dose-api-1 (step 8): with the switch on, a combination dose states dose_basis per_component (api-doses.js); the
+  // app handler then stores the one amount as sent. Off, the body is unchanged.
+  if(method!=='DELETE')body=doseBasisBody(r.resource==='records'?{doses:'jabs',plans:'plans'}[r.kind]:r.resource,body,combinationEnabled);
   let resource=r.resource,id=r.id,payload=body,verb=method,phase=null,intent=null;
   if(method==='DELETE'&&r.kind!=='phase-texts')fields(body,[]);
   if(id&&r.resource==='records'){
@@ -157,7 +163,7 @@ async function prepareOne({db,mutate,uid,r,method,body,facts,at,requestId,report
   if(resource==='archives'){
     verb='DELETE';resource={sites:'sites',effects:'effects','medication-model':'medications','phase-text':'phase-texts'}[r.kind];
     fields(body,r.kind==='phase-text'?['phase']:[]);phase=body.phase;payload=undefined;
-    if(r.kind==='medication-model'&&!await stmt(db,'SELECT id FROM substances WHERE id=?',id).first())apiFail(404,'record_unavailable');
+    if(r.kind==='medication-model'&&!(released(id,combinationEnabled)&&await stmt(db,'SELECT id FROM substances WHERE id=?',id).first()))apiFail(404,'record_unavailable');
     if(['sites','effects'].includes(r.kind)&&!await stmt(db,`SELECT id FROM ${r.kind==='sites'?'sites':'effect_types'} WHERE user_id=? AND id=?`,uid,id).first())apiFail(404,'record_unavailable');
   }
   if(resource==='phase-texts'){
@@ -165,14 +171,14 @@ async function prepareOne({db,mutate,uid,r,method,body,facts,at,requestId,report
     if(verb==='DELETE'&&r.resource!=='archives'){fields(body,['phase']);phase=body.phase;payload=undefined;}
   }
   const url='https://app.peakfade.com/api/'+resource+(id?'/'+encodeURIComponent(id):'')+(phase?'?phase='+encodeURIComponent(phase):'');
-  return prepareMutation(db,args=>mutate({...args,changes:apiChanges(args.db,uid,at,r.context!=='self',report)}),{request:new Request(url,{method:verb}),uid,resource,id,body:payload,now:()=>at,requestId,intent});
+  return prepareMutation(db,args=>mutate({...args,changes:apiChanges(args.db,uid,at,r.context!=='self',report),combinationEnabled}),{request:new Request(url,{method:verb}),uid,resource,id,body:payload,now:()=>at,requestId,intent});
 }
 async function receipt(db,credential,scope,key,digest,authority,at,bit){
   const result=await readBatch(db,[writeGuard(db,credential,at,bit),scope.guard,stmt(db,'SELECT digest,authority,outcome_json FROM api_write_receipts WHERE grant_id=? AND user_id='+scope.subject+' AND request_key=? AND expires_at>?',credential.grant.id,...scope.args,key,at)]);
   const row=result[2].results[0];if(!row)return null;if(row.outcome_json&&JSON.parse(row.outcome_json).erased)apiFail(409,'intent_erased');if(row.digest!==digest||row.authority!==authority)apiFail(409,'idempotency_conflict');
   if(!row.outcome_json)apiFail(503,'receipt_unavailable');return JSON.parse(row.outcome_json);
 }
-export function createApiWriter({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,mutate,admit=admitKeyRequest,authorizeOperation,lookupCurrent}={}){
+export function createApiWriter({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,mutate,admit=admitKeyRequest,authorizeOperation,lookupCurrent,combinationEnabled=COMBINATION_ENABLED}={}){
   return async(request,env)=>{
     const at=now(),requestId=crypto.randomUUID();let admission=null,db=null,operation=null,r=null;
     const reply=(value,status=200)=>new Response(JSON.stringify({api_version:'1',generated_at:iso(at),request_id:requestId,...value,usage:admission?.body.usage??usageBody(null)}),{status,headers:{...(admission?.headers??usageHeaders(null,at)),'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
@@ -200,7 +206,7 @@ export function createApiWriter({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,m
         fields(body,['records']);if(r.resource!=='records'||request.method!=='POST'||!entryKinds.includes(r.kind)||!Array.isArray(body.records)||!body.records.length||body.records.length>WRITE_LIMITS.records)apiFail(400,'invalid_batch');
         batch=body.records;if(batch.some(v=>!v||typeof v!=='object'||Array.isArray(v)||r.kind==='check-ins'&&v.mode!=='manual'))apiFail(400,'invalid_batch');
       }
-      const input=batch?.[0]??body,facts=await factsFor(db,metadata.user_id,r,input,at);operation=operationFor(request,path,r,input,facts);
+      const input=batch?.[0]??body,facts=await factsFor(db,metadata.user_id,r,input,at,combinationEnabled);operation=operationFor(request,path,r,input,facts);
       if(authorizeOperation)await authorizeOperation({db,credential,operation,at});
       if(!allowed(credential,operation,metadata))apiFail(403,'insufficient_permission');
       const authority=authorityKey(credential,metadata),codec=await cursorCodec(env.API_CURSOR_SECRET);
@@ -219,9 +225,9 @@ export function createApiWriter({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,m
       const daily=['imports','metrics','metric-preferences'].includes(r.resource)||r.kind==='metrics';
       if(daily){metricResult=await prepareMetrics({db,uid:metadata.user_id,r,method:request.method,body,at,requestId,credential});statements.push(...metricResult.statements);}
       for(const value of daily?[]:batch??[body]){
-        const itemFacts=batch?await factsFor(db,metadata.user_id,r,value,at):facts;
+        const itemFacts=batch?await factsFor(db,metadata.user_id,r,value,at,combinationEnabled):facts;
         const itemOp=operationFor(request,path,r,value,itemFacts);if(itemOp.bit!==operation.bit||!allowed(credential,itemOp,metadata))apiFail(403,'insufficient_permission');
-        statements.push(...await prepareOne({db,mutate,uid:metadata.user_id,r,method:request.method,body:value,facts:itemFacts,at,requestId,report}));
+        statements.push(...await prepareOne({db,mutate,uid:metadata.user_id,r,method:request.method,body:value,facts:itemFacts,at,requestId,report,combinationEnabled}));
       }
       const uid=metadata.user_id,claim=stmt(db,'INSERT INTO api_write_receipts(grant_id,user_id,request_key,digest,context,authority,expires_at) VALUES(?,?,?,?,?,?,?)',credential.grant.id,uid,key,digest,r.context,authority,issued+WRITE_LIMITS.receipt_ms);
       const auditContext=stmt(db,'INSERT INTO api_write_context(user_id,request_id,actor_id,grant_id,label,link_ref,occurred_at,action) VALUES(?,?,?,?,?,?,?,?)',uid,requestId,credential.grant.actor_id,credential.grant.id,credential.grant.name.slice(0,60),r.context==='self'?null:r.context.slice(6),at,r.resource==='archives'?'archived':null);

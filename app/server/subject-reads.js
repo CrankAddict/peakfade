@@ -8,6 +8,7 @@ import { historyQuery, historyProjection, attributionStatement } from './change-
 import { METRIC_COLUMNS,SOURCE_COLUMNS,PREFERENCE_COLUMNS,appMetricQueries,appMetricRequest,appMetricProjection } from './metric-data.js';
 import { coachCycleStatements, coachCycleProjection } from './garmin/data.js';
 import { intervalsViewState } from './intervals/data.js';
+import { COMBINATION_ENABLED, catalogFilter, released, supplyRow, penTotal } from './combination.js';
 
 // Explicit coach projections. No SELECT *, user IDs, account identity, setup,
 // theme, support or relationship rows can enter a subject payload by accident.
@@ -34,7 +35,7 @@ export const COACH_COLUMNS=Object.freeze({
 });
 // Round 4 part 2b: a coach's reads refuse with the same codes as the owner's (the app says them from its catalog).
 const fail=(status,message,code)=>{throw new HttpError(status,message,code);};
-export async function coachRead({request,db,scope,operation,checkedAt,apiEnabled=false,garminEnabled=false,intervalsEnabled=false}) {
+export async function coachRead({request,db,scope,operation,checkedAt,apiEnabled=false,garminEnabled=false,intervalsEnabled=false,combinationEnabled=COMBINATION_ENABLED}) {
   const url=new URL(request.url),[,resource,rawId]=url.pathname.split('/').filter(Boolean);
   let id=rawId;
   if(resource==='check-ins'&&id)try{id=decodeURIComponent(id);}catch{fail(400,'Invalid check-in ID.','invalid_checkin_id');}
@@ -51,13 +52,17 @@ export async function coachRead({request,db,scope,operation,checkedAt,apiEnabled
     const context=viewContext(result[1].results[0],checkedAt);
     return {...historyProjection(result[2].results,query.limit,{actorId:result[3].results[0].coach_id,sharedName:context.shared_name,total:result[4]?.results[0].total}),view_context:context};
   }
+  // dose-pens-1 (Glemway/CagriSema step 10): with the switch on, a coach also reads a supply's pens and strength per pen
+  // (0041), never its price.
   const add=(key,table,order='',where='',values=[])=>{
-    keys.push(key);queries.push(db.prepare(`SELECT ${COACH_COLUMNS[table]}${unitColumn(table)}${table==='custom_medications'?','+unitLockSQL+' AS unit_locked':''} FROM ${table} WHERE user_id=${scope.subject}${where}${order?' ORDER BY '+order:''}`).bind(...scope.args,...values));
+    keys.push(key);queries.push(db.prepare(`SELECT ${COACH_COLUMNS[table]}${table==='vials'&&combinationEnabled?',pens,mg_per_pen':''}${unitColumn(table)}${table==='custom_medications'?','+unitLockSQL+' AS unit_locked':''} FROM ${table} WHERE user_id=${scope.subject}${where}${order?' ORDER BY '+order:''}`).bind(...scope.args,...values));
   };
   const catalog=()=>{
+    // Glemway/CagriSema step 2: the combination rows stay out while the switch is off (combination.js).
+    const substances=catalogFilter('substances',scope.subject,scope.args,combinationEnabled),brands=catalogFilter('brands',scope.subject,scope.args,combinationEnabled);
     keys.push('defaults','brands');
-    queries.push(db.prepare('SELECT id,name,route,half_life,tmax,bioavailability,source,source_url,warning FROM substances ORDER BY name'),
-      db.prepare('SELECT id,substance_id,name,route FROM brands ORDER BY name'));
+    queries.push(db.prepare(`SELECT id,name,route,half_life,tmax,bioavailability,source,source_url,warning FROM substances${substances.where} ORDER BY name`).bind(...substances.args),
+      db.prepare(`SELECT id,substance_id,name,route FROM brands${brands.where} ORDER BY name`).bind(...brands.args));
     add('pk_overrides','pk_overrides');add('custom_medications','custom_medications','name');
   };
   const plans=()=>{
@@ -86,7 +91,8 @@ export async function coachRead({request,db,scope,operation,checkedAt,apiEnabled
   else if(resource==='plans'||resource==='occurrences')plans();
   else if(resource==='phase-texts'){
     add('phase_text_overrides','phase_text_overrides','',id?' AND substance_key=?':'',id?[id]:[]);
-    if(id){keys.push('known');queries.push(db.prepare(`SELECT id FROM substances WHERE id=? UNION ALL SELECT id FROM custom_medications WHERE user_id=${scope.subject} AND id=?`).bind(id,...scope.args,id));}
+    // An unreleased substance answers as an unknown one while the switch is off.
+    if(id){keys.push('known');queries.push(db.prepare(`SELECT id FROM substances WHERE id=? AND ${released(id,combinationEnabled)?1:0} UNION ALL SELECT id FROM custom_medications WHERE user_id=${scope.subject} AND id=?`).bind(id,...scope.args,id));}
   }else if(resource!=='coach-context')fail(404,'Not found.','not_found');
   if (resource === 'bootstrap' || resource === 'settings') {
     keys.push('viewer_display');
@@ -105,13 +111,14 @@ export async function coachRead({request,db,scope,operation,checkedAt,apiEnabled
   if(resource==='bootstrap'){
     const {jabs,sites,weights,side_effects,effect_types,vials,check_ins,jab_supply_uses}=rows;
     const metrics=appMetricProjection(metricSpecs,metricSpecs.map(q=>({results:rows[q.key]})));
-    payload={jabs,sites,settings:rows.settings[0],...meds(),...state(),weights,side_effects,effect_types,vials:vials.map(presentAmount),check_ins,jab_supply_uses,...metrics,change_attribution:historyProjection(rows.attribution,rows.attribution.length,{actorId:rows.actor[0].coach_id,sharedName:context.shared_name}).events};
+    // dose-enable-1b: a pen supply's total reads rounded here and in the table read below (combination.js penTotal).
+    payload={jabs,sites,settings:rows.settings[0],...meds(),...state(),weights,side_effects,effect_types,vials:vials.map(v=>supplyRow(presentAmount(penTotal(v)),combinationEnabled)),check_ins,jab_supply_uses,...metrics,change_attribution:historyProjection(rows.attribution,rows.attribution.length,{actorId:rows.actor[0].coach_id,sharedName:context.shared_name}).events};
     payload.api_enabled=apiEnabled;
     if(garminEnabled)Object.assign(payload,{garmin_enabled:true,...coachCycleProjection([0,1,2].map(i=>({results:rows['garmin_cycle_'+i]})))});
     // Intervals.icu values reach coaches like other values, with the same 179 line.
     if(intervalsEnabled)Object.assign(payload,intervalsViewState());
     payload.coach_notes=coachNotesProjection(rows.coach_notes,{actorId:rows.actor[0].coach_id,sharedName:context.shared_name});
-  }else if(table){payload=id?presentAmount(rows.rows[0]):rows.rows.map(presentAmount);if(payload===undefined)fail(404,'Entry not found.','entry_not_found');}
+  }else if(table){const shown=row=>table==='vials'?supplyRow(presentAmount(penTotal(row)),combinationEnabled):presentAmount(row);payload=id?shown(rows.rows[0]):rows.rows.map(shown);if(payload===undefined)fail(404,'Entry not found.','entry_not_found');}
   else if(resource==='settings')payload=rows.settings[0];
   else if(resource==='medications')payload=meds();
   else if(resource==='phase-texts'){

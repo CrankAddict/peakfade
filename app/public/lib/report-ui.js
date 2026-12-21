@@ -38,7 +38,9 @@ export const BODY_NOTE=english.t('report.body.note');
 export const WIDE=700,NARROW=320;
 
 const number=value=>numberFormat({maximumFractionDigits:3}).format(Number(value.toFixed(3)));
-const doseText=(amount,unit)=>mg(number(amount),unit);
+// dose-reports-1: a combination product's amount as on its pen, once per substance ("1.7 mg/1.7 mg"), never summed; `parts`
+// is the report model's number of substances. A medicine of one substance is unchanged.
+const doseText=(amount,unit,parts=1)=>Array(Math.max(1,parts)).fill(mg(number(amount),unit)).join('/');
 const shortDay=(day,locale)=>dateFormat({timeZone:'UTC',day:'numeric',month:'short'},locale).format(new Date(day+'T12:00:00Z'));
 const shortYear=(day,locale)=>dateFormat({timeZone:'UTC',day:'numeric',month:'short',year:'2-digit'},locale).format(new Date(day+'T12:00:00Z'));
 const weekday=(day,locale)=>dateFormat({timeZone:'UTC',weekday:'long'},locale).format(new Date(day+'T12:00:00Z'));
@@ -128,7 +130,7 @@ export function renderTimeline(model,settings,{width=WIDE,only=null,fill=0}={}){
       const until=step.endAt??Math.min(period.asOf,step.lastAt+Math.max(1,med.gap??7)*DAY);
       if(until<=period.start||step.firstAt>=period.end)return [];
       const x1=x(step.firstAt),x2=Math.max(x1+2,x(until));
-      return [{x1,x2,shade:i%2,text:doseText(step.dose,step.unit),amount:number(step.dose)}];
+      return [{x1,x2,shade:i%2,text:doseText(step.dose,step.unit,step.parts),amount:Array(Math.max(1,step.parts??1)).fill(number(step.dose)).join('/')}];
     }),last=bands.at(-1),fits=(text,band)=>textWidth(text)+8<=band.x2-band.x1;
     // The last band is the current amount, so its label stays: in full, as the amount alone, or (narrow) above the band.
     const inside=band=>fits(band.text,band)?band.text:band===last&&fits(band.amount,band)?band.amount:'';
@@ -153,18 +155,22 @@ export function renderTimeline(model,settings,{width=WIDE,only=null,fill=0}={}){
       return out;
     });
   }
+  // dose-reports-1: one medicine can have several level lines (CagriSema or Glemway), each then named.
   if(show('doses'))for(const level of model.levels){
+    const many=model.meds.length>1||model.levels.length>1;
     const at=Math.min(model.levels.length,3)-1,top=Math.max(level.highest,.01),tick=levelTick(top,level.unit);
     spoken.push(many?t('report.timeline.spoken.medicineLevel',{name:level.label}):t('report.timeline.spoken.level'));
     // Wide with several medicines the name and "level, unit" are two lines; narrow, only a medicine's name is cut.
-    const title=wide?(many?[clip(level.label,gutter),t('report.timeline.levelUnit',{unit:level.unit})]:[t('report.timeline.estLevel',{unit:level.unit})])
+    // dose-enable-1b/1c: a name longer than the gutter wraps onto a second line (wrapTitle) instead, whatever the medicine:
+    // "Semaglutide (CagriSema)", a long custom name; a name that fits is one line, as before.
+    const title=wide?(many?[...wrapTitle(level.label,gutter),t('report.timeline.levelUnit',{unit:level.unit})]:[t('report.timeline.estLevel',{unit:level.unit})])
       :many?named(level.label,tick,'report.timeline.levelOf',{unit:level.unit}):named(t('report.timeline.estimatedLevel',{unit:level.unit}),tick);
     add(title,(wide?[84,64,48]:[110,84,72])[at],(y,h)=>{
       used.add('level');
       const sy=value=>y+h-value/top*(h-2),path=level.points.map((p,i)=>`${i?'L':'M'}${x(p.time).toFixed(1)} ${sy(p.level).toFixed(1)}`).join('');
       const first=x(level.points[0].time),last=x(level.points.at(-1).time);
       return scale(y,h,tick,'0')+`<path d="${path}L${last.toFixed(1)} ${y+h}L${first.toFixed(1)} ${y+h}z" fill="var(--series-0)" fill-opacity=".12" stroke="none"/><path d="${path}" fill="none" stroke="var(--series-0)" stroke-width="1.8" stroke-linejoin="round"/>`;
-    },{foot,fill:FILL.level,short:wide&&many?[clip(level.label,gutter-34),title[1]]:title});
+    },{foot,fill:FILL.level,short:wide&&many?[clip(level.label,gutter-34),t('report.timeline.levelUnit',{unit:level.unit})]:title});
   }
   if(show('weight')&&model.weight){
     const unit=settings.weight_unit??'kg',points=model.weight.points.map(p=>({day:p.day,value:kgToUnit(p.kg,unit)})),line7=model.weight.averages.map(a=>({day:a.day,value:a.kg==null?null:kgToUnit(a.kg,unit)}));
@@ -333,25 +339,27 @@ export function scheduleText(plan,settings,i18n=english){
   return away?t('report.schedule.atZone',{rule,time,zone}):t('report.schedule.at',{rule,time});
 }
 // What the plan itself says about the dose: the amount now and every later step.
-function planDose(plan,today,unit,{t},locale){
+function planDose(plan,today,unit,{t},locale,parts=1){
   const steps=plan.steps??[],now=[...steps].reverse().find(s=>s.from_date<=today)?.dose??plan.dose;
-  return {now:doseText(now,unit),later:steps.filter(s=>s.from_date>today).map(s=>t('report.plan.doseFrom',{dose:doseText(s.dose,unit),date:recapDate(s.from_date,locale)}))};
+  return {now:doseText(now,unit,parts),later:steps.filter(s=>s.from_date>today).map(s=>t('report.plan.doseFrom',{dose:doseText(s.dose,unit,parts),date:recapDate(s.from_date,locale)}))};
 }
 const untilText=(plan,settings,now,{t,tn})=>[plan.valid_from_at&&Date.parse(plan.valid_from_at)>now?t('report.plan.validFrom',{date:recapDate(localDate(Date.parse(plan.valid_from_at),plan.timezone),settings.locale)}):'',
   plan.valid_until_at?t('report.plan.until',{date:recapDate(localDate(Date.parse(plan.valid_until_at),plan.timezone),settings.locale)}):'',plan.end_date?t('report.plan.until',{date:recapDate(plan.end_date,settings.locale)}):'',plan.max_count?tn('report.plan.inAll',plan.max_count):''].filter(Boolean).join(', ');
-const medicineName=(med,dose='')=>{const substance=med.substance?.name;return `<strong>${e(keepMg(med.label))}${dose}</strong>${substance&&substance!==med.label?`<span class="fine">${e(keepMg(substance))}</span>`:''}`;};
+// dose-reports-1: under CagriSema or Glemway its substances, by their names ("Semaglutide and Cagrilintide").
+const medicineName=(med,dose='',locale)=>{const substance=med.substance?.name??(med.ingredients?listFormat({style:'long',type:'conjunction'},locale).format(med.ingredients):undefined);return `<strong>${e(keepMg(med.label))}${dose}</strong>${substance&&substance!==med.label?`<span class="fine">${e(keepMg(substance))}</span>`:''}`;};
+const partsOf=med=>med.parts?.length??1;
 
 function medicinesTable(model,settings){
   const {period}=model,i18n=i18nFor(model),{t,tn}=i18n;
   if(!model.meds.length)return '';
   const heads=(period.current?['report.medicines.medicine','report.medicines.schedule','report.medicines.onDose','report.medicines.last','report.medicines.next']:['report.medicines.medicine','report.medicines.onDose','report.medicines.last']).map(key=>t(key));
   return `<div class="report-medicines">${table(heads,model.meds.map(med=>{
-    const dose=med.last?` ${doseText(med.last.jab.dose,med.unit)}`:'',step=med.step;
+    const dose=med.last?` ${doseText(med.last.jab.dose,med.unit,partsOf(med))}`:'',step=med.step;
     const on=step?`${e(spanText(dateDistance(step.from,period.to)+1,i18n))}<span class="fine">${e(tn('report.medicines.since',step.doses.length,{date:recapDate(step.from,settings.locale)}))}</span>`:e(t('report.medicines.noDose'));
     const last=med.last?e(stamp(med.last.at,settings)):e(t('report.medicines.noneLogged'));
     const schedule=med.plans.length?med.plans.map(plan=>e(scheduleText(plan,settings,i18n))).join('<br>'):e(t('report.plan.none'));
-    const next=med.next?`${doseText(med.next.dose,med.unit)}<span class="fine">${e(stamp(med.next.at,settings))}</span>`:e(t('report.medicines.nonePlanned'));
-    return period.current?[medicineName(med,dose),schedule,on,last,next]:[medicineName(med,dose),on,last];
+    const next=med.next?`${doseText(med.next.dose,med.unit,partsOf(med))}<span class="fine">${e(stamp(med.next.at,settings))}</span>`:e(t('report.medicines.nonePlanned'));
+    return period.current?[medicineName(med,dose,settings.locale),schedule,on,last,next]:[medicineName(med,dose,settings.locale),on,last];
   }))}</div>`;
 }
 function summaryTiles(model,settings){
@@ -387,9 +395,9 @@ function planSection(model,settings){
   const i18n=i18nFor(model),{t}=i18n;
   const rows=model.meds.flatMap(med=>(med.plans.length?med.plans:[null]).map(plan=>{
     const route=e(routeLabel(med.route,i18n));
-    if(!plan)return [medicineName(med),route,e(t('report.plan.none')),'',''];
-    const dose=planDose(plan,period.today,med.unit,i18n,settings.locale),until=untilText(plan,settings,period.now,i18n);
-    return [medicineName(med),route,e(scheduleText(plan,settings,i18n))+(until?`<span class="fine">${e(until)}</span>`:''),dose.now,dose.later.map(e).join('<br>')];
+    if(!plan)return [medicineName(med,'',settings.locale),route,e(t('report.plan.none')),'',''];
+    const dose=planDose(plan,period.today,med.unit,i18n,settings.locale,partsOf(med)),until=untilText(plan,settings,period.now,i18n);
+    return [medicineName(med,'',settings.locale),route,e(scheduleText(plan,settings,i18n))+(until?`<span class="fine">${e(until)}</span>`:''),dose.now,dose.later.map(e).join('<br>')];
   }));
   if(!rows.length)return '';
   const heads=['report.plan.medicine','report.plan.route','report.plan.schedule','report.plan.dose','report.plan.changes'].map(key=>t(key)),drop=rows.every(row=>!row[4])?4:5;
@@ -448,9 +456,10 @@ function doseRows(model,settings,names){
   const i18n=i18nFor(model),{t}=i18n,site=model.groups.some(group=>group.rows.some(row=>row.site||row.oral));
   const heads=['report.doses.dates','report.doses.medicine','report.doses.amount','report.doses.doses','report.doses.interval','report.doses.sites','report.doses.status'].map(key=>t(key));
   const rows=model.groups.map(group=>{
-    const {rows,from,to}=group,name=names(group)??group.label;
+    // dose-reports-1: a line of CagriSema and Glemway doses together is named by its product (report.js doseGroups).
+    const {rows,from,to}=group,name=new Set(rows.map(row=>row.medication_id)).size>1?group.label:names(group)??group.label;
     const dates=rows.length===1?e(stamp(rows[0].at,settings)):`${e(rangeText(from,to,i18n,settings.locale))}<span class="fine">${e(clockSpan(rows,settings,i18n))}</span>`;
-    return [dates,e(keepMg(name)),doseText(group.dose,group.unit),String(rows.length),e(intervalText(group,i18n)),group.kind==='taken'?e(keepMg(siteText(rows,i18n))):'',doseStatus(group,model.period,settings,i18n)];
+    return [dates,e(keepMg(name)),doseText(group.dose,group.unit,group.parts),String(rows.length),e(intervalText(group,i18n)),group.kind==='taken'?e(keepMg(siteText(rows,i18n))):'',doseStatus(group,model.period,settings,i18n)];
   });
   const keep=row=>site?row:row.filter((_,i)=>i!==5);
   return table(keep(heads),rows.map(keep))+(model.groups.some(group=>group.rows.length>1)?`<p class="fine">${i18n.th('report.doses.groupsNote')}</p>`:'');
@@ -459,7 +468,7 @@ function stepsSection(model,settings){
   if(!model.steps.length)return '';
   const unit=settings.weight_unit??'kg',many=model.meds.length>1,weight=model.steps.some(s=>s.weight!=null),effects=!!model.effects||model.steps.some(s=>s.effectDays),i18n=i18nFor(model),{t}=i18n;
   const heads=[...(many?[t('report.amounts.medicine')]:[]),t('report.amounts.dose'),t('report.amounts.range'),t('report.amounts.doses'),...(weight?[t('report.amounts.weightChange')]:[]),...(effects?[t('report.amounts.effectDays')]:[])];
-  return table(heads,model.steps.map(step=>[...(many?[e(keepMg(step.label))]:[]),doseText(step.dose,step.unit),e(rangeText(step.from,step.doses.at(-1).day,i18n,settings.locale)),String(step.doses.length),
+  return table(heads,model.steps.map(step=>[...(many?[e(keepMg(step.label))]:[]),doseText(step.dose,step.unit,step.parts),e(rangeText(step.from,step.doses.at(-1).day,i18n,settings.locale)),String(step.doses.length),
     ...(weight?[step.weight==null?e(t('report.amounts.notEnough')):e(formatWeightChange(step.weight,unit))]:[]),...(effects?[String(step.effectDays)]:[])]))+`<p class="fine">${[i18n.th('report.amounts.note'),weight?i18n.th('report.amounts.weightNote'):'',effects?i18n.th('report.amounts.effectsNote'):''].filter(Boolean).join(' ')}</p>`;
 }
 // The level and the weight are drawn on the timeline only (18a); their sections say the numbers.
@@ -517,7 +526,7 @@ function bodySection(model){
   return table(heads,rows)+status+`<p class="fine">${th('report.body.note')}${b.sdnn?' '+th('wellness.sdnnNote'):''}</p>`;
 }
 function notesSection(model,settings){
-  return model.notes.length?`<dl class="report-notes">${model.notes.map(n=>`<div><dt>${e(n.at==null?recapDate(n.day,settings.locale):stamp(n.at,settings))} · ${e(keepMg(n.title))}${n.dose==null?'':` ${doseText(n.dose,n.unit)}${n.site?` · ${e(keepMg(n.site))}`:''}`}</dt><dd class="notes">${e(keepMg(n.text.trim()))}</dd></div>`).join('')}</dl>`:'';
+  return model.notes.length?`<dl class="report-notes">${model.notes.map(n=>`<div><dt>${e(n.at==null?recapDate(n.day,settings.locale):stamp(n.at,settings))} · ${e(keepMg(n.title))}${n.dose==null?'':` ${doseText(n.dose,n.unit,n.parts)}${n.site?` · ${e(keepMg(n.site))}`:''}`}</dt><dd class="notes">${e(keepMg(n.text.trim()))}</dd></div>`).join('')}</dl>`:'';
 }
 // The space between the two lines counts in print, where report.css sets them on one line.
 const reportFooter=({th})=>`<div class="report-footer"><p>${th('report.footer.estimate')}</p> <p>${th('report.footer.made')}</p></div>`;

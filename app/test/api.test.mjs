@@ -5,6 +5,7 @@ import { readFileSync } from 'node:fs';
 import { database } from './d1.mjs';
 import worker, { createApp } from '../server/worker.js';
 import { SUBSTANCES, MEDICATIONS } from '../public/lib/catalog.js';
+import { components, released } from '../server/combination.js';
 const NOW=Date.parse('2030-06-01T12:00:00Z');
 function harness(t){
   const DB=database();t.after(()=>DB.close());
@@ -35,7 +36,8 @@ test('strength removal migration preserves PK and history; catalog APIs expose n
   for(const path of ['medications','bootstrap']){
     const response=await call('a',path);assert.equal(response.status,200);
     for(const choice of response.data.choices){
-      assert.deepEqual(Object.keys(choice).sort(),choice.custom?['custom','dose_unit','id','name','route','substance_id']:['dose_unit','id','name','route','substance_id']);
+      // dose-enable-1: with the switch on, CagriSema and Glemway also list their substances (components), never a dose.
+      assert.deepEqual(Object.keys(choice).sort(),choice.custom?['custom','dose_unit','id','name','route','substance_id']:[...(['cagrisema','glemway'].includes(choice.id)?['components']:[]),'dose_unit','id','name','route','substance_id']);
     }
     const reta=response.data.substances.find(s=>s.id==='retatrutide');
     assert.equal(reta.halfLife,144);assert.equal(reta.tmax,24);assert.equal(reta.F,1);
@@ -93,9 +95,25 @@ test('7-day average migrates existing accounts, validates writes and survives se
 test('D1 uses real SQLite and defaults/brands match the shared catalog',async t=>{
   const {DB,call}=harness(t);console.log(`SQLite ${DB.sqlite.prepare('select sqlite_version() as v').get().v}; node:sqlite in-memory D1 adapter`);
   const a=await call('a','bootstrap');assert.equal(a.status,200);assert.equal(a.data.sites.length,14);assert.deepEqual(a.data.settings,{timezone:'UTC',time_format:'24',theme:'system',level_average:'off',weight_unit:'kg',height_cm:null,goal_weight_kg:null,weight_change_start:null,setup_completed_at:null});
-  for(const s of SUBSTANCES){const row=a.data.substances.find(x=>x.id===s.id);assert.equal(row.halfLife,s.halfLife);assert.equal(row.tmax,s.tmax);assert.equal(row.F,s.F);assert.ok(row.source);assert.equal(row.url,s.url);}
-  for(const m of MEDICATIONS)assert.deepEqual(a.data.choices.find(x=>x.id===m.id),{...m,dose_unit:'mg'});
+  // dose-catalog-1 (Glemway/CagriSema step 11): with the switch off the three catalog entries of migration 0040 stay hidden,
+  // and every other entry is as before. dose-enable-1: the switch is on, so they are listed, a combination with its components.
+  for(const s of SUBSTANCES){const row=a.data.substances.find(x=>x.id===s.id);if(!released(s.id)){assert.equal(row,undefined,s.id);continue;}assert.equal(row.halfLife,s.halfLife);assert.equal(row.tmax,s.tmax);assert.equal(row.F,s.F);assert.ok(row.source);assert.equal(row.url,s.url);}
+  for(const m of MEDICATIONS)assert.deepEqual(a.data.choices.find(x=>x.id===m.id),released(m.id)?{...m,dose_unit:'mg',...components(m.id)}:undefined,m.id);
   await call('a','bootstrap');assert.equal((await call('a','sites')).data.length,14);
+});
+// dose-catalog-1: with the switch on, D1's substances and brands, 0040's rows included, are catalog.js's: a combination's
+// choice adds only its components (combination.js), and 0040's cagrilintide row is catalog.js's to the letter.
+test('dose-catalog-1: with the switch on, D1 and the shared catalog match, CagriSema and Glemway included',async t=>{
+  const DB=database();t.after(()=>DB.close());
+  const app=createApp({authenticate:async()=>({email:'a@example.test',verified:true}),now:()=>NOW,combinationEnabled:true});
+  for(const path of ['bootstrap','medications']){
+    const data=await (await app.fetch(new Request('https://journal.test/api/'+path),{DB})).json();
+    assert.deepEqual(data.substances.map(s=>s.id).sort(),SUBSTANCES.map(s=>s.id).sort(),path);assert.deepEqual(data.choices.map(m=>m.id).sort(),MEDICATIONS.map(m=>m.id).sort(),path);
+    for(const s of SUBSTANCES){const row=data.substances.find(x=>x.id===s.id);for(const key of ['name','route','halfLife','tmax','F','url',...(s.id==='cagrilintide'?['source','warning']:[])])assert.equal(row[key],s[key],`${path} ${s.id} ${key}`);}
+    for(const m of MEDICATIONS)assert.deepEqual(data.choices.find(x=>x.id===m.id),{...m,dose_unit:'mg',...components(m.id)},`${path} ${m.id}`);
+    // The picker's order: CagriSema after Retatrutide, Glemway after Zepbound.
+    assert.deepEqual(data.choices.filter(m=>m.route==='Injection').map(m=>m.id),['semaglutide','tirzepatide','retatrutide','cagrisema','ozempic','wegovy','mounjaro','zepbound','glemway'],path);
+  }
 });
 test('jab create, read, replace, delete and brand-to-substance mapping',async t=>{
   const {call}=harness(t);const created=await call('a','jabs','POST',valid);assert.equal(created.status,201);const id=created.data.id;
@@ -210,4 +228,30 @@ test('exact security and indexing policy covers assets, JSON and error responses
   const closed=await worker.fetch(new Request('https://journal.test/api/jabs'),{DB});assert.equal(closed.status,503);verify(closed.headers);
   const failure=await app.fetch(new Request('https://journal.test/'),{ASSETS:{fetch:async()=>{throw new Error('Synthetic asset failure');}}});assert.equal(failure.status,500);verify(failure.headers);
   const missing=new Headers(success.headers);missing.delete('X-Robots-Tag');assert.throws(()=>verify(missing),/X-Robots-Tag/);
+});
+
+// dose-export-1 (Glemway/CagriSema step 9, PLAN CP10): the app's own downloads through its routes. With the switch on,
+// data.json is format 10 with catalog.brand_components, and jabs.csv states a Glemway dose once, per ingredient; the same
+// account with the switch off reads as before. A Wegovy-only account's CSV is the same either way.
+test('dose-export-1: the app download routes follow the combination switch, and a single-product CSV does not change',async t=>{
+  const DB=database();t.after(()=>DB.close());
+  const app=enabled=>createApp({authenticate:async()=>({email:'a@example.test',verified:true}),now:()=>NOW,combinationEnabled:enabled});
+  // dose-enable-1: the app's own calls carry its capability header (session.js).
+  const get=async(enabled,path)=>{const r=await app(enabled).fetch(new Request('https://journal.test/api/'+path,{headers:{'X-Peakfade-Capabilities':'combination-1'}}),{DB});assert.equal(r.status,200,path);return r.text();};
+  const post=async body=>{const r=await app(true).fetch(new Request('https://journal.test/api/jabs',{method:'POST',headers:{'Content-Type':'application/json','X-Peakfade-Capabilities':'combination-1'},body:JSON.stringify(body)}),{DB});assert.equal(r.status,201,JSON.stringify(await r.json()));};
+  await post({...valid,medication_id:'wegovy',occurred_at:'2030-05-20T08:00:00.000Z',dose:2.4});
+  const plain={csv:await get(false,'export/jabs.csv'),data:JSON.parse(await get(false,'export/data.json'))};
+  assert.equal(await get(true,'export/jabs.csv'),plain.csv,'a Wegovy-only account: the same bytes with the switch on');
+  assert.equal(plain.data.format_version,9);assert.ok(!('brand_components' in plain.data.catalog));
+  await post({...valid,medication_id:'glemway',occurred_at:'2030-05-27T08:00:00.000Z',dose:2.4});
+  const data=JSON.parse(await get(true,'export/data.json'));
+  assert.equal(data.format_version,10);assert.deepEqual(data.catalog.brand_components,DB.sqlite.prepare('SELECT brand_id,substance_id,position FROM brand_components ORDER BY brand_id,position').all().map(row=>({...row})));
+  assert.deepEqual(data.tables.jabs.map(j=>[j.brand_id,j.substance_id,j.dose]).sort(),[['glemway','semaglutide',2.4],['wegovy','semaglutide',2.4]],'the backup keeps the stored rows');
+  const [header,...lines]=(await get(true,'export/jabs.csv')).trim().split('\r\n');
+  assert.match(header,/"substance_id","dose_mg","dose_basis","components","site_id"/);assert.equal(lines.length,2,'one row per injection');
+  assert.ok(lines.some(line=>line.includes('"glemway","","2.4","per_component","semaglutide 2.4 mg; cagrilintide 2.4 mg"')));
+  assert.ok(lines.some(line=>line.includes('"wegovy","semaglutide","2.4","per_component","semaglutide 2.4 mg"')));
+  // Switched off again (a rollback): the download is as before the step, Glemway row included.
+  const back=await get(false,'export/jabs.csv');assert.doesNotMatch(back,/dose_basis/);assert.match(back,/"glemway","semaglutide","2.4"/);
+  assert.equal(JSON.parse(await get(false,'export/data.json')).format_version,9);
 });

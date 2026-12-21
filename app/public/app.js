@@ -359,8 +359,10 @@ function graphData() { return plannerUI.graphData(data,now,range.end); }
 function paintGraph() {
   const host = document.querySelector('#chart'); if (!host) return;
   if (host.clientWidth <= 60) return;
-  host.innerHTML = renderChart({ ...graphData(), now, ...range, width: host.clientWidth, settings: data.settings, crosshair });
-  const g=graphData();document.querySelector('#readout').innerHTML = renderReadout(crosshair ?? now,g.jabs,g.substances,data.settings,g.planned);
+  // dose-graph-1 (step 5): a redraw says the viewer's words, as the first drawing does (render.js renderHome).
+  const say=i18nOf(data).t;
+  host.innerHTML = renderChart({ ...graphData(), now, ...range, width: host.clientWidth, settings: data.settings, crosshair, say });
+  const g=graphData();document.querySelector('#readout').innerHTML = renderReadout(crosshair ?? now,g.jabs,g.substances,data.settings,g.planned,say);
 }
 function paintWeightChart() {
   const host=document.querySelector('#weight-chart');if(!host||host.clientWidth<=60)return;
@@ -474,7 +476,7 @@ function draw() {
     }
   }
   if(tab==='settings'&&!wakeReading)landSettings(settingsFromMenu);
-  if(tab==='sources'&&!wakeReading){const heading=document.getElementById(sourcesUI.sourceTarget(location.hash));heading?.scrollIntoView({block:'start'});heading?.focus({preventScroll:true});}
+  if(tab==='sources'&&!wakeReading){const heading=document.getElementById(sourcesUI.sourceTarget(location.hash,data));heading?.scrollIntoView({block:'start'});heading?.focus({preventScroll:true});}
   if(tab==='all-entries'&&searching){const field=root.querySelector('#log-search');field?.focus?.({preventScroll:true});field?.setSelectionRange?.(caret,caret);}
   if(tab==='all-entries'&&focusLogs){const day=root.querySelector('.log-day');day?.scrollIntoView({block:'start'});day?.focus({preventScroll:true});focusLogs=false;}
   if(tab==='plan'&&editor){
@@ -549,7 +551,7 @@ function pageContent(data,clock=Date.now()) {
 function bindSettings(generation,current,only=null) {
   const live=()=>current()&&!viewer.followed&&session.status==='ready'&&!deletionComplete,has=id=>!only||only.includes(id);
   const referenceAdd=!only&&root.querySelector('[data-reference-add]');
-  if(referenceAdd)bindReferenceAdd(referenceAdd,live,undefined,i18nOf(data));
+  if(referenceAdd)bindReferenceAdd(referenceAdd,live,undefined,i18nOf(data),data.choices);
   if(has('coaching'))bindCoachView();
   if(has('api-keys'))bindKeys(root,{state:data.api_keys,settings:data.settings,api:boundApi(generation),current:live,garmin:data.garmin_enabled===true,i18n:data.i18n});
   if(!only&&data.garmin_enabled===true)bindGarmin(root,{data,state:data.garmin_ui,api:boundApi(generation),reload:load,current:live,errorText:error=>sessionUI.errorText(error,i18nOf(data))});
@@ -828,7 +830,7 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
   dialog.querySelector('[name="medication_id"]').addEventListener('change',event=>{
     if(!current())return;
     const med=data.choices.find(m=>m.id===event.target.value),s=data.substances.find(s=>s.id===med?.substance_id);
-    updateDoseLabels(dialog.querySelector('form'),medicationUnit(data,event.target.value),data.i18n);
+    updateDoseLabels(dialog.querySelector('form'),medicationUnit(data,event.target.value),data.i18n,jabController.doseComponents(data,event.target.value));
     dialog.querySelector('#med-warning').textContent=s?.warning??'';
     injectionSite=dialog.querySelector('[name="site_id"]')?.value??injectionSite;
     dialog.querySelector('#jab-site-field').innerHTML=renderJabSite(data,event.target.value,injectionSite,Date.now());
@@ -838,6 +840,8 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
     const used=dialog.querySelector('#used-supplies');
     if(used&&!original)used.outerHTML=logsUI.usedSupplyField(data,event.target.value,null,false,Date.now());
   });
+  // dose-entry-1: a combination product's "= 1.7 mg/1.7 mg" follows its dose field.
+  jabController.followDosePreview(dialog.querySelector('form'));
   if(!original&&!occurrence){
     const form=dialog.querySelector('form'),refresh=()=>{
       if(!current()||session.status!=='ready')return;
@@ -1093,7 +1097,7 @@ async function pageClick(event){
     }
     if(canPlan()&&button.hasAttribute('data-coach-medication')){
       const id=button.dataset.coachMedication,dialog=showPlanningDialog(coachView.medicationDialog(data,id));
-      if(!id)bindReferenceAdd(dialog,()=>dialog.open&&current()&&canPlan()&&session.status==='ready',undefined,i18nOf(data));
+      if(!id)bindReferenceAdd(dialog,()=>dialog.open&&current()&&canPlan()&&session.status==='ready',undefined,i18nOf(data),data.choices);
       return;
     }
     if(canPlan()&&button.hasAttribute('data-coach-taxonomy')){showPlanningDialog(coachView.taxonomyDialog(data,button.dataset.coachTaxonomy));return;}
@@ -1172,7 +1176,7 @@ async function pageClick(event){
     if(button.dataset.editorAdd){const form=button.closest('form'),date=button.dataset.stepDate;plannerUI.clearSaveNotice(form);
       // 391a: Change dose from here presets that slot's date; a row already on that date is focused instead.
       const existing=date&&plannerUI.doseInputFor(form,date);if(existing){existing.focus();return;}
-      document.querySelector(button.dataset.editorAdd==='step'?'#plan-doses':'#plan-dates').insertAdjacentHTML('beforeend',button.dataset.editorAdd==='step'?plannerUI.stepRow(date??'','',medicationUnit(data,form.elements.medication_id.value),{settings:data.settings,now:Date.now(),i18n:data.i18n}):plannerUI.dateRow('',i18nOf(data)));previewPlan();
+      document.querySelector(button.dataset.editorAdd==='step'?'#plan-doses':'#plan-dates').insertAdjacentHTML('beforeend',button.dataset.editorAdd==='step'?plannerUI.stepRow(date??'','',medicationUnit(data,form.elements.medication_id.value),{settings:data.settings,now:Date.now(),i18n:data.i18n,components:plannerUI.doseComponents(data,form.elements.medication_id.value)}):plannerUI.dateRow('',i18nOf(data)));previewPlan();
       if(date)document.querySelector('#plan-doses')?.lastElementChild?.querySelector('[name="step_dose"]')?.focus();return;}
     if(button.hasAttribute('data-editor-remove')){plannerUI.clearSaveNotice(button.closest('form'));button.closest('.editor-row,.dose-row').remove();previewPlan();return;}
     if(button.dataset.range){label=button.dataset.range;range=rangeFor(label,now,engineJabs(data));crosshair=null;draw();return;}
@@ -1261,7 +1265,7 @@ document.addEventListener('submit',event=>{
 root.addEventListener('focusout',()=>{if(heldFills.size)setTimeout(()=>{for(const held of [...heldFills]){heldFills.delete(held);if(held.token===dataRequest)fillRead(held.read,held.run);}},0);});
 const syncDoseRows=form=>plannerUI.syncDoseRows(form,{settings:data.settings,now:Date.now(),unit:medicationUnit(data,form.elements?.medication_id?.value),i18n:data.i18n});
 for(const target of [root,dialogRoot])target.addEventListener('input',event=>{const form=event.target.closest('#plan-form');if(form){syncDoseRows(form);plannerUI.clearSaveNotice(form);clearTimeout(previewTimer);const generation=dataGeneration;previewTimer=setTimeout(()=>{if(generation===dataGeneration&&viewer.interactive)previewPlan();},180);}});
-for(const target of [root,dialogRoot])target.addEventListener('change',event=>{plannerUI.clearSaveNotice(event.target.closest?.('#plan-form'));if(event.target.name==='medication_id'&&event.target.closest('#plan-form')){updateDoseLabels(event.target.form,medicationUnit(data,event.target.value),data.i18n);syncDoseRows(event.target.form);}if(event.target.name==='rule'&&event.target.closest('#plan-form')){document.querySelectorAll('[data-rule-section]').forEach(el=>el.hidden=el.dataset.ruleSection!==event.target.value);previewPlan();}});
+for(const target of [root,dialogRoot])target.addEventListener('change',event=>{plannerUI.clearSaveNotice(event.target.closest?.('#plan-form'));if(event.target.name==='medication_id'&&event.target.closest('#plan-form')){updateDoseLabels(event.target.form,medicationUnit(data,event.target.value),data.i18n,plannerUI.doseComponents(data,event.target.value));syncDoseRows(event.target.form);}if(event.target.name==='rule'&&event.target.closest('#plan-form')){document.querySelectorAll('[data-rule-section]').forEach(el=>el.hidden=el.dataset.ruleSection!==event.target.value);previewPlan();}});
 root.addEventListener('change',event=>{
   if(event.target.name==='weight_start_rule'){
     const label=event.target.form.querySelector('[data-weight-start-date]'),input=label.querySelector('input');

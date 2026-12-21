@@ -165,7 +165,7 @@ test('repeated time-zone edits never refill and update per-key reset metadata at
 });
 test('export is version 6 and sanitized; entry deletion preserves all access data; account deletion removes grant/link children',async t=>{
   const f=fixture(t),link=f.link(1),a=await f.create(),b=await f.create('other'),coach=await f.create('coach',{people:['self','coach:'+link]});await f.admit(a.key);await f.admit(b.key);
-  const exported=await f.call('/api/export/data.json');assert.equal(exported.body.format_version,9);assert.equal(exported.body.api_access.keys[0].name,'Morning Shortcut');assert.equal(exported.body.api_access.coach_permissions[0].allow_api,1);
+  const exported=await f.call('/api/export/data.json');assert.equal(exported.body.format_version,10);assert.equal(exported.body.api_access.keys[0].name,'Morning Shortcut');assert.equal(exported.body.api_access.coach_permissions[0].allow_api,1);
   const raw=JSON.stringify(exported.body);for(const privateValue of [a.key,f.rows('api_key_secrets')[0].key_hash,'key_hash','last_request_nonce'])assert.ok(!raw.includes(privateValue));
   const before=Object.fromEntries(Object.keys(API_TABLE_POLICIES).filter(k=>!['api_changes','api_subject_state'].includes(k)).map(k=>[k,f.rows(k)]));
   assert.equal((await f.call('/api/delete-entries','POST',{confirmation:'DELETE'})).status,200);for(const k of Object.keys(before))assert.deepEqual(f.rows(k),before[k]);

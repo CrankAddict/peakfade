@@ -51,6 +51,7 @@ import { garminApi, garminStatus, finishConnect } from './garmin/connection.js';
 import { garminAppState } from './garmin/data.js';
 import { runGarminMaintenance } from './garmin/maintenance.js';
 import { INTERVALS_ENABLED } from './intervals/core.js';
+import { COMBINATION_ENABLED, catalogFilter, released, capableClient, namesCombination, combinationRecords } from './combination.js';
 import { intervalsApi, intervalsSettingsStatus, finishConnect as finishIntervalsConnect } from './intervals/connection.js';
 import { intervalsAppState } from './intervals/data.js';
 import { runIntervalsMaintenance } from './intervals/maintenance.js';
@@ -113,11 +114,13 @@ async function accountIdentity(db, email, authenticatedUid, at) {
   if (!user) throw signedOut();
   return user.user_id;
 }
-async function medications(db, uid) {
-  const defaults = await all(db, 'SELECT * FROM substances ORDER BY name');
+async function medications(db, uid, combination = COMBINATION_ENABLED) {
+  // Glemway/CagriSema step 2: the combination rows stay out while the switch is off (combination.js).
+  const substances = catalogFilter('substances', '?', [uid], combination), brandRows = catalogFilter('brands', '?', [uid], combination);
+  const defaults = await all(db, `SELECT * FROM substances${substances.where} ORDER BY name`, ...substances.args);
   const overrides = await all(db, 'SELECT * FROM pk_overrides WHERE user_id = ?', uid);
   const custom = await all(db, `SELECT *,${unitLockSQL} AS unit_locked FROM custom_medications WHERE user_id = ? ORDER BY name`, uid);
-  const brands = await all(db, 'SELECT id,substance_id,name,route FROM brands ORDER BY name');
+  const brands = await all(db, `SELECT id,substance_id,name,route FROM brands${brandRows.where} ORDER BY name`, ...brandRows.args);
   return medicationModel(defaults,overrides,custom,brands);
 }
 const getJabs = (db, uid) => all(db, `SELECT *${unitColumn('jabs')} FROM jabs WHERE user_id = ? ORDER BY occurred_at DESC,id`, uid);
@@ -135,7 +138,7 @@ async function languageApi(request, db, uid, body) {
   } else if (request.method !== 'GET') fail(405, 'Method not allowed.', 'method_not_allowed');
   return { language: await getLanguage(db, uid), languages: LANGUAGES };
 }
-async function jabValues(db, uid, body, now, existingId = null) {
+async function jabValuesFor(db, uid, body, now, existingId = null, combination = COMBINATION_ENABLED) {
   fields(body, ['occurred_at', 'medication_id', 'dose', 'site_id', 'pain', 'notes', 'vial_id', 'timezone', 'used_supply_ids','dose_unit']);
   const old=existingId?await first(db,'SELECT timezone FROM jabs WHERE user_id=? AND id=?',uid,existingId):null;
   const zone=entryZone(body.timezone,old?.timezone??(await getSettings(db,uid)).timezone);
@@ -143,7 +146,8 @@ async function jabValues(db, uid, body, now, existingId = null) {
   const date = new Date(raw);
   if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,3})?Z$/.test(raw) || !Number.isFinite(+date) || +date > now() || date.toISOString().slice(0, 19) !== raw.slice(0, 19)) fail(400, 'Use a valid UTC instant at or before now.', 'instant_before_now');
   const med = text(body.medication_id, 'medicine', 100, true, 'invalid_medication');
-  const brand = await first(db, 'SELECT id,substance_id,route FROM brands WHERE id = ?', med);
+  // An unreleased combination product is refused as an unknown medicine is (combination.js).
+  const brand = released(med, combination) ? await first(db, 'SELECT id,substance_id,route FROM brands WHERE id = ?', med) : null;
   const custom = brand ? null : await first(db, 'SELECT id,route,dose_unit FROM custom_medications WHERE user_id = ? AND id = ?', uid, med);
   if (!brand && !custom) fail(400, 'Medicine not found.', 'medication_not_found');
   if(body.dose_unit!==undefined && body.dose_unit!==(custom?.dose_unit??'mg'))fail(400,'Dose unit must match the medicine.','dose_unit_mismatch');
@@ -156,9 +160,19 @@ async function jabValues(db, uid, body, now, existingId = null) {
   if (body.pain != null && !PAINS.includes(body.pain)) fail(400, 'Invalid pain level.', 'invalid_pain');
   return {guards:unitGuards(db,uid,custom?.id,custom?.dose_unit??'mg'),values:[date.toISOString(), brand?.substance_id ?? null, brand?.id ?? null, custom?.id ?? null,
     positive(body.dose, 'dose', 'invalid_dose'), site?.id??null, body.pain ?? null, text(body.notes ?? '', 'notes', 500, false, 'invalid_notes'),
-    await validateVialLink(db,uid,body.vial_id,med,existingId,(brand??custom).route,custom?.dose_unit),zone]};
+    await validateVialLink(db,uid,body.vial_id,med,existingId,(brand??custom).route,custom?.dose_unit,body.dose),zone]};
 }
-export async function api(request, env, email, now, authenticatedUid = null, supportFetch, coachFetch, accountFetch, defer, metricsEnabled=API_REQUEST_CORE_ENABLED, garmin={enabled:GARMIN_ENABLED,fetcher:(...args)=>fetch(...args)}, intervals={enabled:INTERVALS_ENABLED,fetcher:(...args)=>fetch(...args)}) {
+// dose-enable-1 (PLAN CP13, combination.js): an app window without the capability header gets 409 when the request
+// writes CagriSema or Glemway, or when its subject (the account, or the shared person for a coach) has a dose, plan or
+// supply of either. The app sends the header, so this costs it nothing; a request without it costs one read.
+// The subject is the account (`uid`) or a coach's scope (its subject as SQL, view-context.js coachScope).
+async function requireCapability(request, db, subject, body) {
+  if (capableClient(request)) return;
+  const scope = typeof subject === 'string' ? { subject: '?', args: [subject] } : subject;
+  if (namesCombination(body) || (scope && (await combinationRecords(db, null, scope).first())?.present))
+    fail(409, 'Peakfade has been updated. Reload to continue.', 'app_update_required');
+}
+export async function api(request, env, email, now, authenticatedUid = null, supportFetch, coachFetch, accountFetch, defer, metricsEnabled=API_REQUEST_CORE_ENABLED, garmin={enabled:GARMIN_ENABLED,fetcher:(...args)=>fetch(...args)}, intervals={enabled:INTERVALS_ENABLED,fetcher:(...args)=>fetch(...args)}, combination=COMBINATION_ENABLED) {
   const { pathname, origin } = new URL(request.url);
   const method = request.method;
   if (method !== 'GET' && pathname.split('/').filter(Boolean).join('/') === 'api/measurements') fail(405, 'Method not allowed.', 'method_not_allowed');
@@ -192,13 +206,16 @@ export async function api(request, env, email, now, authenticatedUid = null, sup
   }
   const consent=actorUid?await consentRecord(db,actorUid):null;
   if(!consentException&&!consentCurrent(consent))consentRequired();
+  // dose-enable-1: an old app window and its own account (a coach's shared view is checked once its subject is known).
+  if(!context.link)await requireCapability(request,db,actorUid,body);
   // Round 4 part 3: the consent screen comes before the bootstrap, so its read carries the saved language too.
   if(resource==='consent'&&!id&&!context.link)return json({...await consentApi({request,db,uid:actorUid,body,now}),language:await getLanguage(db,actorUid),auth_mode:authenticatedUid?'own':'access'});
   if(resource==='support'&&!context.link&&!consentCurrent(consent))return json(await supportApi({request,db,uid:actorUid,email,id,body,env,now,fetcher:supportFetch}));
   let resolved,changes;
   if(context.link){
-    resolved=await authorizeCoach({request,db,context,email,authenticatedUid,now,body});
-    if(resolved.operation.operationClass==='subject_read')return json(await coachRead({request,db,...resolved,apiEnabled:metricsEnabled,garminEnabled:garmin.enabled===true,intervalsEnabled:intervals.enabled===true}));
+    resolved=await authorizeCoach({request,db,context,email,authenticatedUid,now,body,combinationEnabled:combination===true});
+    await requireCapability(request,db,resolved.scope,body);
+    if(resolved.operation.operationClass==='subject_read')return json(await coachRead({request,db,...resolved,apiEnabled:metricsEnabled,garminEnabled:garmin.enabled===true,intervalsEnabled:intervals.enabled===true,combinationEnabled:combination===true}));
     const headers=writeHeaders(request),digest=await requestDigest(request,body);
     if(headers.version!==resolved.metadata.version)changed();
     const audit={...headers,digest,actorId:resolved.actorId,link:context.link};
@@ -212,7 +229,7 @@ export async function api(request, env, email, now, authenticatedUid = null, sup
     changes=changeWriter({db,uid:resolved.uid,email,now,scope:resolved.scope,...audit});
   }
   const actor=resolved?null:await first(db,'SELECT user_id FROM users WHERE email=?'+(authenticatedUid?' AND user_id=?':''),email,...(authenticatedUid?[authenticatedUid]:[]));
-  if(!resolved)await classifySelf({request,db,uid:actor?.user_id??null,body,now});
+  if(!resolved)await classifySelf({request,db,uid:actor?.user_id??null,body,now,combinationEnabled:combination===true});
   if(resource==='coach-context')return json({view_context:{id:'self',checked_at:now()}});
   if (COACH_RESOURCES.includes(resource)) return json(await coachApi({request,db,email,authenticatedUid,resource,id,body,env,now,fetcher:coachFetch}));
   if(['delete-entries','delete-account'].includes(resource)){
@@ -226,7 +243,7 @@ export async function api(request, env, email, now, authenticatedUid = null, sup
     if(method!=='POST')fail(405,'Method not allowed.','method_not_allowed');
     const owner=authenticatedUid?await first(db,'SELECT user_id FROM users WHERE email=? AND user_id=?',email,authenticatedUid):await first(db,'SELECT user_id FROM users WHERE email=?',email);
     if(!owner)fail(404,'Supply not found.','supply_not_found');
-    return json(await linkJabs({db,uid:owner.user_id,body,now:now()}));
+    return json(await linkJabs({db,uid:owner.user_id,body,now:now(),combinationEnabled:combination===true}));
   }
   if(resource==='account-email'){
     if(!actor)throw signedOut();
@@ -269,35 +286,37 @@ export async function api(request, env, email, now, authenticatedUid = null, sup
     return json(historyProjection(page.results,query.limit,{total:count?.results[0].total}));
   }
   if (resource === 'bootstrap' && !id && method === 'GET') {
-    const [jabs, sites, settings, meds, language] = await Promise.all([getJabs(db, uid), getSites(db, uid), getSettings(db, uid), medications(db, uid), getLanguage(db, uid)]);
+    const [jabs, sites, settings, meds, language] = await Promise.all([getJabs(db, uid), getSites(db, uid), getSettings(db, uid), medications(db, uid, combination === true), getLanguage(db, uid)]);
     const attribution=(await db.batch([attributionStatement(db,{subject:'?',args:[uid]},now())]))[0].results;
     const coach_notes=coachNotesProjection((await coachNotesStatement(db,{subject:'?',args:[uid]}).all()).results);
     const garminState=garmin.enabled===true?await garminAppState(db,uid,await garminStatus(db,uid,now())):{};
     const intervalsState=intervals.enabled===true?intervalsAppState(await intervalsSettingsStatus(db,uid,now(),env)):{};
-    return json({ jabs, sites, settings, language, ...meds, ...await plannerState(db, uid), ...await logsState(db,uid), ...await metricState(db,uid), coach_notes, consent, change_attribution:historyProjection(attribution,attribution.length).events,account_email:email,api_enabled:metricsEnabled, ...(authenticatedUid?{auth_mode:'own'}:{}), ...garminState, ...intervalsState, ...(uid===REVIEWER_ID?{reviewer_demo:true}:{}) });
+    return json({ jabs, sites, settings, language, ...meds, ...await plannerState(db, uid), ...await logsState(db,uid,combination === true), ...await metricState(db,uid), coach_notes, consent, change_attribution:historyProjection(attribution,attribution.length).events,account_email:email,api_enabled:metricsEnabled, ...(authenticatedUid?{auth_mode:'own'}:{}), ...garminState, ...intervalsState, ...(uid===REVIEWER_ID?{reviewer_demo:true}:{}) });
   }
   if(resource==='support')return json(await supportApi({request,db,uid,email,id,body,env,now,fetcher:supportFetch}));
-  if(resource==='export')return exportData({request,db,uid,id,now,garminEnabled:garmin.enabled===true,intervalsEnabled:intervals.enabled===true});
+  if(resource==='export')return exportData({request,db,uid,id,now,garminEnabled:garmin.enabled===true,intervalsEnabled:intervals.enabled===true,combinationEnabled:combination===true});
   if(resource==='setup'&&!id&&method==='POST'){
     await completeSetup(db,uid,body,now());return json(await getSettings(db,uid));
   }
-  return mutateRecord({request,db,uid,resource,id,body,now,changes,finish});
+  return mutateRecord({request,db,uid,resource,id,body,now,changes,finish,combinationEnabled:combination===true});
 }
 // Shared app mutations. The API prepares these same validated statements and
 // executes them once with its authority, receipt and audit transaction guards.
 // The app's own requests never pass intent; the API passes its dose action (438a).
-export async function mutateRecord({request,db,uid,resource,id,body,now,changes=changeWriter({db,uid,now}),finish=value=>value,intent=null}) {
+export async function mutateRecord({request,db,uid,resource,id,body,now,changes=changeWriter({db,uid,now}),finish=value=>value,intent=null,combinationEnabled=COMBINATION_ENABLED}) {
   const method=request.method;
-  if(resource==='link-jabs')return json(await linkJabs({db,uid,body,now:now()}));
+  // Every dose, plan and supply write checks its medicine with the same switch (combination.js).
+  const jabValues=(db,uid,body,now,existingId=null)=>jabValuesFor(db,uid,body,now,existingId,combinationEnabled);
+  if(resource==='link-jabs')return json(await linkJabs({db,uid,body,now:now(),combinationEnabled}));
   if(['reminders','plan-reminders'].includes(resource))return json(await remindersApi({request,db,uid,resource,id,body,env:{},now}));
-  if(resource==='add-jab'&&!id)return addJab({request,db,uid,body,now,jabValues,changes,intent});
+  if(resource==='add-jab'&&!id)return addJab({request,db,uid,body,now,jabValues,changes,intent,combinationEnabled});
   if(resource==='check-ins'){
     let decoded;try{decoded=id?decodeURIComponent(id):id;}catch{fail(400,'Invalid check-in ID.','invalid_checkin_id');}
     return checkInsApi({request,db,uid,id:decoded,body,now});
   }
-  const logsResponse=await logsApi({request,db,uid,resource,id,body,now,changes});
+  const logsResponse=await logsApi({request,db,uid,resource,id,body,now,changes,combinationEnabled});
   if(logsResponse)return finish(logsResponse);
-  const plannerResponse = await plannerApi({ request, db, uid, resource, id, body, now, jabValues,changes });
+  const plannerResponse = await plannerApi({ request, db, uid, resource, id, body, now, jabValues,changes,combinationEnabled });
   if (plannerResponse) return finish(plannerResponse);
   if (resource === 'settings' && !id) {
     if (method === 'GET') return json(await getSettings(db, uid));
@@ -372,12 +391,13 @@ export async function mutateRecord({request,db,uid,resource,id,body,now,changes=
     }
   }
   if (resource === 'medications') {
-    if (method === 'GET' && !id) return json(await medications(db, uid));
-    const built = id ? await first(db, 'SELECT id FROM substances WHERE id=?', id) : null;
+    if (method === 'GET' && !id) return json(await medications(db, uid, combinationEnabled));
+    // An unreleased substance is not a built-in model while the switch is off: its id answers as an unknown one.
+    const built = id && released(id, combinationEnabled) ? await first(db, 'SELECT id FROM substances WHERE id=?', id) : null;
     if (method === 'PUT' && built) {
       fields(body, ['halfLife', 'tmax', 'F']); const p = pkInput(body);
       await feedBatch(db,uid,[statement(db, 'INSERT INTO pk_overrides(user_id,substance_id,half_life,tmax,bioavailability) VALUES(?,?,?,?,?) ON CONFLICT(user_id,substance_id) DO UPDATE SET half_life=excluded.half_life,tmax=excluded.tmax,bioavailability=excluded.bioavailability', uid, id, p.halfLife, p.tmax, p.F)],{kind:'medications',id,at:now(),invalidate:['medications','levels','period']});
-      return json(await medications(db, uid));
+      return json(await medications(db, uid, combinationEnabled));
     }
     if (method === 'DELETE' && built) {
       await feedBatch(db,uid,[statement(db, 'DELETE FROM pk_overrides WHERE user_id=? AND substance_id=?', uid, id)],{kind:'medications',id,at:now(),invalidate:['medications','levels','period']}); return json({ reset: true });
@@ -416,9 +436,9 @@ export async function mutateRecord({request,db,uid,resource,id,body,now,changes=
   }
   fail(404, 'Not found.', 'not_found');
 }
-export function createApp({ authenticate = productionIdentity, now = Date.now, loginFetch = (...args) => fetch(...args), supportFetch = (...args) => fetch(...args), coachFetch = (...args) => fetch(...args), reminderFetch = (...args) => fetch(...args), accountFetch = loginFetch, appHandler = api, apiEnabled = API_REQUEST_CORE_ENABLED, oauthEnabled = apiEnabled, oauthFetch, garminEnabled = GARMIN_ENABLED, garminFetch = (...args) => fetch(...args), garminWait = ms => new Promise(resolve => setTimeout(resolve, ms)), intervalsEnabled = INTERVALS_ENABLED, intervalsFetch = (...args) => fetch(...args) } = {}) {
-  const apiReader=createApiReader({enabled:apiEnabled,now,mutate:mutateRecord,garminEnabled});
-  const oauth=createOAuth({enabled:oauthEnabled,now,fetcher:oauthFetch,mutate:mutateRecord,garminEnabled});
+export function createApp({ authenticate = productionIdentity, now = Date.now, loginFetch = (...args) => fetch(...args), supportFetch = (...args) => fetch(...args), coachFetch = (...args) => fetch(...args), reminderFetch = (...args) => fetch(...args), accountFetch = loginFetch, appHandler = api, apiEnabled = API_REQUEST_CORE_ENABLED, oauthEnabled = apiEnabled, oauthFetch, garminEnabled = GARMIN_ENABLED, garminFetch = (...args) => fetch(...args), garminWait = ms => new Promise(resolve => setTimeout(resolve, ms)), intervalsEnabled = INTERVALS_ENABLED, intervalsFetch = (...args) => fetch(...args), combinationEnabled = COMBINATION_ENABLED } = {}) {
+  const apiReader=createApiReader({enabled:apiEnabled,now,mutate:mutateRecord,garminEnabled,combinationEnabled});
+  const oauth=createOAuth({enabled:oauthEnabled,now,fetcher:oauthFetch,mutate:mutateRecord,garminEnabled,combinationEnabled});
   const garmin={enabled:garminEnabled===true,fetcher:garminFetch,wait:garminWait};
   const intervals={enabled:intervalsEnabled===true,fetcher:intervalsFetch};
   return { async scheduled(controller,env,ctx) {
@@ -501,7 +521,7 @@ export function createApp({ authenticate = productionIdentity, now = Date.now, l
       } else if (!own) {
         const email = verifiedEmail(await authenticate(request, env));
         if(env.DB)await activityStatement(env.DB,now(),'email=?',email).run();
-        response = pathname.startsWith('/api/') ? await appHandler(request, env, email, now, null, supportFetch, coachFetch,accountFetch,defer,apiEnabled,garmin,intervals)
+        response = pathname.startsWith('/api/') ? await appHandler(request, env, email, now, null, supportFetch, coachFetch,accountFetch,defer,apiEnabled,garmin,intervals,combinationEnabled)
           : env.ASSETS ? await env.ASSETS.fetch(request) : new Response('Static assets unavailable', { status: 503 });
       } else if (pathname.startsWith('/api/auth/')) {
         const raw=await request.clone().text();let authBody;
@@ -514,7 +534,7 @@ export function createApp({ authenticate = productionIdentity, now = Date.now, l
       } else if (pathname.startsWith('/api/')) {
         const identity = await ownIdentity(request, env, now());
         renewedCookie = identity.cookie;
-        response = await appHandler(request, env, identity.email, now, identity.user_id, supportFetch, coachFetch,accountFetch,defer,apiEnabled,garmin,intervals);
+        response = await appHandler(request, env, identity.email, now, identity.user_id, supportFetch, coachFetch,accountFetch,defer,apiEnabled,garmin,intervals,combinationEnabled);
       } else if (pathname === '/login') {
         if (request.method !== 'GET') fail(405, 'Method not allowed.', 'method_not_allowed');
         loginPage = true;

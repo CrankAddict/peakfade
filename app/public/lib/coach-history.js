@@ -1,4 +1,5 @@
 import { medicationUnit } from './catalog.js';
+import { pairedDose, doseComponents } from './composition.js';
 import { mg, keepMg, escapeHTML as e } from './chart.js';
 import { formatTime, formatClock, dateFormat } from './time.js';
 import { i18nOf, actorName, effectName, entryEffect, painLabel, phaseLabel, ratingText, routeLabel, siteName, supplyLabel } from './i18n/labels.js';
@@ -66,7 +67,11 @@ const FIELDS={coach_note:'logbook.history.field.coachNote',name:'logbook.history
   watch_text:'logbook.history.field.watchText',tip_text:'logbook.history.field.tipText',phase:'logbook.history.field.phase',weekday:'logbook.history.field.weekday',from_date:'logbook.history.field.fromDate',
   supply_id:'logbook.history.field.supply',vial_id:'logbook.history.field.supply',jab_id:'logbook.history.field.doseRecord',logged_jab_id:'logbook.history.field.linkedDose',brand_id:'logbook.history.field.product',
   custom_id:'logbook.history.field.medication',medication_id:'logbook.history.field.medication',substance_id:'logbook.history.field.substance',effect_id:'logbook.history.field.sideEffectType',
-  first_used_override:'logbook.history.field.firstUsed',position:'logbook.history.field.order'};
+  first_used_override:'logbook.history.field.firstUsed',position:'logbook.history.field.order',
+  // dose-enable-1 (Daniel P31 a): a CagriSema or Glemway supply's pens (0041), in the supply form's words.
+  pens:'logbook.history.field.pens',mg_per_pen:'logbook.history.field.mgPerPen'};
+// dose-enable-1 (P31 a): a pen supply's totals add up its pens, so its facts leave them out (no summed number, G1a).
+const PEN_TOTALS=['total_mg','total_iu','total_ml'];
 // Stored codes a fact shows by their label: a plan's rule and repeated clock hour, a planned dose's status,
 // the reminder channel and theme, the switches (stored 0 or 1) and the time format. Another code is shown
 // as it is stored.
@@ -107,8 +112,9 @@ function recordTime(value,settings){
   if(Number.isFinite(at))return formatTime(at,{...settings,timezone:value.timezone??settings.timezone});
   return value.local_date?calendarDate(value.local_date,settings?.locale):value.original_date?calendarDate(value.original_date,settings?.locale):'';
 }
+// dose-text-1: a combination dose or plan reads as its pen, "Glemway 1.7 mg/1.7 mg" (composition.js pairedDose).
 function doseIdentity(value,data){
-  return [medicine(data,value)+(Number.isFinite(value.dose)?` ${mg(value.dose,medicationUnit(data,value))}`:''),recordTime(value,data.settings)].filter(Boolean).join(', ');
+  return [medicine(data,value)+(Number.isFinite(value.dose)?` ${pairedDose(data,value,mg(value.dose,medicationUnit(data,value)))}`:''),recordTime(value,data.settings)].filter(Boolean).join(', ');
 }
 function planIdentity(value,data){
   const {t,tn}=i18nOf(data),locale=data.settings?.locale,dates=value.dates??[];
@@ -120,7 +126,7 @@ function planIdentity(value,data){
     :value.rule==='single'?(!date?t(SCHEDULES.chosenDates[form],values):dates.length>1?tn(SCHEDULES.dates[form],dates.length-1,{date,...values}):form?t(SCHEDULES.date[form],{date,...values}):date)
     // A rule the app does not know (planner.js refuses one) has no schedule words; its time keeps the space before it.
     :form?(time?' ':'')+t(SCHEDULES.unknown[form],values):'';
-  return [medicine(data,value)+(Number.isFinite(value.dose)?` ${mg(value.dose,medicationUnit(data,value))}`:''),schedule].filter(Boolean).join(', ');
+  return [medicine(data,value)+(Number.isFinite(value.dose)?` ${pairedDose(data,value,mg(value.dose,medicationUnit(data,value)))}`:''),schedule].filter(Boolean).join(', ');
 }
 export function historyIdentity(event,data){
   const kind=aliases[event.entity_kind]??event.entity_kind,record=kindOf(event),i18n=i18nOf(data),{t}=i18n;
@@ -157,7 +163,9 @@ function referenceName(key,value,data){
   if(['jab_id','logged_jab_id'].includes(key)){const row=find(data.jabs,value);return row?doseIdentity(row,data):t('logbook.history.removed.dose');}
   return null;
 }
-function factValue(key,value,settings,data,unit,kind){
+// identity: the record the fact belongs to; a combination's dose and later doses are its pair (dose-text-1), "1.7/1.7"
+// under a name that already says the unit.
+function factValue(key,value,settings,data,unit,kind,identity={}){
   const i18n=i18nOf(data),{t}=i18n,locale=settings.locale;
   if(key==='dose_unit')return value??'mg';
   if(key==='weight_change_start')return value==null?t('logbook.history.value.firstDose'):value==='first_weigh_in'?t('logbook.history.value.firstWeighIn'):calendarDate(value,locale);
@@ -177,7 +185,10 @@ function factValue(key,value,settings,data,unit,kind){
   if(['valid_from_at','valid_until_at','scheduled_at','occurred_at'].includes(key))return formatTime(Date.parse(value),settings);
   if(key==='dates')return value.map(date=>calendarDate(date,locale)).join(', ');
   if(key==='weekdays')return value.map(day=>weekdayName(day,'long',locale)).join(', ');
-  if(key==='steps')return value.map(s=>`${calendarDate(s.from_date,locale)}: ${mg(s.dose,unit)}`).join('; ');
+  if(key==='steps')return value.map(s=>`${calendarDate(s.from_date,locale)}: ${pairedDose(data,identity,mg(s.dose,unit))}`).join('; ');
+  if(key==='dose'&&Number.isFinite(value))return pairedDose(data,identity,String(value));
+  // dose-enable-1 (P31 a): a pen's strength as on the pen, "2.4/2.4" under "Strength per pen (mg)", as a dose is.
+  if(key==='mg_per_pen'&&Number.isFinite(value))return pairedDose(data,identity,String(value));
   if(key==='active'||key==='moved')return t(value?'logbook.history.value.yes':'logbook.history.value.no');
   return Object.hasOwn(VALUES,key)&&Object.hasOwn(VALUES[key],value)?t(VALUES[key][value]):String(value);
 }
@@ -192,11 +203,15 @@ function eventFacts(event,data){
   // 390b: a plan's Dose and Later doses use its own unit, also when the event carries no identity facts.
   const plan=['plan','plans','plan-reminders','occurrence','occurrences'].includes(event.entity_kind)?find(data.plans,String(event.entity_id??'').split(':')[0]):null;
   const sides=['before_json','after_json'].map(key=>parse(event[key]));
+  // dose-enable-1 (P31 a): a CagriSema or Glemway supply, by its pens or its product on either side or as it is now (an
+  // edit's sides hold only what changed). Only such a supply takes its current row into the facts' identity.
+  const supply=event.entity_kind==='supplies'?{...find(data.vials,event.entity_id),...sides[0],...sides[1]}:null;
+  const penSupply=!!supply&&(supply.pens!=null||supply.mg_per_pen!=null||doseComponents(data,supply.brand_id).length>0);
   return ['before_json','after_json'].map((key,i)=>{let value;try{value=JSON.parse(event[key]);}catch{value=null;}
-    const identity={...plan,...parse(event.identity_json),...value};
+    const identity={...plan,...(penSupply?supply:{}),...parse(event.identity_json),...value};
     const unit=value?.dose_unit??sides.find(side=>side.dose_unit)?.dose_unit??medicationUnit(data,identity);
     // 391a: a side without later doses shows no empty "Later doses" line.
-    return `<h4>${th(i?'logbook.history.after':'logbook.history.before')}</h4>${value?`<dl>${Object.entries(value).filter(([key,item])=>Object.hasOwn(FIELDS,key)&&!(sleep&&['unit','original_unit'].includes(key))&&!(key==='steps'&&Array.isArray(item)&&!item.length)).map(([key,item])=>`<dt>${e(key==='dose'?t('logbook.history.field.dose',{unit}):key==='total_mg'&&unit==='IU'?t('logbook.history.field.totalIu'):t(FIELDS[key]))}</dt><dd class="notes">${e(sleep&&['value','original_value'].includes(key)&&Number.isFinite(item)?sleepText(item,i18n):keepMg(factValue(key,item,{...settings,timezone:value.timezone??settings.timezone},data,unit,event.entity_kind)))}</dd>`).join('')}</dl>`:`<p>${th('logbook.history.notPresent')}</p>`}`;
+    return `<h4>${th(i?'logbook.history.after':'logbook.history.before')}</h4>${value?`<dl>${Object.entries(value).filter(([key,item])=>Object.hasOwn(FIELDS,key)&&!(sleep&&['unit','original_unit'].includes(key))&&!(key==='steps'&&Array.isArray(item)&&!item.length)&&!(penSupply&&PEN_TOTALS.includes(key))).map(([key,item])=>`<dt>${e(key==='dose'?t('logbook.history.field.dose',{unit}):key==='total_mg'&&unit==='IU'?t('logbook.history.field.totalIu'):t(FIELDS[key]))}</dt><dd class="notes">${e(sleep&&['value','original_value'].includes(key)&&Number.isFinite(item)?sleepText(item,i18n):keepMg(factValue(key,item,{...settings,timezone:value.timezone??settings.timezone},data,unit,event.entity_kind,identity)))}</dd>`).join('')}</dl>`:`<p>${th('logbook.history.notPresent')}</p>`}`;
   }).join('');
 }
 // Who made a change: a coach by the owner's own label, otherwise the server's code (labels.js actorName). Its catalog line

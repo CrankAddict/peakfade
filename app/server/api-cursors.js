@@ -1,7 +1,15 @@
 import { apiFail } from './api-errors.js';
+import { COMBINATION_ENABLED } from './combination.js';
 export const PAGE_LIFETIME=15*60*1000;
 export const FEED_LIFETIME=30*86400000;
 export const PROJECTION_VERSION=1;
+// dose-api-1 (Glemway/CagriSema step 8, PLAN section 4): records gain dose_basis and components with the switch on, so
+// cursors made then carry projection 2. Cursors made while it is off keep 1, so nothing changes at deploy; when the
+// switch is turned on, every older cursor is refused once with 410 cursor_expired and resync_required (Daniel's P6).
+// Should it be turned off again, a projection-2 cursor gets the same resync signal; any other foreign projection
+// stays 400 cursor_scope, as before.
+export const COMBINATION_PROJECTION_VERSION=2;
+export const projectionVersion=(combinationEnabled=COMBINATION_ENABLED)=>combinationEnabled?COMBINATION_PROJECTION_VERSION:PROJECTION_VERSION;
 const encoder=new TextEncoder(),decoder=new TextDecoder();
 const b64=bytes=>btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+','-').replaceAll('/','_').replaceAll('=','');
 function bytes(value){if(!/^[A-Za-z0-9_-]+$/.test(value))throw Error();return Uint8Array.from(atob(value.replaceAll('-','+').replaceAll('_','/')),c=>c.charCodeAt(0));}
@@ -45,10 +53,15 @@ export async function cursorCodec(secret){
     },
   };
 }
-export function bindCursor(payload,{credential,type,at,allowVersionChange=false}){
-  if(payload.type!==type||payload.grant!==credential.grant.id||payload.projection!==PROJECTION_VERSION)apiFail(400,'cursor_scope');
+export function bindCursor(payload,{credential,type,at,allowVersionChange=false,combinationEnabled=COMBINATION_ENABLED}){
+  if(payload.type!==type||payload.grant!==credential.grant.id)apiFail(400,'cursor_scope');
+  // A cursor of the other switch position is expired, the documented resync signal. Any other projection: as before.
+  if(payload.projection!==projectionVersion(combinationEnabled)){
+    if(combinationEnabled||payload.projection===COMBINATION_PROJECTION_VERSION)apiFail(410,'cursor_expired',{resync_required:true});
+    apiFail(400,'cursor_scope');
+  }
   if(!Number.isFinite(payload.expires)||payload.expires<=at)apiFail(410,'cursor_expired',{resync_required:true});
   if(!allowVersionChange&&payload.version!==credential.grant.version)apiFail(409,'context_set_changed');
   return payload;
 }
-export function cursorBase(credential,type,at,lifetime){return {type,grant:credential.grant.id,version:credential.grant.version,projection:PROJECTION_VERSION,expires:at+lifetime};}
+export function cursorBase(credential,type,at,lifetime,combinationEnabled=COMBINATION_ENABLED){return {type,grant:credential.grant.id,version:credential.grant.version,projection:projectionVersion(combinationEnabled),expires:at+lifetime};}

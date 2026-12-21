@@ -253,3 +253,39 @@ test('round 3 previews use shared outputs and the same synthetic history changes
   for(const file of files){const html=read('../../preview/'+file);assert.equal((html.match(/<h1(?:\s|>)/g)||[]).length,1,file);assert.doesNotMatch(html,/<script|<form|<(?:img|link|iframe)[^>]+(?:src|href)="https?:/);}
 });
 import { previewName } from '../scripts/recap-fixtures.mjs';
+
+// dose-graph-1 (Glemway/CagriSema step 5, PLAN CP6), with the switch on as in CP3 to CP5 (test/combination-fixture.mjs).
+import { combinationAccount } from './combination-fixture.mjs';
+import { createTranslator } from '../public/lib/i18n/translator.js';
+import { pseudoCatalog } from './i18n-check.mjs';
+test('dose-graph-1: the Now cards and phase rows are named by line, each with its own level, percent and 10% note',async t=>{
+  const T0=Date.parse('2026-11-02T08:00:00.000Z'),at=T0+20*DAY;
+  const doses=[0,7,14].map(week=>['glemway',new Date(T0+week*DAY).toISOString(),1.7]);
+  const a=await combinationAccount(t,{now:at,doses,plans:[]}),home=renderHome(a.data,{now:at});
+  const cards=[...home.matchAll(/<article class="level-card"><h3>([^<]+)<\/h3><p class="amount">([^<]+)<span>mg<\/span><\/p><p>([\s\S]*?)<\/p><p class="threshold-note">([^<]+)<\/p>/g)].map(m=>m.slice(1));
+  assert.deepEqual(cards.map(c=>c[0]),['Semaglutide (CagriSema)','Cagrilintide (CagriSema)']);
+  const jabs=engineJabs(a.data),lines=graphData(a.data,at,at+21*DAY).substances;
+  for(const [i,s] of lines.entries()){
+    const stat=summary(jabs,s.id,at,s);
+    assert.equal(cards[i][1].trim(),stat.level.toFixed(2));assert.ok(cards[i][2].includes(`${stat.percent.toFixed(0)}%`),s.id);
+  }
+  assert.notEqual(cards[0][1],cards[1][1],'two levels, never their sum');
+  assert.doesNotMatch(home,new RegExp(`>${(summary(jabs,'semaglutide',at,lines[0]).level+summary(jabs,'cagrilintide',at,lines[1]).level).toFixed(2)}\\u00a0`));
+  // Each card names its own last dose as on the pen; the phase rows follow the same line names.
+  assert.equal((home.match(/Last dose: 1\.7 mg\/1\.7 mg Glemway/g)??[]).length,2);
+  assert.deepEqual([...renderPhases(a.data,at).matchAll(/<article class="phase-row"><h2>([^·]+) · /g)].map(m=>m[1].trim()),['Semaglutide (CagriSema)','Cagrilintide (CagriSema)']);
+  // With the switch off, a Wegovy history is named and drawn as before.
+  const off=await combinationAccount(t,{now:at,enabled:false,doses:[['wegovy',doses[0][1],2.4]],plans:[]});
+  assert.match(renderHome(off.data,{now:at}),/<article class="level-card"><h3>Semaglutide<\/h3>/);assert.doesNotMatch(renderHome(off.data,{now:at}),/CagriSema|Cagrilintide/);
+});
+test('dose-graph-1: a redraw of the graph and readout says the viewer\'s words, as the first drawing does',()=>{
+  const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),paint=app.slice(app.indexOf('function paintGraph()'),app.indexOf('function paintWeightChart()'));
+  assert.match(paint,/const say=i18nOf\(data\)\.t;/);
+  assert.match(paint,/renderChart\(\{ \.\.\.graphData\(\), now, \.\.\.range, width: host\.clientWidth, settings: data\.settings, crosshair, say \}\)/);
+  assert.match(paint,/renderReadout\(crosshair \?\? now,g\.jabs,g\.substances,data\.settings,g\.planned,say\)/);
+  // The words it passes are the ones the first drawing uses: the readout and graph change with the translator.
+  const data=withLogs(plannerFixture()),g=graphData(data,now,now+30*DAY),pseudo=createTranslator('xx',pseudoCatalog(),'en-GB');
+  const english=renderReadout(now,g.jabs,g.substances,data.settings,g.planned),said=renderReadout(now,g.jabs,g.substances,data.settings,g.planned,pseudo.t);
+  assert.notEqual(said,english);assert.ok(said.includes('ō'));
+  assert.ok(renderChart({...g,now,start:now-14*DAY,end:now+14*DAY,width:700,settings:data.settings,say:pseudo.t}).includes('ō'));
+});

@@ -1,4 +1,5 @@
 import { historySource } from './audit-retention.js';
+import { penTotalEvent } from './combination.js';
 // Explicit asymmetric policies. These tables must never enter OWNED_TABLES.
 export const COACH_TABLE_POLICIES=Object.freeze({
   coach_owner_preferences: {account:'owned',entries:'keep',export:'last_shared_name'},
@@ -49,11 +50,13 @@ export function coachExportStatements(db,uid,at=Date.now(),{notes=false}={}) {
     'SELECT last_shared_name FROM coach_owner_preferences WHERE user_id=?',
   ].map(sql=>db.prepare(sql).bind(uid)).concat(db.prepare(`SELECT id,actor_kind,actor_email,actor_label,actor_ref,occurred_at,action,entity_kind,entity_id,before_json,after_json,purged FROM (${history.sql}) ORDER BY occurred_at,id`).bind(...history.args));
 }
+// dose-enable-1b: coaching.changes in every download (app, /v1 and MCP export) reads a pen supply's totals rounded
+// (combination.js penTotalEvent); the stored audit and every other event are unchanged.
 export function coachExport(results) {
   const [invites,links,follows,preferences,events]=results.map(r=>r.results);
   return {outgoing_invites:invites,active_coaches:links,following:follows,
     last_shared_name:preferences[0]?.last_shared_name??null,
-    changes:events.map(event=>({...event,
+    changes:events.map(penTotalEvent).map(event=>({...event,
       ...(event.actor_kind==='deleted_coach'?{actor_email:null,actor_label:null}:{}),
       attribution:event.actor_kind==='oauth'?`via ${(event.actor_label??'AI connection').slice(0,60)}`:event.actor_kind==='api_key'?`via ${(event.actor_label??'API key').slice(0,60)}`:event.actor_kind==='deleted_actor'?'Deleted account':event.actor_kind==='deleted_coach'?`Deleted coach ${event.actor_ref}`:
         event.actor_kind==='owner'?'Owner':`${event.actor_label?event.actor_label+' ':''}(${event.actor_email})`,

@@ -19,6 +19,7 @@ import { medicationSelect, medicationOptions, medicationPayload, renderMedicatio
 import { renderSources } from '../public/lib/sources.js';
 import { oralFixture, FIXTURE_NOW } from '../scripts/fixtures.mjs';
 import { SHELL_VERSION, SHELL_PATHS } from '../public/lib/shell-cache.js';
+import { released, components } from '../server/combination.js';
 import { lockSessionView, guardSessionEvent } from '../public/lib/session.js';
 const read=path=>readFileSync(new URL(previewName(path),import.meta.url),'utf8');
 const ORAL={occurred_at:'2030-03-14T09:00:00.000Z',medication_id:'rybelsus',dose:6,site_id:null,notes:'Oral note',timezone:'Europe/Copenhagen'};
@@ -82,9 +83,14 @@ test('D11 migration preserves every pre-0012 row and reference, recreates trigge
 });
 test('D1/D3 database and catalog include explicit routes, separate oral PK and checked US source lines',async t=>{
   const {call}=harness(t),data=(await call('a','bootstrap')).data;
-  assert.equal(data.substances.length,6);assert.equal(data.choices.length,13);
-  for(const med of MEDICATIONS)assert.deepEqual(data.choices.find(m=>m.id===med.id),{...med,dose_unit:'mg'});
-  for(const s of SUBSTANCES){const actual=data.substances.find(v=>v.id===s.id);assert.equal(actual.route,s.route);assert.equal(actual.halfLife,s.halfLife);assert.equal(actual.tmax,s.tmax);assert.equal(actual.F,s.F);assert.doesNotThrow(()=>validatePK(s));
+  // dose-catalog-1: catalog.js lists CagriSema, Glemway and cagrilintide (0040's rows); with the switch off the
+  // Worker still sends the same 6 substances and 13 choices, and none of those three. dose-enable-1: the switch is on, so
+  // it sends all 7 and 15, a combination's choice with its components (test/combination.test.mjs reads them off).
+  assert.equal(data.substances.length,7);assert.equal(data.choices.length,15);
+  assert.equal(SUBSTANCES.length,7);assert.equal(MEDICATIONS.length,15);
+  for(const id of ['cagrisema','glemway'])assert.ok(data.choices.find(m=>m.id===id),id);assert.ok(data.substances.find(s=>s.id==='cagrilintide'));
+  for(const med of MEDICATIONS.filter(m=>released(m.id)))assert.deepEqual(data.choices.find(m=>m.id===med.id),{...med,dose_unit:'mg',...components(med.id)});
+  for(const s of SUBSTANCES.filter(s=>released(s.id))){const actual=data.substances.find(v=>v.id===s.id);assert.equal(actual.route,s.route);assert.equal(actual.halfLife,s.halfLife);assert.equal(actual.tmax,s.tmax);assert.equal(actual.F,s.F);assert.doesNotThrow(()=>validatePK(s));
     if(s.route==='By mouth'){assert.equal(actual.source,s.source);assert.match(s.source,/Checked 12 Nov 2026/);assert.match(s.warning,/less certain, because how much is absorbed varies from dose to dose/);}
   }
   assert.equal(data.choices.find(m=>m.id==='wegovy').substance_id,'semaglutide');assert.equal(data.choices.find(m=>m.id==='wegovy-tablet').substance_id,'semaglutide-oral');
@@ -222,7 +228,7 @@ test('D9/D10 pack forms have no mL, preserve mg doses, planned coverage and the 
   assert.equal(SUPPLIES_NAME,'Supplies');assert.match(logNavigation('vials'),/>Supplies</);
   const runtime=[...readdirSync(new URL(previewName('../public/lib/'),import.meta.url)).filter(f=>f.endsWith('.js')).map(f=>'../public/lib/'+f),'../public/app.js',...readdirSync(new URL(previewName('../server/'),import.meta.url)).filter(f=>f.endsWith('.js')).map(f=>'../server/'+f)];
   assert.equal(runtime.reduce((count,file)=>count+(read(file).match(/SUPPLIES_NAME = 'Supplies'/g)??[]).length,0),1);
-  assert.equal(SHELL_VERSION,'site-guide-3');assert.ok(SHELL_PATHS.includes('/lib/medication-ui.js'));
+  assert.equal(SHELL_VERSION,'dose-enable-1');assert.ok(SHELL_PATHS.includes('/lib/medication-ui.js'));
   const fields={date:'2030-03-14',time:'10:00',timezone:'Europe/Copenhagen',medication_id:'rybelsus',dose:'6',site_id:'stale',notes:'Draft'};
   assert.equal(addition(fields,data,FIXTURE_NOW).body.jab.site_id,null);assert.equal(addition({...fields,medication_id:'ozempic'},data,FIXTURE_NOW).body.jab.site_id,'stale');
 });
@@ -314,7 +320,7 @@ test('Follow-up D14 Manage supplies preserves a modified draft on Cancel and nav
   }
 });
 test('Follow-up US labels split oral formulations, use accepted PK and expose normal checked sources',async t=>{
-  const {call}=harness(t),data=(await call('a','bootstrap')).data;
+  const {call,DB}=harness(t),data=(await call('a','bootstrap')).data;
   for(const [id,halfLife,tmax,F,setid] of [
     ['semaglutide-oral',168,1,.015,'ee06186f-2aa3-4990-a760-757579d8f77b'],
     ['semaglutide-oral-3-7-14',168,1,.007,'27f15fac-7d98-4114-a2ec-92494a91da98'],
@@ -330,6 +336,16 @@ test('Follow-up US labels split oral formulations, use accepted PK and expose no
   assert.deepEqual(data.choices.filter(m=>m.substance_id==='semaglutide-oral-3-7-14').map(m=>m.id),['rybelsus-3-7-14']);
   const html=renderSources(data);for(const s of SUBSTANCES.filter(s=>s.route==='By mouth'))assert.ok(html.includes(s.url));
   assert.match(html,/Checked 12 Nov 2026/);assert.match(html,/HTTP 429/);assert.doesNotMatch(html,/Unverified|Coach review|Proposed product information/);
+  // dose-catalog-1 r2 (Daniel 64221): with the switch off this account's Facts and sources names no step 11 product. The
+  // Worker with the switch on sends the product, and the page then lists its entry with both models' catalog values.
+  // dose-enable-1: the deployed switch is on, so the account's off page is read from a Worker with it off (a rollback).
+  const offWorker=createApp({authenticate:async()=>({email:'a@example.test',verified:true}),now:()=>FIXTURE_NOW,combinationEnabled:false});
+  assert.doesNotMatch(renderSources(await (await offWorker.fetch(new Request('https://peakfade.test/api/bootstrap'),{DB})).json()),/Glemway|CagriSema|cagrilintide/);
+  const on=createApp({authenticate:async()=>({email:'a@example.test',verified:true}),now:()=>FIXTURE_NOW,combinationEnabled:true});
+  const listed=renderSources(await (await on.fetch(new Request('https://peakfade.test/api/bootstrap'),{DB})).json());
+  assert.match(listed,/<h3>Glemway \(CagriSema\)<\/h3>/);assert.match(listed,/Glemway US PI 2\.1, 3, 11, 12\.3, 16<\/a>[\s\S]*?Checked 18 Dec 2026/);
+  assert.match(listed,/Semaglutide: [^<]*The model uses half-life 168 h, time to peak 48 h and bioavailability 89%\./);
+  assert.match(listed,/Cagrilintide: [^<]*The model uses half-life 168 h, time to peak 48 h and bioavailability 82%\./);
 });
 test('Follow-up oral forms omit injection pain, route wording is clear and rows never expose stale oral pain',()=>{
   const data=oralFixture(),jab={...data.jabs[0],pain:'Severe'};

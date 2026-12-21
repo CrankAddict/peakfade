@@ -2,6 +2,7 @@
 // the real server and an in-memory database, so a form's whole way is tested: typing, the question,
 // the submit, the request and the stored row. One app per call; each has its own document.
 import { createApp } from '../server/worker.js';
+import { APP_CAPABILITIES } from '../public/lib/session.js';
 import { database } from './d1.mjs';
 import { MiniDocument, MiniEvent, MiniFormData, Element } from './mini-dom.mjs';
 
@@ -22,8 +23,9 @@ export async function bootApp(t,{now=Date.parse('2026-12-01T12:00:00Z'),locale='
   const realNow=Date.now;Date.now=()=>now;t.after(()=>{Date.now=realNow;setDevice('en-GB');});
   const server=user=>createApp({authenticate:async()=>({email:`${user}@example.test`,verified:true}),now:()=>now,...app});
   const servers={owner:server('owner'),coach:server('coach')},origin='https://peakfade.test';
+  // dose-enable-1: seeding goes through the app's own route, with its capability header (session.js).
   const call=async(path,method='GET',body,{user='owner',headers={}}={})=>{
-    const response=await servers[user].fetch(new Request(origin+'/api/'+path,{method,headers:{...headers,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined}),{DB});
+    const response=await servers[user].fetch(new Request(origin+'/api/'+path,{method,headers:{'X-Peakfade-Capabilities':APP_CAPABILITIES,...headers,...(body?{'Content-Type':'application/json'}:{})},body:body?JSON.stringify(body):undefined}),{DB});
     return {status:response.status,data:await response.json()};
   };
   if(setup)await call('setup','POST',{timezone:'Europe/Copenhagen',time_format:'24',weight_unit:'kg',skip:true});

@@ -180,7 +180,7 @@ for(const account of [false,true])test(`Other uses are exported losslessly and r
     await call(who,'jabs','POST',{...JAB,used_supply_ids:[v.id]});
     await call(who,`vials/${v.id}`,'PUT',{...OTHER,name:'=Needles, "special"\næ',active:0});
   }
-  const json=await call('a','export/data.json');assert.equal(json.format_version,9);assert.equal(json.tables.jab_supply_uses.length,1);
+  const json=await call('a','export/data.json');assert.equal(json.format_version,10);assert.equal(json.tables.jab_supply_uses.length,1);
   assert.equal(json.tables.vials[0].pieces,100);assert.equal(json.tables.vials[0].brand_id,null);
   assert.equal(json.tables.jab_supply_uses[0].supply_id,json.tables.vials[0].id);
   const csv=await (await raw('a','export/supplies.csv')).text();assert.match(csv,/"active","pieces","price","currency","price_order"\r\n/);assert.match(csv,/"Other"/);assert.ok(csv.includes('"\'=Needles, ""special""\næ"'));assert.match(csv,/,"0","100","","",""\r\n/);
@@ -191,4 +191,22 @@ for(const account of [false,true])test(`Other uses are exported losslessly and r
   assert.equal(rows(DB.sqlite,table).length,1);assert.deepEqual((await call('b','export/data.json')).tables,foreign.tables);
   assert.equal((await raw('a','bootstrap')).status,account?401:200);
   assert.deepEqual(DB.sqlite.prepare('PRAGMA foreign_key_check').all(),[]);
+});
+// dose-pens-1 (Glemway/CagriSema step 10): pieces and pens are separate counts. An Other supply never has pens, and a
+// CagriSema or Glemway dose uses one pen and one piece of each Other supply it names; a refused pen saves neither.
+test('dose-pens-1: an Other supply has pieces, never pens; a Glemway dose uses one pen and its Other pieces together',async t=>{
+  const DB=database();t.after(()=>DB.close());
+  const app=createApp({authenticate:async()=>({email:'a@example.test',verified:true}),now:()=>NOW,combinationEnabled:true});
+  // dose-enable-1: as the app calls (session.js), with its capability header.
+  const call=async(path,method='GET',body)=>{const r=await app.fetch(new Request('https://peakfade.test/api/'+path,{method,headers:{...(body===undefined?{}:{'Content-Type':'application/json'}),'X-Peakfade-Capabilities':'combination-1'},...(body===undefined?{}:{body:JSON.stringify(body)})}),{DB,AUTH_MODE:'access'});return {status:r.status,body:await r.json()};};
+  assert.equal((await call('bootstrap')).status,200);
+  const refused=await call('vials','POST',{...OTHER,pens:4,mg_per_pen:2.4});assert.deepEqual([refused.status,refused.body.code],[400,'pens_combination_only']);
+  const carton=(await call('vials','POST',{type:'Pen',name:'Glemway carton',medication_id:'glemway',pens:4,mg_per_pen:2.4})).body,needles=(await call('vials','POST',OTHER)).body;
+  const dose=await call('jabs','POST',{...JAB,medication_id:'glemway',dose:2.4,vial_id:carton.id,used_supply_ids:[needles.id]});assert.equal(dose.status,201,JSON.stringify(dose.body));
+  const data=(await call('bootstrap')).body;
+  assert.equal(otherSupplyFacts(data.vials.find(v=>v.id===needles.id),data,NOW).piecesLeft,99);assert.equal(vialFacts(data.vials.find(v=>v.id===carton.id),data,NOW).pensLeft,3);
+  const uses=rows(DB.sqlite,'jab_supply_uses').length,jabs=rows(DB.sqlite,'jabs').length;
+  const split=await call('jabs','POST',{...JAB,medication_id:'glemway',dose:1.7,vial_id:carton.id,used_supply_ids:[needles.id]});
+  assert.deepEqual([split.status,split.body.code],[400,'supply_strength_mismatch']);
+  assert.deepEqual([rows(DB.sqlite,'jab_supply_uses').length,rows(DB.sqlite,'jabs').length],[uses,jabs]);
 });

@@ -8,6 +8,8 @@ import { i18nOf, checkInRowLabel, entryEffect, painLabel, ratingText, siteName, 
 import { checkInStamp } from './check-ins-ui.js';
 import { BRAND } from './brand.js';
 import { medicationUnit } from './catalog.js';
+import { doseParts, pairedDose } from './composition.js';
+import { dosePartsHTML } from './logs-ui.js';
 import { renderReferenceSearch } from './reference-ui.js';
 import { customMedicationFields, referenceMedicationFields } from './medication-ui.js';
 import { attribution } from './coach-history.js';
@@ -106,6 +108,8 @@ export function detail(data,kind,id,{staticOpen=false}={}){
   const i18n=i18nOf(data),{t,th}=i18n,pair=(key,value)=>value==null||value===''?'':`<dt>${e(t(key))}</dt><dd class="notes">${e(keepMg(value))}</dd>`;
   // A check-in's answers are named as the check-in rows name them (labels.js checkInRowLabel).
   const answer=(name,value)=>value==null||value===''?'':`<dt>${e(name)}</dt><dd class="notes">${e(keepMg(value))}</dd>`;
+  // dose-text-1 (P7): an entry's detail has room for a combination dose's substances, under its pair.
+  const dose=item=>{const one=mg(item.dose,medicationUnit(data,item));return `<dt>${e(t('coach.detail.dose'))}</dt><dd class="notes">${e(keepMg(pairedDose(data,item,one)))}${dosePartsHTML(doseParts(data,item,one))}</dd>`;};
   let body='',title=Object.hasOwn(DETAIL_TITLES,kind)?DETAIL_TITLES[kind]:'coach.detail.entry';
   if(kind==='checkin'&&item){
     body=pair('coach.detail.date',checkInStamp(item,data.settings,undefined,i18n))+pair('coach.detail.timeZone',item.timezone)+CHECK_IN_ROWS.map(row=>answer(checkInRowLabel(row.key,i18n),item[row.key]==null?null:ratingText(item[row.key],i18n))).join('');
@@ -114,7 +118,7 @@ export function detail(data,kind,id,{staticOpen=false}={}){
     body=pair('coach.detail.date',id)+answer(checkInRowLabel('feeling',i18n),ratingText(feeling?.feeling,i18n))+pair('coach.detail.feelTimeZone',feeling?.timezone)+answer(checkInRowLabel('hunger',i18n),ratingText(appetite?.hunger,i18n))+answer(checkInRowLabel('cravings',i18n),ratingText(appetite?.cravings,i18n))+pair('coach.detail.appetiteTimeZone',appetite?.timezone)+pair('coach.detail.source',feeling||appetite?t('values.source.manual'):null);
   }else if(item){
     if(kind!=='vial')body+=kind==='weight'&&item.date_only?pair('coach.detail.date',item.entry_date):`<dt>${th('coach.detail.date')}</dt><dd>${readOnlyMarkup(entryStamp(item,data.settings,kind,t),false,i18n)}</dd>`;
-    if(kind==='jab')body+=pair('coach.detail.medication',data.choices.find(m=>m.id===(item.brand_id??item.custom_id))?.name)+pair('coach.detail.dose',`${mg(item.dose,medicationUnit(data,item))}`)+pair('coach.detail.site',siteName(data.sites.find(s=>s.id===item.site_id),i18n))+pair('coach.detail.pain',painLabel(item.pain,i18n))+pair('coach.detail.supply',data.vials.find(v=>v.id===item.vial_id)?.name)+pair('coach.detail.otherSupplies',(data.jab_supply_uses??[]).filter(u=>u.jab_id===id).map(u=>data.vials.find(v=>v.id===u.supply_id)?.name).filter(Boolean).join(', '));
+    if(kind==='jab')body+=pair('coach.detail.medication',data.choices.find(m=>m.id===(item.brand_id??item.custom_id))?.name)+dose(item)+pair('coach.detail.site',siteName(data.sites.find(s=>s.id===item.site_id),i18n))+pair('coach.detail.pain',painLabel(item.pain,i18n))+pair('coach.detail.supply',data.vials.find(v=>v.id===item.vial_id)?.name)+pair('coach.detail.otherSupplies',(data.jab_supply_uses??[]).filter(u=>u.jab_id===id).map(u=>data.vials.find(v=>v.id===u.supply_id)?.name).filter(Boolean).join(', '));
     if(kind==='weight')body+=pair('coach.detail.weight',amountWithUnit(kgToUnit(item.kg,data.settings.weight_unit).toFixed(1),data.settings.weight_unit));
     if(kind==='effect')body+=pair('coach.detail.effect',entryEffect(data,item,i18n))+pair('coach.detail.severity',item.severity);
     if(kind==='vial')body+=pair('coach.detail.name',item.name)+pair('coach.detail.type',supplyLabel(item.type,i18n))+pair('coach.detail.firstUsed',item.first_used_override);

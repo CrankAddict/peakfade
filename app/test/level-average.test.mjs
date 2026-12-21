@@ -92,3 +92,23 @@ test('A bootstrap started before the preference write cannot roll it back on the
   h.run('void toggleLevelAverage()');await h.wave(r=>r.method==='PUT',()=>({level_average:'on'}));
   await h.finish();assert.equal(h.run('data.settings.level_average'),'on');
 });
+
+// dose-graph-1 (Glemway/CagriSema step 5, PLAN CP6), with the switch on as in CP3 to CP5 (test/combination-fixture.mjs):
+// a combination dose feeds two lines, and each has its own 7-day average from its own model. None is summed.
+import { combinationAccount } from './combination-fixture.mjs';
+import { graphData as linesOf } from '../public/lib/planner-ui.js';
+import { engineJabs } from '../public/lib/render.js';
+test('dose-graph-1: each line of a combination has its own 7-day average path and readout value; none is summed',async t=>{
+  const T0=Date.parse('2026-11-02T08:00:00.000Z'),now=T0+17*DAY;
+  const a=await combinationAccount(t,{now,doses:[0,7,14].map(week=>['glemway',new Date(T0+week*DAY).toISOString(),1.7]),plans:[]});
+  const settings={...a.data.settings,level_average:'on'},g=linesOf(a.data,now,now+14*DAY),jabs=engineJabs(a.data);
+  const svg=renderChart({...g,now,start:T0-DAY,end:now+14*DAY,width:700,settings});
+  for(const id of ['semaglutide','cagrilintide'])assert.equal((svg.match(new RegExp(`<path class="level-average (?:history|projection)" data-substance="${id}"`,'g'))??[]).length,2,id);
+  const readout=renderReadout(now,g.jabs,g.substances,settings,g.planned);
+  const shown=[...readout.matchAll(/<span class="visually-hidden">7-day average<\/span> ([\d.]+) mg/g)].map(m=>m[1]);
+  const own=g.substances.map(s=>sevenDayAverage(jabs,s.id,now,s));
+  assert.deepEqual(shown,own.map(v=>v.toFixed(2)));
+  // The semaglutide average is the larger, by the ratio of the bioavailabilities; their sum appears nowhere.
+  assert.ok(Math.abs(own[1]/own[0]-.82/.89)<1e-9);
+  assert.doesNotMatch(readout+svg,new RegExp(`(?<![\\d.])${(own[0]+own[1]).toFixed(2).replace('.','\\.')}(?!\\d)`));
+});

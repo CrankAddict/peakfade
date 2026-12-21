@@ -6,6 +6,7 @@ import { english } from './i18n/translator.js';
 import { occurrences } from './planner.js';
 import { BRAND } from './brand.js';
 import { medicationUnit } from './catalog.js';
+import { doseComponents } from './composition.js';
 import { reminderPreferences,neutralReminder,pushBody,reminderWords,REMINDER_WORDS } from './reminders.js';
 import { errorText } from './session.js';
 // i18n-4-2b: the server's refusals on this panel are said by their codes (session.js errorText).
@@ -98,7 +99,8 @@ export function reminderPreview(data,prefs,now=Date.now(),texts=REMINDER_WORDS) 
   const p=reminderPreferences(prefs),settings=data.settings??{},next=nextReminder(data,p,now),medicine=next?medicineName(data,next.medication_id):'';
   const language=data.language??null,words=reminderWords(language,texts);
   return {next:next&&{plan_id:next.plan_id,medicine,at:next.at,due:next.at-p.lead_minutes*60000,again:p.again?next.at+PREVIEW_AGAIN_MS:null},
-    push:pushBody({kind:'reminder',dose:next?.dose,scheduled_at:next?.at},p,next?{medicine,dose_unit:medicationUnit(data,next),time_format:settings.time_format,timezone:next.timezone,language,texts}:{language,texts}),
+    // dose-text-1: a combination plan's preview states its pen's pair, as the server's push does.
+    push:pushBody({kind:'reminder',dose:next?.dose,scheduled_at:next?.at},p,next?{medicine,dose_unit:medicationUnit(data,next),time_format:settings.time_format,timezone:next.timezone,language,texts,parts:doseComponents(data,next.medication_id).length||1}:{language,texts}),
     email:{subject:words.subject,body:neutralReminder('reminder',p,language,texts),link:words.open}};
 }
 function renderPreview(data,p,now,{t,th},texts) {

@@ -3,6 +3,7 @@ import { checkInDay } from './check-ins.js';
 import { weightDate, compareWeights } from './logs.js';
 import { providerShown } from './daily-metrics.js';
 import { dateFormat } from './time.js';
+import { componentsOf } from './composition.js';
 
 export const RECAP_PERIODS=Object.freeze([['week','Week'],['month','Month']]);
 // Low-to-high strip priority. Sentences and cells use these same distinct sets.
@@ -110,7 +111,7 @@ export function changeRecap(data,options,action,value) {
 // the app passes its catalog's word (metric-ui.js, wellness.dose.medicine).
 export function recapMedicine(data,entry,fallback='Medicine') {
   const medicine=(data.choices??[]).find(row=>row.id===(entry.medication_id??entry.brand_id??entry.custom_id));
-  const substance=(data.substances??[]).find(row=>row.id===(entry.custom_id??entry.substance_id));
+  const [first]=componentsOf(data,entry),substance=(data.substances??[]).find(row=>row.id===first);
   return {name:medicine?.name??substance?.name??fallback,route:medicine?.route??substance?.route??'Injection'};
 }
 export function recap(data,{period='week',anchor='',now=Date.now()}={}) {

@@ -1,5 +1,6 @@
 import { mg, keepAmountUnits } from './chart.js';
-import { renderLogForm, renderEntryZoneForm, strengthLine, supplyFields, supplyPriceFields, renderSupplyLinkDialog, supplyLinkTotal, linkableJabs, effectPicker, renderOwnEffectRow } from './logs-ui.js';
+import { renderLogForm, renderEntryZoneForm, strengthLine, penLine, supplyFields, supplyPriceFields, renderSupplyLinkDialog, supplyLinkTotal, linkableJabs, effectPicker, renderOwnEffectRow } from './logs-ui.js';
+import { doseComponents } from './composition.js';
 import { toggleList } from './list-disclosure.js';
 export { toggleList, focusListToggle } from './list-disclosure.js';
 import { entryInstant, entrySettings, bindTimeFields } from './entry-time.js';
@@ -59,6 +60,8 @@ export function openEntryZone(kind,id,{data,dialogRoot,api,load,message}) {
 }
 export function vialBody(v) {
   if(v.type==='Other')return {type:v.type,name:v.name,pieces:v.pieces,first_used_override:v.first_used_override,active:v.active};
+  // dose-pens-1: a CagriSema or Glemway supply is saved by its pens and strength per pen; the server works out its totals.
+  if(v.pens!=null)return {type:v.type,name:v.name,medication_id:medicationOf(v),pens:v.pens,mg_per_pen:v.mg_per_pen,first_used_override:v.first_used_override,active:v.active};
   return {type:v.type,name:v.name,medication_id:medicationOf(v),...(v.type==='Pack'?{tablets_per_pack:v.tablets_per_pack,mg_per_tablet:v.mg_per_tablet}:{...(v.dose_unit==='IU'?{total_iu:v.total_iu}:{total_mg:v.total_mg}),total_ml:v.total_ml}),first_used_override:v.first_used_override,active:v.active};
 }
 export function logPayload(kind,f,data,item,initialAt=null) {
@@ -68,6 +71,7 @@ export function logPayload(kind,f,data,item,initialAt=null) {
   }
   const count=kind==='vial'&&!item&&f.how_many!==undefined?{how_many:parseDecimal(f.how_many)}:{};
   if(kind==='vial'&&f.type==='Other')return {...count,type:f.type,name:f.name,pieces:parseDecimal(f.pieces),first_used_override:f.first_used_override||null,active:item?.active??1};
+  if(kind==='vial'&&f.pens!==undefined)return {...count,...(f.price!==undefined||f.currency!==undefined?supplyPrice(f.price,f.currency,i18nOf(data)):{}),type:f.type,name:f.name,medication_id:f.medication_id,pens:parseDecimal(f.pens),mg_per_pen:parseDecimal(f.mg_per_pen,{min:.000001}),first_used_override:f.first_used_override||null,active:item?.active??1};
   if(kind==='vial')return {...count,...(f.price!==undefined||f.currency!==undefined?supplyPrice(f.price,f.currency,i18nOf(data)):{}),type:f.type,name:f.name,medication_id:f.medication_id,...(f.type==='Pack'?{tablets_per_pack:parseDecimal(f.tablets_per_pack),mg_per_tablet:parseDecimal(f.mg_per_tablet,{min:.000001})}:{[medicationUnit(data,f.medication_id)==='IU'?'total_iu':'total_mg']:parseDecimal(f.total_iu??f.total_mg,{min:.000001}),total_ml:parseDecimal(f.total_ml,{min:.000001})}),first_used_override:f.first_used_override||null,active:item?.active??1};
   const settings=entrySettings(item,data.settings),timezone=f.timezone??settings.timezone;
   const original=item?.date_only?null:item?.occurred_at;
@@ -150,13 +154,16 @@ export function openLog(kind,id,{data,dialogRoot,api,load,message,onEffectSaved,
   if(kind==='vial'){
     const medicine=form.querySelector('[name="medication_id"]');
     let unit=medicationUnit(data,medicine?.value??item),previousType=item?.type??'',amounts={},priceDraft=item;
+    // dose-pens-1: the chosen medicine's components; CagriSema and Glemway ask for pens and a strength per pen.
+    let parts=doseComponents(data,medicine?.value);
     const group=type=>type==='Other'?'other':type==='Pack'?'pack':'fluid';
     form.addEventListener('change',event=>{
       const medicineChanged=event.target.name==='medication_id';
       if(!medicineChanged&&event.target.name!=='type')return;
       const typeSelect=medicineChanged?form.querySelector('[name="type"]'):event.target;
-      const nextUnit=medicineChanged?medicationUnit(data,event.target.value):unit;
-      if(medicineChanged&&unit===nextUnit)return;
+      const nextUnit=medicineChanged?medicationUnit(data,event.target.value):unit,nextParts=medicineChanged?doseComponents(data,event.target.value):parts;
+      const samePens=parts.join('+')===nextParts.join('+');
+      if(medicineChanged&&unit===nextUnit&&samePens)return;
       // Drawn again as typed: the texts, and what is known about them, stay the person's own.
       const draft=Object.fromEntries(new FormData(form)),typed=amountDraft(form);
       for(const [name,{text}] of typed)draft[name]=text;
@@ -168,9 +175,20 @@ export function openLog(kind,id,{data,dialogRoot,api,load,message,onEffectSaved,
         if(unit==='IU'){if(typeSelect.value==='Pack')typeSelect.value='';pack?.remove();}
         else if(!pack)typeSelect.add(new Option(supplyLabel('Pack',i18nOf(data)),'Pack'),[...typeSelect.options].find(o=>o.value==='Other'));
       }
+      // CagriSema and Glemway offer Pen (or Other) and start on Pen; another medicine offers its types again.
+      if(!samePens){
+        parts=nextParts;amounts={};
+        const pens=parts.length>1;
+        for(const [code,before] of [['Vial','Pen'],['Pack','Other']]){
+          const option=[...typeSelect.options].find(o=>o.value===code);
+          if(pens){if(typeSelect.value===code)typeSelect.value='';option?.remove();}
+          else if(!option&&!(code==='Pack'&&unit==='IU'))typeSelect.add(new Option(supplyLabel(code,i18nOf(data)),code),[...typeSelect.options].find(o=>o.value===before));
+        }
+        if(pens&&!typeSelect.value)typeSelect.value='Pen';
+      }
       previousType=typeSelect.value;
       const host=form.querySelector('#supply-amounts');
-      host.innerHTML=supplyFields(previousType,amounts[group(previousType)],unit,undefined,i18n)+supplyPriceFields(data,previousType,priceDraft);
+      host.innerHTML=supplyFields(previousType,amounts[group(previousType)],unit,undefined,i18n,parts)+supplyPriceFields(data,previousType,priceDraft);
       for(const draft of [amounts[group(previousType)],priceDraft])restoreAmounts(host,draft?.typed);
       refreshStrength();
       const other=previousType==='Other';
@@ -180,9 +198,11 @@ export function openLog(kind,id,{data,dialogRoot,api,load,message,onEffectSaved,
       form.querySelector('#supply-name-label').textContent=t(other?'logbook.form.name':'logbook.form.nameOptional');
     });
     const refreshStrength=()=>{
+      const fields=Object.fromEntries(new FormData(form));
+      // dose-pens-1: a CagriSema or Glemway supply's line is its strength per pen, as on the pen.
+      if(fields.mg_per_pen!==undefined){const pen=form.querySelector('#pen-readout');if(pen)pen.textContent=penLine(parseDecimal(fields.mg_per_pen),parts,i18n);return;}
       const readout=form.querySelector('#strength-readout');
       if(!readout)return;
-      const fields=Object.fromEntries(new FormData(form));
       readout.textContent=strengthLine(parseDecimal(fields.total_iu??fields.total_mg),parseDecimal(fields.total_ml),unit,i18n);
     };
     form.addEventListener('input',refreshStrength);

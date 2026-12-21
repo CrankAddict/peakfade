@@ -61,7 +61,7 @@ test('archival appetite CSV and lossless version-3 JSON retain owned rows, nulls
   DB.sqlite.prepare(sql).run('b','2030-03-13','some',null,'UTC',new Date(NOW).toISOString());
   const response=await raw('a','export/appetite.csv');assert.equal(response.status,200);assert.equal(response.headers.get('Cache-Control'),'no-store');assert.match(response.headers.get('Content-Disposition'),/peakfade-appetite.csv/);
   const csv=await response.text();assert.ok(csv.startsWith('"local_date","hunger","cravings","entry_timezone","updated_at_utc","updated_at_local","timezone"\r\n'));assert.match(csv,/"2030-03-14","none","strong"/);assert.doesNotMatch(csv,/2030-03-13/);
-  assert.equal((await call('a','export/data.json')).data.format_version,9);
+  assert.equal((await call('a','export/data.json')).data.format_version,10);
   const hazards=['=1+1',' +SUM(1)','-1','@SUM(1)','\ttext',' \rtext','\ntext'];
   for(const text of hazards)DB.sqlite.prepare(sql).run('a',text,'some',null,text,new Date(NOW).toISOString());
   DB.sqlite.prepare(sql).run('a','ordinary','none',null,'UTC',new Date(NOW).toISOString());

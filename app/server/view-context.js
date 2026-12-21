@@ -2,6 +2,7 @@ import { HttpError } from './auth.js';
 import { operationCandidates, classifyOperation, OPERATION_CLASSES } from './operation-inventory.js';
 import { plannerState } from './planner-api.js';
 import { occurrence } from '../public/lib/planner.js';
+import { COMBINATION_ENABLED, released } from './combination.js';
 
 // 95c: with its final period, the app's coach.context.noAccess, which the app now says by this code.
 export const unavailable = () => { throw Object.assign(new HttpError(404,'Access is no longer available.'),{code:'COACH_CONTEXT_UNAVAILABLE'}); };
@@ -39,12 +40,13 @@ export function authContext(request,body) {
   routeCandidates(request);
   return classifyOperation({method:request.method,path:new URL(request.url).pathname,body});
 }
-export async function classifySelf({request,db,uid,body,now}) {
+export async function classifySelf({request,db,uid,body,now,combinationEnabled=COMBINATION_ENABLED}) {
   const path=new URL(request.url).pathname,parts=path.split('/').filter(Boolean),resource=parts[1],id=parts[2],facts={};
   const candidates=routeCandidates(request);
   if(request.headers.get('X-Peakfade-Source')==='due-card'&&resource==='occurrences'&&request.method==='PUT')return classifyOperation({method:request.method,path,body,source:'due-card'});
   if(candidates.length>1){
-    if(resource==='medications')facts.medicationKind=await stmt(db,'SELECT id FROM substances WHERE id=?',id).first()?'built_in':'custom';
+    // An unreleased substance is not a built-in model while the switch is off (combination.js).
+    if(resource==='medications')facts.medicationKind=released(id,combinationEnabled)&&await stmt(db,'SELECT id FROM substances WHERE id=?',id).first()?'built_in':'custom';
     if(resource==='appetite')facts.appetite=uid?await stmt(db,'SELECT hunger,cravings FROM daily_appetite WHERE user_id=? AND local_date=?',uid,id).first():null;
     if(resource==='add-jab')facts.jabFlow=Date.parse(body?.jab?.occurred_at)>now()?'plan':body?.repeat_days?'log_and_plan':'log';
     if(resource==='occurrences'&&body?.action==='reset'){
@@ -80,7 +82,7 @@ export function viewContext(row,checkedAt) {
   return {id:'coach:'+row.id,shared_name:row.shared_name,coach_rename:row.coach_rename,picker_code:row.picker_code,
     role:row.can_plan?'planning':'watch',link_version:row.version,subject_revision:row.subject_revision,checked_at:checkedAt};
 }
-export async function authorizeCoach({request,db,context,email,authenticatedUid,now,body}) {
+export async function authorizeCoach({request,db,context,email,authenticatedUid,now,body,combinationEnabled=COMBINATION_ENABLED}) {
   const candidates=routeCandidates(request),scope=coachScope(db,context,email,authenticatedUid);
   // Role permissions come only from the operation inventory. Resolve mixed
   // variants from subject-scoped authoritative facts before dispatch.
@@ -88,7 +90,7 @@ export async function authorizeCoach({request,db,context,email,authenticatedUid,
     const result=await contextBatch(db,scope,[stmt(db,`SELECT user_id FROM users WHERE user_id=${scope.subject}`,...scope.args),stmt(db,'SELECT user_id FROM users WHERE email=?'+(authenticatedUid?' AND user_id=?':''),email,...(authenticatedUid?[authenticatedUid]:[]))]);
     const metadata=result[1].results[0],uid=result[2].results[0].user_id,actorId=result[3].results[0].user_id;
     if(!metadata.can_plan||!candidates.some(row=>OPERATION_CLASSES[row.operationClass].planning))denied();
-    const operation=await classifySelf({request,db,uid,body,now});
+    const operation=await classifySelf({request,db,uid,body,now,combinationEnabled});
     if(!OPERATION_CLASSES[operation.operationClass].planning)denied();
     return {scope,operation,uid,actorId,metadata,checkedAt:now()};
   }

@@ -146,7 +146,7 @@ for(const route of ['/api/settings','/api/export/data.json','/api/coach-context'
   assert.equal(h.rows('account_retention').length,0);assert.equal(h.rows('account_retention_mail').length,0);
   assert.equal(h.rows('users')[0].last_active_at,h.now());assert.equal(h.rows('users')[0].inactive_after,inactiveAfter(h.now()));
   await h.tick();assert.equal(h.messages.length,2);
-  if(route.endsWith('data.json')){assert.equal(result.data.format_version,9);assert.doesNotMatch(JSON.stringify(result.data),/last_active_at|inactive_after|retention_check_at|account_retention/);}
+  if(route.endsWith('data.json')){assert.equal(result.data.format_version,10);assert.doesNotMatch(JSON.stringify(result.data),/last_active_at|inactive_after|retention_check_at|account_retention/);}
 });
 test('successful settings write and sign-out count; failed unauthenticated read does not',async t=>{
   const h=fixture(t);await h.prime();assert.equal((await h.request('/api/settings')).status,401);assert.equal(h.rows('account_retention').length,1);

@@ -1,5 +1,122 @@
 # Peakfade deployment
 
+## Enable combination products: Worker and static assets (Glemway/CagriSema step 12)
+
+The Worker (with the AI chart resource, `mcp-ui/resource.json`, unchanged) and the static assets: no migration, secret, binding, cron, dependency or endpoint change. SHELL_VERSION is `dose-enable-1`, with the same 92 shell paths (no file added). It builds on steps 1 to 11 and releases them: step 11 (catalog, sources and search) goes live with it. `COMBINATION_ENABLED` in `server/combination.js` is true. From this deploy, for every account:
+
+- CagriSema and Glemway are in the medicine lists, the medicine search and Facts and sources. Every other medicine reads as before.
+- The app sends `X-Peakfade-Capabilities: combination-1` on every `/api` call. A window opened before this deploy does not, so the Worker answers it 409 "Peakfade has been updated. Reload to continue." (`app_update_required`) when it reads an account or shared person with a CagriSema or Glemway dose, plan or supply, or writes either product. Every other old window keeps working without a reload. This check does not depend on the switch.
+- The API projection becomes 2: every open `/v1` or MCP page or changes cursor answers 410 `cursor_expired` with `resync_required` once, and clients resync (Daniel's P6). A CagriSema or Glemway dose or plan written through `/v1` or MCP needs `dose_basis: per_component`; a supply of either is written as `pens` and `mg_per_pen`. The switch-on MCP tool list is at most 24,795 bytes as measured (Daniel's 34c allows up to 24,800), so the step 8 note about its size is settled.
+- data.json is format 10 and the shared export format 2. A pen supply's total reads rounded in every download (7.2, not 7.199999999999999).
+
+Order:
+
+1. Read back the production migration ledger: 0001 to 0041 applied and none pending. Otherwise stop: with the switch on this Worker writes and reads `vials.pens`, which 0041 adds.
+2. Deploy this Worker and the static assets together, as usual; normal waiting-worker activation applies. Windows left open across the deploy keep the old shell until they reload.
+3. The website release goes with this one (Daniel 64231). Turn the website's app-support setting on only after this Worker is live, and never while the switch is off.
+
+After deploying, on the operator's own account, without adding anything: Log dose's medicine list shows CagriSema after Retatrutide and Glemway after Zepbound, Facts and sources has the Glemway (CagriSema) entry, Settings > Support shows `dose-enable-1`, a data.json download is format 10, and every existing dose, plan, supply and graph reads as before. A window opened before the deploy and left open keeps working for this account. Daniel decides when to deploy.
+
+Rollback (switch off; never delete rows):
+
+1. Set `COMBINATION_ENABLED` to false in `server/combination.js` (one reviewed line) and deploy that Worker. The static assets and the shell version stay. Do not redeploy an older build instead: a Worker older than step 10 must not run while 0041 is applied, and a step 10 or 11 build has no capability check, so a window from before this release could read CagriSema or Glemway records it cannot show.
+2. Delete nothing. Every CagriSema or Glemway dose, plan, supply, model override and phase text stays, and 0040 and 0041 stay applied.
+
+With the switch off again:
+
+- Nobody can add or edit a CagriSema or Glemway dose, plan or supply: the app, `/v1` and MCP refuse it as an unknown medicine. Saved ones can still be read, downloaded and deleted, and a plan can be ended.
+- An account whose own records name neither product sees nothing of it: no list entry, search result or Facts and sources entry (step 11's 1a).
+- An account that has such records keeps their catalog rows (step 2's `catalogFilter`), so it still sees CagriSema or Glemway in its lists, the medicine search results and the Facts and sources entry, and its saved entries keep their two lines.
+- The API projection returns to 1: switch-on cursors answer 410 `cursor_expired` with `resync_required` once. The MCP tool list returns to the switch-off lists (24,200-byte budget), without `dose_basis` or the pen fields.
+- Downloads return to format 9 and 1, without the step 9 and 10 columns. A CagriSema or Glemway row then shows its stored `semaglutide` in `substance_id`, and a pen supply's total stays rounded.
+- Old windows still get the 409 for an account or shared person with such records.
+- Turn the website's app-support setting off with it.
+
+Turning the switch on again later is this section's deploy once more; no row needs repair.
+
+## Catalog, sources and search for combination products: ships with the enable step (Glemway/CagriSema step 11)
+
+The Worker (with the rebuilt AI chart resource, `mcp-ui/resource.json`, which inlines `public/lib/catalog.js`) and the static assets: no migration, secret, binding, dependency or endpoint change. SHELL_VERSION is `dose-catalog-1`, with the same 92 shell paths (no file added). It builds on steps 1 to 10. `catalog.js` now lists migration 0040's rows: cagrilintide, CagriSema and Glemway. The Worker still hides them while `COMBINATION_ENABLED` is false, so pickers, catalog reads, downloads and writes are unchanged. The medicine search, the Glemway (CagriSema) entry in Facts and sources, the Settings lines and the medicine select's "Custom" mark appear only while the catalog lists the product, so with the switch off nothing of this step shows apart from the shell version name. Turning the switch off again hides them for every account whose own records name neither entry (the Worker still sends those entries to an account that has such records). It ships with the enable step, which turns the switch on.
+
+## Supplies for combination products, dark: Worker, static assets and migration 0041 (Glemway/CagriSema step 10)
+
+The Worker (with the rebuilt AI chart resource, `mcp-ui/resource.json`, which inlines `public/lib/logs.js`), the static assets and one migration, `migrations/0041_combination_supplies.sql`. No secret, binding, cron, dependency, endpoint or external-request change. SHELL_VERSION is `dose-pens-1`, with the same 92 shell paths (no file added). It builds on steps 1 to 9. Migration 0041 adds two nullable columns, `vials.pens` and `vials.mg_per_pen`, which every existing row keeps NULL. Its triggers require a CagriSema or Glemway supply to be a Pen with 1 to 100 whole pens, a strength per pen above 0, `total_mg` = pens x strength (per ingredient) and `total_ml` = pens x 0.75, and every other supply to leave both columns NULL. One logged dose uses one pen of the same strength, and no pen is used twice. A CagriSema-logged dose may use a Glemway-logged pen and the reverse, but never a pen of one substance. The supply reminder's spare check and the API audit of supplies are recreated with the same rules for every other product. While `COMBINATION_ENABLED` is false nobody can add such a supply, and the app, downloads, API and MCP answer as before: the Worker writes and selects neither column by name and drops both from supply rows it reads whole. With the switch on, a CagriSema or Glemway supply is entered as pens and a strength per pen, the list shows pens left, data.json (format 10) and the shared export (format 2) list `pens` and `mg_per_pen`, and `supplies.csv` adds those two columns only for an account with a CagriSema or Glemway record.
+
+Order:
+
+1. Deploy this Worker and the static assets first. While the switch is off this Worker never names the two columns, so it works before and after 0041. The step 9 Worker reads supplies whole and would pass the two new keys on, so 0041 must not run before this Worker is live.
+2. Rehearse 0041 on a scratch D1 database loaded from a copy of the live database (Coach). Read back the migration ledger: 0001 to 0040 applied and 0041 the only pending migration; otherwise stop and reconcile. Record each table's row count and every `vials` row. Apply 0041 once through the migration manager. Then check that every table keeps its row count and every earlier `vials` column is unchanged, and run this read-back:
+
+<!-- 0041-readback-sql -->
+```sql
+SELECT (SELECT instr(sql,'pens INTEGER')>0 AND instr(sql,'mg_per_pen REAL')>0 FROM sqlite_master WHERE type='table' AND name='vials') AS columns,
+  (SELECT count(*) FROM vials WHERE pens IS NOT NULL OR mg_per_pen IS NOT NULL) AS set_rows,
+  (SELECT count(*) FROM sqlite_master WHERE type='trigger' AND name IN ('combination_pens_insert','combination_pens_update','vial_jab_insert','vial_jab_update','vial_history_update',
+    'api_audit_vials_insert','api_audit_vials_update','api_audit_vials_delete','reminder_supply_jab','reminder_supply_jab_edit','reminder_supply_other')) AS triggers,
+  (SELECT count(*) FROM pragma_foreign_key_check) AS foreign_key_errors;
+```
+
+It must return one row: `columns` 1, `set_rows` 0, `triggers` 11 and `foreign_key_errors` 0.
+3. Apply 0041 to production once and read back the ledger and the checks in step 2. After an uncertain outcome, read back before doing anything else, and never apply it again unread.
+
+Rollback: while 0041 is applied, do not redeploy a Worker older than this one. Deploy a reviewed forward fix instead. The two columns stay; removing them needs its own reviewed migration and Daniel's go. After deploying, on the operator's own account: Supplies, a data.json download (format 9) and `supplies.csv` read as before. Daniel decides when to deploy.
+
+## Downloads for combination products, dark: Worker and static assets (Glemway/CagriSema step 9)
+
+The Worker (with the rebuilt AI chart resource, `mcp-ui/resource.json`, whose inlined `public/lib/logs.js` changes by one comment) and the static assets: no migration, secret, binding, dependency or endpoint change. SHELL_VERSION is `dose-export-1`, with the same 92 shell paths (no file added). It builds on steps 1 to 8. While `COMBINATION_ENABLED` is false, every download is the same bytes as before: data.json stays format 9, the shared export a coach reads stays format 1, and every CSV, `/v1` export and MCP `export_records` result is unchanged. When the enable step turns the switch on, data.json becomes format 10 and the shared export format 2, both adding `catalog.brand_components`. `jabs.csv` adds `dose_basis` and `components` columns only for an account that has a CagriSema or Glemway dose, plan or supply; its rows for those products leave `substance_id` empty. `side-effects.csv` attributions are keyed by product. The API's JSON and compact exports state each dose's basis and components, as its records do since step 8. Formats 10 and 2 are not frozen until the enable step: the supplies step adds its pen fields to them. Deploy the Worker and static assets together, as usual; normal waiting-worker activation applies.
+
+## API and MCP reads and writes for combination products, dark: Worker and static assets (Glemway/CagriSema step 8)
+
+The Worker and the static assets: no migration, secret, binding, dependency or endpoint change. SHELL_VERSION is `dose-api-1`, with the same 92 shell paths (no file added). It builds on steps 1 to 7. The AI chart resource (`mcp-ui/resource.json`) was rebuilt and is byte-identical. While `COMBINATION_ENABLED` is false, the API and MCP answer as before: records carry no `dose_basis` or `components`, cursors keep projection 1, and the tool list, instructions and chart results are unchanged. The wellness dose context's product-change line (Daniel's P20) and its product key appear only after a CagriSema or Glemway dose, which the switch prevents. When the enable step turns the switch on, the API projection becomes 2: every open page or changes cursor then returns 410 `cursor_expired` with `resync_required` once, and clients resync (turning the switch off again gives switch-on cursors the same signal). Write versions (`expected_version`) are not cursors and stay valid. From then on a CagriSema or Glemway dose or plan written through `/v1` or MCP needs `dose_basis: per_component`. The switch-on tool list is about 330 bytes over the 24,200-byte list ceiling (see the step 8 report); settle that before the enable step. Deploy the Worker and static assets together, as usual; normal waiting-worker activation applies.
+
+## Reports, Recap and symptom history for combination products, dark: Worker and static assets (Glemway/CagriSema step 7)
+
+The Worker (with the rebuilt AI chart resource, `mcp-ui/resource.json`, which inlines `public/lib/logs.js`) and the static assets: no migration, secret, binding, dependency or endpoint change. SHELL_VERSION is `dose-reports-1`, with the same 92 shell paths (no file added). It builds on steps 1 to 6. The report counts each CagriSema or Glemway injection once, as one medicine for both entries, apart from Wegovy also at the same numeric dose, with a level line per substance and the dose as on the pen. Side effects, the day pattern, "Your logs" and the Tip are each product's own; the cagrilintide row has none. Recap already counted one entry per injection. While `COMBINATION_ENABLED` is false nobody can add such a dose or plan, so every existing report, Recap, symptom history and Logbook view is unchanged at this deploy. Deploy the Worker and static assets together, as usual; normal waiting-worker activation applies. The download (`side-effects.csv` attributions) still keys by stored substance until the downloads step (plan CP10).
+
+## Plans, compare and phases for combination products, dark: Worker and static assets (Glemway/CagriSema step 6)
+
+The Worker and the static assets: no migration, secret, binding, dependency or endpoint change. SHELL_VERSION is `dose-plans-1`, with the same 92 shell paths (no file added). It builds on steps 1 to 5. Editing a CagriSema or Glemway plan compares each of its two lines with the plan as saved, each with its own values. A semaglutide phase row whose latest dose is CagriSema or Glemway links to that product's own side-effects text, which Facts and sources lists with its US label (section 6.1) and Settings shows as that row's default Watch; the cagrilintide row has no Watch or tips of its own. While `COMBINATION_ENABLED` is false nobody can add such a dose or plan, so every existing plan, compare view, phase card and Facts entry is unchanged at this deploy. Deploy the Worker and static assets together, as usual; normal waiting-worker activation applies. The Worker bundles `public/lib/phases.js`, which now imports `composition.js`; it reads no new table. The website's own copy of the app modules is not touched; when it is refreshed, `public/lib/sources.js` also needs `catalog.js` and `composition.js`.
+
+## Graph, readout and Now cards for combination products, dark: Worker and static assets (Glemway/CagriSema step 5)
+
+The Worker (with the rebuilt AI chart resource, `mcp-ui/resource.json`) and the static assets: no migration, secret, binding, dependency or endpoint change. SHELL_VERSION is `dose-graph-1`, with the same 92 shell paths (no file added). It builds on steps 1 to 4. A CagriSema or Glemway dose feeds two level lines, "Semaglutide (CagriSema)" and "Cagrilintide (CagriSema)", each with its own Now card, peak, average and 10% note; each injection has one marker, and the readout states the dose as on the pen. The AI chart draws the same. While `COMBINATION_ENABLED` is false nobody can add such a dose or plan, so every existing graph, readout and card is unchanged at this deploy. Deploy the Worker and static assets together, as usual; normal waiting-worker activation applies. The website's own copy of the app modules is not touched; when it is refreshed, `public/lib/composition.js` comes with `logs.js` and `planner.js`.
+
+## One paired-dose text, dark: Worker and static assets (Glemway/CagriSema step 4)
+
+The Worker and the static assets: no migration, secret, binding, dependency or endpoint change. SHELL_VERSION is `dose-text-1`, with the same 92 shell paths (no file added). It builds on steps 1 to 3. Wherever a CagriSema or Glemway dose is shown it reads as on the pen, "1.7 mg/1.7 mg", and a detailed push says "Glemway 1.7 mg/1.7 mg at 09:00. Did you take it?". The Worker takes a plan's composition from `server/combination.js`, so it reads no table that migration 0040 adds. Neutral pushes and every reminder email are unchanged. While `COMBINATION_ENABLED` is false nobody can add such a dose or plan, so nobody sees a change at this deploy. Deploy the Worker and static assets together, as usual; normal waiting-worker activation applies.
+
+## Dose entry for combination products, dark: static assets only (Glemway/CagriSema step 3)
+
+Public files only: no Worker, migration, secret, binding, dependency or endpoint change. SHELL_VERSION is `dose-entry-1`, with the same 92 shell paths (no file added). It builds on steps 1 and 2. A CagriSema or Glemway dose field says "Dose of each ingredient (mg)" with a preview such as "= 1.7 mg/1.7 mg". The app only sees those products when the Worker sends them, and while `COMBINATION_ENABLED` is false it never does, so nobody sees a change at this deploy. Deploy the static assets with or after the step 2 Worker; normal waiting-worker activation applies.
+
+## Combination products, dark: Worker and migration 0040 (Glemway/CagriSema step 2)
+
+The Worker plus one migration, `migrations/0040_combination_products.sql`. No public file changes (the app shell stays `composition-1`), and no secret, binding, cron, dependency, endpoint or external-request change. It builds on composition-1 (step 1). Migration 0040 only inserts: the substance `cagrilintide`, the brand rows `cagrisema` ("CagriSema") and `glemway` ("Glemway"), both storing `semaglutide` as their substance (the anchor), and the new global table `brand_components` (semaglutide first, then cagrilintide, for both). No existing row changes. `server/combination.js` holds the switch `COMBINATION_ENABLED`, which is false. While it is false, the Worker leaves these rows out of every medicine list, catalog read (app, coach view, API, MCP) and download, and refuses any write that names them with the same answer as an unknown medicine. Nobody sees a change at this deploy.
+
+Order:
+
+1. Deploy this Worker first. It hides the new rows whether or not 0040 has run, because its catalog queries read no table that 0040 adds. The live Worker lists every brand row, so 0040 must not run before this Worker is live.
+2. Rehearse 0040 on a scratch D1 database loaded from a copy of the live database (Coach). Read back the migration ledger: 0001 to 0039 applied and 0040 the only pending migration; otherwise stop and reconcile. Record each table's row count and the full `substances` and `brands` rows. Apply 0040 once through the migration manager. Then check that every other table and every earlier `substances` and `brands` row is unchanged, and run this read-back:
+
+<!-- 0040-readback-sql -->
+```sql
+SELECT (SELECT count(*) FROM substances WHERE id='cagrilintide') AS cagrilintide,
+  (SELECT group_concat(id||':'||substance_id,',') FROM (SELECT id,substance_id FROM brands WHERE id IN ('cagrisema','glemway') ORDER BY id)) AS products,
+  (SELECT group_concat(brand_id||':'||position||':'||substance_id,',') FROM (SELECT * FROM brand_components ORDER BY brand_id,position)) AS components,
+  (SELECT count(*) FROM sqlite_master WHERE name='combination_products_check') AS check_table,
+  (SELECT count(*) FROM pragma_foreign_key_check) AS foreign_key_errors;
+```
+
+It must return one row: `cagrilintide` 1, `products` `cagrisema:semaglutide,glemway:semaglutide`, `components` `cagrisema:1:semaglutide,cagrisema:2:cagrilintide,glemway:1:semaglutide,glemway:2:cagrilintide`, `check_table` 0 and `foreign_key_errors` 0.
+3. Rehearse the refusal on a second scratch copy: apply a copy of 0040 in which the `glemway` brand row stores another substance. It must fail with "CHECK constraint failed: wrong_anchor", the ledger must not record 0040, and the database must be unchanged.
+4. Apply 0040 to production once and read back the ledger and the checks in step 2. After an uncertain outcome, read back before doing anything else, and never apply it again unread.
+
+The `cagrilintide` row cites the Glemway label, `https://www.novo-pi.com/glemway.pdf` (Revised 12/2026, Reference ID 5923872, section 12.3: bioavailability 82%, peak 1 to 3 days, half-life about 1 week). Coach checked these values on 18 Dec 2026, and the row's source text ends "Checked 18 Dec 2026."
+
+The switch is a source constant, like `GARMIN_ENABLED`. It stays false until the enable step (CP13), which is its own reviewed deploy with Daniel's go. Rollback: while 0040 is applied, do not redeploy a Worker older than this one, because it would list CagriSema and Glemway and accept them. Deploy a reviewed forward fix instead. Removing the rows again needs its own reviewed migration and Daniel's go, and only while no dose, plan, supply, model override or phase text names them.
+
+After deploying, on the operator's own account: the medicine list under Log dose, Settings > Medicines and a data.json download show no CagriSema, Glemway or cagrilintide, and every existing medicine reads as before. Daniel decides when to deploy.
+
 ## Codes behind the words, English only candidate (44a, 45a, i18n-2)
 
 Public files and the rebuilt `mcp-ui/resource.json`, plus the shell version the Worker bundles: no migration (the database stays at 0038), no `server/` source change, no secret, binding, cron, dependency, endpoint or external-request change, and no change to what the API or MCP sends. The Worker bundles the same modules as before and none of the catalog. It builds on i18n-1, which is live. Four files are new: `public/lib/i18n/labels.js` and `public/lib/i18n/en/counts.js`, `errors.js` and `values.js`. The app shell is `i18n-2` (79 static URLs, four more). The resource is rebuilt because it inlines changed modules. Deploy the Worker and the public files together; a page load that straddles the deployment can fail once, because many modules change together. One text changes: a coach reads "Time to peak: 1 hour" for a tablet (45a). Rollback is a plain redeploy of i18n-1; nothing is stored.

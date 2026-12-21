@@ -199,6 +199,27 @@ test('owner supply writes, reads, exports and private audit values on the migrat
   assert.equal(deleted.status,200);assert.equal(JSON.parse(audit().before_json).price,'9.07');assert.ok(audit().deleted_values_expire_at);
 });
 
+// dose-pens-1 (Glemway/CagriSema step 10): a CagriSema or Glemway supply's price is the owner's, shown per pen.
+test('dose-pens-1: a coach sees a pen supply\'s pens and strength, never its price per pen; the owner sees the price per pen',async t=>{
+  const f=writeFixture(t,{combinationEnabled:true}),link=f.link();
+  const made=await f.mutate('vials','POST',{type:'Pen',name:'Glemway carton',medication_id:'glemway',pens:4,mg_per_pen:2.4,price:'200.00',currency:'EUR'});
+  assert.equal(made.status,201,JSON.stringify(made.body));const carton=made.body;
+  const coachApp=createApp({authenticate:async()=>({email:'coach@example.test',verified:true}),now:f.now,combinationEnabled:true});
+  // dose-enable-1: the coach's app sends its capability header (session.js); a window without it gets 409 for this subject.
+  const read=async path=>{const r=await coachApp.fetch(new Request('https://app.peakfade.test/api/'+path,{headers:{'X-Peakfade-Context':'coach:'+link,'X-Peakfade-Capabilities':'combination-1'}}),{DB:f.db});assert.equal(r.status,200,path);return r.json();};
+  const boot=await read('bootstrap'),row=boot.vials.find(v=>v.id===carton.id);
+  assert.deepEqual([row.pens,row.mg_per_pen,'price' in row,'currency' in row],[4,2.4,false,false]);
+  assert.doesNotMatch(JSON.stringify(await read('vials/'+carton.id)),/200\.00|EUR|price/);
+  // Every other supply reads as before, without the two keys.
+  assert.ok(!('pens' in boot.vials.find(v=>v.id==='vial')));
+  const choices=['cagrisema','glemway'].map(id=>({id,name:id,substance_id:'semaglutide',route:'Injection',components:['semaglutide','cagrilintide']}));
+  const data={...boot,choices,settings:{...boot.settings,locale:'en-GB'},view_context:{role:'watch',shared_name:'Shared person'}};
+  const html=renderVials(data,{now:f.now()});
+  assert.match(html,/4 pens of 2\.4 mg\/2\.4 mg/);assert.doesNotMatch(html,/per pen|200|EUR/);
+  // The owner sees it per pen: the supply's price over its pens.
+  const own=(await f.mutate('vials/'+carton.id,'GET')).body;assert.equal(own.price,'200.00');
+  assert.match(renderVials({...data,view_context:undefined,vials:[own]},{now:f.now()}),/≈ 50\.00 EUR per pen/);
+});
 test('five standalone review pages show the specified form values, prices, units, themes and widths',()=>{
   const names=['01-log-dose-vial-units-phone','02-supplies-price-phone','03-supply-edit-price-phone','04-supplies-desktop-dark','05-dose-rows-units-phone'];
   const pages=names.map((name,i)=>{

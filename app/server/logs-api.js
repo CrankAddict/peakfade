@@ -5,6 +5,7 @@ import { feedBatch } from './api-feed.js';
 import { defaultEffects } from '../public/lib/logs.js';
 import { validDate, localDate, wallInstant } from '../public/lib/planner.js';
 import { entryZone } from './entry-zone.js';
+import { COMBINATION_ENABLED, COMBINATION_PRODUCTS, released, sameProduct, PEN_ML, MAX_PENS, supplyRow, penTotal } from './combination.js';
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const rows=async(db,sql,...args)=>(await stmt(db,sql,...args).all()).results;
 const first=(db,sql,...args)=>stmt(db,sql,...args).first();
@@ -34,7 +35,10 @@ export function instant(raw,now) {
 export async function seedEffects(db,uid) {
   await db.batch(defaultEffects().map(e=>stmt(db,'INSERT INTO effect_types(user_id,id,name,builtin) VALUES(?,?,?,1) ON CONFLICT(user_id,id) DO NOTHING',uid,e.id,e.name)));
 }
-export async function logsState(db,uid) {
+// dose-pens-1 (Glemway/CagriSema step 10): supplies without 0041's two keys while the switch is off (combination.js supplyRow).
+// dose-enable-1b: a pen supply's total reads rounded here and in every supply answer below (combination.js penTotal); the
+// rows the checks use (`old`, validateVialLink) stay as stored.
+export async function logsState(db,uid,combinationEnabled=COMBINATION_ENABLED) {
   const [weights,side_effects,effect_types,vials,check_ins,jab_supply_uses]=await Promise.all([
     rows(db,'SELECT * FROM weights WHERE user_id=? ORDER BY occurred_at DESC,id',uid),
     rows(db,'SELECT * FROM side_effects WHERE user_id=? ORDER BY occurred_at DESC,id',uid),
@@ -43,25 +47,34 @@ export async function logsState(db,uid) {
     rows(db,'SELECT * FROM check_ins WHERE user_id=? ORDER BY local_date DESC,occurred_at DESC,id',uid),
     rows(db,'SELECT * FROM jab_supply_uses WHERE user_id=? ORDER BY jab_id,supply_id',uid),
   ]);
-  return {weights,side_effects,effect_types,vials:vials.map(presentAmount),check_ins,jab_supply_uses};
+  return {weights,side_effects,effect_types,vials:vials.map(v=>supplyRow(presentAmount(penTotal(v)),combinationEnabled)),check_ins,jab_supply_uses};
 }
-export async function validateVialLink(db,uid,vialId,medicationId,existingId=null,route='Injection',unit='mg') {
+// dose-pens-1: a CagriSema or Glemway pen is one injection of one strength. The dose's amount must be the pen's strength
+// per ingredient, never split, and a pen already used by another dose cannot be used again (0041 repeats both checks).
+export async function validateVialLink(db,uid,vialId,medicationId,existingId=null,route='Injection',unit='mg',dose=null) {
   if(vialId==null||vialId==='')return null;
   // Wording round (104e-h): plain sentences; the check is text()'s (a string of at most 100, not blank, trimmed).
   if(typeof vialId!=='string'||vialId.length>100||!vialId.trim())fail(400,'Check the supplies and try again.','invalid_supplies');
   const id=vialId.trim(),v=await first(db,'SELECT * FROM vials WHERE user_id=? AND id=?',uid,id);
-  if(!v || (v.brand_id??v.custom_id)!==medicationId)fail(400,'This supply is not available for this medicine.','supply_item_not_found');
+  // A CagriSema-logged dose may use a Glemway-logged pen, and the reverse: one product (combination.js sameProduct).
+  if(!v || !((v.brand_id??v.custom_id)===medicationId||sameProduct(v.brand_id,medicationId)))fail(400,'This supply is not available for this medicine.','supply_item_not_found');
   if(route==='By mouth'&&unit!=='IU'?v.type!=='Pack':!['Pen','Vial'].includes(v.type))fail(400,'Choose a pack for a medicine taken by mouth, or a pen or vial for an injection.','supply_item_kind');
   if(!v.active && (!existingId || !(await first(db,'SELECT id FROM jabs WHERE user_id=? AND id=? AND vial_id=?',uid,existingId,id))))fail(400,'Choose an active pen, vial or pack.','supply_item_active');
+  if(v.pens!=null){
+    if(dose!==null&&dose!==v.mg_per_pen)fail(400,'The dose and the pen are different strengths.','supply_strength_mismatch');
+    const used=await first(db,'SELECT count(*) AS n FROM jabs WHERE user_id=? AND vial_id=? AND id IS NOT ?',uid,id,existingId);
+    if(used.n>=v.pens)fail(409,'This supply does not have enough pens left.','supply_pens_exceeded');
+  }
   return id;
 }
-export async function logsApi({request,db,uid,resource,id,body,now,changes}) {
+export async function logsApi({request,db,uid,resource,id,body,now,changes,combinationEnabled=COMBINATION_ENABLED}) {
   if(resource==='feelings'||resource==='appetite')fail(410,'Daily check-ins have moved. Reload Peakfade to use timed check-ins.','check_ins_moved');
   const tables={weights:'weights','side-effects':'side_effects',effects:'effect_types',vials:'vials'},table=tables[resource];if(!table)return null;
   const method=request.method,old=id?await first(db,`SELECT *${unitColumn(table)} FROM ${table} WHERE user_id=? AND id=?`,uid,id):null;
   const feed={kind:resource==='vials'?'supplies':resource,id,at:now(),action:'upsert',invalidate:[resource==='weights'?'weight_trend':resource]};
   if(id&&!old)fail(404,'Entry not found.','entry_not_found');
-  if(method==='GET')return json(id?presentAmount(old):(await rows(db,`SELECT *${unitColumn(table)} FROM ${table} WHERE user_id=?`,uid)).map(presentAmount));
+  const shown=row=>resource==='vials'?supplyRow(presentAmount(penTotal(row)),combinationEnabled):presentAmount(row);
+  if(method==='GET')return json(id?shown(old):(await rows(db,`SELECT *${unitColumn(table)} FROM ${table} WHERE user_id=?`,uid)).map(shown));
   if(method==='DELETE' && id) {
     if(resource==='vials')fail(405,'Mark empty instead of deleting.','supply_mark_empty');
     if(resource==='effects') {
@@ -101,7 +114,7 @@ export async function logsApi({request,db,uid,resource,id,body,now,changes}) {
     columns=['occurred_at','effect_id','type','severity','notes','timezone'];values=[instant(body.occurred_at,now()),effect.id,effect.name,body.severity,text(body.notes??'','notes',500,false,'invalid_notes'),zone];
   }
   if(resource==='vials') {
-    fields(body,['type','name','medication_id','total_mg','total_iu','total_ml','tablets_per_pack','mg_per_tablet','pieces','first_used_override','active','how_many','price','currency']);
+    fields(body,['type','name','medication_id','total_mg','total_iu','total_ml','tablets_per_pack','mg_per_tablet','pieces','first_used_override','active','how_many','price','currency',...(combinationEnabled?['pens','mg_per_pen']:[])]);
     if(id&&body.how_many!==undefined)fail(400,'How many is only available when adding supplies.','how_many_adding');
     if(!id&&(!Number.isInteger(body.how_many??1)||(body.how_many??1)<1||(body.how_many??1)>50))fail(400,'Enter a whole number from 1 to 50.','how_many_range');
     if(!['Vial','Pen','Pack','Other'].includes(body.type))fail(400,'Choose a valid supply type.','invalid_supply_type');
@@ -111,7 +124,8 @@ export async function logsApi({request,db,uid,resource,id,body,now,changes}) {
     if(other&&['medication_id','total_mg','total_iu','total_ml','tablets_per_pack','mg_per_tablet'].some(key=>body[key]!=null))fail(400,'Other supplies have pieces, not medicine or strength.','other_supply_pieces');
     if(!other&&body.pieces!=null)fail(400,'Pieces apply only to Other supplies.','pieces_other_only');
     if(old?.type==='Other'&&!other&&await first(db,'SELECT jab_id FROM jab_supply_uses WHERE user_id=? AND supply_id=? LIMIT 1',uid,id))fail(409,'Other supply is linked to logged doses.','other_supply_linked');
-    const med=other?null:text(body.medication_id,'medicine',100,true,'invalid_medication'),brand=other?null:await first(db,'SELECT id FROM brands WHERE id=?',med);
+    // An unreleased combination product is refused as an unknown medicine is (combination.js).
+    const med=other?null:text(body.medication_id,'medicine',100,true,'invalid_medication'),brand=other||!released(med,combinationEnabled)?null:await first(db,'SELECT id FROM brands WHERE id=?',med);
     const custom=brand?null:await first(db,'SELECT id,dose_unit FROM custom_medications WHERE user_id=? AND id=?',uid,med);
     const iu=custom?.dose_unit==='IU';
     guards=unitGuards(db,uid,custom?.id,iu?'IU':'mg');
@@ -121,8 +135,24 @@ export async function logsApi({request,db,uid,resource,id,body,now,changes}) {
     if(old && (old.brand_id??old.custom_id)!==med && await first(db,'SELECT id FROM jabs WHERE user_id=? AND vial_id=? LIMIT 1',uid,id))fail(409,'Medicine is linked to logged doses.','medication_linked');
     const used=body.first_used_override??null;
     if(used!==null&&(!validDate(used)||used>localDate(now(),settings.timezone)))fail(400,'First used must be a valid date at or before today.','first_used_date');
-    let mg=null,ml=null,tablets=null,perTablet=null,pieces=null;
-    if(other){
+    // dose-pens-1: a CagriSema or Glemway supply is a number of pens and the strength of each (mg of each ingredient);
+    // the server works out its totals (0041). Every other supply keeps its fields and has neither.
+    const pen=!!brand&&Object.hasOwn(COMBINATION_PRODUCTS,brand.id);
+    if(!pen&&(body.pens!=null||body.mg_per_pen!=null))fail(400,'Pens and a strength per pen apply only to CagriSema and Glemway.','pens_combination_only');
+    let mg=null,ml=null,tablets=null,perTablet=null,pieces=null,pens=null,perPen=null;
+    if(pen){
+      if(body.type!=='Pen')fail(400,'Choose Pen for CagriSema and Glemway.','combination_pen_type');
+      if(body.total_mg!=null||body.total_iu!=null||body.total_ml!=null)fail(400,'Enter the number of pens and the strength per pen.','combination_pen_fields');
+      if(!Number.isInteger(body.pens)||body.pens<1||body.pens>MAX_PENS)fail(400,'Enter a whole number of pens from 1 to 100.','pens_range');
+      if(typeof body.mg_per_pen!=='number'||!Number.isFinite(body.mg_per_pen)||body.mg_per_pen<=0||body.mg_per_pen>1000)fail(400,'Enter a strength per pen above 0 and up to 1000 mg.','mg_per_pen_range');
+      pens=body.pens;perPen=body.mg_per_pen;mg=pens*perPen;ml=pens*PEN_ML;
+      // An edit keeps every linked dose: no fewer pens than doses, and the strength they were logged at.
+      if(old){
+        const linked=(await rows(db,'SELECT dose FROM jabs WHERE user_id=? AND vial_id=?',uid,id));
+        if(linked.length>pens)fail(409,'More doses are already linked than that number of pens.','supply_pens_below_used');
+        if(linked.some(j=>j.dose!==perPen))fail(409,'The dose and the pen are different strengths.','supply_strength_mismatch');
+      }
+    }else if(other){
       pieces=number(body.pieces,'pieces',0,100000,'invalid_pieces');
       if(!Number.isInteger(pieces))fail(400,'Pieces must be a whole number.','pieces_whole');
     }else if(body.type==='Pack'){
@@ -139,6 +169,10 @@ export async function logsApi({request,db,uid,resource,id,body,now,changes}) {
     }
     columns=['type','name','brand_id','custom_id','total_mg','total_ml','first_used_override','active','tablets_per_pack','mg_per_tablet','pieces'];
     values=[body.type,text(body.name??'','name',80,other,'invalid_name'),brand?.id??null,custom?.id??null,mg,ml,used,body.active??1,tablets,perTablet,pieces];
+    // Off, the statement is the one before 0041 (the Worker is deployed first, DEPLOY.md).
+    if(combinationEnabled){columns.push('pens','mg_per_pen');values.push(pens,perPen);}
+    // A priced pen's post-image carries its pens, for the API's per-pen components (api-doses.js).
+    if(combinationEnabled)feed.columns=',pens,mg_per_pen';
     if(other && (body.price!=null && body.price!=='' || body.currency!=null && body.currency!==''))fail(400,'Prices apply only to pens, vials and packs.','price_supplies_only');
     if(Object.hasOwn(body,'price') || Object.hasOwn(body,'currency') || (other && old?.type!=='Other' && id)){
       let pair;
@@ -156,5 +190,5 @@ export async function logsApi({request,db,uid,resource,id,body,now,changes}) {
     else if(resource==='vials')await feedBatch(db,uid,[...guards,insert,...Array.from({length:(body.how_many??1)-1},()=>stmt(db,`INSERT INTO ${table}(user_id,id,${columns.join(',')}) VALUES(${Array(columns.length+2).fill('?').join(',')})`,uid,crypto.randomUUID(),...values))],{...feed,id:key,action:'invalidate'});
     else await feedBatch(db,uid,[insert],{...feed,id:key});
   }
-  return json(presentAmount(await first(db,`SELECT *${unitColumn(table)} FROM ${table} WHERE user_id=? AND id=?`,uid,key)),id?200:201);
+  return json(shown(await first(db,`SELECT *${unitColumn(table)} FROM ${table} WHERE user_id=? AND id=?`,uid,key)),id?200:201);
 }

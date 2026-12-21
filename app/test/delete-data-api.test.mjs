@@ -158,6 +158,36 @@ test('automatic deletion uses the complete Delete account inventory, preserves o
   for(const table of ['substances','brands'])assert.deepEqual(snapshot(db)[table],before[table]);
   assert.deepEqual(db.prepare('PRAGMA foreign_key_check').all(),[]);
 });
+// dose-export-1 (Glemway/CagriSema step 9, PLAN CP10), with the switch on: deleting entries removes a person's CagriSema
+// and Glemway doses, plans and supplies like any other, and their downloads then lose the combination columns. The global
+// composition (brand_components) and every other account stay byte for byte; deleting the account changes neither either.
+test('dose-export-1: deletion removes combination records; brand_components and other accounts stay, and downloads follow',async t=>{
+  const DB=database();t.after(()=>DB.close());
+  const app=who=>createApp({authenticate:async()=>({email:`${who}@example.test`,verified:true}),now:()=>NOW,combinationEnabled:true});
+  // dose-enable-1: as the app calls (session.js), with its capability header.
+  const call=async(who,path,method='GET',body)=>{const r=await app(who).fetch(new Request('https://peakfade.test/api/'+path,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),'X-Peakfade-Capabilities':'combination-1'},...(body?{body:JSON.stringify(body)}:{})}),{DB});return {status:r.status,text:await r.text()};};
+  for(const who of ['a','b']){
+    assert.equal((await call(who,'bootstrap')).status,200);
+    const uid=DB.sqlite.prepare('SELECT user_id FROM users WHERE email=?').get(`${who}@example.test`).user_id;
+    DB.sqlite.prepare("INSERT INTO jabs(user_id,id,occurred_at,substance_id,brand_id,dose) VALUES(?,'g1','2030-03-10T09:00:00Z','semaglutide','glemway',1.7)").run(uid);
+    DB.sqlite.prepare("INSERT INTO plans(user_id,id,substance_id,brand_id,rule,interval_days,local_time,timezone,start_date,dose) VALUES(?,'plan','semaglutide','glemway','interval',7,'10:00','UTC','2030-03-17',1.7)").run(uid);
+    // dose-pens-1: since 0041 a Glemway supply states its pens (one pen of 1.7 mg/1.7 mg, 0.75 mL).
+    DB.sqlite.prepare("INSERT INTO vials(user_id,id,type,name,brand_id,total_mg,total_ml,pens,mg_per_pen,active) VALUES(?,'pen','Pen','Glemway pen','glemway',1.7,0.75,1,1.7,1)").run(uid);
+  }
+  const composition=()=>DB.sqlite.prepare('SELECT * FROM brand_components ORDER BY brand_id,position').all().map(row=>({...row}));
+  const before={composition:composition(),b:{csv:(await call('b','export/jabs.csv')).text,data:(await call('b','export/data.json')).text}};
+  assert.match(before.b.csv,/"dose_basis","components"/);
+  assert.equal((await call('a','delete-entries','POST',{confirmation:'DELETE'})).status,200);
+  const uid=DB.sqlite.prepare("SELECT user_id FROM users WHERE email='a@example.test'").get().user_id;
+  for(const table of ['jabs','plans','vials'])assert.equal(DB.sqlite.prepare(`SELECT count(*) n FROM ${table} WHERE user_id=?`).get(uid).n,0,table);
+  assert.deepEqual(composition(),before.composition);
+  // The person's downloads now have no combination record: the CSV loses the columns; data.json keeps format 10 (switch on).
+  const csv=(await call('a','export/jabs.csv')).text;assert.doesNotMatch(csv,/dose_basis/);
+  const data=JSON.parse((await call('a','export/data.json')).text);assert.equal(data.format_version,10);assert.deepEqual(data.catalog.brand_components,before.composition);
+  assert.equal((await call('b','export/jabs.csv')).text,before.b.csv);assert.equal((await call('b','export/data.json')).text,before.b.data,'the other account is untouched');
+  assert.equal((await call('a','delete-account','POST',{confirmation:'DELETE'})).status,200);assert.deepEqual(composition(),before.composition);
+  assert.equal((await call('b','export/jabs.csv')).text,before.b.csv);
+});
 test('wrong deletion order fails with the existing supply, site and occurrence guards',async t=>{
   const h=harness(t);await populate(h);const db=h.DB.sqlite,before=snapshot(db);
   assert.throws(()=>db.exec('DELETE FROM vials'),/used in history/);

@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { OPERATION_INVENTORY } from '../server/operation-inventory.js';
-import { fixture,NOW } from './api-read-fixtures.mjs';
+import { fixture,NOW,SECRET } from './api-read-fixtures.mjs';
+import { createApiReader } from '../server/api-reads.js';
+import { mutateRecord } from '../server/worker.js';
+import { bindCursor,cursorCodec,cursorBase,projectionVersion,PAGE_LIFETIME } from '../server/api-cursors.js';
 
 // An explicit closed inventory: a newly declared mutation cannot inherit a
 // blanket exemption by matching a resource prefix. Each ID needs a decision.
@@ -101,4 +104,57 @@ test('B feed failure rolls back the health write, and a later health failure rol
   f.db.sqlite.exec("CREATE TRIGGER fixture_health_fail BEFORE UPDATE ON settings BEGIN SELECT RAISE(ABORT,'fixture health failure'); END");
   const feed=f.db.sqlite.prepare('SELECT * FROM api_changes').all();assert.equal((await f.mutate('setup','POST',{skip:true,timezone:'UTC',time_format:'24',weight_unit:'kg'})).status,500);
   assert.deepEqual(f.db.sqlite.prepare('SELECT * FROM api_changes').all(),feed);assert.deepEqual(f.db.sqlite.prepare('SELECT * FROM api_subject_state').all(),before);
+});
+
+// dose-api-1 (Glemway/CagriSema step 8, PLAN section 4): the projection follows the combination switch. Cursors made while
+// it is off keep projection 1, so nothing changes at deploy. When it is turned on, each older cursor gets the documented
+// resync signal once (410 cursor_expired, resync_required); a fresh cursor then works. Turned off again, a switch-on cursor
+// gets the same signal; any other foreign projection stays 400 cursor_scope, as before.
+const subject='/v1/subjects/self/';
+const ok=r=>{assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};
+function switchedOn(f,key){
+  const on=createApiReader({enabled:true,now:f.now,mutate:mutateRecord,combinationEnabled:true});
+  return async path=>{const r=await on(new Request('https://api.peakfade.com'+path,{headers:{Authorization:'Bearer '+key}}),f.env);return {status:r.status,body:await r.json()};};
+}
+const expired=r=>{assert.equal(r.status,410,JSON.stringify(r.body));assert.equal(r.body.error.code,'cursor_expired');assert.equal(r.body.error.resync_required,true);};
+test('dose-api-1: turning the switch on expires older cursors once with resync_required; switch-on cursors carry projection 2',async t=>{
+  const f=fixture(t),k=await f.key(),on=switchedOn(f,k.key),codec=await cursorCodec(SECRET);
+  const snap=ok(await f.call(subject+'snapshot',k.key)),all=ok(await f.call('/v1/changes',k.key));
+  assert.equal((await codec.open(snap.changes_cursor)).projection,1,'off: as before');
+  // Off with an off cursor: unchanged.
+  ok(await f.call(subject+'changes?cursor='+snap.changes_cursor,k.key));ok(await f.call('/v1/changes?cursor='+all.next_cursor,k.key));
+  // On with an off cursor: the resync signal, for one person and for all selected people.
+  expired(await on(subject+'changes?cursor='+snap.changes_cursor));expired(await on('/v1/changes?cursor='+all.next_cursor));
+  // A fresh read with the switch on gives projection-2 cursors that keep working while it stays on.
+  const fresh=ok(await on(subject+'snapshot')),again=ok(await on('/v1/changes'));
+  assert.equal((await codec.open(fresh.changes_cursor)).projection,2);assert.equal((await codec.open(again.next_cursor)).projection,2);
+  ok(await on(subject+'changes?cursor='+fresh.changes_cursor));ok(await on('/v1/changes?cursor='+again.next_cursor));
+  // Turned back off, a projection-2 cursor gets the same resync signal.
+  expired(await f.call(subject+'changes?cursor='+fresh.changes_cursor,k.key));expired(await f.call('/v1/changes?cursor='+again.next_cursor,k.key));
+});
+test('dose-api-1: every cursor kind binds the projection the same way; a wrong grant or type is still cursor_scope',()=>{
+  const credential={grant:{id:'grant',version:1}},at=NOW;
+  assert.equal(projectionVersion(false),1);assert.equal(projectionVersion(true),2);assert.equal(projectionVersion(),2,'the deployed switch is on (dose-enable-1)');
+  const failure=fn=>{try{fn();}catch(error){return [error.status,error.code,error.extra?.resync_required??null];}return null;};
+  for(const type of ['page','changes','changes-all','contexts-page']){
+    const off=cursorBase(credential,type,at,PAGE_LIFETIME,false),on=cursorBase(credential,type,at,PAGE_LIFETIME,true);
+    assert.deepEqual([off.projection,on.projection],[1,2]);
+    assert.equal(failure(()=>bindCursor(off,{credential,type,at,combinationEnabled:false})),null);assert.equal(failure(()=>bindCursor(on,{credential,type,at,combinationEnabled:true})),null);
+    assert.deepEqual(failure(()=>bindCursor(off,{credential,type,at,combinationEnabled:true})),[410,'cursor_expired',true],type);
+    assert.deepEqual(failure(()=>bindCursor(on,{credential,type,at,combinationEnabled:false})),[410,'cursor_expired',true],type);
+    for(const projection of [0,3,undefined])for(const combinationEnabled of [false,true])
+      assert.deepEqual(failure(()=>bindCursor({...off,projection},{credential,type,at,combinationEnabled})),combinationEnabled?[410,'cursor_expired',true]:[400,'cursor_scope',null],type+' '+projection);
+    assert.deepEqual(failure(()=>bindCursor({...off,grant:'other'},{credential,type,at,combinationEnabled:true})),[400,'cursor_scope',null],type+' grant');
+    assert.deepEqual(failure(()=>bindCursor(on,{credential,type:'write',at,combinationEnabled:true})),[400,'cursor_scope',null],type+' type');
+  }
+});
+test('dose-api-1: with the switch on a dose event states its basis and components; off, the event data is unchanged',async t=>{
+  for(const combinationEnabled of [false,true]){
+    const f=fixture(t,{combinationEnabled}),k=await f.key(),snap=ok(await f.call(subject+'snapshot',k.key));
+    const made=await f.mutate('jabs','POST',{medication_id:combinationEnabled?'glemway':'ozempic',occurred_at:'2026-11-16T08:00:00.000Z',timezone:'Europe/Copenhagen',dose:1.7,notes:''});assert.equal(made.status,201,JSON.stringify(made.body));
+    const events=ok(await f.call(subject+'changes?cursor='+snap.changes_cursor,k.key)).events.filter(e=>e.entity.kind==='doses');assert.equal(events.length,1);
+    const data=events[0].data;
+    if(combinationEnabled)assert.deepEqual([data.substance_id,data.brand_id,data.dose,data.dose_basis,data.components],[null,'glemway',1.7,'per_component',[{substance_id:'semaglutide',dose_mg:1.7},{substance_id:'cagrilintide',dose_mg:1.7}]]);
+    else{assert.equal(data.substance_id,'semaglutide');assert.equal(data.dose,1.7);assert.doesNotMatch(JSON.stringify(data),/dose_basis|components/);}
+  }
 });

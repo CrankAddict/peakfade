@@ -242,7 +242,7 @@ test('copy uses the support header guards and no user-supplied address',()=>{
 for(const mode of ['access','own'])test(`${mode}: JSON includes correspondence, entry deletion keeps it, account deletion removes it without touching another user`,async t=>{
   const h=await harness(t,mode);await h.call('a');await h.call('b');
   const before=rows(h.DB.sqlite,'support_messages');const exported=await h.call('a','export/data.json','GET');
-  assert.equal(exported.data.format_version,9);assert.deepEqual(exported.data.tables.support_messages,before.filter(row=>row.user_id==='a'));assert.ok(!Object.hasOwn(exported.data.tables,'login_sessions'));
+  assert.equal(exported.data.format_version,10);assert.deepEqual(exported.data.tables.support_messages,before.filter(row=>row.user_id==='a'));assert.ok(!Object.hasOwn(exported.data.tables,'login_sessions'));
   assert.equal((await h.call('a','export/support.csv','GET')).status,404);
   assert.ok(OWNED_TABLES.includes('support_messages'));assert.ok(ENTRY_KEEP_TABLES.includes('support_messages'));assert.ok(!ENTRY_DELETE_TABLES.includes('support_messages'));assert.ok(ACCOUNT_DELETE_TABLES.includes('support_messages'));
   const entries=await h.call('a','delete-entries','POST',{confirmation:'DELETE'});assert.equal(entries.status,200);assert.ok(!Object.hasOwn(entries.data.counts,'support_messages'));assert.deepEqual(rows(h.DB.sqlite,'support_messages'),before);

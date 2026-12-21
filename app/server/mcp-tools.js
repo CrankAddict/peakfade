@@ -3,6 +3,7 @@ import { PAINS,ROUTES } from '../public/lib/catalog.js';
 import { PHASES } from '../public/lib/phases.js';
 import { METRICS } from '../public/lib/daily-metrics.js';
 import { MCP_SECTIONS } from './mcp-compact.js';
+import { COMBINATION_PRODUCTS,MAX_PENS } from './combination.js';
 
 // Shared reading note for the two insight reads (REST docs carry the same text).
 export const SIGNAL_NOTE="Signals follow Section 11's wellness rules: amber is caution, not a reason to override a plan; the person's own feel counts; dose_context explains a likely cause and changes nothing; rule peakfade_sdnn_extension (SDNN) is not a Section 11 value and not comparable with rMSSD; unavailable is never normal; HRV and resting HR need at least 3 values in the 7-day window before a colour, a minimum that is Peakfade's, not Section 11's. Section 11 (https://github.com/CrankAddict/section-11) is the reference for training coaches.";
@@ -166,10 +167,10 @@ function typeOnce(shapes){
 }
 // save_record: one create/update rule for every record type, then the types
 // without an action, grouped by whether they need an id and a version.
-function saveSchema(){
+function saveSchema(branches=saveBranches){
   const row=({type,record},action)=>{const {type:same,...shape}=advertised(record);return {properties:{type,...(action?{action}:{}),record:shape}};};
   const records=[],others=new Map();
-  for(const {properties,required} of saveBranches){
+  for(const {properties,required} of branches){
     const {type,action}=properties,needs=['id','expected_version'].filter(name=>required.includes(name)).join();
     if(!action)others.set(needs,[...others.get(needs)??[],row(properties)]);
     // Plans and phase texts differ between create and update; the rest share the create shape.
@@ -225,13 +226,54 @@ const argumentTexts={
   show_level_chart:{...person,...days},
 };
 function advertisedSchema({name,inputSchema}){
-  const schema=name==='save_record'?saveSchema():inputSchema.oneOf?topLevel(inputSchema):advertised(inputSchema);
+  const schema=name==='save_record'?saveSchema(inputSchema.oneOf):inputSchema.oneOf?topLevel(inputSchema):advertised(inputSchema);
   return {...schema,properties:Object.fromEntries(Object.entries(schema.properties).map(([key,value])=>[key,{...value,description:argumentTexts[name][key]}]))};
 }
 export const MCP_TOOLS=Object.freeze(MCP_VALIDATION_TOOLS.map(tool=>({...tool,description:descriptions[tool.name],inputSchema:advertisedSchema(tool)})));
 // Garmin 1b (only while GARMIN_ENABLED): receiving systems keep the attribution.
 const GARMIN_TOOL_NOTE=' Garmin: keep source_label.';
 export const MCP_TOOLS_GARMIN=Object.freeze(MCP_TOOLS.map(tool=>['get_daily_insight','get_period_insight','export_records'].includes(tool.name)?{...tool,description:tool.description+GARMIN_TOOL_NOTE}:tool));
+// dose-api-1 (Glemway/CagriSema step 8, only while COMBINATION_ENABLED): every dose and plan schema also takes
+// dose_basis, which a CagriSema or Glemway dose must send (the REST write refuses it without, dose_basis_required),
+// and save_record and show_level_chart say what the one amount and the lines mean. The lists above stay as they are when off.
+const DOSE_BASIS={...choice('per_component'),description:'per_component: dose is the amount of each ingredient. Required for CagriSema and Glemway.'};
+function withDoseBasis(schema){
+  if(Array.isArray(schema))return schema.map(withDoseBasis);
+  if(!schema||typeof schema!=='object')return schema;
+  const out=Object.fromEntries(Object.entries(schema).map(([key,value])=>[key,withDoseBasis(value)]));
+  if(out.type==='object'&&out.properties?.medication_id&&out.properties.dose)out.properties={...out.properties,dose_basis:DOSE_BASIS};
+  return out;
+}
+// dose-enable-1 (Daniel P29 a, P30 a): a supply record also takes pens and mg_per_pen, which a CagriSema or Glemway Pen sends
+// instead of its totals (the REST write works the totals out and refuses any other mix, logs-api.js). Both the validation
+// and the listed schema take the two fields only with one of those two products. A supply has one price for the whole
+// record, so a carton of pens holds the carton price. Every other supply is accepted as before.
+const RECORD_PRICE='Optional positive price for the whole record (all its pens for CagriSema and Glemway), with up to two decimals (dot or comma).';
+function withPens(schema){
+  if(Array.isArray(schema))return schema.map(withPens);
+  if(!schema||typeof schema!=='object')return schema;
+  const out=Object.fromEntries(Object.entries(schema).map(([key,value])=>[key,withPens(value)]));
+  if(out.type!=='object'||!out.properties?.medication_id||!out.properties.total_mg)return out;
+  const pens={pens:{type:'integer',minimum:1,maximum:MAX_PENS,description:'Number of pens.'},mg_per_pen:{type:'number',exclusiveMinimum:0,maximum:1000,description:'Strength per pen, mg of each ingredient.'}};
+  return {...out,properties:{...out.properties,price:{...out.properties.price,description:RECORD_PRICE},...pens},
+    anyOf:[{properties:{pens:{not:{}},mg_per_pen:{not:{}}}},{properties:{medication_id:choice(...Object.keys(COMBINATION_PRODUCTS))},required:['medication_id']}]};
+}
+// Two short notes only: the served lists are already near their 24,200-byte ceiling (test/mcp-tool-text.test.mjs). The
+// reads' wording (an estimate per ingredient, product_change) is in COMBINATION_INSTRUCTIONS and the data's own metadata.
+// dose-enable-1 (P29 a): save_record's note also names the pen fields and the whole-record price.
+export const COMBINATION_TOOL_NOTES=Object.freeze({
+  save_record:' CagriSema and Glemway: dose is the amount of each ingredient, sent with dose_basis per_component; a supply is pens and mg_per_pen, priced for all its pens.',
+  show_level_chart:' CagriSema and Glemway: a line for each ingredient.',
+});
+export const MCP_COMBINATION_VALIDATION_TOOLS=Object.freeze(MCP_VALIDATION_TOOLS.map(tool=>({...tool,inputSchema:withPens(withDoseBasis(tool.inputSchema))})));
+const combinationTools=tools=>Object.freeze(tools.map(tool=>{
+  const full=MCP_COMBINATION_VALIDATION_TOOLS.find(value=>value.name===tool.name);
+  return {...tool,description:tool.description+(COMBINATION_TOOL_NOTES[tool.name]??''),inputSchema:advertisedSchema(full)};
+}));
+export const MCP_TOOLS_COMBINATION=combinationTools(MCP_TOOLS),MCP_TOOLS_GARMIN_COMBINATION=combinationTools(MCP_TOOLS_GARMIN);
+// The advertised list and the server's own validation list for a deployment's switches.
+export const mcpTools=({garminEnabled=false,combinationEnabled=false}={})=>combinationEnabled?(garminEnabled?MCP_TOOLS_GARMIN_COMBINATION:MCP_TOOLS_COMBINATION):garminEnabled?MCP_TOOLS_GARMIN:MCP_TOOLS;
+export const mcpValidationTools=combinationEnabled=>combinationEnabled?MCP_COMBINATION_VALIDATION_TOOLS:MCP_VALIDATION_TOOLS;
 
 // Validate only the finite server-owned schemas above. No client schema, remote
 // reference, schema evaluation or new domain validator is accepted here.

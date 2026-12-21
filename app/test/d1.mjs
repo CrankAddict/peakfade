@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { CONSENT_VERSIONS } from '../public/lib/consent.js';
 // Real in-memory SQLite, not a SQL-string fake. Implements the D1 surface used
 // by this app, including atomic batch/rollback and changes metadata.
-export function database({otherSupplies=true,support=otherSupplies,appetite=support,checkIns=appetite,coaching=checkIns,reminders=coaching,accountEmail=reminders,retention=accountEmail,apiAccess=retention,apiWrites=apiAccess,apiImports=apiWrites,apiOAuth=apiImports,coachNotes=apiOAuth,consent=coachNotes,garmin=apiAccess,intervals=garmin,levelAverage=true,weightStart=apiWrites&&levelAverage,supplyPrices=weightStart,doseUnits=supplyPrices,openOAuth=apiOAuth,optionalSite=true,language=consent&&optionalSite,consented=true}={}) {
+export function database({otherSupplies=true,support=otherSupplies,appetite=support,checkIns=appetite,coaching=checkIns,reminders=coaching,accountEmail=reminders,retention=accountEmail,apiAccess=retention,apiWrites=apiAccess,apiImports=apiWrites,apiOAuth=apiImports,coachNotes=apiOAuth,consent=coachNotes,garmin=apiAccess,intervals=garmin,levelAverage=true,weightStart=apiWrites&&levelAverage,supplyPrices=weightStart,doseUnits=supplyPrices,openOAuth=apiOAuth,optionalSite=true,language=consent&&optionalSite,combination=true,combinationSupplies=combination,consented=true}={}) {
   const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync(new URL('../migrations/0001_init.sql',import.meta.url),'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0002_theme.sql',import.meta.url),'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0003_remove_dose_strengths.sql',import.meta.url),'utf8'));
@@ -55,6 +55,19 @@ export function database({otherSupplies=true,support=otherSupplies,appetite=supp
   if(optionalSite)sqlite.exec(readFileSync(new URL('../migrations/0038_optional_site.sql',import.meta.url),'utf8'));
   // Round 4 part 3: the saved language and the consent record's language (it alters account_consent, so it needs 0029).
   if(language)sqlite.exec(readFileSync(new URL('../migrations/0039_language.sql',import.meta.url),'utf8'));
+  // Glemway/CagriSema step 2: the combination products' catalog rows (inserts only; they need only 0001 and 0012).
+  if(combination){
+    sqlite.exec('BEGIN');
+    sqlite.exec(readFileSync(new URL('../migrations/0040_combination_products.sql',import.meta.url),'utf8'));
+    sqlite.exec('COMMIT');
+  }
+  // Glemway/CagriSema step 10: the pens of a combination product (two columns and recreated supply triggers). It reads
+  // 0040's brand_components and 0035's price columns, so it follows both.
+  if(combination&&combinationSupplies&&supplyPrices&&reminders){
+    sqlite.exec('BEGIN');
+    sqlite.exec(readFileSync(new URL('../migrations/0041_combination_supplies.sql',import.meta.url),'utf8'));
+    sqlite.exec('COMMIT');
+  }
   function prepare(sql){
     const params=[];
     const stmt={sql,params,bind(...values){params.splice(0,params.length,...values);return stmt;},

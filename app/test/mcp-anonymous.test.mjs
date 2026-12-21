@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mcpFixture,modernMeta,NOW } from './mcp-fixtures.mjs';
-import { MCP_TOOLS,MCP_TOOLS_GARMIN } from '../server/mcp-tools.js';
+import { MCP_TOOLS,MCP_TOOLS_GARMIN,MCP_TOOLS_COMBINATION,MCP_TOOLS_GARMIN_COMBINATION } from '../server/mcp-tools.js';
 import { MCP_BODY_BYTES,MCP_VERSIONS } from '../server/mcp.js';
 import { usageBody } from '../server/api-usage.js';
 import { createApp } from '../server/worker.js';
@@ -100,7 +100,9 @@ test('the route and the off switch use the deployed app wiring',async t=>{
   const f=await mcpFixture(t),request=()=>new Request(ISSUER+'/mcp',{method:'POST',headers:{'CF-Connecting-IP':'192.0.2.1','Content-Type':'application/json'},body:LIST});
   for(const garminEnabled of [false,true]){
     const r=await reply(await createApp({now:f.now,garminEnabled}).fetch(request(),f.env));assert.equal(r.status,200,r.text);
-    assert.deepEqual(JSON.parse(r.text).result.tools,JSON.parse(JSON.stringify(garminEnabled?MCP_TOOLS_GARMIN:MCP_TOOLS)));
+    // dose-enable-1: the deployed combination switch is on, so the deployed wiring serves the switch-on lists.
+    assert.deepEqual(JSON.parse(r.text).result.tools,JSON.parse(JSON.stringify(garminEnabled?MCP_TOOLS_GARMIN_COMBINATION:MCP_TOOLS_COMBINATION)));
+    assert.notDeepEqual(JSON.parse(r.text).result.tools,JSON.parse(JSON.stringify(garminEnabled?MCP_TOOLS_GARMIN:MCP_TOOLS)));
   }
   assert.equal((await createApp({apiEnabled:false}).fetch(request(),f.env)).status,404);
 });

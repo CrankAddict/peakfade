@@ -9,6 +9,7 @@ import { planModel } from './read-models.js';
 import { check, rowCheck } from './change-history.js';
 import { prepareNote } from './coach-notes.js';
 import { FUTURE_LOG_ERROR, logLimit, tooFarAhead, firstMinute } from '../public/lib/jab-flow.js';
+import { COMBINATION_ENABLED, released } from './combination.js';
 const stmt = (db, sql, ...args) => db.prepare(sql).bind(...args);
 const rows = async (db, sql, ...args) => (await stmt(db, sql, ...args).all()).results;
 const first = (db, sql, ...args) => stmt(db, sql, ...args).first();
@@ -28,8 +29,9 @@ export async function plannerState(db, uid) {
   ]);
   return {...planModel(plans,weekdays,dates,steps,occurrence_overrides,phase_text_overrides,details),legacy_jab_links};
 }
-export async function planMedication(db, uid, id) {
-  const brand = await first(db, 'SELECT id,substance_id FROM brands WHERE id=?', id);
+export async function planMedication(db, uid, id, combinationEnabled = COMBINATION_ENABLED) {
+  // An unreleased combination product is refused as an unknown medicine is (combination.js).
+  const brand = released(id, combinationEnabled) ? await first(db, 'SELECT id,substance_id FROM brands WHERE id=?', id) : null;
   if (brand) return { brand_id: id, substance_id: brand.substance_id, custom_id: null };
   if (await first(db, 'SELECT id FROM custom_medications WHERE user_id=? AND id=?', uid, id)) return { brand_id: null, substance_id: null, custom_id: id };
   fail(400, 'Medicine not found.', 'medication_not_found');
@@ -73,7 +75,7 @@ export const overrideSnapshotSQL="(SELECT json_group_array(json_array(original_d
 const overrideAsRead=(db,uid,planId,date,existing)=>check(db,existing?'EXISTS(SELECT 1 FROM occurrence_overrides WHERE user_id=? AND plan_id=? AND original_date=? AND status IS ? AND scheduled_at IS ? AND logged_jab_id IS ?)':'NOT EXISTS(SELECT 1 FROM occurrence_overrides WHERE user_id=? AND plan_id=? AND original_date=?)',[uid,planId,date,...(existing?[existing.status,existing.scheduled_at,existing.logged_jab_id]:[])]);
 // Value-light report for API and MCP callers: the occurrence and what it held, never its moved time.
 export const removedOverride=o=>({occurrence_id:`${o.plan_id}:${o.original_date}`,original_date:o.original_date,kind:o.status==='skipped'?'skipped':'moved'});
-export async function plannerApi({ request, db, uid, resource, id, body, now, jabValues, changes }) {
+export async function plannerApi({ request, db, uid, resource, id, body, now, jabValues, changes, combinationEnabled = COMBINATION_ENABLED }) {
   const save=(statements,event,guards=[])=>changes?changes.save(statements,event,guards):feedBatch(db,uid,[...guards,...statements],{kind:resource,id:event.id,at:now(),invalidate:['plans','occurrences','levels','waiting_doses']});
   const method = request.method, url = new URL(request.url);
   if (!['plans','occurrences','phase-texts'].includes(resource)) return null;
@@ -107,7 +109,7 @@ export async function plannerApi({ request, db, uid, resource, id, body, now, ja
     if (method === 'POST' && !id || method === 'PUT' && id) {
       if (id) fields(body, ['plan','from_date','coach_note']);
       const {coach_note,...planBody}=body??{};
-      const p = validated(() => validatePlan(id ? body.plan : planBody)), med = await planMedication(db, uid, p.medication_id);
+      const p = validated(() => validatePlan(id ? body.plan : planBody)), med = await planMedication(db, uid, p.medication_id, combinationEnabled);
       const key = crypto.randomUUID(); let from = null;
       const note=Object.hasOwn(body??{},'coach_note')?await prepareNote(db,uid,key,'',coach_note,changes?.coach):null;
       if (id) {
@@ -194,7 +196,7 @@ export async function plannerApi({ request, db, uid, resource, id, body, now, ja
   }
   if (resource === 'phase-texts') {
     if (method === 'GET' && !id) return json(state.phase_text_overrides);
-    const known = id && (await first(db,'SELECT id FROM substances WHERE id=?',id) || await first(db,'SELECT id FROM custom_medications WHERE user_id=? AND id=?',uid,id));
+    const known = id && (released(id,combinationEnabled) && await first(db,'SELECT id FROM substances WHERE id=?',id) || await first(db,'SELECT id FROM custom_medications WHERE user_id=? AND id=?',uid,id));
     if (!known) fail(404,'Substance not found.','substance_not_found');
     if (method === 'GET') return json(state.phase_text_overrides.filter(o => o.substance_key === id));
     if (method === 'PUT') {

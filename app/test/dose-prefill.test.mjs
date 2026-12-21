@@ -12,7 +12,8 @@ import { renderPlanEditor, stepRow, decimalMark, decimalText } from '../public/l
 import { medicationUnit, customDoseUnit } from '../public/lib/catalog.js';
 import { updateDoseLabels } from '../public/lib/medication-ui.js';
 import { parseDecimal } from '../public/lib/decimal.js';
-import { preferredOtherSupplies, usedSupplyIds } from '../public/lib/logs.js';
+import { preferredOtherSupplies, usedSupplyIds, medicationOf } from '../public/lib/logs.js';
+import { doseComponents, sameProduct } from '../public/lib/composition.js';
 import { iuFixture } from '../scripts/iu-previews.mjs';
 import { FIXTURE_NOW } from '../scripts/fixtures.mjs';
 import { i18nOf } from '../public/lib/i18n/labels.js';
@@ -264,4 +265,121 @@ test('dose-prefill-1 review pages: names, widths, themes, one h1, no form, scrip
   assert.ok(logLast.includes('aria-live="polite">= 20 units (0.2 mL)</p>'));
   assert.ok(logFirst.includes('<option value="mounjaro" selected>Mounjaro</option>')&&logFirst.includes('name="dose" required autocomplete="off">'));
   assert.equal((logFirst.match(/ selected>/g)??[]).length,(renderJabForm(firstDoseFixture(),{now:NOW}).match(/ selected>/g)??[]).length+1,'only the chosen medicine differs from the form as it opens');
+});
+
+// dose-entry-1 (Glemway/CagriSema step 3, PLAN CP4). The switch is on as in CP3's tests (createApp
+// combinationEnabled): CagriSema and Glemway are two entries of one product, semaglutide and cagrilintide.
+// A dose of 1.7 is 1.7 mg of each, shown as on the pen, never summed. No amount is ever suggested.
+const PAIR=['semaglutide','cagrilintide'],NBSP=' ';
+const COMBO_DOSES=[['cagrisema','2026-11-14T08:00:00.000Z',1],['glemway','2026-11-21T08:00:00.000Z',1.7],['wegovy','2026-11-27T08:00:00.000Z',2.4]];
+async function comboData(t,doses=COMBO_DOSES) {
+  const DB=database();t.after(()=>DB.close());
+  const app=createApp({authenticate:async()=>({email:'dose-entry@example.test',verified:true}),now:()=>NOW,combinationEnabled:true});
+  // dose-enable-1: as the app calls (session.js), with its capability header.
+  const call=async(path,method='GET',body)=>{
+    const response=await app.fetch(new Request('https://peakfade.test/api/'+path,{method,headers:{...(body?{'Content-Type':'application/json'}:{}),'X-Peakfade-Capabilities':'combination-1'},body:body?JSON.stringify(body):undefined}),{DB});
+    return {status:response.status,data:await response.json()};
+  };
+  await call('settings','PUT',{timezone:ZONE,time_format:'24'});
+  for(const [medication_id,occurred_at,dose] of doses){const made=await call('jabs','POST',{medication_id,occurred_at,timezone:ZONE,dose,site_id:null,notes:''});assert.equal(made.status,201,JSON.stringify(made.data));}
+  return (await call('bootstrap')).data;
+}
+const only=(data,keep)=>({...data,jabs:data.jabs.filter(j=>keep(medicationOf(j)))});
+test('dose-entry-1 (switch on): a combination\'s own last amount fills it, from either of its entries; a product of one substance never fills it, nor the reverse',async t=>{
+  const data=await comboData(t),combined=id=>!!doseComponents(data,id).length;
+  assert.deepEqual(Object.fromEntries(data.choices.filter(m=>m.components).map(m=>[m.id,m.components])),{cagrisema:PAIR,glemway:PAIR});
+  assert.deepEqual(['glemway','cagrisema','wegovy','semaglutide','ozempic'].map(id=>doseComponents(data,id)),[PAIR,PAIR,[],[],[]]);
+  assert.deepEqual([['glemway','cagrisema'],['cagrisema','glemway'],['glemway','glemway'],['wegovy','wegovy'],['glemway','wegovy'],['wegovy','cagrisema'],['wegovy','semaglutide'],['ozempic','wegovy']].map(([a,b])=>sameProduct(data,a,b)),[true,true,true,true,false,false,false,false]);
+  // Glemway's 1.7 is the product's latest dose, so CagriSema opens with it too; Wegovy keeps its own 2.4.
+  const ids=['glemway','cagrisema','wegovy','semaglutide','ozempic'];
+  assert.deepEqual(ids.map(id=>lastAmount(data,id,NOW,'en-GB')),['1.7','1.7','2.4','','']);
+  assert.deepEqual(ids.map(id=>lastAmount(data,id,NOW,'da-DK')),['1,7','1,7','2,4','','']);
+  assert.equal(medicationOf(lastJab(data,'cagrisema',NOW)),'glemway');
+  // A first combination dose starts empty, however many semaglutide doses came before; the reverse too.
+  assert.deepEqual(ids.map(id=>lastAmount(only(data,id=>!combined(id)),id,NOW,'en-GB')),['','','2.4','','']);
+  assert.deepEqual(ids.map(id=>lastAmount(only(data,combined),id,NOW,'en-GB')),['1.7','1.7','','','']);
+  // Only doses at or before now count, as for every medicine (456b).
+  const ahead={...data.jabs.find(j=>medicationOf(j)==='glemway'),id:'combination-ahead',occurred_at:new Date(NOW+20*MINUTE).toISOString(),dose:2.4,brand_id:'cagrisema'};
+  const later={...data,jabs:[...data.jabs,ahead]};
+  assert.equal(lastAmount(later,'glemway',NOW,'en-GB'),'1.7');assert.equal(lastAmount(later,'glemway',NOW+30*MINUTE,'en-GB'),'2.4');
+  // Used supplies still follows the exact entry (supplies by composition are a later step).
+  assert.deepEqual(preferredOtherSupplies(data,'cagrisema',NOW),[]);
+});
+
+test('dose-entry-1 (switch on): Log dose and Edit dose of CagriSema or Glemway ask for the dose of each ingredient, "= 1.7 mg/1.7 mg" under it, every digit in the device mark',async t=>{
+  const data=await comboData(t),combos=only(data,id=>id!=='wegovy');
+  const field=(value,preview)=>`<label data-dose-each="semaglutide cagrilintide">Dose of each ingredient (mg)<input type="text" inputmode="decimal" name="dose" required autocomplete="off"${value===null?'':` value="${value}"`}></label><p class="fine" data-dose-each-preview aria-live="polite"${preview?'':' hidden'}>${preview}</p>`;
+  for(const [locale,one,mg17]of [['en-GB','1','1.7'],['da-DK','1','1,7']]){
+    // A new Log dose opens with the latest dose's medicine, Glemway, and its own amount.
+    const log=renderJabForm(combos,{now:NOW,locale});
+    assert.match(log,/<option value="glemway" selected>Glemway<\/option>/);assert.ok(log.includes(field(mg17,`= ${mg17}${NBSP}mg/${mg17}${NBSP}mg`)),locale);
+    // Edit dose: the dose's own amount and entry.
+    const cagri=combos.jabs.find(j=>medicationOf(j)==='cagrisema'),saved=renderJabForm(combos,{jab:cagri,now:NOW,locale});
+    assert.match(saved,/<option value="cagrisema" selected>CagriSema<\/option>/);assert.ok(saved.includes(field(one,`= ${one}${NBSP}mg/${one}${NBSP}mg`)),locale);
+    // Every digit is kept, also past the 3 decimals the Logbook shows.
+    const exact={...cagri,dose:0.0625},many=renderJabForm({...combos,jabs:combos.jabs.map(j=>j.id===exact.id?exact:j)},{jab:exact,now:NOW,locale}),digits=locale==='da-DK'?'0,0625':'0.0625';
+    assert.ok(many.includes(field(digits,`= ${digits}${NBSP}mg/${digits}${NBSP}mg`)),locale);
+    // No strength list, suggestion or hint on any of these fields.
+    for(const html of [log,saved,many])assert.doesNotMatch(html,/<datalist|\slist=|name="dose"[^>]*placeholder=|suggest|recommend/i,locale);
+  }
+  // A product of one substance keeps its label and gets no preview, also with the switch on.
+  for(const html of [renderJabForm(only(data,id=>id==='wegovy'),{now:NOW}),edit(data,data.jabs.find(j=>medicationOf(j)==='wegovy').id,'da-DK')]){
+    assert.ok(html.includes('<label>Dose (mg)<input type="text" inputmode="decimal" name="dose" required autocomplete="off" value="2'),html.match(/<label>Dose[^]*?<\/label>/)?.[0]);
+    assert.doesNotMatch(html,/data-dose-each|each ingredient/);
+  }
+});
+
+// The real app.js in mini-dom.mjs against the real server (test/amount-app.mjs), loaded only here: it sets the device locale.
+test('dose-entry-1 (switch on): switching between Wegovy and CagriSema/Glemway in Log dose and Edit dose relabels and rechecks the amount, both ways, on a point and a comma device',async t=>{
+  const {bootApp,settle}=await import('./amount-app.mjs'),{choose,type}=await import('./mini-dom.mjs');
+  const plain=text=>(text??'').replaceAll(NBSP,' '),press=async button=>{button.click();await settle();};
+  const each='Dose of each ingredient (mg)',one='Dose (mg)',pair=PAIR.join(' ');
+  for(const [locale,mark] of [['en-GB','.'],['da-DK',',']]){
+    const m=text=>text.replace('.',mark),ids={};
+    const h=await bootApp(t,{locale,app:{combinationEnabled:true},seed:async({call})=>{for(const [medication_id,occurred_at,dose] of COMBO_DOSES)ids[medication_id]=(await call('jabs','POST',{medication_id,occurred_at,timezone:ZONE,dose,site_id:null,notes:''})).data.id;}});
+    await press(h.$('[data-action="log"]'));
+    let form=h.$('#jab-form'),dose=h.$('[name="dose"]',form),medicine=h.$('[name="medication_id"]',form);
+    const state=()=>{const label=dose.closest('label'),preview=h.$('[data-dose-each-preview]',form);return [medicine.value,label.firstChild.nodeValue,label.dataset.doseEach??null,dose.value,preview?(preview.hidden?'hidden':plain(preview.textContent)):null];};
+    const pick=async id=>{choose(medicine,id);await settle();};
+    // It opens with the latest dose's medicine, Wegovy, as before.
+    assert.deepEqual(state(),['wegovy',one,null,m('2.4'),null],locale);
+    // Untyped, each medicine brings its own product's last amount: CagriSema and Glemway are one product.
+    await pick('glemway');assert.deepEqual(state(),['glemway',each,pair,m('1.7'),`= ${m('1.7')} mg/${m('1.7')} mg`],locale);
+    await pick('cagrisema');assert.deepEqual(state(),['cagrisema',each,pair,m('1.7'),`= ${m('1.7')} mg/${m('1.7')} mg`],locale);
+    await pick('semaglutide');assert.deepEqual(state(),['semaglutide',one,null,'',null],locale);
+    await pick('wegovy');assert.deepEqual(state(),['wegovy',one,null,m('2.4'),null],locale);
+    // A typed amount is rechecked (emptied) on a switch to a combination, though the unit is the same.
+    type(dose,m('2.5'));await pick('glemway');assert.deepEqual(state(),['glemway',each,pair,'','hidden'],locale);
+    // The preview follows the typing, with the digits and the mark as typed, whichever the device's.
+    type(dose,'1,70');assert.deepEqual(state().slice(3),['1,70','= 1,70 mg/1,70 mg'],locale);
+    type(dose,'0.0625');assert.deepEqual(state().slice(3),['0.0625','= 0.0625 mg/0.0625 mg'],locale);
+    // Between the two entries of one product the amount stays.
+    await pick('cagrisema');assert.deepEqual(state(),['cagrisema',each,pair,'0.0625','= 0.0625 mg/0.0625 mg'],locale);
+    // Back to a product of one substance: emptied again, the plain label, no preview.
+    await pick('ozempic');assert.deepEqual(state(),['ozempic',one,null,'',null],locale);
+    // An amount with two readings shows no preview until it is answered.
+    await pick('glemway');type(dose,'1.250');assert.equal(state()[4],'hidden',locale);
+    dose.blur();await settle();h.$('[data-amount-choice="1"]',form).click();await settle();
+    assert.deepEqual(state().slice(3),[m('1.25'),`= ${m('1.25')} mg/${m('1.25')} mg`],locale);
+    assert.ok(!form.querySelector('datalist')&&!dose.hasAttribute('list')&&!dose.hasAttribute('placeholder'),'no strength list or hint');
+    // Saved as typed: the number, under the entry chosen.
+    type(dose,'1,7');await press(h.$('[data-time-now]',form));form.querySelector('[type="submit"]').click();await settle();
+    const saved=h.writes().at(-1);assert.deepEqual([saved.path,saved.body.jab.medication_id,saved.body.jab.dose],['add-jab','glemway',1.7],locale);
+    // Edit dose of the CagriSema dose: its own amount, the label and the preview; a switch empties it, both ways.
+    await press(h.$(`[data-edit="${ids.cagrisema}"]`));form=h.$('#jab-form');dose=h.$('[name="dose"]',form);medicine=h.$('[name="medication_id"]',form);
+    assert.deepEqual(state(),['cagrisema',each,pair,'1','= 1 mg/1 mg'],locale);
+    await pick('glemway');assert.deepEqual(state(),['glemway',each,pair,'1','= 1 mg/1 mg'],locale);
+    await pick('wegovy');assert.deepEqual(state(),['wegovy',one,null,'',null],locale);
+    type(dose,m('2.4'));await pick('cagrisema');assert.deepEqual(state(),['cagrisema',each,pair,'','hidden'],locale);
+    form.closest('dialog').close();await settle();
+    await press(h.$(`[data-edit="${ids.wegovy}"]`));form=h.$('#jab-form');dose=h.$('[name="dose"]',form);medicine=h.$('[name="medication_id"]',form);
+    assert.deepEqual(state(),['wegovy',one,null,m('2.4'),null],locale);await pick('glemway');assert.deepEqual(state(),['glemway',each,pair,'','hidden'],locale);
+    form.closest('dialog').close();await settle();
+  }
+  // With the switch off nobody sees anything new: no combination to choose, the same label. dose-enable-1: off explicitly,
+  // as the deployed switch is on (a rollback).
+  const off=await bootApp(t,{app:{combinationEnabled:false},seed:async({call})=>{await call('jabs','POST',{medication_id:'wegovy',occurred_at:'2026-11-27T08:00:00.000Z',timezone:ZONE,dose:2.4,site_id:null,notes:''});}});
+  await press(off.$('[data-action="log"]'));const form=off.$('#jab-form');
+  assert.deepEqual(off.$('[name="medication_id"]',form).options.map(o=>o.value).filter(v=>['glemway','cagrisema'].includes(v)),[]);
+  assert.equal(off.$('[name="dose"]',form).closest('label').firstChild.nodeValue,one);assert.ok(!form.querySelector('[data-dose-each],[data-dose-each-preview]'));
 });

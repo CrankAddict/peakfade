@@ -196,7 +196,8 @@ test('386a: row names follow the dates while editing', () => {
   assert.doesNotThrow(() => syncDoseRows({}, {settings})); assert.doesNotThrow(() => syncDoseRows(null));
   const app = read('../public/app.js');
   assert.match(app, /addEventListener\('input',event=>\{const form=event\.target\.closest\('#plan-form'\);if\(form\)\{syncDoseRows\(form\);/);
-  assert.match(app, /updateDoseLabels\(event\.target\.form,medicationUnit\(data,event\.target\.value\),data\.i18n\);syncDoseRows\(event\.target\.form\);/);
+  // dose-entry-1: the labels also follow the medicine's ingredients (doseComponents), then the names follow the labels.
+  assert.match(app, /updateDoseLabels\(event\.target\.form,medicationUnit\(data,event\.target\.value\),data\.i18n,plannerUI\.doseComponents\(data,event\.target\.value\)\);syncDoseRows\(event\.target\.form\);/);
 });
 
 // The real app.js controller with the owner's data (planner-ui test harness pattern).
@@ -371,3 +372,91 @@ test('plan-prefill-2 previews: three standalone pages show the prefilled Doses l
   assert.ok(css.includes('.dialog-heading{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:14px}'));
 });
 function addDays(date, count) { return planner.addDays(date, count); }
+
+// dose-entry-1 (Glemway/CagriSema step 3, PLAN CP4). The switch is on as in CP3's tests (createApp
+// combinationEnabled). A combination product's plan asks for the dose of each ingredient in every row,
+// with "= 1.7 mg/1.7 mg" inside the row's label; new plans start blank and nothing is suggested.
+const COMBO_ZONE = 'Europe/Copenhagen', NBSP = ' ', PAIR = 'semaglutide cagrilintide';
+const comboPlan = (medication_id, dose, steps = []) => ({medication_id, rule:'interval', interval_days:7, local_time:'09:00', timezone:COMBO_ZONE, start_date:'2026-12-02', end_date:null, max_count:null, dose, fold:'earlier', weekdays:[], dates:[], steps});
+async function comboPlans(t) {
+  const DB = database(); t.after(() => DB.close());
+  const app = createApp({authenticate:async () => ({email:'plan-entry@example.test', verified:true}), now:() => now, combinationEnabled:true});
+  // dose-enable-1: as the app calls (session.js), with its capability header.
+  const call = async (path, method = 'GET', body) => {
+    const response = await app.fetch(new Request('https://peakfade.test/api/' + path, {method, headers:{...(body ? {'Content-Type':'application/json'} : {}), 'X-Peakfade-Capabilities':'combination-1'}, body:body ? JSON.stringify(body) : undefined}), {DB});
+    return {status:response.status, data:await response.json()};
+  };
+  await call('settings', 'PUT', {timezone:COMBO_ZONE, time_format:'24'});
+  await call('jabs', 'POST', {medication_id:'glemway', occurred_at:'2026-11-25T08:00:00.000Z', timezone:COMBO_ZONE, dose:1.7, site_id:null, notes:''});
+  for (const plan of [comboPlan('glemway', 1.7, [{from_date:'2026-12-30', dose:2.4}]), comboPlan('wegovy', 1.7)]) { const made = await call('plans', 'POST', plan); assert.equal(made.status, 201, JSON.stringify(made.data)); }
+  return (await call('bootstrap')).data;
+}
+test('dose-entry-1 (switch on): Edit plan of CagriSema or Glemway asks for the dose of each ingredient in every row, opens with its own amounts and their preview, and reads back exactly; new plans stay blank', async t => {
+  const data = await comboPlans(t), glemway = data.plans.find(p => p.medication_id === 'glemway'), wegovy = data.plans.find(p => p.medication_id === 'wegovy');
+  const row = (name, value, aria, extra = '') => new RegExp(`<label class="dose-amount" data-dose-each="${PAIR}">Dose of each ingredient \\(mg\\)<input ${name === 'dose' ? 'name="dose" type="text" inputmode="decimal" required' : 'type="text" inputmode="decimal" name="step_dose"'} autocomplete="off" value="${value}" aria-label="${aria}"><span class="fine" data-dose-each-preview aria-live="polite">= ${value}${NBSP}mg/${value}${NBSP}mg</span></label>${extra}`);
+  for (const [locale, mark] of [['en-GB', '.'], ['da-DK', ',']]) for (const replace of [false, true]) {
+    const html = renderPlanEditor(data, {plan:glemway, replace, now, locale}), name = `${locale}${replace ? ' replace' : ''}`;
+    assert.deepEqual(amounts(html), [['dose', `1${mark}7`], ['step_dose', `2${mark}4`]], name);
+    assert.match(html, row('dose', `1${mark}7`, 'Dose of each ingredient from 2 Dec \\(mg\\)', '</li>'), name);
+    assert.match(html, row('step_dose', `2${mark}4`, 'Dose of each ingredient from 30 Dec \\(mg\\)', '<button type="button" data-editor-remove'), name);
+    // Untouched, the form is the saved plan.
+    const p = readPlanFields(new FakeFormData(formValues(html)), data.settings, data);
+    assert.deepEqual([p.medication_id, p.dose, p.steps], ['glemway', 1.7, [{from_date:'2026-12-30', dose:2.4}]], name);
+    assert.doesNotMatch(html, /<datalist|\slist=|name="(?:dose|step_dose)"[^>]*placeholder=|suggest|recommend/i, name);
+    // A product of one substance keeps its rows as they were, also with the switch on.
+    const plain = renderPlanEditor(data, {plan:wegovy, replace, now, locale});
+    assert.match(plain, new RegExp(`<label class="dose-amount">Dose \\(mg\\)<input name="dose" type="text" inputmode="decimal" required autocomplete="off" value="1\\${mark}7" aria-label="Dose from 2 Dec \\(mg\\)"></label></li>`), name);
+    assert.doesNotMatch(plain, /data-dose-each|each ingredient/, name);
+  }
+  // A later dose added to a combination plan, and the names as its date changes.
+  const added = stepRow('', '', 'mg', {settings:data.settings, now, i18n:data.i18n, components:plannerUI.doseComponents(data, 'cagrisema')});
+  assert.match(added, /^<li class="dose-row" data-dose-row><label class="dose-date">From<input type="date" name="step_date" value=""><\/label><label class="dose-amount" data-dose-each="semaglutide cagrilintide">Dose of each ingredient \(mg\)<input type="text" inputmode="decimal" name="step_dose" autocomplete="off" aria-label="New dose of each ingredient \(mg\)"><span class="fine" data-dose-each-preview aria-live="polite" hidden><\/span><\/label>/);
+  // New plans start blank, whatever was logged before.
+  for (const html of [renderPlanEditor(data, {now}), renderPlanEditor(data, {now, date:'2026-12-01'})]) assert.deepEqual(amounts(html), [['dose', '']]);
+});
+// The real app.js in mini-dom.mjs against the real server (test/amount-app.mjs), loaded only here: it sets the device locale.
+test('dose-entry-1 (switch on): the plan form and its later doses follow a switch between Wegovy and CagriSema/Glemway, both ways, on a point and a comma device; saved amounts are as typed', async t => {
+  const {bootApp, settle} = await import('./amount-app.mjs'), {choose, type} = await import('./mini-dom.mjs');
+  const plain = text => (text ?? '').replaceAll(NBSP, ' '), press = async button => { button.click(); await settle(); };
+  const each = 'Dose of each ingredient (mg)', one = 'Dose (mg)';
+  for (const [locale, mark] of [['en-GB', '.'], ['da-DK', ',']]) {
+    const m = text => text.replace('.', mark); let plan;
+    const h = await bootApp(t, {locale, hash:'#plan', app:{combinationEnabled:true}, seed:async ({call}) => {
+      await call('jabs', 'POST', {medication_id:'glemway', occurred_at:'2026-11-28T08:00:00.000Z', timezone:COMBO_ZONE, dose:1.7, site_id:null, notes:''});
+      plan = (await call('plans', 'POST', comboPlan('glemway', 1.7, [{from_date:'2026-12-30', dose:2.4}]))).data;
+    }});
+    await h.go('#plan/new'); let form = h.$('#plan-form'); const medicine = () => h.$('[name="medication_id"]', form);
+    const rows = () => [...form.querySelectorAll('[name="dose"],[name="step_dose"]')].map(input => {
+      const label = input.closest('label'), preview = label.querySelector('[data-dose-each-preview]');
+      return [label.firstChild.nodeValue, label.dataset.doseEach ?? null, input.value, input.getAttribute('aria-label').replace(/from .+ \(/, 'from DATE ('), preview ? (preview.hidden ? 'hidden' : plain(preview.textContent)) : null];
+    });
+    const pick = async id => { choose(medicine(), id); await settle(); };
+    const field = name => h.$(`[name="${name}"]`, form);
+    // A new plan opens blank and stays blank when a combination is chosen: nothing is suggested.
+    assert.deepEqual(rows(), [[one, null, '', 'Dose from DATE (mg)', null]], locale);
+    await pick('glemway'); assert.deepEqual(rows(), [[each, PAIR, '', 'Dose of each ingredient from DATE (mg)', 'hidden']], locale);
+    await press(h.$('[data-editor-add="step"]', form));
+    assert.deepEqual(rows()[1], [each, PAIR, '', 'New dose of each ingredient (mg)', 'hidden'], locale);
+    // Typed amounts show their pair, with the digits and the mark as typed.
+    type(field('dose'), '1,7'); type(field('step_dose'), '2.40');
+    assert.deepEqual(rows().map(r => r.slice(2)), [['1,7', 'Dose of each ingredient from DATE (mg)', '= 1,7 mg/1,7 mg'], ['2.40', 'New dose of each ingredient (mg)', '= 2.40 mg/2.40 mg']], locale);
+    // The other entry of the same product keeps them; Wegovy rechecks (empties) both rows, though the unit is the same.
+    await pick('cagrisema'); assert.deepEqual(rows().map(r => r.slice(0, 3)), [[each, PAIR, '1,7'], [each, PAIR, '2.40']], locale);
+    await pick('wegovy'); assert.deepEqual(rows(), [[one, null, '', 'Dose from DATE (mg)', null], [one, null, '', 'New dose (mg)', null]], locale);
+    type(field('dose'), m('2.4')); assert.equal(rows()[0][4], null, 'no preview for a product of one substance');
+    await pick('glemway'); assert.deepEqual(rows(), [[each, PAIR, '', 'Dose of each ingredient from DATE (mg)', 'hidden'], [each, PAIR, '', 'New dose of each ingredient (mg)', 'hidden']], locale);
+    // Saved: the numbers as typed, under the entry chosen.
+    type(field('interval_days'), '7'); field('local_time').value = '09:00'; field('start_date').value = '2026-12-02'; field('step_date').value = '2026-12-30';
+    type(field('dose'), m('0.0625')); type(field('step_dose'), '1,7');
+    form.querySelector('[type="submit"]').click(); await settle();
+    const saved = h.writes().at(-1);
+    assert.deepEqual([saved.method, saved.body.medication_id, saved.body.dose, saved.body.steps], ['POST', 'glemway', 0.0625, [{from_date:'2026-12-30', dose:1.7}]], locale);
+    // Edit plan opens with its own amounts, the labels and the previews; untouched it saves nothing.
+    await h.go('#plan'); await press(h.$(`[data-plan-edit="${plan.id}"]`)); form = h.$('#plan-form');
+    assert.deepEqual(rows(), [[each, PAIR, m('1.7'), 'Dose of each ingredient from DATE (mg)', `= ${m('1.7')} mg/${m('1.7')} mg`], [each, PAIR, m('2.4'), 'Dose of each ingredient from DATE (mg)', `= ${m('2.4')} mg/${m('2.4')} mg`]], locale);
+    const before = h.writes().length; form.querySelector('[type="submit"]').click(); await settle();
+    assert.equal(h.writes().length, before); assert.equal(h.message(), 'No changes to save.');
+    await press(h.$(`[data-plan-edit="${plan.id}"]`)); form = h.$('#plan-form');
+    await pick('ozempic'); assert.deepEqual(rows(), [[one, null, '', 'Dose from DATE (mg)', null], [one, null, '', 'Dose from DATE (mg)', null]], locale);
+  }
+});

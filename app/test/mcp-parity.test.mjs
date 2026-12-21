@@ -128,3 +128,26 @@ for(const client of ['ChatGPT','Claude'])test('MCP '+client+' attribution in own
   const exported=await f.mutate('export/data.json','GET');assert.equal(exported.status,200);assert.match(JSON.stringify(exported.body),new RegExp('via '+client));
   assert.equal(f.rows('api_health_audit')[0].actor_kind,'api_key');assert.ok(f.rows('api_health_audit')[0].grant_id);
 });
+
+// dose-api-1 (Glemway/CagriSema step 8, PLAN section 4): with the switch on, MCP and REST go through the same write path.
+// Both refuse a Glemway dose without dose_basis alike, save it with the basis alike (the same receipt, audit and row,
+// stored at the amount sent), and read it back with the same paired dose.
+test('dose-api-1: MCP and REST refuse, save and read a Glemway dose the same way',async t=>{
+  const f=await mcpFixture(t,{combinationEnabled:true}),g=writeFixture(t,{combinationEnabled:true});
+  const c=await f.connect({bits:rights}),k=await g.key('owner',{can_write:true,can_delete:true}),record={...dose,medication_id:'glemway',dose:2.4};
+  error(await f.tool(c.access_token,'save_record',{type:'doses',action:'create',record,idempotency_key:intent()}),'dose_basis_required');
+  const refused=await g.save(k.key,'records/doses',record);assert.deepEqual([refused.status,refused.body.error.code],[400,'dose_basis_required']);
+  assert.equal(f.rows('api_health_audit').length,0);
+  const key=intent(),r=ok(await f.tool(c.access_token,'save_record',{type:'doses',action:'create',record:{...record,dose_basis:'per_component'},idempotency_key:key}));
+  const rest=await g.save(k.key,'records/doses',{...record,dose_basis:'per_component'},{id:key});assert.equal(rest.status,200,JSON.stringify(rest.body));
+  assert.deepEqual(normalized(r),normalized(rest.body));
+  const rows=db=>db.sqlite.prepare("SELECT brand_id,substance_id,dose FROM jabs WHERE brand_id='glemway'").all().map(row=>({...row}));
+  assert.deepEqual(rows(f.db),[{brand_id:'glemway',substance_id:'semaglutide',dose:2.4}]);assert.deepEqual(rows(g.db),rows(f.db));
+  const project=rows=>rows.map(({action,entity_kind,before_json,after_json})=>normalized({action,entity_kind,before:before_json&&JSON.parse(before_json),after:after_json&&JSON.parse(after_json)}));
+  assert.deepEqual(project(f.rows('api_health_audit')),project(g.db.sqlite.prepare('SELECT * FROM api_health_audit').all()));
+  // The read back: REST's record and MCP's compact record state the same amount, basis and components.
+  const restDose=(await g.call('/v1/subjects/self/records/doses',k.key)).body.data.find(d=>d.brand_id==='glemway');
+  const pages=await allPages(f,c.access_token,'get_daily_insight',{include:['doses'],context_days:1}),mcpDose=pages.flatMap(p=>decodeCompact(p).data.days.flatMap(d=>d.doses??[])).find(d=>d.brand_id==='glemway');
+  assert.deepEqual([mcpDose.dose,mcpDose.dose_basis,mcpDose.components],[restDose.dose,restDose.dose_basis,restDose.components]);
+  assert.deepEqual([restDose.substance_id,mcpDose.substance_id],[null,undefined]);
+});

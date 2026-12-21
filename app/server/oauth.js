@@ -12,6 +12,7 @@ import { usageBody,usageHeaders } from './api-usage.js';
 import { handleMcp,anonymousToolList } from './mcp.js';
 import { ISSUER,APP_ORIGIN,RESOURCE,METADATA,SCOPES,OAuthError,oauthFail,oauthJSON,primary,exactHost,ingress,formBody } from './oauth-common.js';
 import { logUnexpected } from './error-log.js';
+import { COMBINATION_ENABLED } from './combination.js';
 export const RESOURCE_METADATA=Object.freeze({resource:RESOURCE,authorization_servers:[ISSUER],scopes_supported:SCOPES,bearer_methods_supported:['header']});
 export const SERVER_METADATA=Object.freeze({issuer:ISSUER,authorization_endpoint:APP_ORIGIN+'/connect/authorize',token_endpoint:ISSUER+'/oauth/token',revocation_endpoint:ISSUER+'/oauth/revoke',registration_endpoint:ISSUER+'/oauth/register',
   response_types_supported:['code'],grant_types_supported:['authorization_code','refresh_token'],code_challenge_methods_supported:['S256'],token_endpoint_auth_methods_supported:CLIENT_AUTH_METHODS,revocation_endpoint_auth_methods_supported:CLIENT_AUTH_METHODS,
@@ -54,7 +55,7 @@ export async function admitMcpRequest({db,request,now=Date.now}){
     return {...admission,status:current?503:401,body:{...admission.body,error:current?'authorization_unavailable':'invalid_token'}};
   }
 }
-export function createOAuth({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,fetcher,clientResolver,mutate,garminEnabled=false}={}){
+export function createOAuth({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,fetcher,clientResolver,mutate,garminEnabled=false,combinationEnabled=COMBINATION_ENABLED}={}){
   const resolveClient=clientResolver??createClientResolver({fetcher,now});
   return async function oauth(request,env){
     const at=now(),url=new URL(request.url),isMcp=url.pathname==='/mcp';let admission=null;
@@ -76,15 +77,15 @@ export function createOAuth({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,fetch
         const raw=mcpCredentialType(request),supplied=request.headers.has('Authorization'),conflicting=conflicts(request);
         if(conflicting||!raw){
           await ingress(db,request,at);
-          const listed=!supplied&&!conflicting&&request.method==='POST'?await anonymousToolList({request,at,garminEnabled}):null;
+          const listed=!supplied&&!conflicting&&request.method==='POST'?await anonymousToolList({request,at,garminEnabled,combinationEnabled}):null;
           return listed??response({error:'invalid_token'},401,{'WWW-Authenticate':challenge(supplied?'invalid_token':null)});
         }
         admission=await admitMcpRequest({db,request,now:()=>at});
-        if([429,503].includes(admission.status)&&request.method==='POST')return handleMcp({request,env,db,admission,at,mutate,resolveAuthority:resolveMcpAuthority,garminEnabled});
+        if([429,503].includes(admission.status)&&request.method==='POST')return handleMcp({request,env,db,admission,at,mutate,resolveAuthority:resolveMcpAuthority,garminEnabled,combinationEnabled});
         if(admission.status!==200){if(admission.status===401)await ingress(db,request,at);
           return response(admission.body,admission.status,admission.status===401?{'WWW-Authenticate':challenge('invalid_token')}:admission.status===403?{'WWW-Authenticate':challenge('insufficient_scope',admission.scopes)}:{});}
         if(request.method!=='POST')return response({error:'method_not_allowed'},405,{Allow:'POST'});
-        return handleMcp({request,env,db,admission,at,mutate,resolveAuthority:resolveMcpAuthority,garminEnabled});
+        return handleMcp({request,env,db,admission,at,mutate,resolveAuthority:resolveMcpAuthority,garminEnabled,combinationEnabled});
       }
       if(request.method!=='POST')oauthFail('invalid_request',405);
       await ingress(db,request,at);

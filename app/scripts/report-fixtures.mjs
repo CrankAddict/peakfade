@@ -1,5 +1,7 @@
-import { SUBSTANCES, MEDICATIONS, DEFAULT_SITES } from '../public/lib/catalog.js';
+import { DEFAULT_SITES } from '../public/lib/catalog.js';
 import { defaultEffects } from '../public/lib/logs.js';
+// dose-catalog-1: the catalog as the Worker sends it with the combination switch off (fixtures.mjs).
+import { RELEASED_SUBSTANCES as SUBSTANCES, RELEASED_MEDICATIONS as MEDICATIONS } from './fixtures.mjs';
 import { addDays } from '../public/lib/planner.js';
 import { withEffectiveWeights } from '../public/lib/daily-metrics.js';
 

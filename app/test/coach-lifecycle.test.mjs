@@ -9,6 +9,7 @@ import { GARMIN_TABLE_POLICIES } from '../server/garmin/data.js';
 import { OWNED_TABLES, EXPORTED_TABLES, exportData } from '../server/export.js';
 import { LOGIN_USER_TABLES, LOGIN_EMAIL_TABLES } from '../server/own-login.js';
 import { deleteData } from '../server/delete-data.js';
+import { released, brandComponents } from '../server/combination.js';
 const sql=readFileSync(new URL('../migrations/0018_coach_access.sql',import.meta.url),'utf8');
 function fixture(t){const DB=populated0017(t);DB.sqlite.exec(sql);DB.sqlite.exec(readFileSync(new URL('../migrations/0019_reminders.sql',import.meta.url),'utf8'));DB.sqlite.exec(readFileSync(new URL('../migrations/0020_account_email.sql',import.meta.url),'utf8'));currentRetention(DB);return DB;}
 const remove=(DB,uid,account=true)=>deleteData({request:new Request('https://peakfade.test/api/delete-account',{method:'POST'}),db:DB,email:uid+'@example.test',body:{confirmation:'DELETE'},account,authenticatedUid:uid});
@@ -90,7 +91,8 @@ test('0018 constraints reject direct violations beside valid lengths, states, re
 });
 function coverage(db,policies=COACH_TABLE_POLICIES){
   // Garmin tables keep their own deletion policy (server/garmin/data.js); the outbox and stats tables have no user_id.
-  const expected=[...OWNED_TABLES,...LOGIN_USER_TABLES,...LOGIN_EMAIL_TABLES,'substances','brands','retention_release',...Object.keys(policies),...Object.keys(API_TABLE_POLICIES),...OAUTH_GLOBAL_TABLES,...Object.keys(GARMIN_TABLE_POLICIES),'garmin_deregistrations','garmin_push_stats'];
+  // brand_components (0040) is global catalog data like substances and brands: no user_id, never deleted with an account.
+  const expected=[...OWNED_TABLES,...LOGIN_USER_TABLES,...LOGIN_EMAIL_TABLES,'substances','brands','brand_components','retention_release',...Object.keys(policies),...Object.keys(API_TABLE_POLICIES),...OAUTH_GLOBAL_TABLES,...Object.keys(GARMIN_TABLE_POLICIES),'garmin_deregistrations','garmin_push_stats'];
   assert.equal(new Set(expected).size,expected.length);
   assert.deepEqual(Object.keys(snapshot(db)).filter(name=>name!=='sqlite_sequence').sort(),expected.sort());
   assert.deepEqual(policies,COACH_TABLE_POLICIES);
@@ -143,9 +145,12 @@ for(const account of [false,true])test(`${account?'account':'entries'} late fail
 });
 test('v3 export preserves v2 health fields and applies exact asymmetric allowlists in one snapshot',async t=>{
   const DB=fixture(t),db=DB.sqlite;seed(db);const before=snapshot(db);let batches=0;const batch=DB.batch;DB.batch=items=>{batches++;return batch(items);};
-  const exported=await (await download(DB,'a')).json();assert.equal(batches,1);assert.equal(exported.format_version,9);
+  const exported=await (await download(DB,'a')).json();assert.equal(batches,1);assert.equal(exported.format_version,10);
   for(const table of EXPORTED_TABLES)assert.deepEqual(exported.tables[table],JSON.parse(JSON.stringify(db.prepare(`SELECT ${table==='users'?'user_id,email,created_at':['jabs','plans','plan_steps','planned_jabs'].includes(table)?"*,'mg' AS dose_unit":table==='vials'?"*,CASE WHEN type<>'Other' THEN 'mg' END AS dose_unit":'*'} FROM ${table} WHERE user_id=?`).all('a'))),table);
-  assert.deepEqual(Object.keys(exported.tables),[...EXPORTED_TABLES,'coach_notes','account_consent']);assert.deepEqual(exported.catalog,{substances:before.substances,brands:before.brands});
+  // The catalog is every substance and brand row, but for the combination rows of 0040 while their switch is off (combination.js).
+  // dose-enable-1: the switch is on, so it is every row, with 0040's brand_components (format 10).
+  const brands=before.brands.filter(row=>released(row.id));
+  assert.deepEqual(Object.keys(exported.tables),[...EXPORTED_TABLES,'coach_notes','account_consent']);assert.deepEqual(exported.catalog,{substances:before.substances.filter(row=>released(row.id)),brands,brand_components:brandComponents(brands)});
   const c=exported.coaching;assert.deepEqual(Object.keys(c),['outgoing_invites','active_coaches','following','last_shared_name','changes']);
   assert.equal(c.outgoing_invites.length,5);assert.equal(c.active_coaches.length,1);assert.equal(c.following.length,2);assert.equal(c.changes.length,5);
   const keys=(list,expected)=>list.forEach(row=>assert.deepEqual(Object.keys(row).sort(),expected.split(' ').sort()));

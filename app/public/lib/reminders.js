@@ -50,11 +50,14 @@ export const pushName=name=>{const full=String(name??''),short=full.replace(STRE
 // The one push text format: server pushMessage sends it and the Settings
 // preview shows it, so the two cannot drift apart.
 // language: the account's saved language (the server's join, or the app's bootstrap); English for none.
-export function pushBody(job,prefs,{medicine='',dose_unit='mg',item='',time_format='24',timezone='UTC',language=null,texts=REMINDER_WORDS}={}) {
+// parts (dose-text-1, Glemway/CagriSema step 4): how many substances the medicine has. A combination's detailed push
+// states the dose as its pen does, on one line: "Glemway 1.7 mg/1.7 mg at 09:00". Neutral texts never change.
+export function pushBody(job,prefs,{medicine='',dose_unit='mg',item='',time_format='24',timezone='UTC',language=null,texts=REMINDER_WORDS,parts=1}={}) {
   const words=reminderWords(language,texts);
   let body=neutralReminder(job.kind,prefs,language,texts);
   if(prefs.full_details){
-    if(['reminder','again'].includes(job.kind)&&medicine)body=fillText(words.dose,{medicine:pushName(medicine),dose:job.dose,unit:dose_unit==='IU'?'IU':'mg',time:formatClock(job.scheduled_at,{timezone,time_format,locale:words.locale})});
+    const unit=dose_unit==='IU'?'IU':'mg',dose=parts>1?Array(parts).fill(job.dose).join(` ${unit}/`):job.dose;
+    if(['reminder','again'].includes(job.kind)&&medicine)body=fillText(words.dose,{medicine:pushName(medicine),dose,unit,time:formatClock(job.scheduled_at,{timezone,time_format,locale:words.locale})});
     if(job.kind==='supply'&&item)body=fillText(words.supplyItem,{item:pushName(item)});
   }
   return body;

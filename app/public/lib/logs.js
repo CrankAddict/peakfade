@@ -1,9 +1,10 @@
 import { parseDecimal } from './decimal.js';
 import { DAY } from './engine.js';
-import { medicationUnit, medicationRoute } from './catalog.js';
+import { medicationUnit, medicationRoute, orderedMedications } from './catalog.js';
 import { numberFormat } from './time.js';
 import { CHECK_IN_ROWS, checkInDay } from './check-ins.js';
 import { localDate, dateDistance, addDays, occurrences, nextPlannedOccurrence, UPCOMING_DAYS, wallInstant, validDate } from './planner.js';
+import { storedSubstance, componentsOf, sameProduct } from './composition.js';
 
 export const EFFECTS = ['Nausea','Vomiting','Diarrhoea','Constipation','Stomach pain','Indigestion','Less appetite','Burping','Heartburn','Tiredness','Headache','Injection site reaction'];
 export const defaultEffects = () => EFFECTS.map((name,i) => ({id:`effect-${i+1}`,name,active:1,builtin:1}));
@@ -146,13 +147,28 @@ export function dailyAverages(weights, zone) {
   const byDay=dayWeights(weights,zone);
   return [...byDay.keys()].sort().map(day=>{const {kg,count}=sevenDayAverage(byDay,day);return {day,kg,count};});
 }
-export const substanceOf = j => j.substance_id ?? j.custom_id;
+// The substance a stored dose keeps (composition.js storedSubstance): a combination's is its anchor.
+export const substanceOf = j => storedSubstance(j);
 export const medicationOf = j => j.medication_id ?? j.brand_id ?? j.custom_id;
+// dose-reports-1 (Glemway/CagriSema step 7): the product a dose, plan or planned dose belongs to, which report groups and
+// symptom history are keyed by. For a product of one substance it is that substance (or custom medicine), as substanceOf,
+// so Wegovy and Ozempic stay one medicine as before. For a combination it is its substances in label order
+// ("semaglutide+cagrilintide"): matched by composition, so CagriSema and Glemway are one product, never one cause per substance.
+export const productOf = (data, row) => componentsOf(data, row).join('+');
+// productOf for each of these doses, worked out once (attribution looks at every dose for every entry).
+export function productKeys(data, jabs) {
+  const keys=new Map(jabs.map(j=>[j,productOf(data,j)]));
+  return j=>keys.get(j)??productOf(data,j);
+}
+// A combination product's name: its drug-name entry (CagriSema before Glemway in catalog order), as composition.js lineName.
+export const productName = (data, key) => orderedMedications((data?.choices??[]).filter(m=>productOf(data,{medication_id:m.id})===key))[0]?.name;
 export const daySince = (jab, at, zone) => dateDistance(localDate(Date.parse(jab.occurred_at),zone),localDate(at,zone));
 const chronological = (a,b) => Date.parse(a.occurred_at)-Date.parse(b.occurred_at) || a.id.localeCompare(b.id);
-export function attributeEffect(entry, jabs, zone) {
+// keyOf gives each dose's key: its stored substance unless the caller passes the product (productOf), as the report,
+// Overview's day pattern, Tip and "Your logs" do, and side-effects.csv while the combination switch is on (export.js).
+export function attributeEffect(entry, jabs, zone, keyOf = substanceOf) {
   const at=Date.parse(entry.occurred_at),history=new Map();
-  for(const jab of [...jabs].sort(chronological)) if(Date.parse(jab.occurred_at)<=at){const key=substanceOf(jab);if(!history.has(key))history.set(key,[]);history.get(key).push(jab);}
+  for(const jab of [...jabs].sort(chronological)) if(Date.parse(jab.occurred_at)<=at){const key=keyOf(jab);if(!history.has(key))history.set(key,[]);history.get(key).push(jab);}
   return [...history].flatMap(([substance,list])=>{
     const jab=list.at(-1),previous=list.at(-2),last=Date.parse(jab.occurred_at);
     const window=Math.max(14*DAY,previous?2*(last-Date.parse(previous.occurred_at)):0);
@@ -170,20 +186,21 @@ export function feelingAt(feeling,zone,now) {
   }
   return null;
 }
-export function completedCycles(jabs, substance, now) {
+export function completedCycles(jabs, substance, now, keyOf = substanceOf) {
   const distinct=new Map();
-  for(const j of [...jabs].filter(j=>substanceOf(j)===substance && Date.parse(j.occurred_at)<=now).sort(chronological))distinct.set(Date.parse(j.occurred_at),j);
+  for(const j of [...jabs].filter(j=>keyOf(j)===substance && Date.parse(j.occurred_at)<=now).sort(chronological))distinct.set(Date.parse(j.occurred_at),j);
   const sorted=[...distinct.values()];
   return sorted.slice(0,-1).map((jab,i)=>({jab,start:Date.parse(jab.occurred_at),end:Date.parse(sorted[i+1].occurred_at)}));
 }
+// dose-reports-1: `substance` is a product key (productOf): a product's cycles and symptoms are its own doses' only.
 export function cycleGrid(data, substance, {now=Date.now(),count=8}={}) {
   if(!Number.isInteger(count)||count<1||count>32)throw logsRefusal(data.i18n,'errors.check.cycles','cycle_count');
-  const zone=data.settings.timezone,cycles=completedCycles(data.jabs,substance,now).slice(-count);
+  const keyOf=productKeys(data,data.jabs),zone=data.settings.timezone,cycles=completedCycles(data.jabs,substance,now,keyOf).slice(-count);
   const rows=new Map([['feeling-poor',{id:'feeling-poor',name:'Felt poor',exact:new Map()}]]);
   const entries=[...(data.side_effects??[]),...(data.check_ins??[]).filter(f=>f.feeling==='Poor').flatMap(f=>{const at=f.time_not_set?feelingAt(f,zone,now):Date.parse(f.occurred_at);return at==null?[]:[{occurred_at:new Date(at).toISOString(),effect_id:'feeling-poor',type:'Felt poor',severity:0}];})];
   for(const entry of entries) {
     const at=Date.parse(entry.occurred_at),index=cycles.findIndex(c=>at>=c.start&&at<c.end);if(index<0)continue;
-    if(!attributeEffect(entry,data.jabs,zone).some(a=>a.substance===substance))continue;
+    if(!attributeEffect(entry,data.jabs,zone,keyOf).some(a=>a.substance===substance))continue;
     const day=daySince(cycles[index].jab,at,zone),id=entry.effect_id??entry.type;
     if(!rows.has(id))rows.set(id,{id,name:(data.effect_types??[]).find(e=>e.id===id)?.name??entry.type,exact:new Map()});
     const row=rows.get(id);
@@ -203,9 +220,11 @@ export function yourLogs(data, substance, day, now, count=8, shown=row=>row.name
     text:yourLogsText(shown(r).toLocaleLowerCase('en'),day,r.exact.get(day).cycles.size,grid.count),
   }));
 }
-// Exact-day history retained for Overview's Watch and Your logs.
+// Exact-day history retained for Overview's Watch and Your logs. dose-reports-1: one row per product (productOf): each
+// product of one substance in the data's order, as before, then each combination product, named by its drug-name entry.
 export function sideEffectDays(data,{now=Date.now()}={}) {
-  return data.substances.filter(s=>data.jabs.some(j=>substanceOf(j)===s.id)).map(substance=>{
+  const combined=[...new Set(data.jabs.filter(j=>componentsOf(data,j).length>1).map(j=>productOf(data,j)))];
+  return [...data.substances.filter(s=>data.jabs.some(j=>productOf(data,j)===s.id)),...combined.map(key=>({id:key,name:productName(data,key)??key}))].map(substance=>{
     const grid=cycleGrid(data,substance.id,{now,count:8});
     const hasEffects=grid.rows.some(row=>row.id!=='feeling-poor'&&row.exact.size);
     const effects=hasEffects?grid.rows.filter(row=>row.exact.size).map(row=>({id:row.id,name:row.name})):[];
@@ -298,9 +317,11 @@ export function loggedVialUnits(data,jab,word) {
   return units ? ' ' + units : '';
 }
 
+// dose-pens-1: a CagriSema-logged dose may use a Glemway-logged pen, and the reverse (composition.js sameProduct). Every
+// other medicine keeps its own supplies.
 export function compatibleSupplies(data,medication,original=null) {
   const oral=medicationRoute(data,medication)==='By mouth'&&medicationUnit(data,medication)!=='IU';
-  return (data.vials??[]).filter(v=>medicationOf(v)===medication &&
+  return (data.vials??[]).filter(v=>sameProduct(data,medicationOf(v),medication) &&
     (oral?v.type==='Pack':['Pen','Vial'].includes(v.type)) && (v.active||v.id===original?.vial_id));
 }
 export const usedSupplyIds=(data,jabId)=>(data.jab_supply_uses??[]).filter(use=>use.jab_id===jabId).map(use=>use.supply_id);
@@ -326,13 +347,28 @@ function supplyStarted(vial,data,now) {
   return vial.first_used_override??(first?localDate(Date.parse(first.occurred_at),data.settings.timezone):'');
 }
 export function preferredVial(data, medication, now=Date.now()) {
-  const active=compatibleSupplies(data,medication);
+  // A CagriSema or Glemway supply whose pens are all used is not offered first.
+  const active=compatibleSupplies(data,medication).filter(v=>v.pens==null||penFacts(v,data,now).pensLeft>0);
   const last=[...data.jabs].filter(j=>Date.parse(j.occurred_at)<=now).sort(chronological).reverse().find(j=>medicationOf(j)===medication && active.some(v=>v.id===j.vial_id));
   if(last)return last.vial_id;
   // Unknown start dates sort after known dates; IDs make equal dates stable.
   return [...active].sort((a,b)=>supplyStarted(b,data,now).localeCompare(supplyStarted(a,data,now))||a.id.localeCompare(b.id))[0]?.id??null;
 }
+// dose-pens-1 (Glemway/CagriSema step 10): a CagriSema or Glemway supply (0041: pens and mg_per_pen) counts pens, never an
+// amount. Each linked dose used one pen; pens left are the rest. A planned dose of the same product at the pen's strength
+// is forecast to use one, but only a logged dose uses a pen. Its price is shown per pen. No fluid, priming or partial pen.
+export function penFacts(vial,data,now=Date.now()) {
+  const linked=data.jabs.filter(j=>j.vial_id===vial.id && Date.parse(j.occurred_at)<=now).sort(chronological),medication=medicationOf(vial);
+  const used=linked.length,pensLeft=Math.max(0,vial.pens-used);
+  const firstUsed=vial.first_used_override??(linked[0]?localDate(Date.parse(linked[0].occurred_at),data.settings.timezone):null);
+  const planned=occurrences(data,now,now+UPCOMING_DAYS*DAY).filter(o=>sameProduct(data,o.medication_id,medication)&&o.status==='planned'&&o.at!=null&&o.dose===vial.mg_per_pen);
+  let left=pensLeft,until=null,uncovered=null;
+  for(const o of planned){if(!left){uncovered=o;break;}left--;until=o.at;}
+  return {pens:vial.pens,pensLeft,used,perPen:vial.mg_per_pen,penPrice:vial.price&&!data.view_context?Number(vial.price)/vial.pens:null,
+    firstUsed,daysUsed:firstUsed?dateDistance(firstUsed,localDate(now,data.settings.timezone)):null,until,uncovered,plannedCount:planned.length};
+}
 export function vialFacts(vial, data, now=Date.now()) {
+  if(vial.pens!=null)return penFacts(vial,data,now);
   const linked=data.jabs.filter(j=>j.vial_id===vial.id && Date.parse(j.occurred_at)<=now).sort(chronological);
   const pack=vial.type==='Pack',used=linked.reduce((sum,j)=>sum+j.dose,0),mg=Math.max(0,supplyTotal(vial)-used),strength=pack?null:supplyTotal(vial)/vial.total_ml;
   const last=data.jabs.filter(j=>medicationOf(j)===medicationOf(vial) && Date.parse(j.occurred_at)<=now).sort(chronological).at(-1);

@@ -10,7 +10,7 @@ const fail=(status,message,code)=>{throw new HttpError(status,message,code);};
 // 438a: the app's Log dose (POST /api/add-jab) only logs, up to one hour after
 // now (jab-flow.js). Only the API and MCP plan dose action passes intent 'plan'
 // (api-writes.js), which plans a time after now as before.
-export async function addJab({request,db,uid,body,now,jabValues,changes,intent=null}) {
+export async function addJab({request,db,uid,body,now,jabValues,changes,intent=null,combinationEnabled}) {
   if(request.method!=='POST')fail(405,'Method not allowed.','method_not_allowed');
   if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!['jab','repeat_days','replace_plan_id'].includes(k)))fail(400,'Unknown or invalid fields.','unknown_fields');
   const settings=await stmt(db,'SELECT timezone,time_format FROM settings WHERE user_id=?',uid).first(),time=now();
@@ -37,7 +37,7 @@ export async function addJab({request,db,uid,body,now,jabValues,changes,intent=n
   if(jabId)statements.push(stmt(db,'INSERT INTO jabs(user_id,id,occurred_at,substance_id,brand_id,custom_id,dose,site_id,pain,notes,vial_id,timezone) VALUES(?,?,?,?,?,?,?,?,?,?,?,?)',uid,jabId,...values));
   if(jabId)statements.push(...await supplyUseStatements(db,uid,jabId,body.jab.used_supply_ids));
   if(planId){
-    const med=await planMedication(db,uid,body.jab.medication_id);
+    const med=await planMedication(db,uid,body.jab.medication_id,combinationEnabled);
     statements.push(...planInserts(db,uid,planId,{...flow.plan,jab_site_id:values[5],jab_notes:body.jab.notes??''},med,old?.id??null,from,!!old));
     statements.push(...carry.carried.map(o=>stmt(db,"INSERT INTO occurrence_overrides(user_id,plan_id,original_date,scheduled_at,status,logged_jab_id) VALUES(?,?,?,?,?,NULL)",uid,planId,o.original_date,o.scheduled_at??null,o.status)));
     // Preserve an exact initial UTC instant (including a repeated hour) even

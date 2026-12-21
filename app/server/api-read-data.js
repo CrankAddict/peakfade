@@ -8,6 +8,8 @@ import { dueOccurrences,matchingJab } from '../public/lib/due.js';
 import { levelAt } from '../public/lib/engine.js';
 import { phaseAt } from '../public/lib/phases.js';
 import { hasLevel } from '../public/lib/catalog.js';
+import { componentsOf,expandDoses } from '../public/lib/composition.js';
+import { COMBINATION_ENABLED,catalogFilter,penTotal } from './combination.js';
 import { weightFacts,weightTrend,firstDoseDate } from '../public/lib/logs.js';
 import { dayBoundary,nextDate } from './api-days.js';
 import { apiFail,iso } from './api-errors.js';
@@ -16,6 +18,15 @@ import { cycleDayFact,ATTRIBUTION_NOTE } from './garmin/data.js';
 import { DERIVED_TEXT,GARMIN_SOURCE_ID } from './garmin/core.js';
 import { METRICS,metricIndex,selectMetric,effectiveWeights,mainSourceId } from '../public/lib/daily-metrics.js';
 import { signalContext,publicSignals,bodyStatusSources,SIGNAL_METADATA } from '../public/lib/wellness-signals.js';
+import { apiDoses,apiSupplies } from './api-doses.js';
+// dose-api-1 (step 8, P20): with the switch on, the dose context names its key and its product changes.
+export const COMBINATION_DOSE_CONTEXT=Object.freeze({
+  medication_id:'the product of the latest logged dose: its substance for a single-substance medicine, or its substances joined by + for CagriSema or Glemway (semaglutide+cagrilintide), which then also lists components and dose_basis per_component; one row per substance line, as before',
+  dose_change:'amounts are those of each ingredient for a combination product',
+  product_change:'the latest logged dose inside D-6..D whose product differs from the dose logged before it (for example Wegovy to Glemway; Wegovy to Ozempic is the same product): date, previous_medication_id, previous_dose, medication_id, dose and unit; present only then'});
+const DOSE_CONTEXT=SIGNAL_METADATA.thresholds.dose_context;
+const COMBINATION_SIGNAL_METADATA=Object.freeze({...SIGNAL_METADATA,thresholds:Object.freeze({...SIGNAL_METADATA.thresholds,dose_context:Object.freeze({...DOSE_CONTEXT,...COMBINATION_DOSE_CONTEXT,
+  dose_change:DOSE_CONTEXT.dose_change+'; '+COMBINATION_DOSE_CONTEXT.dose_change})})});
 
 export const READ_LIMITS=Object.freeze({records:2000,bytes:1024*1024,days:366,history:4096,plans:128,catalog:512,children:4096});
 export const RECORDS=Object.freeze({
@@ -37,12 +48,14 @@ export function readRange(params,settings,at,operation){
   const view=params.get('view')??'full';if(!['full','medication-context'].includes(view))apiFail(400,'invalid_view');
   return {from,to,timezone:zone,view};
 }
-export function dependencies(db,scope,{owner=false,insights=false,history=true,displaySettings=false}={}){
+export function dependencies(db,scope,{owner=false,insights=false,history=true,displaySettings=false,combinationEnabled=COMBINATION_ENABLED}={}){
   const list=[];
   const add=(key,table,columns,limit=READ_LIMITS.children,order='')=>list.push({key,limit,statement:stmt(db,`SELECT ${columns}${unitColumn(table)} FROM ${table} WHERE user_id=${scope.subject}${order?' ORDER BY '+order:''} LIMIT ?`,...scope.args,limit+1)});
   add('settings','settings',COACH_COLUMNS.settings+(owner?',theme':'')+(owner&&displaySettings?',level_average':''),1);
-  list.push({key:'defaults',limit:READ_LIMITS.catalog,statement:stmt(db,'SELECT id,name,route,half_life,tmax,bioavailability,source,source_url,warning FROM substances ORDER BY id LIMIT ?',READ_LIMITS.catalog+1)},
-    {key:'brands',limit:READ_LIMITS.catalog,statement:stmt(db,'SELECT id,substance_id,name,route FROM brands ORDER BY id LIMIT ?',READ_LIMITS.catalog+1)});
+  // Glemway/CagriSema step 2: the combination rows stay out while the switch is off (combination.js).
+  const substances=catalogFilter('substances',scope.subject,scope.args,combinationEnabled),brands=catalogFilter('brands',scope.subject,scope.args,combinationEnabled);
+  list.push({key:'defaults',limit:READ_LIMITS.catalog,statement:stmt(db,`SELECT id,name,route,half_life,tmax,bioavailability,source,source_url,warning FROM substances${substances.where} ORDER BY id LIMIT ?`,...substances.args,READ_LIMITS.catalog+1)},
+    {key:'brands',limit:READ_LIMITS.catalog,statement:stmt(db,`SELECT id,substance_id,name,route FROM brands${brands.where} ORDER BY id LIMIT ?`,...brands.args,READ_LIMITS.catalog+1)});
   for(const table of ['pk_overrides','custom_medications','sites','effect_types','phase_text_overrides'])add(table,table,COACH_COLUMNS[table]+(table==='custom_medications'?','+unitLockSQL+' AS unit_locked':''),READ_LIMITS.catalog);
   add('plans','plans',COACH_COLUMNS.plans,READ_LIMITS.plans);
   for(const table of ['plan_weekdays','plan_dates','plan_steps','occurrence_overrides','plan_jab_details','jab_supply_uses'])add(table,table,COACH_COLUMNS[table]);
@@ -70,7 +83,7 @@ export function dependencyModel(queries,results){
     ...planModel(rows.plans,rows.plan_weekdays,rows.plan_dates,rows.plan_steps,rows.occurrence_overrides,rows.phase_text_overrides,rows.plan_jab_details),
     jabs:rows.jabs??[],sites:rows.sites,legacy_jab_links:rows.legacy_jab_links};
 }
-export function recordQuery(db,scope,kind,{after=null,from=null,to=null,zone=null,id=null,source=null,metric=null,limit=READ_LIMITS.records}={}){
+export function recordQuery(db,scope,kind,{after=null,from=null,to=null,zone=null,id=null,source=null,metric=null,limit=READ_LIMITS.records,combinationEnabled=false}={}){
   const config=RECORDS[kind];if(!config)apiFail(404,'not_found');
   if(kind==='metrics'){
     let where=' AND '+METRIC_FILTER+garminRowFilter(scope,'daily_metric_values'),args=[];
@@ -101,11 +114,13 @@ export function recordQuery(db,scope,kind,{after=null,from=null,to=null,zone=nul
     else if(config.time){where+=` AND ${time}>=? AND ${time}<?`;args.push(iso(dayBoundary(from,zone)),iso(dayBoundary(nextDate(to),zone)));}
   }
   if(after){where+=config.time?` AND ((${time}),id)>(?,?)`:' AND id>?';args.push(...(config.time?[after.time,after.id]:[after.id]));}
-  const columns=COACH_COLUMNS[config.table]+unitColumn(config.table)+(kind==='supplies' && scope.owner?',price,currency':'');
+  // dose-pens-1 (step 10): with the switch on, a supply also states its pens and strength per pen (0041); its price stays the owner's.
+  const columns=COACH_COLUMNS[config.table]+unitColumn(config.table)+(kind==='supplies' && scope.owner?',price,currency':'')+(kind==='supplies' && combinationEnabled?',pens,mg_per_pen':'');
   return {key:kind,statement:stmt(db,`SELECT ${columns},${time} AS api_sort_time FROM ${config.table}
     WHERE user_id=${scope.subject}${where} ORDER BY ${config.time?`(${time}),`:''}id LIMIT ?`,...scope.args,...args,limit+1)};
 }
-export const cleanRecord=({api_sort_time,...row})=>presentAmount(row);
+// dose-enable-1b: a pen supply's total reads rounded in every record section, with the switch on or off (combination.js).
+export const cleanRecord=({api_sort_time,...row})=>presentAmount(penTotal(row));
 export const recordPosition=row=>({time:row.api_sort_time??row.scheduled_at??(Number.isFinite(row.at)?iso(row.at):row.day??''),id:row.id??row.day??(row.substance_key?row.substance_key+':'+row.phase:row.jab_id?row.jab_id+':'+row.supply_id:row.plan_id??'')});
 export function keyOrder(a,b){const x=recordPosition(a),y=recordPosition(b);return x.time<y.time?-1:x.time>y.time?1:x.id<y.id?-1:x.id>y.id?1:0;}
 export function plannedModel(model,start,end){
@@ -119,8 +134,13 @@ export function waitingModel(model,at){
     // 484: an injection takes a site, and no dose requires one.
     site_required:false,takes_site:model.choices.find(m=>m.id===o.medication_id)?.route!=='By mouth',matching_dose:matchingJab(model,o,at)}));
 }
-export function estimateModel(model,at,planned=[]){
-  const logged=model.jabs.map(j=>({id:j.id,substance:j.substance_id??j.custom_id,at:Date.parse(j.occurred_at),dose:j.dose}));
+export function estimateModel(model,at,planned=[],combinationEnabled=false){
+  const logged=expandDoses(model,model.jabs).map(j=>({id:j.id,substance:j.substance,at:j.at,dose:j.dose}));
+  // dose-api-1 (step 8): with the switch on, a combination's planned doses also feed each of its substances, as the
+  // app's graph and Now cards count them (planner-ui.js graphData), so the two agree at the same instant.
+  // dose-enable-1: also with the switch off (a rollback) for a subject whose catalog still lists a combination (its own
+  // records keep the rows, combination.js catalogFilter), as the app does; any other subject's planned doses are unchanged.
+  if(combinationEnabled||model.choices?.some(c=>c.components?.length>1))planned=expandDoses(model,planned);
   return model.substances.map(m=>{
     const history=logged.filter(j=>j.substance===m.id&&j.at<=at),last=history.at(-1),base={medication_id:m.id,dose_unit:m.dose_unit??'mg',last_actual_dose_id:last?.id??null,last_actual_at:last?iso(last.at):null,
       time_since_last_dose_hours:last?(at-last.at)/3600000:null,calendar_days_since_last_dose:last?dateDistance(localDate(last.at,model.settings.timezone),localDate(at,model.settings.timezone)):null};
@@ -128,10 +148,10 @@ export function estimateModel(model,at,planned=[]){
     if(!last)return {...base,estimate:null,reason:'no_doses'};
     const state=phaseAt(logged,planned,m,at,model.settings);
     return {...base,estimate:{[m.dose_unit==='IU'?'amount_iu':'amount_mg']:state.level,percent_of_app_peak:state.percent,latest_dose_percent:state.latestJabPercent,
-      phase:state?.phase??null,as_of:iso(at),kind:'app_estimate',model_revision:model.revision,current_model:true,source_warning:m.warning??null}};
+      phase:state?.phase??null,as_of:iso(at),kind:'app_estimate',model_revision:model.revision,current_model:true,source_warning:m.source_warning??m.warning??null}};
   });
 }
-export function pageData(model,range,at,rows,{snapshot=false,deferDays=false}={}){
+export function pageData(model,range,at,rows,{snapshot=false,deferDays=false,combinationEnabled=false}={}){
   const start=dayBoundary(range.from,range.timezone),end=dayBoundary(nextDate(range.to),range.timezone);
   // Match the app's 730-day upcoming horizon, including the next dose after a
   // requested period. It contributes to the existing phase model's floor.
@@ -146,7 +166,8 @@ export function pageData(model,range,at,rows,{snapshot=false,deferDays=false}={}
   const index=metricIndex(metricData),weightHistory=effectiveWeights(metricData),mainId=mainSourceId(metricData);
   const main_source=mainId?{source_id:mainId,source_label:metricData.metric_sources.find(s=>s.id===mainId).label}:null;
   const daily=dates.flatMap(day=>METRICS.map(metric=>({...selectMetric(index,day,metric),id:day+':'+metric})));
-  const data={range,view:range.view,medications:meds,medication_choices:model.choices,plans:model.plans,supplies:rows.supplies??[],sites:model.sites,effects:model.raw.effect_types,
+  // dose-enable-1b: a pen supply's total reads rounded before its components (below) take it (combination.js penTotal).
+  const data={range,view:range.view,medications:meds,medication_choices:model.choices,plans:model.plans,supplies:(rows.supplies??[]).map(penTotal),sites:model.sites,effects:model.raw.effect_types,
     phase_texts:model.phase_text_overrides,settings:model.settings,doses:rows.doses??[],weights:rows.weights??[],side_effects:rows.side_effects??[],check_ins:rows.check_ins??[],
     daily_metrics:daily,daily_metrics_status:'available',main_source,supply_uses:model.raw.jab_supply_uses,
     occurrences:plannedModel(model,start,end-1),waiting_doses:waitingModel(model,at),
@@ -155,7 +176,9 @@ export function pageData(model,range,at,rows,{snapshot=false,deferDays=false}={}
   const aligned={...model,settings:{...model.settings,timezone:range.timezone}};
   // Wellness signals use the full loaded metric history (34-day lookback for
   // the first requested day) and the same dose dating as medication_context.
-  const signals=signalContext({settings:model.settings,daily_metric_values:model.raw.daily_metric_values??[],metric_sources:metricData.metric_sources,metric_preferences:metricData.metric_preferences,jabs:model.jabs},{now:at,zone:range.timezone});
+  // dose-api-1 (P20): with the switch on the dose context also sees the catalog choices, so it is keyed by product as in the app.
+  const signals=signalContext({settings:model.settings,daily_metric_values:model.raw.daily_metric_values??[],metric_sources:metricData.metric_sources,metric_preferences:metricData.metric_preferences,jabs:model.jabs,
+    ...(combinationEnabled?{choices:model.choices}:{})},{now:at,zone:range.timezone});
   const cycleData=model.raw.garmin_cycle_days?{cycles:model.raw.garmin_cycles??[],days:model.raw.garmin_cycle_days,pregnancy:model.raw.garmin_pregnancy?.[0]??null}:null;
   const fromGarmin=row=>row?.source_id===GARMIN_SOURCE_ID;
   const garminSignals=value=>{
@@ -185,7 +208,7 @@ export function pageData(model,range,at,rows,{snapshot=false,deferDays=false}={}
       weights:data.weights.filter(d=>d.date_only?d.entry_date===day:Date.parse(d.occurred_at)>=first&&Date.parse(d.occurred_at)<last),
       weight:first>at||first===last?null:garminWeight(weightFacts(weightHistory,sample,range.timezone,model.settings,firstDose),sample),
       measurements:Object.fromEntries(METRICS.map(metric=>[metric,selectMetric(index,day,metric)])),
-      medication_context:first>at||first===last?[]:estimateModel(aligned,sample,planned),day_complete:true,
+      medication_context:first>at||first===last?[]:estimateModel(aligned,sample,planned,combinationEnabled),day_complete:true,
       signals:first>at||first===last?null:garminSignals(publicSignals(signals.day(day))),
       ...(cycleData?cycleDayFact(day,cycleData):{})};
   };
@@ -196,10 +219,19 @@ export function pageData(model,range,at,rows,{snapshot=false,deferDays=false}={}
   }else data.days=dates.map(makeDay);
   // 164a: the snapshot's weight carries the Garmin flag under the same rule as days[].weight.
   // MCP does not read data.weight; its weight_facts come from the last day's weight.
-  if(snapshot){data.date=range.to;data.recent_from=range.from;data.level_now=estimateModel(model,at,planned);data.weight=garminWeight(weightFacts(weightHistory,at,range.timezone,model.settings,firstDose),at);
-    data.last_actual_doses=model.substances.map(m=>model.jabs.filter(j=>(j.substance_id??j.custom_id)===m.id&&Date.parse(j.occurred_at)<=at).at(-1)).filter(Boolean);
-    data.next_planned_occurrences=model.substances.map(m=>planned.find(o=>o.substance===m.id&&o.at>at)).filter(Boolean);
+  if(snapshot){data.date=range.to;data.recent_from=range.from;data.level_now=estimateModel(model,at,planned,combinationEnabled);data.weight=garminWeight(weightFacts(weightHistory,at,range.timezone,model.settings,firstDose),at);
+    data.last_actual_doses=model.substances.map(m=>model.jabs.filter(j=>componentsOf(model,j).includes(m.id)&&Date.parse(j.occurred_at)<=at).at(-1)).filter(Boolean);
+    data.next_planned_occurrences=model.substances.map(m=>planned.find(o=>(combinationEnabled?componentsOf(model,o).includes(m.id):o.substance===m.id)&&o.at>at)).filter(Boolean);
     data.next_planned_range={from:iso(at),to:iso(upcomingEnd)};
+    // dose-api-1 (step 8): one injection or planned dose is listed once, also when it feeds two substances.
+    if(combinationEnabled)for(const key of ['last_actual_doses','next_planned_occurrences'])data[key]=data[key].filter((row,i,rows)=>rows.findIndex(other=>other.id===row.id)===i);
+  }
+  // dose-api-1: dose-bearing records state their dose basis and components while the switch is on (api-doses.js).
+  if(combinationEnabled){
+    for(const key of ['plans','doses','occurrences','waiting_doses','last_actual_doses','next_planned_occurrences'])if(data[key])data[key]=apiDoses(data[key],true);
+    // dose-pens-1 (step 10): so do the supplies that name a medicine.
+    data.supplies=apiSupplies(data.supplies,true);
+    data.signal_metadata=COMBINATION_SIGNAL_METADATA;
   }
   return data;
 }

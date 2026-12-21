@@ -95,6 +95,9 @@ export const SIGNAL_METADATA_COMPACT=Object.freeze({...SIGNAL_METHOD,reference:S
     dose_context:'calendar days since the latest logged dose, for medicines dosed less often than daily; context only, never changes a colour'}),
   meaning:'Amber is a bit off the person\'s own 7-day normal: caution, not a reason to override a plan. The person\'s own feel counts. Unavailable is never normal. Not medical advice.',
   omitted:'rule is section11 unless stated; value, source and HRV type are those of the day\'s metrics record unless stated; baseline_values is 7 unless stated; persistence_days is 0 unless stated and persists_over_2_days appears only when true; ri previous_day_value appears when ri is below 0.7; sleep_pattern coverage is complete (28 and 7 nights) unless stated; a day without signals has no HRV, resting HR or sleep value'});
+// dose-api-1 (Glemway/CagriSema step 8): the dose-context rule as read while the combination switch is on.
+export const COMBINATION_DOSE_CONTEXT_RULE='medication_id is the product of the latest dose: semaglutide+cagrilintide for CagriSema or Glemway, with components, whose amounts are each ingredient\'s; product_change is the latest change of product in D-6..D, for example Wegovy to Glemway (Wegovy to Ozempic is one product)';
+const COMBINATION_SIGNAL_METADATA_COMPACT=Object.freeze({...SIGNAL_METADATA_COMPACT,rules:Object.freeze({...SIGNAL_METADATA_COMPACT.rules,dose_context:SIGNAL_METADATA_COMPACT.rules.dose_context+'; '+COMBINATION_DOSE_CONTEXT_RULE})});
 // Body status 1: sent as signal_metadata.readiness on the first page of a read, like
 // chart_guide, so dense pages keep their counts. REST /v1 carries the full objects.
 export const READINESS_METADATA_COMPACT=Object.freeze({body_status:'Body status is Peakfade\'s name for Section 11\'s readiness_decision: level good, watch or strain for go, modify or skip; level null, status unavailable, reason no_signals when every signal is unavailable and nothing is building (Peakfade rule peakfade_no_signals); level null, status pending, reason baseline_building instead of good or of no result while an HRV or resting HR 7-day normal is still building, with building listing metric and baseline_values of the 3 needed (Peakfade rule peakfade_pending_baseline; readiness_decision unchanged).',
@@ -139,8 +142,9 @@ export function compactSignals(signals,measurements={}){
     latest_three_difference_sum_seconds:p.recent.latest_three_difference_sum_seconds,
     reference_observed_nights:p.reference.observed_nights<28?p.reference.observed_nights:null,recent_observed_nights:p.recent.observed_nights<7?p.recent.observed_nights:null,
     recent_missing_dates:p.recent.missing_dates,recent_invalid_dates:p.recent.invalid_dates}).filter(([,v])=>!empty(v)));
-  if(signals.dose_context.length)out.dose_context=signals.dose_context.map(d=>Object.fromEntries(Object.entries({medication_id:d.medication_id,
-    days_since_last_dose:d.days_since_last_dose,dose_change:d.dose_change,...(d.dose_unit==='IU'?{dose_unit:'IU'}:{})}).filter(([,v])=>!empty(v))));
+  // dose-api-1 (P20): a CagriSema or Glemway row also lists its components, and a change of product is kept.
+  if(signals.dose_context.length)out.dose_context=signals.dose_context.map(d=>Object.fromEntries(Object.entries({medication_id:d.medication_id,...(d.components?{components:d.components}:{}),
+    days_since_last_dose:d.days_since_last_dose,dose_change:d.dose_change,...(d.product_change?{product_change:d.product_change}:{}),...(d.dose_unit==='IU'?{dose_unit:'IU'}:{})}).filter(([,v])=>!empty(v))));
   return out;
 }
 // Match render.js, phases.js and logs-ui.js. Recorded values stay exact.
@@ -277,11 +281,13 @@ export function compactInsight(data,options={},projectedDays){
   const refs=refsFor(data,out,opts);
   if(Object.keys(refs).length)out.references=refs;
   if(wants(options,'estimates')&&(days.some(d=>d.estimates)||Object.keys(out.level_now??{}).length)){
-    out.estimate_metadata={kind:'app_estimate',current_model:true,model_revision:options.revision,percent_of_both_peaks:'app peak and latest-dose peak'};
+    // dose-api-1: with the combination switch on, each estimate is one medicine's, also for CagriSema and Glemway's ingredients.
+    out.estimate_metadata={kind:'app_estimate',current_model:true,model_revision:options.revision,percent_of_both_peaks:options.combination?'app peak and latest-dose peak of one medicine':'app peak and latest-dose peak'};
     if(options.explain_estimates!==false)Object.assign(out.estimate_metadata,{meaning:ESTIMATE_MEANING,terms:estimateTerms(days,out.level_now)});
   }
   if(out.estimate_metadata||out.weight_facts)out.display_precision=ESTIMATE_PRECISION;
-  if(wants(options,'metrics')&&days.some(d=>d.signals))out.signal_metadata=options.first_page===false?SIGNAL_METADATA_COMPACT:{...SIGNAL_METADATA_COMPACT,readiness:READINESS_METADATA_COMPACT};
+  const signalMetadata=options.combination?COMBINATION_SIGNAL_METADATA_COMPACT:SIGNAL_METADATA_COMPACT;
+  if(wants(options,'metrics')&&days.some(d=>d.signals))out.signal_metadata=options.first_page===false?signalMetadata:{...signalMetadata,readiness:READINESS_METADATA_COMPACT};
   // Added first so a model reads the totals and chart rules before the days.
   const guide=options.first_page!==false&&['metrics','doses','estimates'].some(section=>wants(options,section));
   return {counts:compactCounts(days,options),...(guide?{chart_guide:CHART_GUIDE}:{}),...out};

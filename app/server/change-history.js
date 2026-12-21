@@ -4,6 +4,7 @@ import { feedStatements } from './api-feed.js';
 import { contextBatch, viewContext, denied } from './view-context.js';
 import { noteStatements } from './coach-notes.js';
 import { METRICS } from '../public/lib/daily-metrics.js';
+import { penTotalEvent } from './combination.js';
 
 const stmt=(db,sql,...args)=>db.prepare(sql).bind(...args);
 const fail=(status,message,code)=>{throw Object.assign(new HttpError(status,message),code?{code}:{});};
@@ -177,8 +178,10 @@ function attributionOf(row,actor_id,actor_label,{actorId,sharedName}){
   if(actorId)return actor_id===actorId?['you (planning coach)',{code:'planning_coach'}]:[`coach ${row.actor_ref}`,{code:'coach',ref:`${row.actor_ref}`}];
   return actor_label?[actor_label,{code:'name',name:actor_label}]:[`Coach ${row.actor_ref}`,{code:'coach_ref',ref:`${row.actor_ref}`}];
 }
+// dose-enable-1b: a pen supply's before and after totals read rounded (combination.js penTotalEvent), in the history, the
+// owner's and the coach's bootstrap attribution; the stored audit and every other event are unchanged.
 export function historyProjection(rows,limit,{actorId,sharedName,total}={}){
-  const events=rows.slice(0,limit).map(row=>{
+  const events=rows.slice(0,limit).map(penTotalEvent).map(row=>{
     const {actor_id,actor_email,actor_label,history_order,...event}=row;
     const [attribution,actor]=attributionOf(row,actor_id,actor_label,{actorId,sharedName});
     return {...event,attribution,actor,...(!actorId?{actor_email:row.actor_kind==='deleted_coach'?null:actor_email,actor_label:row.actor_kind==='deleted_coach'?null:actor_label}:{})};

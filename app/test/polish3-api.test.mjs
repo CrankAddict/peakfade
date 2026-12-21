@@ -44,7 +44,9 @@ test('polish3 supplies CSV exports every stored supply field, active and empty t
   assert.deepEqual(columns,['id','type','brand_id','custom_id','medicine','product','name','total_mg','total_ml','tablets_per_pack','mg_per_tablet','first_used_override','active','pieces','price','currency','price_order']);
   const records=rows.map(row=>Object.fromEntries(columns.map((c,i)=>[c,row[i]])));
   const json=await call('a','export/data.json');assert.ok(OWNED_TABLES.includes('vials'));
-  const fields=DB.sqlite.prepare('PRAGMA table_info(vials)').all().map(c=>c.name).filter(c=>c!=='user_id');
+  // dose-pens-1: 0041's pens and mg_per_pen join the file only with the switch on and a CagriSema or Glemway record
+  // (test/combination-supplies.test.mjs); with it off they are never downloaded.
+  const fields=DB.sqlite.prepare('PRAGMA table_info(vials)').all().map(c=>c.name).filter(c=>c!=='user_id'&&!['pens','mg_per_pen'].includes(c));
   const guard=headers=>{for(const field of fields)assert.ok(headers.includes(field),`Missing stored supply field ${field}`);};
   guard(columns);assert.throws(()=>guard(columns.filter(c=>c!=='mg_per_tablet')),/Missing stored supply field/);guard([...columns,'extra']);
   for(const saved of json.tables.vials){

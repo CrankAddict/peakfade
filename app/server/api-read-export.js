@@ -1,5 +1,7 @@
 import { unitColumn, presentAmount } from './dose-units.js';
-import { EXPORTED_TABLES,exportStatements,renderExport,csv } from './export.js';
+import { EXPORTED_TABLES,exportStatements,renderExport,csv,SHARED_FORMAT_VERSION,COMBINATION_SHARED_FORMAT_VERSION } from './export.js';
+import { COMBINATION_ENABLED,brandComponents,penTotal } from './combination.js';
+import { apiDoses } from './api-doses.js';
 import { readBatch } from './api-read-auth.js';
 import { stmt } from './api-access-db.js';
 import { apiFail } from './api-errors.js';
@@ -18,15 +20,23 @@ const exportKinds={'daily-metrics.csv':'daily_metric_values','jabs.csv':'jabs','
 // Capture the existing finite export inventory as ordinary query descriptors.
 // No SQL from a caller reaches this recorder or any query identifier below.
 const recorder={prepare(sql){return {sql,args:[],bind(...args){return {sql,args};}};}};
+// dose-export-1 (Glemway/CagriSema step 9): with the switch on, the rows that name a medicine and a dose read as the step 8
+// records do (api-doses.js): dose_basis, components and, for CagriSema and Glemway, substance_id null. The app's own
+// data.json keeps the stored rows; plan_steps rows carry no medicine of their own (their plan states its basis).
+const DOSE_TABLES=['jabs','plans','planned_jabs'];
+function shapeDoses(content,enabled){
+  if(enabled)for(const table of DOSE_TABLES)if(content.tables?.[table])content.tables[table]=apiDoses(content.tables[table],true);
+  return content;
+}
 function keyset(query,columns,after,limit){
   const sql=query.sql.replace(/\s+ORDER BY[A-Za-z0-9_.,\s]+$/i,'');
   const where=after?` WHERE (${columns.join(',')}) > (${columns.map(()=>'?').join(',')})`:'';
   return {sql:`SELECT * FROM (${sql}) q${where} ORDER BY ${columns.join(',')} LIMIT ?`,args:[...query.args,...(after??[]),limit+1]};
 }
-export async function readApiExport({db,scope,guards,metadata,format,continuation,at,pageBytes=null,compact=null}){
+export async function readApiExport({db,scope,guards,metadata,format,continuation,at,pageBytes=null,compact=null,combinationEnabled=COMBINATION_ENABLED}){
   const id=format==='json'?'data.json':format,owner=metadata.context==='self';
   if(compact&&(compact.from&&!validDate(compact.from)||compact.to&&!validDate(compact.to)||compact.from&&compact.to&&compact.from>compact.to))apiFail(400,'invalid_range');
-  const descriptors=exportStatements(recorder,metadata.user_id,id,at),base=EXPORTED_TABLES.length;
+  const descriptors=exportStatements(recorder,metadata.user_id,id,at,{combinationEnabled}),base=EXPORTED_TABLES.length;
   const sectionKeys=[...EXPORTED_TABLES.map(t=>keys[t]??['id']),['id'],['id'],...(id==='data.json'?extraKeys:[])];
   const sourceKeys=[...EXPORTED_TABLES,'substances','brands','outgoing_invites','active_coaches','following','last_shared_name','changes','keys','people','usage','coach_permissions','access_changes'];
   const repeated=new Set(['settings','substances','brands']);
@@ -34,11 +44,14 @@ export async function readApiExport({db,scope,guards,metadata,format,continuatio
   // every fragment. A page boundary must never discard selected people.
   if(id==='data.json'&&owner)for(const name of ['keys','people','last_shared_name','reminder_preferences'])repeated.add(name);
   if(id!=='data.json')for(const table of ['sites','effect_types','custom_medications',...(id==='side-effects.csv'?['jabs']:[])])repeated.add(table);
+  // dose-export-1: with the switch on, the last descriptor is the account's one-row combination fact (export.js). Every
+  // page of every format, the person's own or a coach's, reads it, so a CSV's columns never change between pages.
+  const presence=combinationEnabled?descriptors.length-1:-1,keysOf=i=>i===presence?['present']:sectionKeys[i];
   const selected=[];
   for(let i=0;i<descriptors.length;i++){
-    const name=sourceKeys[i],repeat=repeated.has(name);
+    const name=i===presence?'combination_records':sourceKeys[i],repeat=i===presence||repeated.has(name);
     if(!owner&&i<base&&!Object.hasOwn(COACH_COLUMNS,name)&&!['feelings','daily_appetite'].includes(name))continue;
-    if(!owner&&i>=base+2)continue;
+    if(!owner&&i>=base+2&&i!==presence)continue;
     if(id!=='data.json'&&!repeat&&name!==exportKinds[id])continue;
     if(continuation?.export_section>i&&!repeat)continue;
     let query=descriptors[i];
@@ -61,7 +74,8 @@ export async function readApiExport({db,scope,guards,metadata,format,continuatio
         args:[...(key?[key[0],key[1]]:[]),metadata.user_id,metadata.user_id,...(key?[key[0]]:[])]};
     }
     if(!owner&&i<base){
-      const columns=COACH_COLUMNS[name]??(name==='feelings'?'local_date,feeling,timezone,updated_at':'local_date,hunger,cravings,timezone,updated_at');
+      // dose-pens-1 (step 10): with the switch on, format 2's supplies also state their pens and strength per pen (0041).
+      const columns=(COACH_COLUMNS[name]??(name==='feelings'?'local_date,feeling,timezone,updated_at':'local_date,hunger,cravings,timezone,updated_at'))+(name==='vials'&&combinationEnabled?',pens,mg_per_pen':'');
       query={sql:`SELECT ${columns}${unitColumn(name)} FROM ${name} WHERE user_id=?${metricTableFilter(name)}`,args:[metadata.user_id]};
     }
     if(compact&&(compact.from||compact.to)){
@@ -83,7 +97,7 @@ export async function readApiExport({db,scope,guards,metadata,format,continuatio
         AND COALESCE(json_extract(before_json,'$.source_id'),'')<>'garmin' AND COALESCE(json_extract(after_json,'$.source_id'),'')<>'garmin'`,args:query.args};
     }
     const after=continuation?.export_section===i?continuation.export_after:null;
-    const spec=keyset(query,!owner&&name==='settings'?['timezone']:sectionKeys[i],repeat?null:after,repeat?READ_LIMITS.history:READ_LIMITS.records);
+    const spec=keyset(query,!owner&&name==='settings'?['timezone']:keysOf(i),repeat?null:after,repeat?READ_LIMITS.history:READ_LIMITS.records);
     selected.push({i,name,repeat,statement:stmt(db,spec.sql,...spec.args)});
   }
   const batch=await readBatch(db,[...guards,...selected.map(q=>q.statement)]),result=descriptors.map(()=>({results:[]}));
@@ -96,13 +110,18 @@ export async function readApiExport({db,scope,guards,metadata,format,continuatio
   if(count>=READ_LIMITS.records||bytes>READ_LIMITS.bytes/2)apiFail(503,'computation_limit',{section:'export_references'});
   const render=async()=>{
     if(!owner&&id==='data.json'){
-      const tables=Object.fromEntries(EXPORTED_TABLES.map((name,i)=>[name,name==='vials'?result[i].results.map(presentAmount):result[i].results]).filter(([name])=>Object.hasOwn(COACH_COLUMNS,name)||['feelings','daily_appetite'].includes(name)));
-      const content={format:'peakfade-shared',format_version:1,exported_at:new Date(at).toISOString(),timezone:metadata.timezone,tables,catalog:{substances:result[base].results,brands:result[base+1].results}};
+      // dose-enable-1: a pen supply's total_mg is rounded, as in data.json (combination.js penTotal).
+      const tables=Object.fromEntries(EXPORTED_TABLES.map((name,i)=>[name,name==='vials'?result[i].results.map(v=>presentAmount(penTotal(v))):result[i].results]).filter(([name])=>Object.hasOwn(COACH_COLUMNS,name)||['feelings','daily_appetite'].includes(name)));
+      // dose-export-1: with the switch on, format 2 adds catalog.brand_components (export.js).
+      const brands=result[base+1].results;
+      const content={format:'peakfade-shared',format_version:combinationEnabled?COMBINATION_SHARED_FORMAT_VERSION:SHARED_FORMAT_VERSION,exported_at:new Date(at).toISOString(),timezone:metadata.timezone,tables,
+        catalog:{substances:result[base].results,brands,...(combinationEnabled?{brand_components:brandComponents(brands)}:{})}};
+      shapeDoses(content,combinationEnabled);
       return {data:compact?compactExport(content,compact):{format:'json',page_records:count,content}};
     }
-    const rendered=renderExport({id,result,now:()=>at,supplyPrices:owner}),content=await rendered.text();
-    if(compact&&id==='data.json')return {data:compactExport(JSON.parse(content),compact)};
-    return {data:{format:format==='json'?'json':'csv',page_records:count,metadata_as_of:new Date(at).toISOString(),content:format==='json'?JSON.parse(content):content}};
+    const rendered=renderExport({id,result,now:()=>at,supplyPrices:owner,combinationEnabled}),content=await rendered.text();
+    if(compact&&id==='data.json')return {data:compactExport(shapeDoses(JSON.parse(content),combinationEnabled),compact)};
+    return {data:{format:format==='json'?'json':'csv',page_records:count,metadata_as_of:new Date(at).toISOString(),content:format==='json'?shapeDoses(JSON.parse(content),combinationEnabled):content}};
   };
   if(pageBytes){
     // Budget the existing formatter's actual output, including JSON escaping

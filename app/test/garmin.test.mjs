@@ -309,7 +309,7 @@ test('data.json export: a garmin section only for people with Garmin data, never
   await h.push('dailies',{dailies:[day('2026-11-19')]});
   await h.push('mct',{mct:[{userId:GARMIN_USER,summaryId:'m1',periodStartDate:'2026-11-14',dayInCycle:6,periodLength:5,currentPhaseType:'SOME_NEW_PHASE',isPredictedCycle:false,fertileWindowStart:12,pregnancySnapshot:{}}]});await h.drain();
   const data=(await h.call('export/data.json')).data;
-  assert.equal(data.format_version,9);assert.match(data.garmin.attribution,/Keep the attribution "Garmin"/);
+  assert.equal(data.format_version,10);assert.match(data.garmin.attribution,/Keep the attribution "Garmin"/);
   assert.equal(data.garmin.connection.status,'active');assert.equal(data.garmin.cycle_records[0].period_start_date,'2026-11-14');
   assert.equal(data.garmin.cycle_days[0].garmin_phase_label,'Some new phase');
   for(const word of ['fertileWindowStart','"steps"','activeKilocalories','test-access','test-refresh','test-code'])assert.ok(!JSON.stringify(data).includes(word),word);

@@ -1,7 +1,10 @@
 import { doseUnit, hasLevel, orderedMedications } from '../public/lib/catalog.js';
 import { withLinkedHistory } from '../public/lib/planner.js';
+import { components } from './combination.js';
 
-// Pure read models shared by owner queries and the guarded coach snapshot.
+// Pure read models shared by owner queries and the guarded coach snapshot. The caller's catalog query
+// decides which combination rows are visible (combination.js catalogFilter); a combination product's
+// choice carries its ordered components, and every other choice keeps exactly its fields.
 export function medicationModel(defaults,overrides,custom,brands) {
   const convert = p => ({ halfLife: p.half_life, tmax: p.tmax, F: p.bioavailability });
   const substances = defaults.map(d => ({ id: d.id, name: d.name, route: d.route, dose_unit:'mg', ...convert(overrides.find(o => o.substance_id === d.id) ?? d),
@@ -9,7 +12,7 @@ export function medicationModel(defaults,overrides,custom,brands) {
   for (const c of custom) substances.push({ id: c.id, name: c.name, route: c.route, ...convert(c), custom: true, dose_unit:doseUnit(c), unit_locked:!!c.unit_locked,
     source: hasLevel(convert(c))?'User-entered PK':'Usage only, no level estimate',
     warning: hasLevel(convert(c))?`Custom model parameters; not independently verified.${c.route==='By mouth'?" A pill's level estimate is less certain, because how much is absorbed varies from dose to dose.":''}`:'' });
-  return { substances, choices: orderedMedications([...brands.map(b => ({ id: b.id, name: b.name, substance_id: b.substance_id, route: b.route, dose_unit:'mg' })),
+  return { substances, choices: orderedMedications([...brands.map(b => ({ id: b.id, name: b.name, substance_id: b.substance_id, route: b.route, dose_unit:'mg', ...components(b.id) })),
     ...custom.map(c => ({ id: c.id, name: c.name, substance_id: c.id, route: c.route, dose_unit:doseUnit(c), custom: true }))]) };
 }
 export function planModel(plans,weekdays,dates,steps,occurrence_overrides,phase_text_overrides,details) {

@@ -17,6 +17,8 @@ import { weightFacts, dailyAverages, firstDoseDate, kgToUnit } from '../public/l
 import { withEffectiveWeights } from '../public/lib/daily-metrics.js';
 import { signalContext } from '../public/lib/wellness-signals.js';
 import { SHELL_PATHS, SHELL_VERSION, shellType } from '../public/lib/shell-cache.js';
+import { levelText } from '../public/lib/catalog.js';
+import { historyAccount, GLEMWAY_ONLY, BOTH_ENTRIES, nauseaAfter, PLAN_NOW } from './combination-fixture.mjs';
 
 // pdf-report-1: the report for a doctor or coach. Made-up data (scripts/report-fixtures.mjs).
 const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
@@ -558,11 +560,11 @@ test('page 1 holds the summary with a filled timeline on A4 and US Letter, by a 
 
 // --- Shell, previews and wording ---
 test('shell: the report\'s files are cached and preloaded under the new version',()=>{
-  assert.equal(SHELL_VERSION,'site-guide-3');assert.equal(SHELL_PATHS.length,91);for(const path of ['/report.css','/lib/report.js','/lib/report-ui.js'])assert.ok(SHELL_PATHS.includes(path),path);
+  assert.equal(SHELL_VERSION,'dose-enable-1');assert.equal(SHELL_PATHS.length,92);for(const path of ['/report.css','/lib/report.js','/lib/report-ui.js'])assert.ok(SHELL_PATHS.includes(path),path);
   assert.equal(shellType('/report.css','text/css; charset=utf-8'),true);const index=read('../public/index.html');assert.match(index,/<link rel="modulepreload" href="\/lib\/report\.js">/);assert.match(index,/<link rel="modulepreload" href="\/lib\/report-ui\.js">/);
   // No server file knows the report: no endpoint, no migration.
   const walk=dir=>readdirSync(new URL(dir,import.meta.url),{withFileTypes:true}).flatMap(f=>f.isDirectory()?walk(dir+f.name+'/'):[dir+f.name]);
-  for(const file of walk('../server/'))assert.doesNotMatch(read(file),/lib\/report|report-ui|#report|\/report\b/,file);assert.equal(readdirSync(new URL('../migrations/',import.meta.url)).length,39,'0039 is i18n-4-3');
+  for(const file of walk('../server/'))assert.doesNotMatch(read(file),/lib\/report|report-ui|#report|\/report\b/,file);assert.equal(readdirSync(new URL('../migrations/',import.meta.url)).length,41,'0039 is i18n-4-3, 0040 composition-2, 0041 dose-pens-1');
 });
 test('previews: eighteen report pages, static, with every section on the full print page and none of the absent ones on the sparse page',()=>{
   const dir=new URL('../../previews/report/',import.meta.url);assert.deepEqual(readdirSync(dir).filter(n=>n.endsWith('.html')).sort(),REPORT_PAGES.map(([name])=>name+'.html').sort());
@@ -589,4 +591,42 @@ test('wording: British English, no em dash, no exclamation mark, no advice, and 
   for(const file of ['report.js','report-ui.js']){const source=read('../public/lib/'+file);assert.doesNotMatch(source,/\u2014|dose[ -]?steps?\b/i,file);for(const m of source.matchAll(/'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"/g))assert.doesNotMatch(m[1]??m[2],/[a-z]!(?:\s|$)|\bcolor(?!-|:)\b|\bmedication is|\bshould\b/i,m[0]);}
   for(const kind of ['full','two','sparse','empty']){const words=text(renderReport(reportFixture(kind),state({notes:true}),{now}));assert.doesNotMatch(words,/\u2014|!|\b(?:should|must|recommend|increase|decrease|stop taking)\b/i,kind);}
   assert.doesNotMatch(css,/\u2014/);
+});
+
+// dose-reports-1 (Glemway/CagriSema step 7, PLAN CP8), with the switch on (test/combination-fixture.mjs historyAccount):
+// one report group per product, each injection counted once, a level line per substance, the dose as on the pen, no sum.
+const comboReport=async(t,doses,after,values={period:'first'})=>{
+  const {data}=await historyAccount(t,{doses,nausea:nauseaAfter(doses,after)}),options=state(values),m=reportModel(data,options,PLAN_NOW);
+  return {data,m,html:renderReportSheet(data,m,options,{now:PLAN_NOW})};
+};
+test('dose-reports-1: a Glemway history is one product group, each injection counted once, with a level line per substance and no sum',async t=>{
+  const {data,m,html}=await comboReport(t,GLEMWAY_ONLY,{glemway:1}),words=text(html);
+  assert.deepEqual(m.choices.map(c=>[c.key,c.label]),[['semaglutide+cagrilintide','Glemway']]);
+  assert.deepEqual([m.counts.taken,m.rows.length,m.meds.length,m.meds[0].all.length],[6,6,1,6],'six injections, six entries');
+  assert.deepEqual(m.groups.map(g=>[g.label,g.dose,g.parts,g.rows.length]),[['Glemway',1.7,2,4],['Glemway',2.4,2,2]]);
+  assert.deepEqual(m.steps.map(s=>[s.dose,s.parts,s.doses.length]),[[1.7,2,4],[2.4,2,2]]);
+  // A level line per substance, named as the graph names it, each its own engine level.
+  assert.deepEqual(m.levels.map(l=>[l.key,l.label,l.jabs.length]),[['semaglutide','Semaglutide (CagriSema)',6],['cagrilintide','Cagrilintide (CagriSema)',6]]);
+  for(const l of m.levels)assert.equal(l.level,summary(l.jabs,l.key,PLAN_NOW,l.substance).level,l.key);
+  // The sheet: the dose as on the pen, the substances under the product, both lines named, no summed amount or count.
+  assert.match(words,/Glemway 2\.4 mg\/2\.4 mg Semaglutide and Cagrilintide/);
+  assert.match(words,/Doses in this period 6 taken/);
+  assert.match(words,/27 Oct to 17 Nov 2026 at 09:00 Glemway 1\.7 mg\/1\.7 mg 4 Weekly/);
+  assert.match(words,/1\.7 mg\/1\.7 mg 27 Oct to 17 Nov 2026 4 4 2\.4 mg\/2\.4 mg 24 Nov to 1 Dec 2026 2 2/);
+  assert.match(words,/Estimated level Semaglutide \(CagriSema\) On 2 Dec 2026, 13:00: [\d.]+ mg[^]*Cagrilintide \(CagriSema\) On 2 Dec 2026, 13:00: [\d.]+ mg/);
+  const sum=levelText(m.levels[0].level+m.levels[1].level,m.levels[0].substance);
+  assert.ok(!words.includes(`${sum} mg`),'no summed level');assert.doesNotMatch(words,/3\.4 mg|4\.8 mg|12 taken/);
+  // The timeline names each level lane, as it does with several medicines.
+  const svg=renderTimeline(m,data.settings,{width:WIDE}).svg;
+  for(const name of ['Semaglutide (CagriSema)','Cagrilintide (CagriSema)'])assert.ok(svg.includes(name),name);
+});
+test('dose-reports-1: CagriSema and Glemway doses are one product: one group and one dose line, named by the product',async t=>{
+  const {m,html}=await comboReport(t,BOTH_ENTRIES,{cagrisema:1,glemway:1});
+  assert.deepEqual(m.choices.map(c=>[c.key,c.label]),[['semaglutide+cagrilintide','CagriSema']]);
+  assert.deepEqual(m.groups.map(g=>[g.label,g.dose,g.rows.length,[...new Set(g.rows.map(r=>r.medication_id))]]),[['CagriSema',1.7,4,['cagrisema','glemway']]]);
+  assert.equal(m.counts.taken,4);assert.equal(m.levels.length,2);
+  assert.match(text(html),/10 Nov to 1 Dec 2026 at 09:00 CagriSema 1\.7 mg\/1\.7 mg 4 Weekly/);
+  // Nearby: two brands of one substance stay two lines of one medicine, as before (composition.js sameProduct).
+  const two=model('full'),brands=new Set(two.groups.map(g=>g.medication_id));
+  for(const group of two.groups)assert.equal(new Set(group.rows.map(r=>r.medication_id)).size,1,[...brands].join());
 });

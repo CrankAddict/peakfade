@@ -13,16 +13,18 @@ const BASE=Date.parse('2030-03-14T12:00:00Z');
 const pub='BP4z9KsN6nGRTbVYI_c7VJSPQTBtkgcy27mlmlMoZIIgDll6e3vCYLocInmYWAmS6TlzAC8wEqKK6PBru3jl7A8';
 const priv='yfWPiYE-n46HLnH0KqZOF1fJJU3MYrct3AELtAQ-oRw';
 const sub={endpoint:'https://web.push.apple.com/test',keys:{p256dh:'BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4',auth:'BTBZMqHH6r4Tts7J_aSIgg'}};
-async function harness(t,{time=BASE,transport,own=false}={}) {
+// app: further createApp options (dose-text-1 turns the combination switch on, as CP3's tests do).
+async function harness(t,{time=BASE,transport,own=false,app:options={}}={}) {
   const DB=database();t.after(()=>DB.close());
   // D1 serializes whole transactions, unlike overlapping BEGIN calls on this
   // single SQLite connection. Keep real SQL/rollback while modeling that gate.
   const batch=DB.batch.bind(DB);let tail=Promise.resolve();DB.batch=ops=>{const result=tail.then(()=>batch(ops));tail=result.catch(()=>{});return result;};
   const calls=[],env={DB,SMTP2GO_API_KEY:'synthetic-test',COACH_APP_ROOT:'https://app.peakfade.com/',VAPID_PUBLIC_KEY:pub,VAPID_PRIVATE_KEY:priv,VAPID_SUBJECT:'mailto:support@peakfade.com'};
   const fetcher=async(url,init)=>{calls.push({url,init});return transport?transport(url,init):new Response(JSON.stringify({data:{succeeded:1,failed:0,failures:[]}}),{status:url.includes('smtp2go')?200:201});};
-  const app=createApp({authenticate:async()=>({email:'owner@example.test',verified:true}),now:()=>time,reminderFetch:fetcher});
+  const app=createApp({authenticate:async()=>({email:'owner@example.test',verified:true}),now:()=>time,reminderFetch:fetcher,...options});
   const api=async(path,method='GET',body,headers={})=>{
-    const response=await app.fetch(new Request('https://app.peakfade.com/api/'+path,{method,headers:{'Content-Type':'application/json',...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env);
+    // dose-enable-1: as the app calls (session.js), with its capability header.
+    const response=await app.fetch(new Request('https://app.peakfade.com/api/'+path,{method,headers:{'Content-Type':'application/json','X-Peakfade-Capabilities':'combination-1',...headers},...(body===undefined?{}:{body:JSON.stringify(body)})}),env);
     return {status:response.status,data:await response.json()};
   };
   assert.equal((await api('bootstrap')).status,200);
@@ -147,7 +149,7 @@ test('medicine and Other alerts fire only on first use of the last unstarted sup
 });
 test('exports contain preferences, never private reminder records; delete entries removes every new row',async t=>{
   const h=await harness(t);await h.prefs({});await h.plan();await h.api('push-subscriptions','POST',sub);await h.tick();
-  const exportResult=await h.api('export/data.json');assert.equal(exportResult.status,200);assert.equal(exportResult.data.format_version,9);assert.equal(exportResult.data.reminders.enabled,1);
+  const exportResult=await h.api('export/data.json');assert.equal(exportResult.status,200);assert.equal(exportResult.data.format_version,10);assert.equal(exportResult.data.reminders.enabled,1);
   for(const name of REMINDER_PRIVATE_TABLES)assert.equal(Object.hasOwn(exportResult.data.tables,name),false,name);
   assert.doesNotMatch(JSON.stringify(exportResult.data),/web\.push\.apple|BTBZMqHH|session_hash|p256dh/);
   assert.equal((await h.api('delete-entries','POST',{confirmation:'DELETE'})).status,200);
@@ -197,4 +199,53 @@ test('a coach change delivered across midnight cannot produce a second notificat
   h.setTime('2030-03-15T00:00:00Z');h.env.SMTP2GO_API_KEY='synthetic';await h.tick();assert.equal(h.calls.length,1);
   h.DB.sqlite.prepare("INSERT INTO reminder_events VALUES(?,?,'coach',NULL,?)").run(h.uid,'coach:after',h.now());
   await h.tick();await h.tick();assert.equal(h.calls.length,1);
+});
+
+// dose-text-1 (Glemway/CagriSema step 4, PLAN CP5), with the switch on as in CP3's tests. A detailed push stays one line
+// and states a combination dose as on its pen; neutral pushes and every email are exactly as before.
+import { pushMessage,planPushDetails } from '../server/reminders.js';
+import { REMINDER_TEXTS,pushBody } from '../public/lib/reminders.js';
+import { reminderPreview } from '../public/lib/reminders-ui.js';
+test('dose-text-1: a combination plan\'s detailed push says "Glemway 1.7 mg/1.7 mg"; neutral pushes and emails are unchanged',async t=>{
+  const h=await harness(t,{app:{combinationEnabled:true}});await h.prefs({channel:'both',full_details:1});
+  const glemway=await h.plan({medication_id:'glemway',dose:1.7}),ozempic=await h.plan({local_time:'13:00'});
+  assert.equal((await h.api('push-subscriptions','POST',sub)).status,200);
+  const job=(kind,dose)=>({kind,event_key:'r',scheduled_at:BASE+60000,dose});
+  const snap=await reminderPlan(h.DB,h.uid,glemway.id),plain=await reminderPlan(h.DB,h.uid,ozempic.id);
+  assert.equal(planPushDetails(snap).parts,2);assert.equal(planPushDetails(plain).parts,1);
+  for(const kind of ['reminder','again']){
+    assert.equal(pushMessage(job(kind,1.7),snap.prefs,planPushDetails(snap)).body,'Glemway 1.7 mg/1.7 mg at 12:01. Did you take it?');
+    assert.equal(pushMessage({...job(kind,1),scheduled_at:BASE+3600000},plain.prefs,planPushDetails(plain)).body,'Ozempic 1 mg at 13:00. Did you take it?','another medicine is unchanged');
+  }
+  // Neutral texts never name the medicine or its dose, whatever it contains.
+  for(const text_index of [0,1,2])for(const kind of ['reminder','again','coach','supply'])
+    assert.equal(pushMessage(job(kind,1.7),{...snap.prefs,full_details:0,text_index},planPushDetails(snap)).body,pushMessage(job(kind,1.7),{...snap.prefs,full_details:0,text_index},{...planPushDetails(snap),parts:1}).body);
+  assert.equal(pushBody(job('reminder',1.7),{full_details:0,text_index:0},{medicine:'Glemway',parts:2}),REMINDER_TEXTS[0]);
+  // Settings' preview of the next reminder is the server's text.
+  const data=(await h.api('bootstrap')).data;assert.equal(reminderPreview(data,snap.prefs,BASE).push,'Glemway 1.7 mg/1.7 mg at 12:01. Did you take it?');
+  // The scheduler sends both plans' reminders (the push is encrypted; the email is neutral).
+  await h.tick();h.setTime(BASE+60000);await h.tick();await h.tick();
+  assert.equal(h.calls.filter(c=>c.url.includes('apple')).length,1);
+  const email=h.calls.find(c=>c.url.includes('smtp2go'));assert.ok(email);assert.doesNotMatch(email.init.body,/Glemway|1\.7|mg/);
+  assert.equal(h.DB.sqlite.prepare("SELECT count(*) AS n FROM reminder_deliveries WHERE state='sent' AND plan_id=?").get(glemway.id).n,2);
+});
+// dose-pens-1 (Glemway/CagriSema step 10): a spare is an unused supply of the same product (0041). Wegovy and Glemway share
+// semaglutide but are not one product, so neither's unused supply hides the other's last one; CagriSema and Glemway are one.
+test('dose-pens-1: a Glemway spare does not hide behind a Wegovy pen, nor the reverse; CagriSema and Glemway pens count for each other',async t=>{
+  const h=await harness(t,{app:{combinationEnabled:true}});await h.prefs({enabled:0,supply_low:1});
+  const add=async body=>{const r=await h.api('vials','POST',body);assert.equal(r.status,201,JSON.stringify(r.data));return r.data.id;};
+  const carton=medication_id=>add({type:'Pen',name:medication_id+' carton',medication_id,pens:4,mg_per_pen:2.4});
+  let minute=0;const log=async(medication_id,vial_id)=>{const r=await h.api('jabs','POST',{occurred_at:new Date(BASE-3600000+minute++*60000).toISOString(),medication_id,dose:2.4,site_id:'site-1',vial_id});assert.equal(r.status,201,JSON.stringify(r.data));};
+  const alerted=()=>h.DB.sqlite.prepare("SELECT supply_id FROM reminder_events WHERE kind='supply'").all().map(r=>r.supply_id).sort();
+  // A Glemway carton started beside an unused Wegovy pen is the last Glemway supply.
+  const g1=await carton('glemway'),w1=await add({type:'Pen',name:'Wegovy pen',medication_id:'wegovy',total_mg:2.4,total_ml:.75});
+  await log('glemway',g1);assert.deepEqual(alerted(),[g1]);
+  // A Wegovy pen started beside an unused Glemway carton is the last Wegovy supply.
+  const g2=await carton('glemway');await log('wegovy',w1);assert.deepEqual(alerted(),[g1,w1].sort());
+  // An unused CagriSema carton is a spare for a started Glemway one, and then the last one itself.
+  const c1=await carton('cagrisema');await log('glemway',g2);assert.deepEqual(alerted(),[g1,w1].sort());
+  await log('cagrisema',c1);assert.deepEqual(alerted(),[g1,w1,c1].sort());
+  // Existing products keep today's rule: an unused Ozempic pen is still a spare for a Wegovy pen (one substance).
+  const w2=await add({type:'Pen',name:'Wegovy pen 2',medication_id:'wegovy',total_mg:2.4,total_ml:.75});await add({type:'Pen',name:'Ozempic pen',medication_id:'ozempic',total_mg:2,total_ml:1.5});
+  await log('wegovy',w2);assert.deepEqual(alerted(),[g1,w1,c1].sort());
 });

@@ -7,6 +7,10 @@ import { calendarLabel, formVialUnits } from './logs-ui.js';
 import { medicationOf } from './logs.js';
 import { mg, escapeHTML as e } from './chart.js';
 import { medicationRoute, customDoseUnit, medicationUnit } from './catalog.js';
+import { pairedDose, sameProduct } from './composition.js';
+// dose-entry-1: the dialog's medicine change relabels the dose field by these (app.js).
+export { doseComponents } from './composition.js';
+import { refreshDosePreviews } from './medication-ui.js';
 import { parseDecimal, fillAmount } from './decimal.js';
 import { amountText } from './amount-field.js';
 import { dueOccurrences, matchLimit } from './due.js';
@@ -82,7 +86,11 @@ export const closeRemovedNotice=form=>clearSaveNotice(form);
 // dose of it. Their own value, never a suggestion. The dose is chosen as Used supplies'
 // (preferredOtherSupplies in logs.js): the latest dose of this exact brand or custom
 // medicine at or before now, ties by id.
-export const lastJab=(data,medication,now)=>data.jabs.filter(j=>medicationOf(j)===medication&&Date.parse(j.occurred_at)<=now)
+// dose-entry-1 (Glemway/CagriSema step 3): for a combination product, a dose of either of its
+// entries (CagriSema or Glemway) counts, as one product; a product of one substance never
+// fills a combination's amount, nor the reverse (composition.js sameProduct). Used supplies
+// still follows the exact entry.
+export const lastJab=(data,medication,now)=>data.jabs.filter(j=>sameProduct(data,medicationOf(j),medication)&&Date.parse(j.occurred_at)<=now)
   .sort((a,b)=>Date.parse(a.occurred_at)-Date.parse(b.occurred_at)||a.id.localeCompare(b.id)).at(-1)??null;
 export const lastAmount=(data,medication,now,locale)=>decimalText(lastJab(data,medication,now)?.dose,decimalMark(locale));
 // Until the person types an amount, a changed medicine brings its own last amount (or
@@ -91,6 +99,11 @@ export function followLastAmount(root,data,{now=()=>Date.now(),locale,current=()
   const dose=root.querySelector('[name="dose"]'),medicine=root.querySelector('[name="medication_id"]');let typed=false;
   dose.addEventListener('input',()=>{typed=true;});
   medicine.addEventListener('change',event=>{if(!typed&&current())fillAmount(dose,lastAmount(data,event.target.value,now(),locale));});
+}
+// dose-entry-1: a combination product's dose preview (medication-ui.js) follows the field as it
+// is typed, filled or emptied, after the dialog's own handlers. Nothing for other medicines.
+export function followDosePreview(form) {
+  for(const type of ['input','change'])form.addEventListener(type,()=>refreshDosePreviews(form));
 }
 export function refreshVialUnits(form,data,original=null) {
   const output=form.querySelector('[data-vial-units]');
@@ -237,5 +250,5 @@ export function usePlannedTime(form,data,o) {
 export function repeatPlanHTML(data,fields,timing,now) {
   const plans=currentPlans(data.plans??[],fields.medication_id),old=plans.find(p=>p.id===fields.replace_plan_id)??plans[0];
   const from=timing.repeat&&old?repeatReplacementDate(timing,data.settings,old):null,{th}=i18nOf(data);
-  return timing.repeat&&plans.length?`${plans.length>1?`<label>${th('logbook.dose.replacePlan')}<select name="replace_plan_id" required><option value="">${th('logbook.dose.choosePlan')}</option>${plans.map(p=>`<option value="${e(p.id)}"${p.id===fields.replace_plan_id?' selected':''}>${e(calendarLabel(p.start_date,data.settings,now))} · ${e(p.local_time)} · ${mg(p.dose,medicationUnit(data,p))}</option>`).join('')}</select></label>`:''}<p class="fine">${old.timezone!==data.settings.timezone?th('logbook.dose.replacesIn',{},{date:calendarLabel(from,data.settings,now),zone:readableZone(old.timezone)}):th('logbook.dose.replaces',{},{date:calendarLabel(from,data.settings,now)})}</p>`:'';
+  return timing.repeat&&plans.length?`${plans.length>1?`<label>${th('logbook.dose.replacePlan')}<select name="replace_plan_id" required><option value="">${th('logbook.dose.choosePlan')}</option>${plans.map(p=>`<option value="${e(p.id)}"${p.id===fields.replace_plan_id?' selected':''}>${e(calendarLabel(p.start_date,data.settings,now))} · ${e(p.local_time)} · ${pairedDose(data,p,mg(p.dose,medicationUnit(data,p)))}</option>`).join('')}</select></label>`:''}<p class="fine">${old.timezone!==data.settings.timezone?th('logbook.dose.replacesIn',{},{date:calendarLabel(from,data.settings,now),zone:readableZone(old.timezone)}):th('logbook.dose.replaces',{},{date:calendarLabel(from,data.settings,now)})}</p>`:'';
 }

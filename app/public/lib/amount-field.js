@@ -28,6 +28,8 @@ export const AMOUNT_FIELDS=Object.freeze({
   dose:{fits:above0(1e6)},step_dose:{fits:above0(1e6)},
   total_mg:{fits:above0(1e5),unit:'mg'},total_iu:{fits:above0(1e5),unit:'IU'},total_ml:{fits:above0(1e3),unit:'mL'},
   mg_per_tablet:{fits:above0(1e5),unit:'mg'},tablets_per_pack:count(1,1e5),pieces:count(0,1e5),how_many:count(1,50),
+  // dose-pens-1: a CagriSema or Glemway supply's strength per pen, mg of each ingredient (logs-api.js: above 0, at most 1000).
+  mg_per_pen:{fits:above0(1e3),unit:'mg'},
   // At most 2 decimal places, so three digits after a mark can only be thousands.
   price:{fits:(value,unit,decimal)=>!decimal},
   halfLife:{fits:within(.01,876000),unit:'hours'},tmax:{fits:value=>value>=.000001&&value<876000/Math.LN2,unit:'hours'},F:{fits:above0(1),range:(unit,{t}=english)=>t('common.amount.fraction')},

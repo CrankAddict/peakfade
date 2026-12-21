@@ -206,7 +206,7 @@ test('shipped click handler routes Taken, Other time, Not taken, Undo and expans
   assert.deepEqual(calls,[['answer','p:day','taken',undefined],['answer','p:day','skip',undefined],['answer','p:day','other',undefined],['answer','p:day','link','j'],['undo','p:day'],['expand']]);
 });
 test('card modules are shell-only, Move title shared, previews cover width/theme/group/Undo states',()=>{
-  assert.equal(SHELL_VERSION,'site-guide-3');assert.equal(SHELL_PATHS.length,91);
+  assert.equal(SHELL_VERSION,'dose-enable-1');assert.equal(SHELL_PATHS.length,92);
   for(const path of ['/lib/due.js','/lib/due-ui.js']){
     assert.equal(shellPath(path,'https://peakfade.test'),path);assert.equal(shellPath(path+'?private=1','https://peakfade.test'),null);
     const url='https://peakfade.test'+path,response={status:200,type:'basic',redirected:false,url,headers:new Headers({'Content-Type':'text/javascript','X-Peakfade-Shell':SHELL_VERSION})};
@@ -225,3 +225,18 @@ test('card modules are shell-only, Move title shared, previews cover width/theme
   const css=read('../public/styles.css');assert.match(css,/\.due-row\+\.due-row\{border-top:1px solid var\(--border\)/);assert.doesNotMatch(css,/\.due-row[^}]*border-bottom/);
 });
 import { previewName } from '../scripts/recap-fixtures.mjs';
+
+// dose-text-1 (Glemway/CagriSema step 4, PLAN CP5), with the switch on as in CP3 and CP4 (test/combination-fixture.mjs).
+import { combinationAccount, COMBO_NOW, NBSP } from './combination-fixture.mjs';
+test('dose-text-1: the due card names a combination dose on one line as on the pen; Taken records the one stored amount',async t=>{
+  const a=await combinationAccount(t),{data}=a,now=COMBO_NOW,html=renderDueCard(data,{now});
+  assert.ok(html.includes(`<h3>Glemway <span class="muted">· 1.7${NBSP}mg/1.7${NBSP}mg</span></h3>`));
+  assert.ok(html.includes(`<h3>Wegovy <span class="muted">· 2.4${NBSP}mg</span></h3>`),'another medicine is unchanged');
+  assert.equal((html.match(/class="due-row"/g)??[]).length,2,'one row per planned injection');
+  assert.doesNotMatch(html,/dose-parts|Semaglutide|Cagrilintide|(?<![\d.])3[.,]4(?!\d)/,'one line, never a sum');
+  const o=dueOccurrences(data,now).find(o=>o.medication_id==='glemway');assert.equal(o.dose,1.7);
+  assert.equal(oralLogPayload(data,o,now).jab.dose,1.7,'one amount per injection, the dose of each ingredient');
+  // With the switch off the card is the one it always was.
+  const off=await combinationAccount(t,{enabled:false,doses:[],plans:[{medication_id:'wegovy',rule:'interval',interval_days:7,local_time:'12:45',timezone:'Europe/Copenhagen',start_date:'2026-12-01',end_date:null,max_count:null,dose:2.4,fold:'earlier',weekdays:[],dates:[],steps:[]}]});
+  const plain=renderDueCard(off.data,{now});assert.ok(plain.includes(`<h3>Wegovy <span class="muted">· 2.4${NBSP}mg</span></h3>`));assert.doesNotMatch(plain,/Glemway|\/2\.4/);
+});

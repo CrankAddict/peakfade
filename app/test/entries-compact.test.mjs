@@ -132,5 +132,39 @@ test('all 80 compact review pages declare their width/theme, full content and st
   const scoped=css.slice(css.indexOf('/* Compact entries:'),css.indexOf('.supply-jab-choice input'));
   assert.doesNotMatch(scoped,/text-overflow|line-clamp|overflow\s*:\s*hidden|font-size:1[0-3]px/);
 });
-test('compact shell retains the 91-path allowlist including recap modules',()=>{assert.equal(SHELL_VERSION,'site-guide-3');assert.equal(SHELL_PATHS.length,91);});
+test('compact shell retains the 92-path allowlist including recap modules',()=>{assert.equal(SHELL_VERSION,'dose-enable-1');assert.equal(SHELL_PATHS.length,92);});
 import { previewName } from '../scripts/recap-fixtures.mjs';
+
+// dose-text-1 (Glemway/CagriSema step 4, PLAN CP5), with the switch on as in CP3 and CP4 (test/combination-fixture.mjs).
+// Daniel's P7: compact rows and calendar cells keep one line, "Glemway 1.7 mg/1.7 mg"; where there is room (upcoming
+// doses, plan steps, the day view and the entry detail) the two substances are listed as sub-items.
+import { combinationAccount, COMBO_NOW, NBSP } from './combination-fixture.mjs';
+import { renderNextDoses } from '../public/lib/planner-ui.js';
+const pair=amount=>`${amount}${NBSP}mg/${amount}${NBSP}mg`,parts=amount=>`<ul class="entry-details muted dose-parts"><li>Semaglutide ${amount}${NBSP}mg</li><li>Cagrilintide ${amount}${NBSP}mg</li></ul>`;
+test('dose-text-1: compact rows keep their two groups with the pair on the line; Upcoming, plan steps and Next doses list the substances',async t=>{
+  const a=await combinationAccount(t),{data}=a,now=COMBO_NOW;
+  // The Doses list: one entry per injection, the pair in its pill, no third block.
+  const jabs=renderJabs(data,{now});rowContract(jabs);assert.equal(articles(jabs).length,3);
+  assert.ok(jabs.includes(`<h2>Glemway <span class="pill">${pair('1.7')}</span></h2>`));assert.ok(jabs.includes(`<h2>Wegovy <span class="pill">2.4${NBSP}mg</span></h2>`));
+  assert.doesNotMatch(jabs,/dose-parts/);
+  // Plan's Upcoming: each planned injection once, its pair on the line and its substances under it.
+  const plan=renderPlan(data,{now}),upcoming=plan.slice(plan.indexOf('<section class="panel plan-upcoming">'),plan.indexOf('</section>',plan.indexOf('<section class="panel plan-upcoming">')));
+  rowContract(upcoming);
+  const glemway=articles(upcoming).find(row=>row.includes('Glemway')),wegovy=articles(upcoming).find(row=>row.includes('Wegovy'));
+  assert.ok(glemway.includes(`Glemway · <span class="entry-unit">${pair('1.7')}</span></strong>`));assert.ok(glemway.includes(`</div>${parts('1.7')}</div><div class="button-row">`));
+  assert.ok(wegovy.includes(`Wegovy · <span class="entry-unit">2.4${NBSP}mg</span></strong>`));assert.doesNotMatch(wegovy,/dose-parts/);
+  // A calendar cell stays one line: the pair without its unit, as the cell writes other doses; its title names it whole.
+  assert.ok(plan.includes(`<span class="calendar-entry" title="Glemway: ${pair('1.7')}, Planned"><span class="calendar-dose">1.7/1.7</span> `));
+  assert.ok(plan.includes(`<span class="calendar-entry" title="Wegovy: 2.4${NBSP}mg, Planned"><span class="calendar-dose">2.4</span> `));
+  // Plan details: the dose and each later dose with their substances.
+  const details=plan.slice(plan.indexOf('<section class="panel plan-history">'));
+  assert.ok(details.includes(`<p>${pair('1.7')}</p>${parts('1.7')}`));assert.ok(details.includes(`<li>15 Dec 2026: ${pair('2.4')}${parts('2.4')}</li>`));
+  assert.ok(details.includes(`<p>2.4${NBSP}mg</p><p>Revision starts`));
+  // Next doses in the plan editor: each row's pair, with its substances on lines under it.
+  const next=renderNextDoses(data,a.plan('glemway'),{now,oldId:a.plan('glemway').id});
+  assert.ok(next.includes(`<strong>Tue 8 Dec</strong>, 12:30, ${pair('1.7')}<br><span class="entry-details muted dose-parts">Semaglutide 1.7${NBSP}mg<br>Cagrilintide 1.7${NBSP}mg</span></p>`));
+  assert.ok(next.includes(`<strong>Tue 15 Dec</strong>, 12:30, ${pair('2.4')}<br>`));
+  assert.doesNotMatch(renderNextDoses(data,a.plan('wegovy'),{now,oldId:a.plan('wegovy').id}),/dose-parts|\/2\.4/);
+  // Nowhere a summed amount.
+  assert.doesNotMatch(jabs+plan+next,/(?<![\d.])(?:3[.,]4|4[.,]8)(?!\d)/);
+});

@@ -1,8 +1,10 @@
-import { MEDICATIONS, SUBSTANCES } from './catalog.js';
+import { MEDICATIONS, SUBSTANCES, COMBINATIONS, orderedMedications, productTitle } from './catalog.js';
 
 // Plain ES module shared by the app and, later, the website. Times are hours.
 // F is the absorbed fraction of the entered amount, including for ester injections.
-export const REFERENCE_STATUSES = ['approved', 'not approved', 'research only', 'supplement'];
+// dose-catalog-1: 'approved only in combination' is a substance approved only as part of a combination product, which the
+// entry names (`product`): cagrilintide, only within Glemway (CagriSema). It is never 'approved' on its own.
+export const REFERENCE_STATUSES = ['approved', 'not approved', 'research only', 'supplement', 'approved only in combination'];
 const dailyMed = id => 'https://dailymed.nlm.nih.gov/dailymed/drugInfo.cfm?setid=' + id;
 const label = (name, url) => ({ name, url });
 const reviewed = '2026-11-25';
@@ -18,14 +20,24 @@ const builtInEvidence = {
   'semaglutide-oral': ['Wegovy tablets US prescribing information', label('Rybelsus and Ozempic tablets US prescribing information', dailyMed('27f15fac-7d98-4114-a2ec-92494a91da98'))],
   'semaglutide-oral-3-7-14': ['Rybelsus and Ozempic tablets US prescribing information'],
   orforglipron: ['Foundayo US prescribing information'],
+  cagrilintide: ['Glemway US prescribing information'],
 };
+// dose-catalog-1: a combination product's entries (CagriSema, Glemway) store their first substance, but they are not
+// that substance's names: Semaglutide's terms leave them out. A substance that only a combination contains is found by
+// the product's entry names and stands for the product (`product`, "Glemway (CagriSema)"), so searches for CagriSema,
+// Glemway and cagrilintide all lead to the one product.
+const combined = id => COMBINATIONS.some(c => c.entries.includes(id));
+const onlyWithin = id => MEDICATIONS.some(m => m.substance_id === id && !combined(m.id)) ? null
+  : COMBINATIONS.find(c => c.components.includes(id)) ?? null;
 const builtIns = SUBSTANCES.map(({ id, name, route, halfLife, tmax, F, source, url, warning }) => {
   const [first, ...others] = builtInEvidence[id];
-  const terms = MEDICATIONS.filter(m => m.substance_id === id && m.name !== name).map(m => m.name);
+  const within = onlyWithin(id), entries = within ? orderedMedications(MEDICATIONS.filter(m => within.entries.includes(m.id))) : [];
+  const terms = within ? entries.map(m => m.name) : MEDICATIONS.filter(m => m.substance_id === id && m.name !== name && !combined(m.id)).map(m => m.name);
   if (id.startsWith('semaglutide-oral')) terms.push('Ozempic tablets');
   return { id, name, terms, route, halfLife, tmax, F, builtIn: true,
-    status: id === 'retatrutide' ? 'research only' : 'approved',
-    checked: route === 'By mouth' ? '2026-11-12' : '2026-11-11',
+    status: id === 'retatrutide' ? 'research only' : within ? 'approved only in combination' : 'approved',
+    ...(within ? { product: productTitle(entries) } : {}),
+    checked: within ? '2026-12-18' : route === 'By mouth' ? '2026-11-12' : '2026-11-11',
     sourceText: id === 'retatrutide' ? source + ' ' + modelText({halfLife, tmax, F}) : source,
     sources: [label(first, url), ...others], warning };
 });
@@ -154,7 +166,7 @@ export const REFERENCE = [...builtIns, ...[...esters, ...additional, ...batchTwo
   sourceText: reported + ' ' + modelText(entry),
 }))];
 
-const fold = text => text.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+export const fold = text => text.trim().normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
 export function canSearch(query) {
   return (fold(query).match(/\p{L}/gu) ?? []).length >= 2;
 }
@@ -162,6 +174,13 @@ export function matchingName(entry, query) {
   const term = fold(query);
   return [entry.name, ...entry.terms].find(value => fold(value).includes(term));
 }
+// dose-catalog-1 r2 (Daniel 64221, 1a): the app shows a combination product only while the person's catalog lists it: one of
+// its entries is a choice the Worker sent with its components, which it does only while its switch is on.
+export const listsProduct = (choices, combination) => (choices ?? []).some(m => combination.entries.includes(m.id) && m.components?.length > 1);
+// The entries the app's search offers: all of them, except a substance that only a combination contains (`product`) while
+// the catalog does not list that combination. Without choices, never those.
+export const listedReference = (choices, entries = REFERENCE) => entries.filter(entry => !entry.product
+  || COMBINATIONS.some(c => c.components.includes(entry.id) && listsProduct(choices, c)));
 export function searchReference(query, entries = REFERENCE) {
   if (!canSearch(query)) return [];
   return entries.filter(entry => matchingName(entry, query)).slice(0, 8);

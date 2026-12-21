@@ -8,6 +8,9 @@ import { dayBoundary } from '../server/api-days.js';
 import { levelAt } from '../public/lib/engine.js';
 import { exportData } from '../server/export.js';
 import { createApp } from '../server/worker.js';
+import { graphData } from '../public/lib/planner-ui.js';
+import { phaseAt } from '../public/lib/phases.js';
+import { UPCOMING_DAYS } from '../public/lib/planner.js';
 
 const subject='/v1/subjects/self/';
 const ok=r=>{assert.equal(r.status,200,JSON.stringify(r.body));return r.body;};
@@ -117,7 +120,8 @@ test('B history cap fails explicitly instead of fabricating estimates; record-on
 test('B API export preserves its format without app-only notes, CSV paging is lossless, and coach exports never contain owner-only sections',async t=>{
   const f=fixture(t),k=await f.key();await f.mutate('weights','POST',{date:'2026-11-16',kg:80});
   const api=ok(await f.call(subject+'exports/json',k.key));
-  const app=await exportData({request:new Request('https://app.peakfade.com/api/export/data.json'),db:f.db,uid:'owner',id:'data.json',now:()=>NOW});
+  // dose-enable-1: the fixture's API has the switch off (api-read-fixtures.mjs), so the app download is read off too.
+  const app=await exportData({request:new Request('https://app.peakfade.com/api/export/data.json'),db:f.db,uid:'owner',id:'data.json',now:()=>NOW,combinationEnabled:false});
   // Existing downloads do not promise row order. API pages use stable keysets.
   const canonical=value=>Array.isArray(value)?value.map(canonical).sort((a,b)=>JSON.stringify(a).localeCompare(JSON.stringify(b))):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([k,v])=>[k,canonical(v)])):value;
   const appContent=await app.json();assert.deepEqual(appContent.tables.coach_notes,[]);assert.ok(!Object.hasOwn(api.data.content.tables,'coach_notes'));delete appContent.tables.coach_notes;
@@ -197,4 +201,88 @@ test('B individual moved occurrences retain their original identity and phase-te
   assert.equal(ok(await f.call(subject+'records/phase-texts/semaglutide',k.key)).data.length,2);
   assert.equal(ok(await f.call(subject+'records/phase-texts/tirzepatide',k.key)).data.length,0);
   assert.equal((await f.call(subject+'records/phase-texts/missing',k.key)).status,404);
+});
+
+// dose-api-1 (Glemway/CagriSema step 8, PLAN section 4), with the combination switch on: a Wegovy 2.4 mg to Glemway
+// 2.4 mg/2.4 mg switcher (Mondays at 08:00 UTC, Glemway from 9 Nov) with a weekly Glemway plan from Tue 17 Nov at
+// 10:00 in Copenhagen, read at NOW (Mon 16 Nov, 13:00 there). Each dose is the app's own write.
+const SWITCH=Object.freeze([['wegovy','2026-10-26'],['wegovy','2026-11-02'],['glemway','2026-11-09'],['glemway','2026-11-16']]);
+async function switcher(t,{combinationEnabled=true,doses=SWITCH,plan=combinationEnabled}={}){
+  const f=fixture(t,{combinationEnabled}),k=await f.key(),ids={};
+  for(const [medication_id,day,dose=2.4] of doses){
+    const r=await f.mutate('jabs','POST',{medication_id,occurred_at:day+'T08:00:00.000Z',timezone:'Europe/Copenhagen',dose,notes:''});assert.equal(r.status,201,JSON.stringify(r.body));ids[day]=r.body.id;
+  }
+  if(plan){const r=await f.mutate('plans','POST',{medication_id:'glemway',rule:'interval',interval_days:7,local_time:'10:00',timezone:'Europe/Copenhagen',start_date:'2026-11-17',dose:2.4});assert.equal(r.status,201,JSON.stringify(r.body));ids.plan=r.body.id;}
+  return {f,k,ids};
+}
+const BOTH=[{substance_id:'semaglutide',dose_mg:2.4},{substance_id:'cagrilintide',dose_mg:2.4}];
+test('dose-api-1: switch on, dose-bearing records state dose_basis and their components; a combination row has no substance_id',async t=>{
+  const {f,k,ids}=await switcher(t);
+  const doses=ok(await f.call(subject+'records/doses',k.key)).data,by=day=>doses.find(d=>d.id===ids[day]);
+  assert.deepEqual([by('2026-11-02').substance_id,by('2026-11-02').brand_id,by('2026-11-02').dose_basis,by('2026-11-02').components],['semaglutide','wegovy','per_component',[{substance_id:'semaglutide',dose_mg:2.4}]]);
+  assert.deepEqual([by('2026-11-16').substance_id,by('2026-11-16').brand_id,by('2026-11-16').dose,by('2026-11-16').dose_basis,by('2026-11-16').components],[null,'glemway',2.4,'per_component',BOTH]);
+  assert.deepEqual(ok(await f.call(subject+'records/doses/'+ids['2026-11-09'],k.key)).data.components,BOTH,'a single record too');
+  const plan=ok(await f.call(subject+'records/plans/'+ids.plan,k.key)).data;
+  assert.deepEqual([plan.substance_id,plan.medication_id,plan.dose,plan.dose_basis,plan.components],[null,'glemway',2.4,'per_component',BOTH]);
+  const planned=ok(await f.call(subject+'records/occurrences?from=2026-11-17&to=2026-11-17',k.key)).data;
+  assert.deepEqual(planned.map(o=>[o.medication_id,o.substance,o.dose,o.dose_basis,o.components]),[['glemway',null,2.4,'per_component',BOTH]]);
+  const one=ok(await f.call(subject+'records/occurrences/'+ids.plan+':2026-11-24',k.key)).data;assert.deepEqual([one.substance,one.components],[null,BOTH]);
+  // The database keeps its anchor; only the API output says null.
+  assert.equal(f.db.sqlite.prepare('SELECT substance_id FROM jabs WHERE id=?').get(ids['2026-11-16']).substance_id,'semaglutide');
+});
+test('dose-api-1: the catalog lists cagrilintide with its source note and reads a combination product by id; off, nothing new',async t=>{
+  const {f,k}=await switcher(t);
+  const catalog=ok(await f.call(subject+'records/medications',k.key)).data;
+  assert.match(catalog.substances.find(s=>s.id==='cagrilintide').source_warning,/^Used only within CagriSema and Glemway, one injection that also contains semaglutide/);
+  assert.equal(catalog.substances.find(s=>s.id==='semaglutide').source_warning,undefined,'other substances are unchanged');
+  assert.deepEqual(catalog.choices.find(c=>c.id==='glemway').components,['semaglutide','cagrilintide']);
+  const glemway=ok(await f.call(subject+'records/medications/glemway',k.key)).data;assert.deepEqual([glemway.id,glemway.name,glemway.substance_id,glemway.components],['glemway','Glemway','semaglutide',['semaglutide','cagrilintide']]);
+  assert.equal(ok(await f.call(subject+'records/medications/cagrisema',k.key)).data.name,'CagriSema');
+  assert.equal((await f.call(subject+'records/medications/wegovy',k.key)).status,404,'other products keep their 404');
+  const snap=ok(await f.call(subject+'snapshot',k.key)).data;
+  assert.match(snap.level_now.find(m=>m.medication_id==='cagrilintide').estimate.source_warning,/^Used only within CagriSema and Glemway/);
+  // Off: the same reads of a Wegovy account carry nothing new.
+  const off=await switcher(t,{combinationEnabled:false,doses:SWITCH.slice(0,2)});
+  const plain=ok(await off.f.call(subject+'records/medications',off.k.key)).data;assert.ok(!plain.substances.some(s=>s.id==='cagrilintide'));assert.ok(!plain.choices.some(c=>c.components));
+  assert.equal((await off.f.call(subject+'records/medications/glemway',off.k.key)).status,404);
+  for(const path of ['records/doses','records/plans','records/occurrences','snapshot','period?from=2026-11-02&to=2026-11-03','waiting-doses'])
+    assert.doesNotMatch(JSON.stringify(ok(await off.f.call(subject+path,off.k.key))),/dose_basis|"components"|product_change|source_warning":"Used only/,path);
+});
+test('dose-api-1: one estimate per substance, each linked to its latest dose; last and next lists name an injection once; app and API agree',async t=>{
+  const {f,k,ids}=await switcher(t);
+  const snap=ok(await f.call(subject+'snapshot',k.key)).data,glemway=ids['2026-11-16'],level=Object.fromEntries(snap.level_now.map(row=>[row.medication_id,row]));
+  for(const id of ['semaglutide','cagrilintide'])assert.equal(level[id].last_actual_dose_id,glemway,id);
+  assert.deepEqual(snap.last_actual_doses.map(d=>[d.id,d.components]),[[glemway,BOTH]]);
+  assert.deepEqual(snap.next_planned_occurrences.map(o=>[o.plan_id,o.original_date,o.components]),[[ids.plan,'2026-11-17',BOTH]]);
+  for(const day of snap.days.filter(d=>d.day>='2026-11-09'))
+    assert.deepEqual(day.medication_context.filter(m=>m.last_actual_dose_id).map(m=>[m.medication_id,m.last_actual_dose_id]).sort(),[['cagrilintide',day.day>='2026-11-16'?glemway:ids['2026-11-09']],['semaglutide',day.day>='2026-11-16'?glemway:ids['2026-11-09']]],day.day);
+  // The app's Now cards at the same instant (planner-ui.js graphData, phases.js phaseAt): the same level, both percentages
+  // and the phase for each line. The planned dose tomorrow ends both lines' current cycle in the app and in the API.
+  const app=(await f.mutate('bootstrap','GET')).body,g=graphData(app,NOW,NOW+UPCOMING_DAYS*86400000);
+  assert.deepEqual(g.substances.map(s=>s.id),['semaglutide','cagrilintide']);
+  const close=(a,b)=>Math.abs(a-b)<=1e-9*Math.max(1,Math.abs(b));
+  for(const s of g.substances){
+    const state=phaseAt(g.jabs,g.planned,s,NOW,app.settings),e=level[s.id].estimate;
+    assert.equal(state.next?.planned,true,s.id);
+    assert.ok(close(e.amount_mg,state.level),s.id);assert.ok(close(e.percent_of_app_peak,state.percent),`${s.id} ${e.percent_of_app_peak} ${state.percent}`);
+    assert.ok(close(e.latest_dose_percent,state.latestJabPercent),s.id);assert.equal(e.phase,state.phase,s.id);
+  }
+});
+test('dose-api-1 (P20): the API dose context has a Wegovy to Glemway product change; Wegovy to Ozempic stays exactly as before',async t=>{
+  const {f,k,ids}=await switcher(t);
+  const data=ok(await f.call(subject+'period?from=2026-11-10&to=2026-11-10',k.key)).data;
+  assert.deepEqual(data.days[0].signals.dose_context,[{medication_id:'semaglutide+cagrilintide',components:['semaglutide','cagrilintide'],dose_basis:'per_component',last_dose_id:ids['2026-11-09'],last_dose_date:'2026-11-09',days_since_last_dose:1,dose_change:null,
+    product_change:{date:'2026-11-09',previous_medication_id:'wegovy',previous_dose:2.4,medication_id:'glemway',dose:2.4,unit:'mg'},affects_colour:false}]);
+  assert.match(data.signal_metadata.thresholds.dose_context.product_change,/Wegovy to Ozempic is the same product/);
+  // Outside D-6..D the change is history: no product_change, the row keeps its product key.
+  const later=ok(await f.call(subject+'period?from=2026-11-16&to=2026-11-16',k.key)).data.days[0].signals.dose_context[0];
+  assert.deepEqual([later.medication_id,later.product_change,later.dose_change],['semaglutide+cagrilintide',undefined,null]);
+  // Wegovy to Ozempic: one product key (semaglutide), no product change; the row is the one the app had before.
+  const same=await switcher(t,{doses:[['wegovy','2026-11-02'],['ozempic','2026-11-09',1]],plan:false});
+  const sameData=ok(await same.f.call(subject+'period?from=2026-11-10&to=2026-11-10',same.k.key)).data;
+  assert.deepEqual(sameData.days[0].signals.dose_context,[{medication_id:'semaglutide',last_dose_id:same.ids['2026-11-09'],last_dose_date:'2026-11-09',days_since_last_dose:1,dose_change:{date:'2026-11-09',previous_dose:2.4,dose:1,unit:'mg'},affects_colour:false}]);
+  const off=await switcher(t,{combinationEnabled:false,doses:[['wegovy','2026-11-02'],['ozempic','2026-11-09',1]]});
+  const offData=ok(await off.f.call(subject+'period?from=2026-11-10&to=2026-11-10',off.k.key)).data;
+  assert.deepEqual(offData.days[0].signals.dose_context,sameData.days[0].signals.dose_context.map(row=>({...row,last_dose_id:off.ids['2026-11-09']})));
+  assert.equal(offData.signal_metadata.thresholds.dose_context.product_change,undefined,'off: the metadata as before');
 });

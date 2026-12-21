@@ -11,6 +11,7 @@ export const COUNTS=Object.freeze({
   'counts.matchingEntry':Object.freeze({one:'{count} matching entry',other:'{count} matching entries'}),
   'counts.nightWithoutValue':Object.freeze({one:'{count} of the 7 recent nights has no usable value.',other:'{count} of the 7 recent nights have no usable value.'}),
   'counts.otherDevice':Object.freeze({one:'Your other device still gets push.',other:'Your other devices still get push.'}),
+  'counts.pen':Object.freeze({one:'{count} pen',other:'{count} pens'}),
   'counts.periodDay':Object.freeze({one:'period {count} day',other:'period {count} days'}),
   'counts.piece':Object.freeze({one:'{count} piece',other:'{count} pieces'}),
   'counts.plannedEntry':Object.freeze({one:'{count} planned entry',other:'{count} planned entries'}),

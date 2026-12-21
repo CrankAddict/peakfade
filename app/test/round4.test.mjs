@@ -134,7 +134,7 @@ test('profile API rejects invalid values, preserves fields for old clients, clea
   assert.equal((await call('b','bootstrap')).data.settings.height_cm,155.75);
   assert.equal((await raw('a','export/data.json?user_id=b')).status,400);
   const r=await raw('a','export/data.json'),exported=await r.json();assert.equal(r.status,200);assert.equal(r.headers.get('Cache-Control'),'no-store');assert.match(r.headers.get('Content-Disposition'),/attachment/);
-  assert.equal(exported.format_version,9);assert.equal(exported.tables.settings[0].height_cm,180.25);assert.equal(exported.tables.settings[0].goal_weight_kg,80.125);assert.equal(exported.tables.settings.length,1);assert.deepEqual(Object.keys(exported.tables).sort(),[...OWNED_TABLES,'coach_notes','account_consent'].sort());
+  assert.equal(exported.format_version,10);assert.equal(exported.tables.settings[0].height_cm,180.25);assert.equal(exported.tables.settings[0].goal_weight_kg,80.125);assert.equal(exported.tables.settings.length,1);assert.deepEqual(Object.keys(exported.tables).sort(),[...OWNED_TABLES,'coach_notes','account_consent'].sort());
   assert.doesNotMatch(JSON.stringify(exported),/155\.75|62\.75|b@example/);
   a=(await call('a','settings','PUT',{...base,height_cm:null,goal_weight_kg:null})).data;assert.equal(a.height_cm,null);assert.equal(a.goal_weight_kg,null);
   assert.equal((await call('a','export/data.json')).data.tables.settings[0].goal_weight_kg,null);assert.equal((await call('b','settings')).data.goal_weight_kg,62.75);

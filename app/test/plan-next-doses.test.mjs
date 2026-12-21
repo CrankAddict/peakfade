@@ -33,6 +33,7 @@ import { editedInstant } from '../public/lib/time.js';
 import { DAY } from '../public/lib/engine.js';
 import { NEXT_DOSES_PAGES, NEXT_DOSES_NOW, MOVED_ACROSS_NOW, MOVED_ACROSS_CHANGE, REPLACE_FROM, nextDosesFixture, movedAcrossFixture, repeatFixture, repeatBody } from '../scripts/plan-next-doses-previews.mjs';
 import { editedPlan, savedEdit } from '../scripts/plan-moves-previews.mjs';
+import { glemwayPlanAccount, PLAN_NOW, LINKED_DATES } from './combination-fixture.mjs';
 
 // 391a (plan-next-doses-1). A weekly plan on Thursdays at 10:00 UTC from Thu
 // 7 Mar 2030: 0.8 mg, then 1 mg from 21 Mar (a dose change from a date). Seen on
@@ -549,4 +550,52 @@ test('plan-next-doses-1 previews: seven standalone pages show Next doses, Change
   assert.match(pages[6], /<details open><summary>Change details<\/summary><h4>Before<\/h4><dl><dt>Dose \(mg\)<\/dt><dd class="notes">0\.8<\/dd><dt>Revision starts<\/dt>[\s\S]*?<h4>After<\/h4><dl><dt>Dose \(mg\)<\/dt><dd class="notes">0\.8<\/dd><dt>Later doses<\/dt><dd class="notes">11 Apr 2030: 1 mg<\/dd>/);
   assert.equal((pages[6].match(/<dt>Later doses<\/dt>/g) ?? []).length, 1);
   assert.equal(REPLACE_FROM, '2025-12-10');
+});
+
+// dose-plans-1 (Glemway/CagriSema step 6, PLAN CP7), with the switch on (test/combination-fixture.mjs glemwayPlanAccount): a
+// weekly Glemway plan on Tuesdays at 09:00 (1.7, then 2.4 from 15 Dec) whose doses of 10 Nov to 1 Dec are logged from the
+// plan (linked), 8 Dec is moved to Wed 9 Dec 18:00 and 15 Dec is skipped; seen on Wed 2 Dec 2026 at 13:00 in Copenhagen.
+// Each injection is one occurrence wherever it is listed, its dose as on the pen, never a sum.
+const pair = n => `${n}${NBSP}mg/${n}${NBSP}mg`, parts = n => `<ul class="entry-details muted dose-parts"><li>Semaglutide ${n}${NBSP}mg</li><li>Cagrilintide ${n}${NBSP}mg</li></ul>`;
+test('dose-plans-1: Glemway occurrences, linked, moved and skipped: one occurrence per injection; projections per line', async t => {
+  const {data} = await glemwayPlanAccount(t);
+  const all = planner.occurrences(data, Date.parse('2026-11-09T00:00:00Z'), Date.parse('2026-12-31T00:00:00Z'));
+  assert.deepEqual(all.map(o => [o.original_date, o.status, o.moved, !!o.logged_jab_id, o.dose, o.medication_id]), [
+    ['2026-11-10', 'done', false, true, 1.7, 'glemway'], ['2026-11-17', 'done', false, true, 1.7, 'glemway'], ['2026-11-24', 'done', false, true, 1.7, 'glemway'], ['2026-12-01', 'done', false, true, 1.7, 'glemway'],
+    ['2026-12-08', 'planned', true, false, 1.7, 'glemway'], ['2026-12-15', 'skipped', false, false, 2.4, 'glemway'], ['2026-12-22', 'planned', false, false, 2.4, 'glemway'], ['2026-12-29', 'planned', false, false, 2.4, 'glemway']]);
+  assert.deepEqual(data.jabs.map(j => j.occurred_at).sort(), LINKED_DATES.map(day => `${day}T08:05:00.000Z`), 'One logged dose for each linked injection');
+  // The projection: the moved dose at its new time, no skipped dose; each injection feeds both lines with its own amount.
+  assert.deepEqual(planner.projectedJabs(data, PLAN_NOW, PLAN_NOW + 40 * DAY).map(o => [o.original_date, new Date(o.at).toISOString(), o.dose]),
+    [['2026-12-08', '2026-12-09T17:00:00.000Z', 1.7], ['2026-12-22', '2026-12-22T08:00:00.000Z', 2.4], ['2026-12-29', '2026-12-29T08:00:00.000Z', 2.4]]);
+  const g = plannerUI.graphData(data, PLAN_NOW, PLAN_NOW + 40 * DAY);
+  assert.deepEqual(g.substances.map(s => s.name), ['Semaglutide (CagriSema)', 'Cagrilintide (CagriSema)']);
+  assert.deepEqual(g.planned.map(j => [j.event_id.slice(-10), j.substance, j.dose]), [['2026-12-08', 'semaglutide', 1.7], ['2026-12-08', 'cagrilintide', 1.7], ['2026-12-22', 'semaglutide', 2.4], ['2026-12-22', 'cagrilintide', 2.4], ['2026-12-29', 'semaglutide', 2.4], ['2026-12-29', 'cagrilintide', 2.4]]);
+  // Each line's 10% note follows the plan the same way: a next dose is planned and none was missed.
+  assert.deepEqual(['semaglutide', 'cagrilintide'].map(id => render.thresholdVisible(data, id, PLAN_NOW)), [false, false]);
+  // Overview's next dose and the Plan calendar name the moved injection once, as on the pen.
+  assert.match(plannerUI.renderNext(data, PLAN_NOW), new RegExp(`<a href="#plan/2026-12-09">Next dose: ${pair(1.7)} Glemway</a>`));
+  const cell = plannerUI.planDayCell(data, '2026-12-09', {now:PLAN_NOW, entries:all, logDays:new Map(), showUnits:false});
+  assert.equal(cell.content, `<span class="calendar-entry" title="Glemway: ${pair(1.7)}, Moved"><span class="calendar-dose">1.7/1.7</span> <span class="calendar-status" role="img" aria-label="Moved">↗</span></span>`);
+  assert.equal(plannerUI.planDayCell(data, '2026-12-15', {now:PLAN_NOW, entries:all, logDays:new Map(), showUnits:false}).label, `, 1 planned entry: Glemway ${pair(2.4)}, Skipped`);
+});
+test('dose-plans-1: Upcoming, plan details and Next doses list each Glemway injection once, with its pair and its two substances', async t => {
+  const a = await glemwayPlanAccount(t), {data} = a;
+  // Upcoming: the moved, skipped and planned injections, one row each; the linked (logged) ones are not upcoming.
+  const upcoming = plannerUI.renderPlan(data, {now:PLAN_NOW}).split('<section class="panel plan-upcoming">')[1].split('</section>')[0], rows = upcoming.split('<article class="occurrence-row"').slice(1);
+  assert.deepEqual(rows.map(r => [r.match(/<span class="entry-unit">([^<]*)</)[1], r.match(/<span class="entry-date">([^<]*)</)[1], [...r.matchAll(/<span class="entry-status muted">([^<]*)</g)].map(m => m[1]).join()]),
+    [[pair(1.7), '9 Dec 2026, 18:00', 'Moved from Tue 8 Dec'], [pair(2.4), '15 Dec 2026, 09:00', 'Skipped'], [pair(2.4), '22 Dec 2026, 09:00', 'Planned'], [pair(2.4), '29 Dec 2026, 09:00', 'Planned']]);
+  rows.forEach((row, i) => assert.equal(row.split('<ul class="entry-details muted dose-parts">').length - 1, 1, String(i)));
+  rows.forEach((row, i) => assert.ok(row.includes(parts(i ? 2.4 : 1.7)), String(i)));
+  // Plan details: the plan's dose and its later dose, each as on the pen with its substances.
+  const details = plannerUI.renderPlanDetails(data);
+  assert.ok(details.includes(`<p>${pair(1.7)}</p>${parts(1.7)}`)); assert.ok(details.includes(`<li>15 Dec 2026: ${pair(2.4)}${parts(2.4)}</li>`));
+  // Next doses while editing the plan to 2.4 from now: the moved dose at its new time, the skipped one without an amount
+  // (as for any medicine), the planned ones; no linked dose.
+  const inline = n => `<br><span class="entry-details muted dose-parts">Semaglutide ${n}${NBSP}mg<br>Cagrilintide ${n}${NBSP}mg</span>`;
+  const next = plannerUI.renderNextDoses(data, editedPlan(a.plan, {dose:2.4, steps:[]}), {now:PLAN_NOW, oldId:a.planId});
+  assert.deepEqual([...next.matchAll(/data-next-dose="([^"]+)"><p class="next-dose-text">([\s\S]*?)<\/p>/g)].map(m => [m[1], m[2]]), [
+    ['moved', `<strong>Tue 8 Dec</strong>, moved to Wed 9 Dec 18:00, ${pair(2.4)}${inline(2.4)}`], ['skipped', '<strong>Tue 15 Dec</strong> <span class="next-dose-status">Skipped</span>'],
+    ['planned', `<strong>Tue 22 Dec</strong>, 09:00, ${pair(2.4)}${inline(2.4)}`], ['planned', `<strong>Tue 29 Dec</strong>, 09:00, ${pair(2.4)}${inline(2.4)}`]]);
+  // No summed amount anywhere in these lists.
+  for (const html of [upcoming, details, next]) assert.doesNotMatch(html, /3\.4|4\.8/);
 });

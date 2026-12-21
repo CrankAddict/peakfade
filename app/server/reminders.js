@@ -1,5 +1,6 @@
 import { expandPlan, localDate } from '../public/lib/planner.js';
 import { reminderPreferences, pushBody } from '../public/lib/reminders.js';
+import { COMBINATION_PRODUCTS } from './combination.js';
 import { sendPush,pushServiceKind } from './web-push.js';
 import { sendReminderEmail } from './email.js';
 import { REVIEWER_ID } from './reviewer.js';
@@ -149,6 +150,14 @@ async function prepareEvent(db,event,now) {
   statements.push(stmt(db,'DELETE FROM reminder_events WHERE user_id=? AND id=?',event.user_id,event.id));
   try{const result=await db.batch(statements);return {prepared:enabled&&event.occurred_at>=now-CATCH_UP_MS?result[prefs?1:0].results.length:0,expired:enabled&&event.occurred_at<now-CATCH_UP_MS?1:0};}catch(error){if(!/malformed JSON|REMINDER_CHANGED/.test(error.message))throw error;}
 }
+// What a planned dose's push may state (public/lib/reminders.js pushBody, with full details on): its medicine, unit,
+// clock and language. dose-text-1: and how many substances it has, so a combination's push states its pen's pair
+// ("Glemway 1.7 mg/1.7 mg"). The composition is server/combination.js's: this reads no table migration 0040 adds.
+export function planPushDetails(snap) {
+  const {plan,prefs}=snap;
+  return {medicine:plan.medicine,dose_unit:plan.dose_unit,time_format:prefs.time_format,timezone:plan.timezone,language:prefs.language??null,
+    parts:Object.hasOwn(COMBINATION_PRODUCTS,plan.brand_id??'')?COMBINATION_PRODUCTS[plan.brand_id].length:1};
+}
 export function pushMessage(job,prefs,details={}) {
   // The text format lives in public/lib/reminders.js, shared with the Settings preview.
   return {title:'Peakfade',body:pushBody(job,prefs,details),tag:job.event_key,url:'/#overview'};
@@ -182,7 +191,7 @@ async function deliverGroup(db,env,jobs,now,fetcher) {
       const current=candidates.find(e=>e.event_key===job.event_key&&e.due_at===job.due_at&&e.scheduled_at===job.scheduled_at);
       if(!current){cancel(job,'cancelled');continue;}
       const occurrence=expandPlan(snap.plan,job.scheduled_at,job.scheduled_at,snap.overrides).find(o=>o.original_date===job.original_date);
-      details={medicine:snap.plan.medicine,dose_unit:snap.plan.dose_unit,time_format:prefs.time_format,timezone:snap.plan.timezone,language:prefs.language??null};job={...job,dose:occurrence?.dose};
+      details=planPushDetails(snap);job={...job,dose:occurrence?.dose};
     }else{
       if(!prefs||!(job.kind==='coach'?prefs.coach_changes:prefs.supply_low)){cancel(job,'cancelled');continue;}
       if(job.kind==='supply'){

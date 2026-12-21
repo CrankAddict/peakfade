@@ -6,7 +6,8 @@ import { BRAND } from './brand.js';
 import { mailLink, TIP_URL, externalLink as ext } from './support.js';
 export { pageTitle } from './brand.js';
 import { doseUnit, levelText, medicationUnit, PAINS, DEFAULT_SITES, jabRoute, hasLevel } from './catalog.js';
-import { medicationSelect, doseLabel, pkFields, customMedicationFields } from './medication-ui.js';
+import { componentsOf, doseComponents, expandDoses, pairedDose } from './composition.js';
+import { medicationSelect, doseLabel, dosePreview, pkFields, customMedicationFields } from './medication-ui.js';
 import { jabTiming } from './jab-flow.js';
 import { repeatPlanHTML, plannedFill, plannedFillLine, plannedTimeHTML, lastAmount } from './jab-controller.js';
 import { summary, DAY } from './engine.js';
@@ -29,7 +30,7 @@ import { renderGarminSettings } from './garmin-ui.js';
 import { detailSource, renderIntervalsSettings, titleLines } from './intervals-ui.js';
 import { english } from './i18n/translator.js';
 import { i18nOf, routeLabel, painLabel, siteName, areaLabel, codeOption, occurrenceLabel } from './i18n/labels.js';
-export function engineJabs(data) { return data.jabs.filter(j=>hasLevel(data.substances.find(s=>s.id===(j.substance_id??j.custom_id)))).map(j => ({ ...j, at: Date.parse(j.occurred_at), substance: j.substance_id ?? j.custom_id })); }
+export function engineJabs(data) { return expandDoses(data,data.jabs).filter(j=>hasLevel(data.substances.find(s=>s.id===j.substance))); }
 export function rotation(data, now) {
   const taken = data.jabs.filter(j => Date.parse(j.occurred_at) <= now).sort((a,b) => Date.parse(b.occurred_at)-Date.parse(a.occurred_at)), last = taken[0];
   const active = data.sites.filter(s => s.active).sort((a,b) => a.position-b.position || a.name.localeCompare(b.name));
@@ -64,7 +65,7 @@ export function orderedJabSites(data,now,savedId) {
   return {groups,sites:groups.flatMap(group=>group.sites),lastId:last?.id};
 }
 export function thresholdVisible(data,substance,now) {
-  const plans=(data.plans??[]).filter(p=>(p.substance_id??p.custom_id)===substance);
+  const plans=(data.plans??[]).filter(p=>componentsOf(data,p).includes(substance));
   if(!plans.length)return true;
   const scoped={...data,plans};
   const next=occurrences(scoped,now,now+UPCOMING_DAYS*DAY).some(o=>o.status==='planned'&&o.at!=null&&o.at>=now);
@@ -83,7 +84,7 @@ export function thresholdVisible(data,substance,now) {
 // 420a: each level medicine card shows its own newest dose (with its own site),
 // whatever was logged later, including a usage-only medicine.
 export function newestDose(data,substance,now) {
-  return data.jabs.filter(j=>(j.substance_id??j.custom_id)===substance&&Date.parse(j.occurred_at)<=now).sort((a,b)=>Date.parse(b.occurred_at)-Date.parse(a.occurred_at))[0]??null;
+  return data.jabs.filter(j=>componentsOf(data,j).includes(substance)&&Date.parse(j.occurred_at)<=now).sort((a,b)=>Date.parse(b.occurred_at)-Date.parse(a.occurred_at))[0]??null;
 }
 // Where a logged dose went: "By mouth", or its site's name, undefined without one.
 const doseSite=(data,jab)=>jabRoute(data,jab)==='By mouth'?routeLabel('By mouth',i18nOf(data)):siteName(data.sites.find(s=>s.id===jab.site_id),i18nOf(data));
@@ -91,18 +92,18 @@ function lastJabLine(data,last,now) {
   if(!last)return '';
   const at=Date.parse(last.occurred_at),settings=entrySettings(last,data.settings);
   const site=doseSite(data,last)??'';
-  return `<p class="last-jab-line"><span class="jab-summary-unit">${i18nOf(data).th('overview.level.lastDose',{},{dose:mg(last.dose,medicationUnit(data,last)),name:keepMg(data.choices.find(m=>m.id===(last.brand_id??last.custom_id))?.name??'')})}</span><span class="jab-summary-break"> · </span><span class="jab-summary-details"><span class="jab-summary-unit">${e(formatDay(at,settings,now,true))} ${e(formatClock(at,settings))} ${e(shortZone(at,settings.timezone))}</span>${site?`<span class="jab-summary-unit"><span class="jab-summary-separator" aria-hidden="true"> · </span>${e(site)}</span>`:''}</span></p>`;
+  return `<p class="last-jab-line"><span class="jab-summary-unit">${i18nOf(data).th('overview.level.lastDose',{},{dose:pairedDose(data,last,mg(last.dose,medicationUnit(data,last))),name:keepMg(data.choices.find(m=>m.id===(last.brand_id??last.custom_id))?.name??'')})}</span><span class="jab-summary-break"> · </span><span class="jab-summary-details"><span class="jab-summary-unit">${e(formatDay(at,settings,now,true))} ${e(formatClock(at,settings))} ${e(shortZone(at,settings.timezone))}</span>${site?`<span class="jab-summary-unit"><span class="jab-summary-separator" aria-hidden="true"> · </span>${e(site)}</span>`:''}</span></p>`;
 }
 // 411a: the per-medicine "This week · last 7 days" strips (usageWeek, renderUsageWeek)
 // are replaced by Overview's one Last 7 days row (planner-ui renderLastDays).
 export function renderUsage(data,now) {
   const next=occurrences(data,now,now+UPCOMING_DAYS*DAY).filter(o=>o.status==='planned');
-  const medicines=data.substances.filter(s=>!hasLevel(s)&&(data.jabs.some(j=>(j.substance_id??j.custom_id)===s.id)||(data.plans??[]).some(p=>(p.substance_id??p.custom_id)===s.id)));
+  const medicines=data.substances.filter(s=>!hasLevel(s)&&(data.jabs.some(j=>componentsOf(data,j).includes(s.id))||(data.plans??[]).some(p=>componentsOf(data,p).includes(s.id))));
   const i18n=i18nOf(data),{th}=i18n;
   return medicines.length?`<section class="usage-medicines" aria-label="${th('overview.usage.label')}"><p class="fine">${th('overview.usage.note')}</p><div class="levels-grid">${medicines.map(s=>{
-    const last=[...data.jabs].filter(j=>(j.substance_id??j.custom_id)===s.id&&Date.parse(j.occurred_at)<=now).sort((a,b)=>Date.parse(b.occurred_at)-Date.parse(a.occurred_at))[0];
-    const planned=next.find(o=>o.substance===s.id||o.substance_id===s.id||o.custom_id===s.id||data.choices.find(m=>m.id===o.medication_id)?.substance_id===s.id);
-    return `<article class="level-card"><h3>${e(keepMg(s.name))}</h3><p class="fine">${e(routeLabel(s.route,i18n))}</p><p>${last?`${th('overview.usage.lastDose',{},{dose:mg(last.dose,doseUnit(s))})} · ${entryStamp(last,data.settings,'jab',i18n.t)}`:th('overview.usage.noDose')}</p><p>${planned?`<a href="${planHref(data,planned)}">${th('overview.usage.nextDose',{},{dose:mg(planned.dose,doseUnit(s)),time:planned.at==null?occurrenceLabel('Clock-change time unavailable',i18n):formatTime(planned.at,{...data.settings,timezone:planned.timezone})})}</a>`:th('overview.usage.noPlan')}</p>${planned?renderDoseNotes(data,planned,{add:false}):''}</article>`;
+    const last=[...data.jabs].filter(j=>componentsOf(data,j).includes(s.id)&&Date.parse(j.occurred_at)<=now).sort((a,b)=>Date.parse(b.occurred_at)-Date.parse(a.occurred_at))[0];
+    const planned=next.find(o=>o.substance===s.id||o.substance_id===s.id||o.custom_id===s.id||componentsOf(data,{medication_id:o.medication_id}).includes(s.id));
+    return `<article class="level-card"><h3>${e(keepMg(s.name))}</h3><p class="fine">${e(routeLabel(s.route,i18n))}</p><p>${last?`${th('overview.usage.lastDose',{},{dose:pairedDose(data,last,mg(last.dose,doseUnit(s)))})} · ${entryStamp(last,data.settings,'jab',i18n.t)}`:th('overview.usage.noDose')}</p><p>${planned?`<a href="${planHref(data,planned)}">${th('overview.usage.nextDose',{},{dose:pairedDose(data,planned,mg(planned.dose,doseUnit(s))),time:planned.at==null?occurrenceLabel('Clock-change time unavailable',i18n):formatTime(planned.at,{...data.settings,timezone:planned.timezone})})}</a>`:th('overview.usage.noPlan')}</p>${planned?renderDoseNotes(data,planned,{add:false}):''}</article>`;
   }).join('')}</div></section>`:'';
 }
 // Footer. Peakfade is published under AGPL-3.0 at public launch (owner decision 191a);
@@ -146,7 +147,7 @@ export function renderHome(data, opts = {}) {
     const stat = summary(jabs, s.id, now, s);
     const days=Math.round(stat.daysBelow10);
     return `<article class="level-card"><h3>${e(keepMg(s.name))}</h3><p class="amount">${mg(levelText(stat.level,s),`<span>${doseUnit(s)}</span>`)}</p>${stat.peak?`<p>${th('overview.level.percent',{b:html=>`<strong>${html}</strong>`},{percent:stat.percent.toFixed(0)})}</p>${thresholdVisible(data,s.id,now)?`<p class="threshold-note">${e(stat.daysBelow10===0?i18n.t('overview.level.atThreshold'):days<1?i18n.t('overview.level.belowSoon'):tn('overview.level.belowIn',days))}</p>`:''}`:`<p>${th('overview.level.noDoses')}</p>`}${s.warning ? `<p class="fine">${e(s.warning)}</p>` : ''}${lastJabLine(data,newestDose(data,s.id,now),now)}</article>`;
-  }).join('')}</div>` : usage?'':`<div class="empty${!opts.choosePerson&&!data.view_context?' overview-first-use':''}"><h3>${th('overview.empty.title')}</h3>${opts.choosePerson?`<p>${th('overview.empty.choosePerson')}</p>`:data.view_context?'':`<p>${th('overview.empty.start')}</p>`}</div>`}${renderNext({...data,plans:(data.plans??[]).filter(p=>hasLevel(data.substances.find(s=>s.id===(p.substance_id??p.custom_id))))},now)}${activePlans(data,now).length?`<p class="fine open-plan"><a href="#plan">${th('overview.plan.open')}</a></p>`:''}${usage}${activePlans(data,now).length?'':(data.view_context?`<p class="fine"><a href="#plan">${th('overview.plan.view')}</a></p>`:`<p class="fine"><a href="#plan/new">${th('overview.plan.new')}</a></p>`)}</section>
+  }).join('')}</div>` : usage?'':`<div class="empty${!opts.choosePerson&&!data.view_context?' overview-first-use':''}"><h3>${th('overview.empty.title')}</h3>${opts.choosePerson?`<p>${th('overview.empty.choosePerson')}</p>`:data.view_context?'':`<p>${th('overview.empty.start')}</p>`}</div>`}${renderNext({...data,plans:(data.plans??[]).filter(p=>componentsOf(data,p).some(id=>hasLevel(data.substances.find(s=>s.id===id))))},now)}${activePlans(data,now).length?`<p class="fine open-plan"><a href="#plan">${th('overview.plan.open')}</a></p>`:''}${usage}${activePlans(data,now).length?'':(data.view_context?`<p class="fine"><a href="#plan">${th('overview.plan.view')}</a></p>`:`<p class="fine"><a href="#plan/new">${th('overview.plan.new')}</a></p>`)}</section>
   ${card?checkIn:''}</div><div class="home-side">${phases}${renderLastDays(data,now)}${card?'':checkIn}</div></div>
   ${!substances.length?'':`<section class="panel graph-panel"><div class="section-heading"><h2>${th('overview.graph.title')}</h2></div>
   <div id="readout" class="readout" aria-live="polite">${renderReadout(crosshair ?? now,jabs,substances,data.settings,planned,i18n.t)}</div>
@@ -228,13 +229,14 @@ export function renderJabForm(data, { jab = null, occurrence = null, now = Date.
   // 438a: Log dose never plans. A time more than an hour ahead shows no replacement line.
   let timing=null;try{timing=repeatDays?jabTiming({occurred_at:new Date(at).toISOString()},repeatDays,data.settings,now):null;}catch{timing=null;}
   // i18n-3-3: the Log dose dialog through the catalog (logbook.dose.*); its date and time fields get `say`.
-  const i18n=i18nOf(data),{th}=i18n;
+  // dose-entry-1: a combination product's field asks for the dose of each ingredient, with its preview under it.
+  const i18n=i18nOf(data),{th}=i18n,unit=medicationUnit(data,medId),components=doseComponents(data,medId);
   return `<dialog id="jab-dialog"${staticOpen ? ' open class="static-dialog"' : ''} aria-labelledby="dialog-title"><form id="jab-form" data-id="${e(jab?.id ?? '')}">
     <div class="dialog-heading"><h2 id="dialog-title">${th(jab?'logbook.dose.editTitle':'logbook.dose.logTitle')}</h2><button type="button" data-action="close" aria-label="${th('common.closeDialog')}">×</button></div>
     ${detailSource(data,jab)}${occurrence?`<p class="fine">${plannedFillLine(shown,now,i18n)}</p>`+renderDoseNotes(data,occurrence,{controls:false}):''}
     ${timeFields({zone:settings.timezone,date:date??input.date,time:jab||occurrence?input.time:'',now:shown,timeFormat:settings.time_format,hintId:'jab-time-example',say:i18n.t})}${occurrence?plannedTimeHTML(data,occurrence,{date:input.date,time:input.time,timezone:settings.timezone},now):''}
     ${medicationSelect(data.choices,medId,i18n)}<p id="med-warning" class="fine">${e(substance?.warning ?? '')}</p>
-    ${doseLabel(medicationUnit(data,medId),i18n)}<input type="text" inputmode="decimal" name="dose" required autocomplete="off"${occurrence||amount!==''?` value="${e(amount)}"`:''}></label>
+    ${doseLabel(unit,i18n,'',components)}<input type="text" inputmode="decimal" name="dose" required autocomplete="off"${occurrence||amount!==''?` value="${e(amount)}"`:''}></label>${dosePreview(amount,unit,components)}
     <div id="pen-field">${penField(data,medId,jab,false,now,amount)}</div>${usedSupplyField(data,medId,jab,false,now)}
     <div id="jab-site-field">${renderJabSite(data,medId,siteId,now)}</div>
     <div id="jab-pain-field">${renderJabPain(data,medId,jab?.pain)}</div><label>${th('logbook.dose.notes')} <span class="muted">${th('logbook.form.noteHint')}</span><textarea name="notes" maxlength="500" rows="3" placeholder="${th('logbook.dose.notes')}">${e(jab?.notes??occurrence?.notes??'')}</textarea></label>

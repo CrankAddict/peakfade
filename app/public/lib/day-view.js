@@ -36,7 +36,8 @@ export function dayViewBody(data,date,{now=Date.now()}={}) {
   if(m.planned.length)parts.push(section('overview.day.planned',m.planned.map(o=>occurrenceRow(data,o,now,{dayView:true}).replace(/(<div class="button-row">[\s\S]*?)<\/div><\/article>$/,(all,row)=>`${row}<button data-plan-edit="${e(o.plan_id)}">${th('overview.day.editPlan')}</button></div></article>`)).join(''),i18n));
   for(const [kind,title] of SECTIONS){
     const rows=m.rows.filter(row=>row.kind===kind);
-    if(rows.length)parts.push(section(title,rows.map(row=>renderLogRow(data,row,{now,showSource:true})).join(''),i18n));
+    // dose-text-1 (P7): the day view has room for a combination dose's substances.
+    if(rows.length)parts.push(section(title,rows.map(row=>renderLogRow(data,row,{now,showSource:true,showParts:true})).join(''),i18n));
   }
   const metrics=m.past?metricDayView(data,date,{now}):{html:'',garmin:false,intervals:false};
   const cycle=m.past&&garminOn(data)?renderCycleDay(data,date):'';

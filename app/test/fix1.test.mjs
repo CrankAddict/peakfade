@@ -21,6 +21,7 @@ import * as jabController from '../public/lib/jab-controller.js';
 import * as sessionUI from '../public/lib/session.js';
 import * as chart from '../public/lib/chart.js';
 import { orderedMedications, MEDICATION_ORDER } from '../public/lib/catalog.js';
+import { released } from '../server/combination.js';
 import { SHELL_VERSION, SHELL_PATHS } from '../public/lib/shell-cache.js';
 import { withLogs, plannerFixture, FIXTURE_NOW } from '../scripts/fixtures.mjs';
 const read=path=>readFileSync(new URL(path,import.meta.url),'utf8');
@@ -37,7 +38,7 @@ test('F0 Workers init guard rejects browser-only options and redirect error, acc
   for(const init of [{redirect:'error'},{credentials:'omit'},{mode:'cors'},{referrer:'https://example.test'},{referrerPolicy:'no-referrer'}])assert.throws(()=>workerRequest('https://example.test',init));
   for(const redirect of ['manual','follow'])assert.equal(workerRequest('https://example.test',{redirect,cache:'no-store',signal:new AbortController().signal}).redirect,redirect);
   for(const file of readdirSync(new URL('../server/',import.meta.url)).filter(f=>f.endsWith('.js'))){const source=read('../server/'+file);assert.doesNotMatch(source,/\b(?:credentials|mode|referrer|referrerPolicy)\s*:|redirect\s*:\s*['"]error['"]/);}
-  assert.equal(SHELL_VERSION,'site-guide-3');for(const path of ['/lib/entry-time.js','/lib/setup.js','/lib/medication-ui.js'])assert.ok(SHELL_PATHS.includes(path));
+  assert.equal(SHELL_VERSION,'dose-enable-1');for(const path of ['/lib/entry-time.js','/lib/setup.js','/lib/medication-ui.js'])assert.ok(SHELL_PATHS.includes(path));
   assert.match(read('../public/styles.css'),/#connection-state\[hidden\]\{display:none\}/);
 });
 test('F1 real grouped zone selects replace datalists and plan edits use Settings zone',()=>{
@@ -72,7 +73,7 @@ test('F2 per-entry zones persist on every save route, survive Settings changes a
   assert.equal((await call('a',`weights/${w.data.id}`,'PUT',{date:'2030-10-26',occurred_at:jab.occurred_at,kg:84.9})).data.timezone,'America/New_York');
   assert.equal((await call('a',`side-effects/${s.data.id}`,'PUT',{occurred_at:jab.occurred_at,effect_id:effect.id,severity:2})).data.timezone,zone);
   for(const [file,value] of [['jabs','Asia/Tokyo'],['weights','America/New_York'],['side-effects',zone]])assert.ok((await (await raw('a',`export/${file}.csv`)).text()).includes(`"${value}"`));
-  const exported=(await call('a','export/data.json')).data;assert.equal(exported.format_version,9);assert.equal(exported.tables.jabs[0].timezone,'Asia/Tokyo');
+  const exported=(await call('a','export/data.json')).data;assert.equal(exported.format_version,10);assert.equal(exported.tables.jabs[0].timezone,'Asia/Tokyo');
   assert.equal((await call('b',`jabs/${one.data.id}`,'PUT',{...jab,timezone:zone})).status,404);
   assert.equal((await call('a','add-jab','POST',{jab:{...jab,timezone:'Asia/Tokyo'}})).status,201);
   const p=(await call('a','plans','POST',{medication_id:'ozempic',rule:'single',start_date:'2030-10-27',dates:['2030-10-27'],local_time:'10:00',timezone:'UTC',dose:.8})).data;
@@ -115,8 +116,12 @@ test('F3/F4 actual time handlers fill Now in the selected zone and reset stale f
 });
 test('F5 all selectors use generic/brand/custom order and only last logged medication is preselected',()=>{
   const data=withLogs(plannerFixture());data.choices=[...data.choices].reverse();data.choices.unshift({id:'custom-x',name:'A custom',custom:true});
-  assert.deepEqual(orderedMedications(data.choices).map(m=>m.id),[...MEDICATION_ORDER,'custom-x']);
-  for(const html of [render.renderJabForm(data),plannerUI.renderPlanEditor(data),logsUI.renderLogForm('vial',data)]){const select=html.match(/<select name="medication_id"[^>]*>(.*?)<\/select>/s)[1];const ids=[...select.matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]);assert.deepEqual(ids,[...MEDICATION_ORDER.slice(0,7),'custom-x',...MEDICATION_ORDER.slice(7)]);}
+  // dose-catalog-1: the fixture is the switch-off catalog, without CagriSema and Glemway (medicine-reference.test.mjs
+  // checks their places with the switch on).
+  // dose-enable-1: the fixture follows the switch, which is on, so it lists them; custom medicines follow the injections.
+  const ORDER=MEDICATION_ORDER.filter(id=>released(id)),INJECTIONS=ORDER.filter(id=>data.choices.find(m=>m.id===id)?.route==='Injection').length;
+  assert.deepEqual(orderedMedications(data.choices).map(m=>m.id),[...ORDER,'custom-x']);
+  for(const html of [render.renderJabForm(data),plannerUI.renderPlanEditor(data),logsUI.renderLogForm('vial',data)]){const select=html.match(/<select name="medication_id"[^>]*>(.*?)<\/select>/s)[1];const ids=[...select.matchAll(/<option value="([^"]+)"/g)].map(m=>m[1]);assert.deepEqual(ids,[...ORDER.slice(0,INJECTIONS),'custom-x',...ORDER.slice(INJECTIONS)]);}
   data.jabs=[{...data.jabs[0],brand_id:'zepbound',occurred_at:'2029-01-01T00:00Z'},{...data.jabs[0],brand_id:'mounjaro',occurred_at:'2030-01-01T00:00Z'}];
   assert.match(render.renderJabForm(data,{now:NOW}),/value="mounjaro" selected/);
   const select=render.renderJabForm({...data,jabs:[]},{now:NOW}).match(/<select name="medication_id"[^>]*>(.*?)<\/select>/s)[1];assert.doesNotMatch(select,/ selected/);assert.match(select,/value="">Choose medicine/);

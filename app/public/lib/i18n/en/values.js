@@ -14,6 +14,7 @@ export const VALUES=Object.freeze({
   'values.checkIn.hunger':'Hunger',
   'values.checkIn.readiness':'Energy',
   'values.doseField':'Dose ({unit})',
+  'values.doseFieldEach':'Dose of each ingredient ({unit})',
   'values.effect.burping':'Burping',
   'values.effect.constipation':'Constipation',
   'values.effect.diarrhoea':'Diarrhoea',

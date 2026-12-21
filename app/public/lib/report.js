@@ -5,7 +5,8 @@ import { DAY, sampleSeries, levelAt, sevenDayAverage as levelAverage, summary } 
 import { hasLevel, medicationUnit, jabRoute } from './catalog.js';
 import { localDate, addDays, dateDistance, validDate, wallInstant, occurrence, occurrences, withLinkedHistory, UPCOMING_DAYS } from './planner.js';
 import { matchingJab } from './due.js';
-import { weightFacts, weightDate, dayWeights, sevenDayAverage, dailyAverages, firstDoseDate, attributeEffect, substanceOf, medicationOf } from './logs.js';
+import { weightFacts, weightDate, dayWeights, sevenDayAverage, dailyAverages, firstDoseDate, attributeEffect, medicationOf, productOf, productKeys, productName } from './logs.js';
+import { componentsOf, lineName, sameProduct } from './composition.js';
 import { withEffectiveWeights } from './daily-metrics.js';
 import { checkInDay } from './check-ins.js';
 import { RECAP_ROWS, effectKey } from './recap.js';
@@ -82,7 +83,7 @@ function plannedRows(data,period,dateOf){
     else if(v.status==='planned'&&v.logged_jab_id==null)slots.set(o.id,o);
   }
   for(const o of slots.values()){
-    const day=dateOf(o.at),base={key:o.substance,medication_id:o.medication_id,dose:o.dose,unit:medicationUnit(data,o),site:'',at:o.at,day,movedFrom:o.moved?o.original_date:null};
+    const day=dateOf(o.at),base={key:productOf(data,o),medication_id:o.medication_id,dose:o.dose,unit:medicationUnit(data,o),site:'',at:o.at,day,movedFrom:o.moved?o.original_date:null};
     if(o.status==='skipped'){if(inPeriod(day))rows.push({...base,kind:'skipped'});}
     else if(o.movedAway||o.moved&&o.at>period.asOf){if(inPeriod(o.original_date))rows.push({...base,kind:'moved',day:o.original_date,at:o.original_at??dayStart(o.original_date,period.zone),movedTo:o.at});}
     else if(o.at<=period.asOf&&inPeriod(day)&&!matchingJab(data,o,Math.min(period.now,o.at+6*DAY)))rows.push({...base,kind:'missed'});
@@ -101,9 +102,9 @@ export function amountRuns(doses,to){
     to:i<steps.length-1?[addDays(steps[i+1].doses[0].day,-1),step.doses[0].day].sort()[1]:to,endAt:steps[i+1]?.doses[0].at??null}));
 }
 // --- Grouped doses (round 4) ---
-// The longest regular gap in days of the plan(s) in force for this medicine at that moment, or null.
-export function planSpacing(plans,key,day,at){
-  const spans=plans.filter(p=>(p.substance_id??p.custom_id)===key&&p.start_date<=day&&(!p.end_date||p.end_date>=day)&&
+// The longest regular gap in days of the plan(s) in force for this medicine (a product key, logs.js productOf) at that moment, or null.
+export function planSpacing(plans,key,day,at,data){
+  const spans=plans.filter(p=>productOf(data,p)===key&&p.start_date<=day&&(!p.end_date||p.end_date>=day)&&
     (!p.valid_from_at||Date.parse(p.valid_from_at)<=at)&&(!p.valid_until_at||Date.parse(p.valid_until_at)>at)).map(p=>{
     if(p.rule==='interval')return p.interval_days;
     if(p.rule!=='weekdays'||!p.weekdays?.length)return null;
@@ -136,17 +137,18 @@ export function doseGroups(data,period,meds,rows){
   const groups=[];
   for(const med of meds){
     const days=[...new Set(med.all.map(d=>d.day))],gaps=days.slice(1).map((day,i)=>dateDistance(days[i],day)),own=[];
-    const spacing=(day,at)=>planSpacing(data.plans??[],med.key,day,at);
+    const spacing=(day,at)=>planSpacing(data.plans??[],med.key,day,at,data);
     let last=null;
     for(const row of rows.filter(r=>r.key===med.key)){
       const i=row.kind==='taken'&&row.day!==last?days.indexOf(row.day)-1:-1,gap=i>=0?gaps[i]:null;
       // Calendar days, as everywhere in the app; a dose just past midnight is not a day late.
       const usual=gap==null?null:spacing(row.day,row.at)??usualGap(gaps,i),elapsed=gap==null?0:row.at-med.all.findLast(d=>d.day===days[i]).at;
       const late=gap!=null&&isLate(gap,usual)&&elapsed>(usual+slack(usual)+.5)*DAY,group=own.at(-1);
-      const joins=group&&group.kind===row.kind&&group.medication_id===row.medication_id&&group.dose===row.dose&&group.unit===row.unit&&
+      // dose-reports-1: CagriSema and Glemway rows of one amount share a line (composition.js sameProduct); other brands never do.
+      const joins=group&&group.kind===row.kind&&sameProduct(data,group.medication_id,row.medication_id)&&group.dose===row.dose&&group.unit===row.unit&&
         (row.kind==='taken'?!late&&!(gap!=null&&intervalChanged(gaps,i)):row.kind!=='moved'&&!row.movedFrom&&!group.rows[0].movedFrom);
       if(joins)group.rows.push(row);
-      else own.push({key:med.key,label:med.label,kind:row.kind,medication_id:row.medication_id,dose:row.dose,unit:row.unit,rows:[row],after:late?gap:null,open:null});
+      else own.push({key:med.key,label:med.label,parts:med.parts?.length??1,kind:row.kind,medication_id:row.medication_id,dose:row.dose,unit:row.unit,rows:[row],after:late?gap:null,open:null});
       if(row.kind==='taken')last=row.day;
     }
     // The last doses: nothing taken or planned after them, for longer than usual.
@@ -177,8 +179,25 @@ function levelModel(med,period){
   return {key:med.key,label:med.label,substance:s,unit:med.unit,jabs,points,end,level:stat.level,percent:stat.percent,average:levelAverage(jabs,med.key,period.asOf,s),
     highest:Math.max(...points.map(p=>p.level)),lowest:Math.min(...points.map(p=>p.level))};
 }
+// dose-reports-1: the level lines. Each medicine of one substance has its own line, as before. CagriSema or Glemway has one
+// line per substance, and a substance it shares with another chosen medicine (semaglutide after a switch from Wegovy) is one
+// line from both, named as the graph names it (composition.js lineName, "Semaglutide (CagriSema)"). Never a sum of substances.
+function levelLines(data,meds){
+  if(!meds.some(med=>med.parts.length>1))return meds;
+  const lines=new Map();
+  for(const med of meds)for(const id of med.parts){
+    if(!lines.has(id))lines.set(id,{key:id,meds:[],all:[]});
+    const line=lines.get(id);line.meds.push(med);line.all.push(...med.all);
+  }
+  return [...lines.values()].map(line=>{
+    if(line.meds.length===1&&line.meds[0].parts.length===1)return line.meds[0];
+    const substance=data.substances?.find(s=>s.id===line.key),all=line.all.sort((a,b)=>a.at-b.at||String(a.jab.id).localeCompare(String(b.jab.id)));
+    return {key:line.key,label:substance?lineName(data,substance,[...new Set(all.map(d=>medicationOf(d.jab)))]):line.meds[0].label,substance,unit:line.meds[0].unit,all};
+  });
+}
 function effectsModel(data,period,meds,dateOf){
-  const list=new Map(),jabs=meds.filter(m=>m.gap!=null&&m.gap>=2).flatMap(m=>m.all.map(d=>d.jab));
+  // dose-reports-1: a side effect is attributed to products (logs.js productOf), never to one substance of a combination.
+  const list=new Map(),jabs=meds.filter(m=>m.gap!=null&&m.gap>=2).flatMap(m=>m.all.map(d=>d.jab)),keyOf=productKeys(data,jabs);
   for(const entry of data.side_effects??[]){
     const at=Date.parse(entry.occurred_at);if(!Number.isFinite(at)||at>period.asOf)continue;
     const day=dateOf(at);if(day<period.from||day>period.to)continue;
@@ -186,7 +205,7 @@ function effectsModel(data,period,meds,dateOf){
     if(!list.has(key))list.set(key,{key,label:entryEffect(data,entry)??i18nOf(data).t('report.entry.sideEffect'),days:new Map(),after:new Map()});
     const row=list.get(key),severity=[1,2,3].includes(entry.severity)?entry.severity:0;
     row.days.set(day,Math.max(row.days.get(day)??0,severity));
-    for(const a of attributeEffect(entry,jabs,period.zone)){
+    for(const a of attributeEffect(entry,jabs,period.zone,keyOf)){
       if(!row.after.has(a.substance))row.after.set(a.substance,new Map());
       const counts=row.after.get(a.substance);if(!counts.has(a.day))counts.set(a.day,new Set());counts.get(a.day).add(day);
     }
@@ -252,7 +271,7 @@ function weightModel(data,period){
 function notesModel(data,period,meds,dateOf){
   const keys=new Set(meds.map(m=>m.key)),rows=[],{t}=i18nOf(data),add=(day,at,title,text,dose={})=>{if(text?.trim()&&day>=period.from&&day<=period.to&&(at==null||at<=period.asOf))rows.push({day,at,title,text,...dose});};
   // A dose's note names its amount and site, which its grouped line only counts.
-  for(const jab of data.jabs??[]){const at=Date.parse(jab.occurred_at);if(Number.isFinite(at)&&keys.has(substanceOf(jab)))add(dateOf(at),at,choiceName(data,medicationOf(jab))??t('report.entry.dose'),jab.notes,{dose:jab.dose,unit:medicationUnit(data,jab),...doseSite(data,jab)});}
+  for(const jab of data.jabs??[]){const at=Date.parse(jab.occurred_at);if(Number.isFinite(at)&&keys.has(productOf(data,jab)))add(dateOf(at),at,choiceName(data,medicationOf(jab))??t('report.entry.dose'),jab.notes,{dose:jab.dose,unit:medicationUnit(data,jab),parts:componentsOf(data,jab).length,...doseSite(data,jab)});}
   for(const w of data.weights??[])add(weightDate(w,period.zone),w.date_only?null:Date.parse(w.occurred_at),t('report.entry.weight'),w.notes);
   for(const entry of data.side_effects??[]){const at=Date.parse(entry.occurred_at);if(Number.isFinite(at))add(dateOf(at),at,entryEffect(data,entry)??t('report.entry.sideEffect'),entry.notes);}
   return rows.sort((a,b)=>a.day.localeCompare(b.day)||(a.at??0)-(b.at??0)||a.title.localeCompare(b.title));
@@ -264,30 +283,38 @@ export function reportModel(data,options={},now=Date.now()){
   if(period.error)return {period,error:period.error,choices:[],i18n};
   data=withEffectiveWeights(data);
   const dateOf=localDater(period.zone),inPeriod=day=>day>=period.from&&day<=period.to;
-  const doses=(data.jabs??[]).map(jab=>({jab,at:Date.parse(jab.occurred_at),key:substanceOf(jab)})).filter(d=>d.key&&Number.isFinite(d.at)&&d.at<=period.asOf)
+  // dose-reports-1 (Glemway/CagriSema step 7): one entry per injection, keyed by its product (logs.js productOf). A product of one
+  // substance is its substance, so Wegovy and Ozempic stay one medicine as before; CagriSema and Glemway are one product,
+  // apart from Wegovy also at the same numeric dose. Never one entry per substance and never a summed amount.
+  const doses=(data.jabs??[]).map(jab=>({jab,at:Date.parse(jab.occurred_at),key:productOf(data,jab)})).filter(d=>d.key&&Number.isFinite(d.at)&&d.at<=period.asOf)
     .map(d=>({...d,day:dateOf(d.at),unit:medicationUnit(data,d.jab)})).sort((a,b)=>a.at-b.at||String(a.jab.id).localeCompare(String(b.jab.id)));
   const planned=plannedRows(data,period,dateOf),moved=new Map((data.occurrence_overrides??[]).filter(o=>o.status==='done'&&o.logged_jab_id&&o.scheduled_at).map(o=>[o.logged_jab_id,o.original_date]));
   const taken=doses.filter(d=>inPeriod(d.day)).map(d=>({kind:'taken',key:d.key,medication_id:medicationOf(d.jab),dose:d.jab.dose,unit:d.unit,at:d.at,day:d.day,
     ...doseSite(data,d.jab),movedFrom:moved.get(d.jab.id)??null,noted:options.notes===true&&!!d.jab.notes?.trim()}));
   const keys=[...new Set([...taken,...planned].map(row=>row.key))].filter(Boolean);
+  // A product's substances: one for a product of one substance (its key), two for CagriSema or Glemway.
+  const partsOf=new Map([...taken,...planned].map(row=>[row.key,componentsOf(data,{medication_id:row.medication_id})]));
   const label=key=>{
     const names=[...new Set([...taken,...planned].filter(row=>row.key===key).map(row=>choiceName(data,row.medication_id)).filter(Boolean))];
-    return names.length===1?names[0]:data.substances?.find(s=>s.id===key)?.name??names[0]??i18n.t('report.entry.medicine');
+    // CagriSema and Glemway rows together: the drug name, as a substance's name names Wegovy and Ozempic together.
+    return names.length===1?names[0]:data.substances?.find(s=>s.id===key)?.name??(partsOf.get(key)?.length>1?productName(data,key):undefined)??names[0]??i18n.t('report.entry.medicine');
   };
   const excluded=options.excluded??new Set(),choices=keys.map(key=>({key,label:label(key),selected:!excluded.has(key)})).sort((a,b)=>a.label.localeCompare(b.label,'en'));
   const upcoming=period.current?occurrences(data,now,now+UPCOMING_DAYS*DAY).filter(o=>o.status==='planned'&&o.at!=null&&o.at>=now):[];
   const byDayAll=dayWeights(data.weights??[],period.zone,'',period.to),effectDays=new Set((data.side_effects??[]).map(entry=>Date.parse(entry.occurred_at)).filter(at=>at<=period.asOf).map(dateOf));
   const meds=choices.filter(c=>c.selected).map(({key,label})=>{
     const all=doses.filter(d=>d.key===key),substance=data.substances?.find(s=>s.id===key),last=all.at(-1)??null,first=taken.find(row=>row.key===key)??planned.find(row=>row.key===key);
-    const steps=amountRuns(all,period.to).map(step=>({...step,key,label,inPeriod:step.doses.some(d=>inPeriod(d.day)),weight:stepWeight(byDayAll,step),effectDays:[...effectDays].filter(day=>day>=step.from&&day<=step.to).length}));
-    return {key,label,substance,all,last,steps,step:steps.at(-1)??null,unit:last?.unit??first.unit,gap:doseGap(all.map(d=>d.day)),
-      route:data.choices?.find(m=>m.id===first.medication_id)?.route??substance?.route??'Injection',next:upcoming.find(o=>o.substance===key)??null,
-      plans:period.current?activePlans(data,now).filter(p=>(p.substance_id??p.custom_id)===key):[]};
+    // parts: the product's substances; a combination's are named under it (ingredients) and each has a level line.
+    const parts=partsOf.get(key)?.length>1?partsOf.get(key):[key],ingredients=parts.length>1?parts.map(id=>data.substances?.find(s=>s.id===id)?.name??id):null;
+    const steps=amountRuns(all,period.to).map(step=>({...step,key,label,parts:parts.length,inPeriod:step.doses.some(d=>inPeriod(d.day)),weight:stepWeight(byDayAll,step),effectDays:[...effectDays].filter(day=>day>=step.from&&day<=step.to).length}));
+    return {key,label,substance,parts,ingredients,all,last,steps,step:steps.at(-1)??null,unit:last?.unit??first.unit,gap:doseGap(all.map(d=>d.day)),
+      route:data.choices?.find(m=>m.id===first.medication_id)?.route??substance?.route??'Injection',next:upcoming.find(o=>productOf(data,o)===key)??null,
+      plans:period.current?activePlans(data,now).filter(p=>productOf(data,p)===key):[]};
   });
   const selected=new Set(meds.map(m=>m.key)),rows=[...taken,...planned].filter(row=>selected.has(row.key)).sort((a,b)=>a.at-b.at||a.kind.localeCompare(b.kind));
   const count=kind=>rows.filter(row=>row.kind===kind).length;
   const weight=weightModel(data,period),body=bodyModel(data,period),effects=effectsModel(data,period,meds,dateOf),feelings=feelingsModel(data,period);
-  const levels=meds.map(med=>levelModel(med,period)).filter(Boolean),notes=options.notes?notesModel(data,period,meds,dateOf):[];
+  const levels=levelLines(data,meds).map(med=>levelModel(med,period)).filter(Boolean),notes=options.notes?notesModel(data,period,meds,dateOf):[];
   return {period,error:'',i18n,choices,meds,rows,groups:doseGroups(data,period,meds,rows),counts:{taken:count('taken'),skipped:count('skipped'),missed:count('missed'),moved:rows.filter(row=>row.kind==='moved'||row.kind==='taken'&&row.movedFrom).length},
     steps:meds.flatMap(m=>m.steps.filter(step=>step.inPeriod)),levels,weight,effects,feelings,body,notes,
     sources:[...(weight?.sources??[]),...(body?.sources??[])],empty:!rows.length&&!weight&&!effects&&!feelings.length&&!body};

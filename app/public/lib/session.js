@@ -86,6 +86,10 @@ const SERVER_ERRORS = Object.freeze({
   invalid_total_medication:'errors.server.invalidTotalMedication',pack_total:'errors.server.packTotal',tablet_fields_packs:'errors.server.tabletFieldsPacks',
   invalid_total_fluid:'errors.server.invalidTotalFluid',strength_positive:'errors.server.strengthPositive',invalid_name:'errors.server.invalidName',
   price_supplies_only:'errors.server.priceSuppliesOnly',
+  // dose-pens-1 (Glemway/CagriSema step 10): a CagriSema or Glemway supply's pens (logs-api.js, link-jabs.js).
+  pens_combination_only:'errors.server.pensCombinationOnly',combination_pen_type:'errors.server.combinationPenType',combination_pen_fields:'errors.server.combinationPenFields',
+  pens_range:'errors.server.pensRange',mg_per_pen_range:'errors.server.mgPerPenRange',supply_pens_below_used:'errors.server.supplyPensBelowUsed',
+  supply_strength_mismatch:'errors.server.supplyStrengthMismatch',supply_pens_exceeded:'errors.server.supplyPensExceeded',
   // Keys (api-keys.js, api-access-db.js) and Coaching (coaches.js); a name field's two refusals each name the field.
   unknown_key_fields:'errors.server.unknownKeyFields',key_permissions:'errors.server.keyPermissions',unknown_key_action:'errors.server.unknownKeyAction',
   reload_version:'errors.server.reloadVersion',key_not_found:'errors.server.keyNotFound',key_not_replaceable:'errors.server.keyNotReplaceable',
@@ -134,7 +138,14 @@ const SERVER_ERRORS = Object.freeze({
   language_unsupported:'errors.server.languageUnsupported',
   // 95c: the shared view's "no longer available", the app's own sentence.
   COACH_CONTEXT_UNAVAILABLE:'coach.context.noAccess',
+  // dose-enable-1: the refusal an app window without APP_CAPABILITIES gets (server/combination.js); this app sends them.
+  app_update_required:'errors.server.appUpdateRequired',
 });
+// dose-enable-1 (Glemway/CagriSema step 12, PLAN CP13): what this app can show, sent on every /api call. combination-1: a
+// CagriSema or Glemway record (two ingredients in one dose). The Worker answers a window without it 409 app_update_required
+// for an account or shared person with such records, and for a write of either product (server/combination.js).
+export const APP_CAPABILITIES = 'combination-1';
+const CAPABILITY_HEADERS = Object.freeze({ 'X-Peakfade-Capabilities': APP_CAPABILITIES });
 // The codes and their catalog keys, for the checks that hold the server's English equal to the catalog.
 export const ERROR_KEYS = SERVER_ERRORS;
 // i18n-4-2b: demo_restricted has one sentence per screen; the server names it with demo_code (reviewer.js refuseDemo).
@@ -161,7 +172,7 @@ export function createActivityReporter({fetch,now=Date.now,ready=()=>true,visibl
     if(!ready()||!visible()||pending||sentDay===day||at<retryAt)return;
     pending=true;retryAt=at+60000;
     try {
-      const response=await fetch('/api/coach-context',{method:'GET',credentials:'same-origin',redirect:'manual',cache:'no-store'});
+      const response=await fetch('/api/coach-context',{method:'GET',credentials:'same-origin',redirect:'manual',cache:'no-store',headers:{...CAPABILITY_HEADERS}});
       if(response.ok&&!response.redirected&&response.headers.get('Content-Type')?.startsWith('application/json')&&
         (await response.json()).view_context?.id==='self')sentDay=day;
     } catch {/* A failed offline attempt never counts as durable use. */}
@@ -222,7 +233,7 @@ export function createApiClient({ fetch, onState = () => {}, now = Date.now, i18
       let response;
       try {
         response = await fetch(`/api/${path}`, { method, credentials: 'same-origin', redirect: 'manual', cache: 'no-store',
-          ...(signal?{signal}:{}),headers: { ...(body?{'Content-Type':'application/json'}:{}),...(context?{'X-Peakfade-Context':context}:{}),...writeHeaders }, body: body ? JSON.stringify(body) : undefined });
+          ...(signal?{signal}:{}),headers: { ...(body?{'Content-Type':'application/json'}:{}),...(context?{'X-Peakfade-Context':context}:{}),...writeHeaders,...CAPABILITY_HEADERS }, body: body ? JSON.stringify(body) : undefined });
       } catch(error) { if(!isCurrent()||started!==generation||error.name==='AbortError')throw Object.assign(new Error('The selected view changed.'),{stale:true});if(context?.startsWith('coach:'))throw new Error(t('shell.session.connectToCheck'));if(!probe)stop('offline'); throw blocked(); }
       if(!isCurrent())throw Object.assign(new Error('The selected view changed.'),{stale:true});
       if([403,404].includes(response.status)&&response.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')){

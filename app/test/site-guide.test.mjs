@@ -299,7 +299,7 @@ test('site-guide-1: from Settings (also a coach\'s) the guide shows nothing high
   }
 });
 test('site-guide-1: the shell caches and preloads the new module under the new version',()=>{
-  assert.equal(SHELL_VERSION,'site-guide-3');assert.equal(SHELL_PATHS.length,91);assert.ok(SHELL_PATHS.includes('/lib/site-guide.js'));
+  assert.equal(SHELL_VERSION,'dose-enable-1');assert.equal(SHELL_PATHS.length,92);assert.ok(SHELL_PATHS.includes('/lib/site-guide.js'));
   assert.match(read('../public/index.html'),/<link rel="modulepreload" href="\/lib\/shell-cache\.js"><link rel="modulepreload" href="\/lib\/site-guide\.js"><link rel="modulepreload" href="\/lib\/sources\.js">/);
   // openSiteGuide is the only new export app.js imports; the report and the rotation are untouched.
   assert.match(read('../public/app.js'),/^import \{ openSiteGuide \} from '\.\/lib\/site-guide\.js';$/m);

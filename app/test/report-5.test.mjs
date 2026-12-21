@@ -14,6 +14,7 @@ import { settingsView, settingsRoute } from '../public/lib/render.js';
 import { addDays } from '../public/lib/planner.js';
 import { withEffectiveWeights } from '../public/lib/daily-metrics.js';
 import { undoRound5Part2a } from './round5-2a-words.mjs';
+import { historyAccount, SWITCHER, nauseaAfter, PLAN_NOW } from './combination-fixture.mjs';
 
 // report-5-1 (Daniel 60627 to 60633, 17a, 18a, 19a): print fill, the phone timeline, the repeated charts and
 // where the report is found. Made-up data (scripts/report-fixtures.mjs and report-stress-fixtures.mjs).
@@ -357,4 +358,28 @@ test('wording: British English, no em dash and no exclamation mark in the new te
   assert.equal((read('../public/lib/planner-ui.js').match(/th\('plan\.page\.report'\)/g)??[]).length,1);assert.match(read('../public/lib/i18n/en/plan.js'),/'plan\.page\.report':'Print a report for your doctor or coach'/);
   // i18n-3-5: Recap's link says its words through the catalog (logbook.recap.report).
   assert.equal((read('../public/lib/recap-ui.js').match(/th\('logbook\.recap\.report'\)/g)??[]).length,1);assert.match(read('../public/lib/i18n/en/logbook.js'),/'logbook\.recap\.report':'Print a report for this period'/);
+});
+
+// dose-reports-1 (Glemway/CagriSema step 7, PLAN CP8), with the switch on (test/combination-fixture.mjs historyAccount): Wegovy
+// 2.4 mg weekly from 13 Oct to 3 Nov, then Glemway 2.4 mg/2.4 mg weekly from 10 Nov, the same number; nausea on day 2 after each
+// Wegovy dose and on day 1 after each Glemway dose. Seen on Wed 2 Dec 2026 at 13:00 in Copenhagen, since the first dose.
+const words=html=>html.replace(/<svg[\s\S]*?<\/svg>/g,' ').replace(/<[^>]+>/g,' ').replace(/ /g,' ').replace(/\s+/g,' ').trim();
+test('dose-reports-1: Wegovy 2.4 mg then Glemway 2.4 mg/2.4 mg are two report groups at the same number; semaglutide is one level line of both',async t=>{
+  const {data}=await historyAccount(t,{doses:SWITCHER,nausea:nauseaAfter(SWITCHER,{wegovy:2,glemway:1})}),options=state({period:'first'});
+  const m=reportModel(data,options,PLAN_NOW),text=words(renderReportSheet(data,m,options,{now:PLAN_NOW}));
+  assert.deepEqual(m.choices.map(c=>[c.key,c.label]),[['semaglutide+cagrilintide','Glemway'],['semaglutide','Wegovy']]);
+  assert.equal(m.counts.taken,8,'eight injections, each counted once');
+  assert.deepEqual(m.groups.map(g=>[g.label,g.dose,g.parts,g.rows.length]),[['Glemway',2.4,2,4],['Wegovy',2.4,1,4]]);
+  assert.deepEqual(m.steps.map(s=>[s.label,s.dose,s.parts,s.from,s.doses.length]),[['Glemway',2.4,2,'2026-11-10',4],['Wegovy',2.4,1,'2026-10-13',4]],'never one 2.4 run across the product change');
+  assert.match(text,/Glemway 2\.4 mg\/2\.4 mg Semaglutide and Cagrilintide No plan in Peakfade 3 weeks Since 10 Nov 2026, 4 doses/);
+  assert.match(text,/Wegovy 2\.4 mg Semaglutide No plan in Peakfade 7 weeks Since 13 Oct 2026, 4 doses/);
+  assert.match(text,/Glemway 2\.4 mg\/2\.4 mg 10 Nov to 1 Dec 2026 4 4 Wegovy 2\.4 mg 13 Oct to 3 Nov 2026 4/);
+  // Semaglutide is one line from both products (as the graph draws it), cagrilintide one from Glemway; neither is summed.
+  assert.deepEqual(m.levels.map(l=>[l.key,l.label,l.jabs.length]),[['semaglutide','Semaglutide (CagriSema)',8],['cagrilintide','Cagrilintide (CagriSema)',4]]);
+  // Side effects by product, never by one substance of Glemway: nausea on 11 Nov is day 8 after Wegovy and day 1 after Glemway.
+  assert.match(text,/Nausea 8 Mild Glemway: day 1 \(4\); Wegovy: day 2 \(4\), day 8 \(1\)/);
+  assert.doesNotMatch(text.split('Side effects Side effect')[1],/Cagrilintide|Semaglutide/);
+  // Only Wegovy chosen: one medicine with its own level line, named as before.
+  const wegovy=reportModel(data,state({period:'first',excluded:new Set(['semaglutide+cagrilintide'])}),PLAN_NOW);
+  assert.deepEqual([wegovy.meds.map(x=>x.label),wegovy.levels.map(l=>[l.label,l.jabs.length]),wegovy.counts.taken],[['Wegovy'],[['Wegovy',4]],4]);
 });

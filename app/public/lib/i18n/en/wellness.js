@@ -37,6 +37,7 @@ export const WELLNESS=Object.freeze({
   'wellness.dose.line':'{name}: {when}.',
   'wellness.dose.lineLogged':'{name}: {when} (logged {date}).',
   'wellness.dose.medicine':'Medicine',
+  'wellness.dose.productChanged':'Changed from {from} to {to} on {date}.',
   'wellness.doseContext':'Dose context',
   'wellness.error.date':'Choose a valid date up to today.',
   'wellness.error.history':'Wellness history could not be loaded.',

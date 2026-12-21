@@ -114,9 +114,10 @@ test('the saved language: a new account has none, an existing account reads Engl
 });
 test('migration 0039 is additive on the baseline schema: two columns, no row rewritten, old rows read English and NULL; the new Worker needs it first',async t=>{
   const files=readdirSync(new URL('../migrations/',import.meta.url)).filter(name=>name.endsWith('.sql')).sort();
-  assert.deepEqual(files.slice(-2),['0038_optional_site.sql','0039_language.sql']);assert.equal(files.length,39);
+  // 0040 (composition-2) follows; it only inserts catalog rows. 0041 (dose-pens-1) adds the pen columns of supplies.
+  assert.deepEqual(files.slice(-4),['0038_optional_site.sql','0039_language.sql','0040_combination_products.sql','0041_combination_supplies.sql']);assert.equal(files.length,41);
   const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());
-  for(const file of files.slice(0,-1)){const text=read('../migrations/'+file);if(['0012_oral_usage.sql','0014_supplies_other.sql'].includes(file))sql.exec('BEGIN');sql.exec(text);if(['0012_oral_usage.sql','0014_supplies_other.sql'].includes(file))sql.exec('COMMIT');}
+  for(const file of files.slice(0,files.indexOf('0039_language.sql'))){const text=read('../migrations/'+file);if(['0012_oral_usage.sql','0014_supplies_other.sql'].includes(file))sql.exec('BEGIN');sql.exec(text);if(['0012_oral_usage.sql','0014_supplies_other.sql'].includes(file))sql.exec('COMMIT');}
   sql.exec(`INSERT INTO users(user_id,email) VALUES('old','old@example.test');INSERT INTO settings(user_id,theme) VALUES('old','dark');
     INSERT INTO account_consent(user_id,policy_version,terms_version,accepted_at) VALUES('old','2026-11-18','2026-11-18','2026-11-20T10:00:00.000Z');`);
   const schema=()=>Object.fromEntries(sql.prepare("SELECT type||' '||name k,sql FROM sqlite_master WHERE name NOT LIKE 'sqlite_%' ORDER BY k").all().map(r=>[r.k,r.sql]));

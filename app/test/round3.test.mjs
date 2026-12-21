@@ -86,7 +86,8 @@ test('migration 0009 preserves saved overrides and PK overrides while updating o
   const texts=db.prepare('SELECT * FROM phase_text_overrides').all(),overrides=db.prepare('SELECT * FROM pk_overrides').all(),before=db.prepare('SELECT * FROM substances ORDER BY id').all();
   db.exec(read('../migrations/0009_sources_phase_texts.sql'));
   assert.deepEqual(db.prepare('SELECT * FROM phase_text_overrides').all(),texts);assert.deepEqual(db.prepare('SELECT * FROM pk_overrides').all(),overrides);
-  for(const s of SUBSTANCES.filter(s=>s.route==='Injection')){const row=db.prepare('SELECT * FROM substances WHERE id=?').get(s.id),old=before.find(v=>v.id===s.id);assert.equal(row.half_life,s.halfLife);assert.equal(row.tmax,old.tmax);assert.equal(row.bioavailability,old.bioavailability);assert.equal(row.source,s.id==='retatrutide'?old.source:s.source);assert.equal(row.source_url,s.url);}
+  // dose-catalog-1: cagrilintide joins the catalog with migration 0040, long after this one.
+  for(const s of SUBSTANCES.filter(s=>s.route==='Injection'&&s.id!=='cagrilintide')){const row=db.prepare('SELECT * FROM substances WHERE id=?').get(s.id),old=before.find(v=>v.id===s.id);assert.equal(row.half_life,s.halfLife);assert.equal(row.tmax,old.tmax);assert.equal(row.bioavailability,old.bioavailability);assert.equal(row.source,s.id==='retatrutide'?old.source:s.source);assert.equal(row.source_url,s.url);}
   assert.deepEqual(db.prepare("SELECT * FROM substances WHERE id='retatrutide'").get(),before.find(s=>s.id==='retatrutide'));
   db.prepare('UPDATE phase_text_overrides SET watch_text=?,tip_text=?').run(Array(2).fill('x'.repeat(120)).join('\n'),Array(5).fill('x'.repeat(120)).join('\n'));
   for(const [column,length] of [['watch_text',242],['tip_text',605],['now_text',121]])assert.throws(()=>db.prepare(`UPDATE phase_text_overrides SET ${column}=?`).run('x'.repeat(length)),/CHECK/);

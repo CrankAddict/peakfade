@@ -316,7 +316,11 @@ test('404a an ordinary Log dose with no due slot keeps the plan-tidy-1 markup, a
   const OPTIONAL_SITE='<label>Injection site <span class="muted">optional</span><select name="site_id"><option value="" selected>No site</option>';
   // site-guide-1 adds "Where is this?" before Manage sites; undoing exactly that as well still gives them.
   const SITE_GUIDE='<a href="#sources/injection-sites" data-site-guide>Where is this?</a><span aria-hidden="true"> · </span>';
+  // dose-enable-1: with the switch on the medicine select also lists CagriSema and Glemway; undoing exactly those two
+  // options as well still gives them.
+  const PRODUCTS=['<option value="cagrisema">CagriSema</option>','<option value="glemway">Glemway</option>'];
   const baseline=(html,amount,vialLine=null)=>{
+    for(const option of PRODUCTS){assert.equal(html.split(option).length,2,option);html=html.replace(option,'');}
     assert.equal(html.split(SITE_GUIDE).length,2);html=html.replace(SITE_GUIDE,'');
     assert.equal(html.split(OPTIONAL_SITE).length,2);html=html.replace(OPTIONAL_SITE,'<label>Injection site<select name="site_id" required><option value="" selected>Choose site</option>');
     for(const part of ['<h2 id="dialog-title">Log dose</h2>','<div class="repeat-jab">',`name="dose" required autocomplete="off" value="${amount}">`,...(vialLine?[`aria-live="polite">${vialLine}</p>`]:[])])assert.equal(html.split(part).length,2,part);
@@ -364,5 +368,5 @@ test('due-match-1 previews: three standalone pages show the card with Taken and 
   }
 });
 test('due-match-1 shell: the version is bumped and the changed modules stay in the shell',()=>{
-  assert.equal(SHELL_VERSION,'site-guide-3');for(const path of ['/lib/due.js','/lib/due-ui.js','/lib/jab-controller.js','/app.js'])assert.ok(SHELL_PATHS.includes(path),path);
+  assert.equal(SHELL_VERSION,'dose-enable-1');for(const path of ['/lib/due.js','/lib/due-ui.js','/lib/jab-controller.js','/app.js'])assert.ok(SHELL_PATHS.includes(path),path);
 });

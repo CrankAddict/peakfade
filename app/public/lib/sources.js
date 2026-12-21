@@ -1,8 +1,11 @@
 import { amountWithUnit, keepMg, escapeHTML as e } from './chart.js';
-import { dateFormat } from './time.js';
-import { WATCH, WATCH_SETTLING, DEFAULT_TIPS } from './phases.js';
+import { dateFormat, numberFormat } from './time.js';
+import { WATCH, WATCH_SETTLING, DEFAULT_TIPS, PRODUCT_WATCH } from './phases.js';
 import { i18nOf, phaseLabel, routeLabel } from './i18n/labels.js';
 import { siteGuide } from './site-guide.js';
+import { COMBINATIONS, MEDICATIONS, SUBSTANCES, productTitle } from './catalog.js';
+import { doseText, sameProduct } from './composition.js';
+import { listsProduct } from './reference.js';
 
 // i18n-3-9: the Facts and sources page says its words through the catalog (sources.*), in the translator the
 // data carries; without one it is English. The checked dates follow settings.locale. Data, not catalog text: the
@@ -53,7 +56,37 @@ export const WATCH_SOURCES = {
 };
 export const TIP_SOURCES = [[['sick','']],[['constipation','']],[['vomiting','']],[['nutrition','']],
   [['wegovyEU','4.4'],['zepboundUS','17'],['constipation','']]];
-const link=([key,section])=>{const ref=REFERENCES[key];return `<a href="${e(ref.url)}" target="_blank" rel="noopener noreferrer">${e(ref.name)}${section?` ${e(section)}`:''}</a>`;};
+// dose-plans-1 (Glemway/CagriSema step 6): a combination product's Watch text (phases.js PRODUCT_WATCH) and its label,
+// checked 19 Dec 2026 (Daniel P17 a). The Watch text is listed only when the Worker sends the product, so they stay apart
+// from REFERENCES, which this page and the website build always list in full. dose-catalog-1 (step 11): the product's
+// Medicine values entry (PRODUCT_FACTS) cites the same label, also only while the product is listed (r2).
+export const PRODUCT_REFERENCES = {
+  glemwayUS:{name:'Glemway US PI',url:'https://www.novo-pi.com/glemway.pdf'},
+};
+export const PRODUCT_WATCH_SOURCES = {
+  glemway:[['glemwayUS','6.1']],
+};
+const PRODUCT_CHECKED_ON='2026-12-19';
+// The products with a Watch text that this person's catalog has (none while the switch is off), each with its entries'
+// names: the brand, then the drug name in brackets, "Glemway (CagriSema)".
+export function watchProducts(data) {
+  return Object.keys(PRODUCT_WATCH).flatMap(id=>{
+    const entries=(data?.choices??[]).filter(m=>sameProduct(data,m.id,id));
+    return entries.length?[{id,name:productTitle(entries)}]:[];
+  });
+}
+// dose-catalog-1 (Glemway/CagriSema step 11): the combination product's Medicine values entry, from its label (Glemway US
+// PI, checked 18 Dec 2026, sections 2.1, 3, 11, 12.3 and 16): the pen, the dose of each ingredient, each ingredient's
+// level model with the default values the catalog uses, and why those models. r2 (Daniel 64221): listed only while the
+// person's catalog lists the product, as the Watch text is; its title is the product's entries in the catalog. Each text
+// names its ingredient, as VALUE_FACTS' titles do.
+const PRODUCT_FACTS=Object.freeze([
+  {...COMBINATIONS[0],texts:['sources.values.glemway.pen','sources.values.glemway.dose'],
+    models:[['semaglutide','sources.values.glemway.semaglutide'],['cagrilintide','sources.values.glemway.cagrilintide']],
+    note:'sources.values.glemway.note',refs:[['glemwayUS','2.1, 3, 11, 12.3, 16']]},
+]);
+const PRODUCT_FACTS_CHECKED_ON='2026-12-18';
+const link=([key,section])=>{const ref=REFERENCES[key]??PRODUCT_REFERENCES[key];return `<a href="${e(ref.url)}" target="_blank" rel="noopener noreferrer">${e(ref.name)}${section?` ${e(section)}`:''}</a>`;};
 // The day each fact was checked; CHECKED and WEIGHT_FACTS say the same days in English.
 const CHECKED_ON='2026-11-11';
 export const checkedText=(on=CHECKED_ON,{t}=i18nOf(),locale)=>t('sources.checked',{date:dateFormat({day:'numeric',month:'short',year:'numeric',timeZone:'UTC'},locale).format(new Date(on+'T12:00:00Z'))});
@@ -87,12 +120,14 @@ export const SITE_FACTS=Object.freeze([
   ['sources.sites.rule.title','sources.sites.rule.text',[['mounjaroEULeaflet','section 3'],['mounjaroUSIFU','step 1'],['mounjaroUSMG',''],['wegovyUS','with Medication Guide and Instructions for Use'],['ozempicUSLabel','section 2.1, Medication Guide and Instructions for Use']]],
 ]);
 const SITES_CHECKED_ON='2026-12-18';
-export function sourceTarget(hash) {
+// dose-plans-1: a product's entry is a target only where the page lists it (watchProducts).
+export function sourceTarget(hash,data) {
   const group=hash.split('/')[1];
-  return ['medicine-values','side-effects',...Object.keys(WATCH).map(id=>`side-effects-${id}`),'tips','phases','injection-sites','wellness','weight-and-bmi','your-data',...Object.keys(WEIGHT_FACTS)].includes(group)?`source-${group}`:'source-top';
+  return ['medicine-values','side-effects',...Object.keys(WATCH).map(id=>`side-effects-${id}`),...watchProducts(data).map(p=>`side-effects-${p.id}`),'tips','phases','injection-sites','wellness','weight-and-bmi','your-data',...Object.keys(WEIGHT_FACTS)].includes(group)?`source-${group}`:'source-top';
 }
-export function phaseSourceLink(substance,{th}=i18nOf()) {
-  const group=Object.hasOwn(WATCH,substance)?`side-effects-${substance}`:'phases';
+// dose-plans-1: `product` (phases.js watchProduct) points the link at that product's Watch text instead.
+export function phaseSourceLink(substance,{th}=i18nOf(),product=null) {
+  const group=Object.hasOwn(PRODUCT_WATCH,product??'')?`side-effects-${product}`:Object.hasOwn(WATCH,substance)?`side-effects-${substance}`:'phases';
   return `<a class="fine source-link" href="#sources/${group}">${th('overview.phases.sources')}</a>`;
 }
 export const WEIGHT_FACTS = {
@@ -129,15 +164,23 @@ export function renderSources(data) {
   const i18n=i18nOf(data),{t,th}=i18n,locale=data.settings?.locale;
   const citations=(refs,on)=>`${refs.length?`<ul class="source-links">${refs.map(ref=>`<li>${link(ref)}</li>`).join('')}</ul>`:''}<p class="fine">${e(checkedText(on,i18n,locale))}</p>`;
   const fact=(title,text,refs,on)=>`<article class="source-fact"><h3>${e(keepMg(title))}</h3><p>${e(text)}</p>${citations(refs,on)}</article>`;
+  // dose-plans-1: with the switch on, each combination product's own Watch text follows the substances' (once per product),
+  // and the note says that this text belongs to the product as a whole.
+  const products=watchProducts(data);
+  const effectsNote=products.length?th('sources.effects.noteProduct',{},{product:products.map(p=>p.name).join(', ')}):th('sources.effects.note');
+  // dose-catalog-1: a combination product's Medicine values entry (PRODUCT_FACTS), with the catalog's default models. r2
+  // (Daniel 64221): only while the catalog lists the product (reference.js listsProduct); otherwise the page is as before.
+  const model=([id,key])=>{const s=SUBSTANCES.find(v=>v.id===id);return `<p>${th(key,{},{halfLife:`${s.halfLife}`,peak:`${s.tmax}`,percent:numberFormat({maximumFractionDigits:1},locale).format(100*s.F)})}</p>`;};
+  const productFact=p=>`<article class="source-fact"><h3>${e(productTitle(MEDICATIONS.filter(m=>p.entries.includes(m.id))))}</h3>${p.texts.map(key=>`<p>${th(key,{},{example:doseText(1.7,p.components,'mg',locale)})}</p>`).join('')}${p.models.map(model).join('')}<p>${th(p.note)}</p>${citations(p.refs,PRODUCT_FACTS_CHECKED_ON)}</article>`;
   return `<header class="page-heading"><h1 id="source-top" tabindex="-1">${th('sources.title')}</h1></header>
     <section class="panel sources-purpose"><h2>${th('sources.purpose.title')}</h2><p>${th('sources.purpose.record')}</p><p>${th('sources.purpose.noPrescribe')}</p></section>
     <section class="panel sources-group"><h2 id="source-medicine-values" tabindex="-1">${th('sources.values.title')}</h2><p class="fine">${th(data.view_context?'sources.values.noteCoach':'sources.values.note')}</p>
-    ${VALUE_FACTS.map(([title,text,refs])=>fact(t(title),t(text),refs)).join('\n    ')}
+    ${VALUE_FACTS.map(([title,text,refs])=>fact(t(title),t(text),refs)).join('\n    ')}${PRODUCT_FACTS.filter(p=>listsProduct(data.choices,p)).map(p=>'\n    '+productFact(p)).join('')}
     ${data.substances.filter(s=>!s.custom&&s.route==='By mouth').map(s=>`<article class="source-fact"><h3>${e(keepMg(s.name))} · ${e(routeLabel('By mouth',i18n))}</h3><p>${th('sources.values.oral',{},{halfLife:`${s.defaults?.halfLife??s.halfLife}`,peak:`${s.defaults?.tmax??s.tmax}`,percent:`${100*(s.defaults?.F??s.F)}`})}</p><p>${e(keepMg(s.source))}</p>${citations((s.id==='semaglutide-oral'?['wegovyTabletsUS','rybelsusUS']:s.id==='semaglutide-oral-3-7-14'?['rybelsusUS']:['foundayoUS']).map(key=>[key,'12.3']),'2026-11-12')}<p>${e(s.warning)}</p></article>`).join('')}
     <article class="source-fact"><h3>${th('sources.values.related')}</h3>${citations([['mounjaroUS','']])}</article></section>
-    <section class="panel sources-group"><h2 id="source-side-effects" tabindex="-1">${th('sources.effects.title')}</h2><p class="fine">${th('sources.effects.note')}</p>
+    <section class="panel sources-group"><h2 id="source-side-effects" tabindex="-1">${th('sources.effects.title')}</h2><p class="fine">${effectsNote}</p>
     ${Object.entries(WATCH).map(([id,text])=>`<div id="source-side-effects-${id}" tabindex="-1">${fact(medicineName(data,id),text,WATCH_SOURCES[id],id==='retatrutide'?'2026-11-12':undefined)}</div>`).join('')}
-    ${fact(t('sources.effects.settling'),WATCH_SETTLING,WATCH_SOURCES.settling)}${ownTexts(data,'watch_text')}</section>
+    ${products.map(p=>`<div id="source-side-effects-${p.id}" tabindex="-1">${fact(p.name,PRODUCT_WATCH[p.id],PRODUCT_WATCH_SOURCES[p.id],PRODUCT_CHECKED_ON)}</div>`).join('')}${fact(t('sources.effects.settling'),WATCH_SETTLING,WATCH_SOURCES.settling)}${ownTexts(data,'watch_text')}</section>
     <section class="panel sources-group"><h2 id="source-tips" tabindex="-1">${th('sources.tips.title')}</h2><p class="fine">${th('sources.tips.note')}</p>${DEFAULT_TIPS.map((tip,i)=>fact(t('sources.tips.tip',{number:i+1}),tip.text,TIP_SOURCES[i])).join('')}${ownTexts(data,'tip_text')}</section>
     <section class="panel sources-group"><h2 id="source-phases" tabindex="-1">${th('sources.phases.title')}</h2><p>${th('sources.phases.calculated')}</p><p>${th('sources.phases.text')}</p><p class="fine">${e(checkedText(undefined,i18n,locale))}</p>${ownTexts(data,'now_text')}</section>
     <section class="panel sources-group"><h2 id="source-injection-sites" tabindex="-1">${th('sources.sites.title')}</h2><p class="fine">${th('sources.sites.note')}</p>${siteGuide({i18n,id:'source-site'})}${SITE_FACTS.map(([title,text,refs])=>fact(t(title),t(text),refs,SITES_CHECKED_ON)).join('')}</section>

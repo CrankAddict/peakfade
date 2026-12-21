@@ -163,8 +163,11 @@ test('405c: REST and MCP never used the general texts; server code reads only sa
 // 419a and 418a: Facts and sources changes only its Tips sentence and gains the Wellness anchor with the Body status help.
 test('419a and 418a: Facts and sources is unchanged apart from the Tips sentence and the Wellness anchor and help text',()=>{
   // Golden hashes of the due-match-1 (baseline) renderSources output for the same fixture, owner and coach.
+  // dose-enable-1: the fixture's catalog follows the switch (on); these bytes are the page with it off, without 0040's entries
+  // (test/medicine-reference.test.mjs reads the page with them).
+  const off=data=>({...data,choices:data.choices.filter(m=>!['cagrisema','glemway'].includes(m.id)),substances:data.substances.filter(s=>s.id!=='cagrilintide')});
   for(const [viewer,golden] of [[{},'74b1b5f0ed0dda5229a416c650f142ad851fae6edc92d71e8b2151ffb45ade83'],[{view_context:{role:'watch'}},'7cb65821c9745ae9052c0a070da72ede8f37a4e9b07eaad9d395642b214d32a9']]){
-    const html=sourcesUI.renderSources({...withLogs(plannerFixture()),...viewer});
+    const html=sourcesUI.renderSources({...off(withLogs(plannerFixture())),...viewer});
     assert.ok(html.includes('The same five default tips apply to semaglutide, tirzepatide and retatrutide. Overview shows a tip only when it fits a side effect you logged in the last 2 days, or when you or your coach saved one for that phase.'));
     assert.doesNotMatch(html,/Overview shows one at a time/);
     const wellness=html.split('<h2 id="source-wellness" tabindex="-1">Wellness</h2>')[1].split('</section>')[0];assert.ok(wellness.endsWith(`<p>${chart.escapeHTML(SIGNAL_HELP)}</p>`));
@@ -437,7 +440,7 @@ test('410a app: from Overview, Plan a dose and Edit plan open the plan editor on
 
 // Shell and review pages.
 test('shell: dose-options-1 is the cache version; the day view module stays in the cached shell and the preload list',()=>{
-  assert.equal(SHELL_VERSION,'site-guide-3');assert.ok(SHELL_PATHS.includes('/lib/day-view.js'));assert.equal(SHELL_PATHS.length,91);
+  assert.equal(SHELL_VERSION,'dose-enable-1');assert.ok(SHELL_PATHS.includes('/lib/day-view.js'));assert.equal(SHELL_PATHS.length,92);
   assert.ok(read('../public/index.html').includes('<link rel="modulepreload" href="/lib/day-view.js">'));
   assert.match(read('../public/app.js'),/^import \* as dayView from '\.\/lib\/day-view\.js';$/m);
 });

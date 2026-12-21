@@ -4,7 +4,8 @@ import { createHash } from 'node:crypto';
 import { mcpFixture,mappedWrite,modernMeta,intent } from './mcp-fixtures.mjs';
 import { WRITE_CASES,dose,weight,checkIn,planned } from './api-write-fixtures.mjs';
 import { TOOLS_BEFORE_498A } from './mcp-chart-fixtures.mjs';
-import { MCP_TOOLS,MCP_TOOLS_GARMIN,MCP_VALIDATION_TOOLS,schemaAccepts } from '../server/mcp-tools.js';
+import { MCP_TOOLS,MCP_TOOLS_GARMIN,MCP_VALIDATION_TOOLS,schemaAccepts,MCP_TOOLS_COMBINATION,MCP_TOOLS_GARMIN_COMBINATION,MCP_COMBINATION_VALIDATION_TOOLS,COMBINATION_TOOL_NOTES,mcpTools,mcpValidationTools } from '../server/mcp-tools.js';
+import { MCP_INSTRUCTIONS,MCP_READINESS_INSTRUCTIONS,MCP_DATA_INSTRUCTIONS,COMBINATION_INSTRUCTIONS } from '../server/mcp.js';
 
 // 498a (tool-text-1): clearer tool descriptions in a smaller list. 511b: text on every argument.
 const CEILING=24200;
@@ -187,4 +188,74 @@ test('the comparison notices a schema that is a little too wide or too narrow',(
   assert.ok(change('delete_item','"phase":{"not":{}}','"phase":{}')>0,'metric with a phase');
   assert.ok(change('get_changes','"context":{"not":{}}','"context":{}')>0,'all_selected with a context');
   assert.ok(change('answer_waiting_dose','"required":["answer"]','"required":[]')>0,'no answer');
+});
+
+// dose-api-1 (Glemway/CagriSema step 8): while COMBINATION_ENABLED is on, the listed tools add dose_basis to every dose and
+// plan, and four descriptions add one short note on the paired dose and the per-ingredient lines. Off, every list,
+// schema and text above is the one served today (the pinned hashes still hold).
+const combined=name=>tool(name,MCP_TOOLS_COMBINATION);
+test('dose-api-1: switch-on tool lists add dose_basis and the paired-dose notes; off lists stay the pinned ones',async t=>{
+  assert.equal(mcpTools(),MCP_TOOLS);assert.equal(mcpTools({garminEnabled:true}),MCP_TOOLS_GARMIN);assert.equal(mcpValidationTools(false),MCP_VALIDATION_TOOLS);
+  assert.equal(mcpTools({combinationEnabled:true}),MCP_TOOLS_COMBINATION);assert.equal(mcpTools({garminEnabled:true,combinationEnabled:true}),MCP_TOOLS_GARMIN_COMBINATION);assert.equal(mcpValidationTools(true),MCP_COMBINATION_VALIDATION_TOOLS);
+  assert.doesNotMatch(JSON.stringify([MCP_TOOLS,MCP_TOOLS_GARMIN,MCP_VALIDATION_TOOLS]),/dose_basis|CagriSema|Glemway/);
+  const outer=({description,inputSchema,...rest})=>rest;
+  for(const [on,off] of [[MCP_TOOLS_COMBINATION,MCP_TOOLS],[MCP_TOOLS_GARMIN_COMBINATION,MCP_TOOLS_GARMIN]]){
+    assert.deepEqual(on.map(outer),off.map(outer));
+    assert.deepEqual(on.map(t=>t.description),off.map(t=>t.description+(COMBINATION_TOOL_NOTES[t.name]??'')));
+    for(const {name,description,annotations,inputSchema} of on){
+      for(const meaning of MEANINGS[name])assert.match(description,meaning,name);
+      assert.doesNotMatch(description,/\/|[^\x20-\x7e]/,name);
+      if(annotations.readOnlyHint)assert.doesNotMatch(description,/\b(?:create|update|save|delete|archive|replace|log|skip)s?\b/i,name);
+      assert.deepEqual(Object.keys(inputSchema.properties),Object.keys(tool(name,off).inputSchema.properties),name);
+    }
+  }
+  assert.deepEqual(Object.keys(COMBINATION_TOOL_NOTES),['save_record','show_level_chart']);
+  assert.match(COMBINATION_TOOL_NOTES.save_record,/dose is the amount of each ingredient, sent with dose_basis per_component/);
+  assert.match(COMBINATION_TOOL_NOTES.show_level_chart,/a line for each ingredient/);
+  const longest=tools=>Math.max(...tools.map(t=>t.description.length));
+  t.diagnostic('longest descriptions '+JSON.stringify([longest(TOOLS_BEFORE_498A),longest(MCP_TOOLS),longest(MCP_TOOLS_COMBINATION),longest(MCP_TOOLS_GARMIN_COMBINATION)]));
+  assert.ok(longest(MCP_TOOLS_COMBINATION)<=longest(TOOLS_BEFORE_498A),String(longest(MCP_TOOLS_COMBINATION)));
+  // The instructions add one paragraph after the data text, only while on.
+  assert.match(COMBINATION_INSTRUCTIONS,/dose 2\.4 is 2\.4 mg of semaglutide and 2\.4 mg of cagrilintide \(dose_basis per_component, components\)/);
+  assert.match(COMBINATION_INSTRUCTIONS,/never a total to divide/);assert.doesNotMatch(MCP_INSTRUCTIONS+MCP_READINESS_INSTRUCTIONS+MCP_DATA_INSTRUCTIONS,/CagriSema|Glemway|dose_basis/);
+});
+test('dose-api-1: the switch-on schemas take dose_basis per_component on every dose and plan, and nothing else changes',()=>{
+  const record={occurred_at:'2026-11-16T08:00:00.000Z',medication_id:'glemway',dose:2.4},plan={...planned,medication_id:'glemway',dose:2.4},key=intent();
+  const cases=[{type:'doses',action:'create',record},{type:'doses',action:'create',record:{records:[record,record]}},{type:'doses',action:'update',id:'dose',record,expected_version:'v'},
+    {type:'plans',action:'create',record:plan},{type:'plans',action:'update',id:'plan',record:{plan},expected_version:'v'},
+    {type:'dose_action',record:{action:'log',jab:record}},{type:'occurrence',id:'plan:2026-11-16',record:{action:'log',jab:record},expected_version:'v'}];
+  const withBasis=value=>JSON.parse(JSON.stringify(value,(k,v)=>v&&typeof v==='object'&&!Array.isArray(v)&&Object.hasOwn(v,'medication_id')?{...v,dose_basis:'per_component'}:v));
+  const wrong=value=>JSON.parse(JSON.stringify(withBasis(value)).replaceAll('"per_component"','"total"'));
+  const schemas={offValidation:tool('save_record',MCP_VALIDATION_TOOLS).inputSchema,offListed:schemaOf('save_record'),onValidation:tool('save_record',MCP_COMBINATION_VALIDATION_TOOLS).inputSchema,onListed:combined('save_record').inputSchema};
+  for(const c of cases){
+    const args={...c,idempotency_key:key},accepted=value=>Object.fromEntries(Object.entries(schemas).map(([name,schema])=>[name,schemaAccepts(schema,value)]));
+    assert.deepEqual(accepted(args),{offValidation:true,offListed:true,onValidation:true,onListed:true},'without: '+c.type);
+    assert.deepEqual(accepted(withBasis(args)),{offValidation:false,offListed:false,onValidation:true,onListed:true},'with: '+c.type);
+    assert.deepEqual(accepted(wrong(args)),{offValidation:false,offListed:false,onValidation:false,onListed:false},'other value: '+c.type);
+  }
+  // Supplies, weights and the other tools are untouched; the dose_basis field is written once in the listed schema.
+  for(const name of MCP_TOOLS.map(t=>t.name).filter(n=>n!=='save_record'))assert.deepEqual(combined(name).inputSchema,schemaOf(name),name);
+  assert.deepEqual(MCP_COMBINATION_VALIDATION_TOOLS.filter((t,i)=>JSON.stringify(t)!==JSON.stringify(MCP_VALIDATION_TOOLS[i])).map(t=>t.name),['save_record']);
+  assert.ok(!schemaAccepts(combined('save_record').inputSchema,{type:'supplies',action:'create',record:{type:'Pen',dose_basis:'per_component'},idempotency_key:key}));
+  // The switch-on listed schema accepts everything its validation schema accepts, on the same one-step changes as above.
+  for(const value of [...samples('save_record'),...cases.map(c=>withBasis({...c,idempotency_key:key}))])
+    if(schemaAccepts(schemas.onValidation,value))assert.ok(schemaAccepts(schemas.onListed,value),JSON.stringify(value));
+});
+// The approved switch-on limit (Daniel 63929, P22 a): the switch-on lists, served from the enable step (PLAN CP13), may
+// be at most 24,550 bytes. The 24,200-byte budget above stays for the switch-off lists, and no approved tool text is trimmed.
+// dose-enable-1 (Daniel 34c, Telegram 64235): with P29 a's pen fields the limit is the measured size, 24,795 bytes (OAuth
+// modern UI with Garmin; Daniel's ceiling is 24,800, below the 25,000-byte hard limit).
+const SWITCH_ON_LIMIT=24795;
+test('dose-api-1: the switch-on tools/list is served whole to every caller, within its pinned size',async t=>{
+  const sizes={},ui={extensions:{'io.modelcontextprotocol/ui':{mimeTypes:['text/html;profile=mcp-app']}}};
+  for(const garminEnabled of [false,true]){
+    const f=await mcpFixture(t,{garminEnabled,combinationEnabled:true}),c=await f.connect(),g=garminEnabled?' Garmin':'',expected=garminEnabled?MCP_TOOLS_GARMIN_COMBINATION:MCP_TOOLS_COMBINATION;
+    for(const [label,credential,capabilities,modern] of [['OAuth legacy',c.access_token],['OAuth legacy UI',c.access_token,ui],['OAuth modern UI',c.access_token,ui,true],['anonymous legacy',null]]){
+      const params=capabilities?{_meta:{...(modern?modernMeta:{}),'io.modelcontextprotocol/clientCapabilities':capabilities}}:{};
+      const r=await f.mcp(credential,{body:JSON.stringify({jsonrpc:'2.0',id:1,method:'tools/list',params}),headers:modern?{'MCP-Protocol-Version':'2026-07-28','Mcp-Method':'tools/list'}:{}});
+      assert.equal(r.status,200,label+' '+r.text);sizes[label+g]=Buffer.byteLength(r.text);assert.ok(sizes[label+g]<=SWITCH_ON_LIMIT,label+g+' '+sizes[label+g]);
+      assert.deepEqual(JSON.parse(r.text).result.tools.map(x=>[x.description,x.inputSchema]),JSON.parse(JSON.stringify(expected.map(x=>[x.description,x.inputSchema]))),label);
+    }
+  }
+  t.diagnostic('switch-on tools/list bytes '+JSON.stringify(sizes));
 });

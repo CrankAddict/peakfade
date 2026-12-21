@@ -13,10 +13,14 @@ import { dayBoundary,nextDate } from './api-days.js';
 import { readApiExport } from './api-read-export.js';
 import { createApiWriter,writeVersion } from './api-writes.js';
 import { METRICS } from '../public/lib/daily-metrics.js';
+import { componentsOf } from '../public/lib/composition.js';
 import { insightPage,compactWaiting,compactBytes } from './mcp-compact.js';
 import { garminAccess } from './garmin/core.js';
 import { API_CONSENT_MESSAGE } from './consent.js';
 import { logUnexpected } from './error-log.js';
+import { COMBINATION_ENABLED, penTotal } from './combination.js';
+import { apiDoses,apiSupplies,apiCatalog,isCombination } from './api-doses.js';
+import { presentAmount } from './dose-units.js';
 
 export const API_HOST='api.peakfade.com';
 const enc=new TextEncoder();
@@ -24,8 +28,8 @@ const byteSize=value=>enc.encode(JSON.stringify(value)).length;
 const allowedQuery={R0:[],R1:['date','context_days','cursor'],R2:['from','to','timezone','view','cursor'],R3:['cursor'],R3a:['cursor'],R4:['cursor'],R5:['from','to','timezone','cursor'],R6:['cursor']};
 function response(body,status,headers,at){return new Response(JSON.stringify({api_version:'1',generated_at:iso(at),...body}),{status,headers:{...headers,'Content-Type':'application/json; charset=utf-8','Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});}
 function errorBody(error,requestId){return {error:{code:error.code,message:error.code.replaceAll('_',' '),request_id:requestId,...error.extra}};}
-export function createApiReader({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,mutate,admit=admitKeyRequest,authorizeOperation,lookupCurrent,pageBytes=null,compact=null,garminEnabled=false,chartRead=null}={}){
-  const writer=createApiWriter({enabled,now,mutate,admit,authorizeOperation,lookupCurrent});
+export function createApiReader({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,mutate,admit=admitKeyRequest,authorizeOperation,lookupCurrent,pageBytes=null,compact=null,garminEnabled=false,chartRead=null,combinationEnabled=COMBINATION_ENABLED}={}){
+  const writer=createApiWriter({enabled,now,mutate,admit,authorizeOperation,lookupCurrent,combinationEnabled});
   return async function apiReader(request,env){
     if(request.method!=='GET')return writer(request,env);
     const at=now(),requestId=crypto.randomUUID();let admission=null,authority=null;
@@ -65,16 +69,16 @@ export function createApiReader({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,m
         const contexts=await Promise.all(result[1].results.map(async r=>({...publicContext(r,credential.grant),...(versions?{expected_version:await writeVersion(codec,credential,r,at)}:{})})));
         if(!pageBytes)return reply({data:{contexts},complete:true,next_cursor:null});
         const signature=Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',enc.encode(JSON.stringify(result[1].results))))).map(n=>n.toString(16).padStart(2,'0')).join('');
-        const token=url.searchParams.get('cursor'),cursor=token?bindCursor(await codec.open(token),{credential,type:'contexts-page',at}):null;
+        const token=url.searchParams.get('cursor'),cursor=token?bindCursor(await codec.open(token),{credential,type:'contexts-page',at,combinationEnabled}):null;
         if(cursor&&cursor.signature!==signature)apiFail(409,'context_set_changed');
         const start=cursor?.offset??0,page=[];let size=0;
         for(const row of contexts.slice(start)){const n=byteSize(row);if(page.length&&size+n>pageBytes)break;page.push(row);size+=n;}
-        const more=start+page.length<contexts.length,next_cursor=more?await codec.seal({...cursorBase(credential,'contexts-page',at,PAGE_LIFETIME),signature,offset:start+page.length}):null;
+        const more=start+page.length<contexts.length,next_cursor=more?await codec.seal({...cursorBase(credential,'contexts-page',at,PAGE_LIFETIME,combinationEnabled),signature,offset:start+page.length}):null;
         return reply({data:{contexts:page},complete:!more,next_cursor,partial_page:more,...(size>pageBytes?{oversized_items:[{section:'contexts',id:page[0].context,bytes:size}]}:{})});
       }
       if(!credential.grant.can_read)apiFail(403,'insufficient_permission');
       const codec=await cursorCodec(env.API_CURSOR_SECRET),token=url.searchParams.get('cursor');
-      if(['R3','R3a'].includes(operation.id))return reply(await readChanges({db,credential,codec,at,context:operation.id==='R3'?operation.context:null,token,pageBytes,compact}));
+      if(['R3','R3a'].includes(operation.id))return reply(await readChanges({db,credential,codec,at,context:operation.id==='R3'?operation.context:null,token,pageBytes,compact,combinationEnabled}));
       const scope=subjectScope(db,credential,operation.context),pre=await readBatch(db,[readCredentialGuard(db,credential,at),scope.guard,scope.metadata]);
       // Garmin data only for the person's own key or connection with its "Share
       // Garmin data" switch on; never for coach contexts, and hidden while off.
@@ -83,11 +87,11 @@ export function createApiReader({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,m
       const metadata=pre[2].results[0];if(!metadata)apiFail(404,'context_unavailable');
       if(operation.context!=='self'&&operation.coach==='none')apiFail(403,'insufficient_permission');
       const suffix=path.split('/').slice(4),route=suffix.join('/'),query=[...url.searchParams].filter(([key])=>key!=='cursor').sort().map(pair=>pair.join('=')).join('&')+(compact?'|compact-v1:'+JSON.stringify(compact):'');
-      const cursor=token?bindCursor(await codec.open(token),{credential,type:'page',at}):null;
+      const cursor=token?bindCursor(await codec.open(token),{credential,type:'page',at,combinationEnabled}):null;
       if(cursor&&(cursor.context!==operation.context||cursor.route!==route||cursor.query!==query))apiFail(400,'cursor_scope');
       if(cursor&&(cursor.epoch!==metadata.epoch||cursor.revision!==metadata.revision))apiFail(409,'dataset_changed');
       if(cursor&&!sameAuthority(cursor,metadata))apiFail(409,'context_set_changed');
-      const base=cursor??{...cursorBase(credential,'page',at,PAGE_LIFETIME),context:operation.context,route,query,epoch:metadata.epoch,revision:metadata.revision,
+      const base=cursor??{...cursorBase(credential,'page',at,PAGE_LIFETIME,combinationEnabled),context:operation.context,route,query,epoch:metadata.epoch,revision:metadata.revision,
         link_version:metadata.link_version,permission_version:metadata.permission_version,sample_at:at};
       const guards=[readCredentialGuard(db,credential,at),scope.guard,revisionGuard(db,scope,base),scope.metadata];
       if(chartRead&&operation.id==='R2')return reply(await chartRead({db,scope,guards,metadata,at,params:url.searchParams,credential,operation}));
@@ -97,18 +101,21 @@ export function createApiReader({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,m
         if(!pageBytes&&byteSize(payload)>READ_LIMITS.bytes-32768)apiFail(503,'computation_limit',{section:'response_bytes'});
         const next_cursor=next?await codec.seal({...base,...next}):null;
         return reply({context:publicContext(metadata,credential.grant),subject_revision:metadata.revision,...(!compact||credential.grant.can_write||credential.grant.can_delete?{expected_version:await writeVersion(codec,credential,metadata,at)}:{}),timezone:metadata.timezone,...payload,next_cursor,complete:next===null,...(pageBytes?{partial_page:next!==null}:{}),
-          changes_cursor:await changesCursor(codec,credential,metadata,at,refreshAt),derived_refresh_at:iso(refreshAt)});
+          changes_cursor:await changesCursor(codec,credential,metadata,at,refreshAt,combinationEnabled),derived_refresh_at:iso(refreshAt)});
       };
-      const compactOptions=compact?{...compact,zone:metadata.timezone,write:!!(credential.grant.can_write||credential.grant.can_delete),revision:metadata.revision}:null;
-      if(operation.id==='R6')return finish(...await readApiExport({db,scope,guards,metadata,credential,format:suffix[1],cursor:base,continuation:cursor,at,pageBytes,compact:compactOptions}));
+      const compactOptions=compact?{...compact,zone:metadata.timezone,write:!!(credential.grant.can_write||credential.grant.can_delete),revision:metadata.revision,...(combinationEnabled?{combination:true}:{})}:null;
+      if(operation.id==='R6')return finish(...await readApiExport({db,scope,guards,metadata,credential,format:suffix[1],cursor:base,continuation:cursor,at,pageBytes,compact:compactOptions,combinationEnabled}));
       if(operation.id==='R5'&&RECORDS[suffix[1]]){
         const kind=suffix[1],id=suffix[2]??null;
         const ranged=url.searchParams.has('from')||url.searchParams.has('to'),range=ranged?readRange(url.searchParams,metadata,base.sample_at,'R2'):{};
         if(id&&token)apiFail(400,'invalid_query');
         const source=url.searchParams.get('source_id'),metric=url.searchParams.get('metric');
         if(metric!==null&&!METRICS.includes(metric)||source!==null&&(!source||source.length>100))apiFail(400,'invalid_query');
-        const q=recordQuery(db,scope,kind,{...range,zone:range.timezone,id,after:cursor?.after,source,metric});
-        const result=await readBatch(db,[...guards,q.statement]),rows=result[4].results;
+        const q=recordQuery(db,scope,kind,{...range,zone:range.timezone,id,after:cursor?.after,source,metric,combinationEnabled});
+        // dose-api-1: a dose states its basis and components while the switch is on, sized as returned; so does a supply that
+        // names a medicine (dose-pens-1, step 10). dose-enable-1b: a pen supply's total is rounded before its components take
+        // it (combination.js penTotal); cleanRecord below rounds it with the switch off too.
+        const result=await readBatch(db,[...guards,q.statement]),rows=kind==='doses'?apiDoses(result[4].results,combinationEnabled):kind==='supplies'&&combinationEnabled?apiSupplies(result[4].results.map(row=>presentAmount(penTotal(row))),true):result[4].results;
         if(id&&!rows.length)apiFail(404,'record_unavailable');
         const kept=[];let size=0;
         for(const row of rows){const n=byteSize(row);if(kept.length===READ_LIMITS.records||size+n>READ_LIMITS.bytes-65536)break;kept.push(row);size+=n;}
@@ -116,7 +123,7 @@ export function createApiReader({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,m
         return finish({data:id?cleanRecord(kept[0]):kept.map(cleanRecord)},more?{after:recordPosition(kept.at(-1))}:null);
       }
       const deps=dependencies(db,scope,{owner:operation.context==='self',insights:['R1','R2'].includes(operation.id),history:operation.id!=='R5',
-        displaySettings:operation.id==='R5'&&suffix[1]==='settings'});
+        displaySettings:operation.id==='R5'&&suffix[1]==='settings',combinationEnabled});
       let range=readRange(url.searchParams,metadata,base.sample_at,operation.id==='R1'?'R1':'R2');
       const fullRange={...range};range={...range,from:cursor?.chunk_from??range.from};
       range.to=[fullRange.to,addDays(range.from,READ_LIMITS.days-1)].sort()[0];
@@ -127,15 +134,15 @@ export function createApiReader({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,m
         // Keep the same source records available for derived day references
         // on MCP section pages. The cursor filters returned rows below.
         if(!pageBytes&&cursor?.section&&SECTION_ORDER.indexOf(section)<SECTION_ORDER.indexOf(cursor.section))continue;
-        queries.push({...recordQuery(db,scope,kind,{from:range.from,to:range.to,zone:range.timezone,after}),section});
-        if(pageBytes&&!compact&&after)queries.push({...recordQuery(db,scope,kind,{from:range.from,to:range.to,zone:range.timezone}),section,reference:true});
+        queries.push({...recordQuery(db,scope,kind,{from:range.from,to:range.to,zone:range.timezone,after,combinationEnabled}),section});
+        if(pageBytes&&!compact&&after)queries.push({...recordQuery(db,scope,kind,{from:range.from,to:range.to,zone:range.timezone,combinationEnabled}),section,reference:true});
       }
       const result=await readBatch(db,[...guards,...deps.map(q=>q.statement),...queries.map(q=>q.statement)]);
-      const model=dependencyModel(deps,result.slice(4,4+deps.length));model.revision=metadata.revision;
+      const model=apiCatalog(dependencyModel(deps,result.slice(4,4+deps.length)),combinationEnabled);model.revision=metadata.revision;
       refreshAt=Math.min(base.sample_at+3600000,dayBoundary(nextDate(localDate(base.sample_at,metadata.timezone)),metadata.timezone),
         ...plannedModel(model,base.sample_at+1,base.sample_at+3600000).filter(o=>o.status==='planned'&&!o.clock_gap).map(o=>o.at));
       if(operation.id==='R4'){
-        const data=waitingModel(model,base.sample_at);
+        const data=apiDoses(waitingModel(model,base.sample_at),combinationEnabled);
         if(!compact)for(const row of data)row.answer_version=await codec.seal({...base,type:'answer',id:row.id});
         if(data.length+model.sites.length>READ_LIMITS.records)apiFail(503,'computation_limit',{section:'waiting_doses'});
         if(compact){
@@ -159,13 +166,14 @@ export function createApiReader({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,m
       if(operation.id==='R5'){
         const kind=suffix[1],id=suffix[2];let data;
         if(kind==='medications')data={substances:model.substances,choices:model.choices};
-        if(kind==='plans')data=model.plans;
+        if(kind==='plans')data=apiDoses(model.plans,combinationEnabled);
         if(kind==='occurrences'){
           if(id){
             const match=/^([^:]{1,100}):(\d{4}-\d{2}-\d{2})$/.exec(id),plan=match&&validDate(match[2])&&withLinkedHistory(model.plans,model.occurrence_overrides).find(p=>p.id===match[1]);
             const item=plan&&occurrence(plan,match[2],model.occurrence_overrides);
             data=item?[{...item,site_id:plan.jab_site_id,notes:plan.jab_notes}]:[];
           }else data=plannedModel(model,dayBoundary(range.from,range.timezone),dayBoundary(nextDate(range.to),range.timezone)-1);
+          data=apiDoses(data,combinationEnabled);
         }
         if(kind==='phase-texts')data=model.phase_text_overrides;
         if(kind==='settings')data=model.settings;
@@ -173,7 +181,8 @@ export function createApiReader({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,m
         if(data===undefined)apiFail(404,'not_found');
         if(id){
           if(kind==='phase-texts')data=model.substances.some(r=>r.id===id)?data.filter(r=>r.substance_key===id):undefined;
-          else data=Array.isArray(data)?data.find(r=>r.id===id):kind==='medications'?model.substances.find(r=>r.id===id):undefined;
+          // dose-api-1: with the switch on, a combination product's id (glemway, cagrisema) reads its choice.
+          else data=Array.isArray(data)?data.find(r=>r.id===id):kind==='medications'?model.substances.find(r=>r.id===id)??(combinationEnabled&&isCombination(id)?model.choices.find(r=>r.id===id):undefined):undefined;
           if(data===undefined)apiFail(404,'record_unavailable');
         }
         let next=null;
@@ -200,8 +209,8 @@ export function createApiReader({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,m
         // that carries estimates: the first page, or a later period page when no
         // logged dose precedes it (so no earlier day had an estimate).
         const continued=!!cursor?.compact_after,known=new Set(model.substances.map(m=>m.id)),start=dayBoundary(range.from,range.timezone);
-        const explained=!!cursor&&(operation.id==='R1'||continued||model.jabs.some(j=>{const t=Date.parse(j.occurred_at);return known.has(j.substance_id??j.custom_id)&&t<start&&t<=base.sample_at;}));
-        const source=pageData(model,range,base.sample_at,visible,{snapshot:operation.id==='R1',deferDays:true}),page=insightPage(source,{...compactOptions,continued,first_page:!cursor,explain_estimates:!explained},pageBytes);
+        const explained=!!cursor&&(operation.id==='R1'||continued||model.jabs.some(j=>{const t=Date.parse(j.occurred_at);return componentsOf(model,j).some(id=>known.has(id))&&t<start&&t<=base.sample_at;}));
+        const source=pageData(model,range,base.sample_at,visible,{snapshot:operation.id==='R1',deferDays:true,combinationEnabled}),page=insightPage(source,{...compactOptions,continued,first_page:!cursor,explain_estimates:!explained},pageBytes);
         const last=page.data.days.at(-1)?.day;let next=null;
         if(last===split){
           const compact_after=Object.fromEntries(Object.entries(visible).map(([section,values])=>[section,values.length?recordPosition(values.at(-1)):cursor?.compact_after?.[section]??null]));
@@ -212,7 +221,7 @@ export function createApiReader({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,m
         if(!cursor&&!next)page.data.counts.scope='whole_period';
         const {kept,...payload}=page;return finish({...payload,timezone:range.timezone,range:{from:fullRange.from,to:fullRange.to}},next);
       }
-      const data=pageData(model,range,base.sample_at,{...rows,...referenceRows},{snapshot:operation.id==='R1'});
+      const data=pageData(model,range,base.sample_at,{...rows,...referenceRows},{snapshot:operation.id==='R1',combinationEnabled});
       for(const section of Object.keys(referenceRows))data[section]=rows[section];
       let count=0,size=byteSize({...data,...Object.fromEntries(SECTION_ORDER.map(s=>[s,[]]))}),next=null;
       const completeness={},oversized_items=[];

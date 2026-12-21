@@ -122,7 +122,7 @@ test('picker uses stable links, sorts effective names then codes, puts self firs
   assert.match(view.coverView(),/Checking access…/);assert.doesNotMatch(view.coverView(),/class="empty|Connect to check access/);
 });
 test('coach modules are nonpersonal shell assets; cache policy still excludes all context-bearing API URLs',()=>{
-  assert.equal(SHELL_VERSION,'site-guide-3');for(const path of ['/lib/coach-context.js','/lib/coach-view.js','/lib/coach-history.js'])assert.ok(SHELL_PATHS.includes(path));
+  assert.equal(SHELL_VERSION,'dose-enable-1');for(const path of ['/lib/coach-context.js','/lib/coach-view.js','/lib/coach-history.js'])assert.ok(SHELL_PATHS.includes(path));
   assert.ok(!SHELL_PATHS.some(path=>/\/api(?:\/|$)|coach:|K4P8/.test(path)));
   for(const file of ['coach-context.js','coach-view.js','coach-history.js'])assert.doesNotMatch(readFileSync(new URL(previewName('../public/lib/'+file),import.meta.url),'utf8'),/localStorage|sessionStorage|indexedDB|cache\.put|history\.(?:replaceState|pushState)|location\./);
 });
@@ -235,3 +235,32 @@ test('followed Wellness check-in history has equal disclosure padding without ex
   }
 });
 import { previewName } from '../scripts/recap-fixtures.mjs';
+
+// dose-text-1 (Glemway/CagriSema step 4, PLAN CP5), with the switch on as in CP3 and CP4 (test/combination-fixture.mjs).
+import { combinationAccount, COMBO_NOW, NBSP } from './combination-fixture.mjs';
+import { historyPanel } from '../public/lib/coach-history.js';
+test('dose-text-1: a coach sees a combination dose as on the pen, its substances in the entry detail, and the pair in change history',async t=>{
+  const a=await combinationAccount(t),now=COMBO_NOW,data={...a.data,view_context:context};
+  const detail=id=>view.detail(data,'jab',a.ids[id],{staticOpen:true});
+  assert.ok(detail('glemway').includes(`<dt>Dose</dt><dd class="notes">1.7${NBSP}mg/1.7${NBSP}mg<ul class="entry-details muted dose-parts"><li>Semaglutide 1.7${NBSP}mg</li><li>Cagrilintide 1.7${NBSP}mg</li></ul></dd>`));
+  assert.ok(detail('cagrisema').includes(`<dd class="notes">1${NBSP}mg/1${NBSP}mg<ul class="entry-details muted dose-parts"><li>Semaglutide 1${NBSP}mg</li>`));
+  assert.ok(detail('wegovy').includes(`<dt>Dose</dt><dd class="notes">2.4${NBSP}mg</dd>`),'another medicine is unchanged');assert.doesNotMatch(detail('wegovy'),/dose-parts/);
+  // The coach's Doses list and day view read the same.
+  assert.ok(view.readOnlyMarkup(renderJabs(data,{now})).includes(`<h2>Glemway <span class="pill">1.7${NBSP}mg/1.7${NBSP}mg</span></h2>`));
+  assert.ok(renderDayView(data,'2026-11-30',{now}).includes(`Semaglutide 1.7${NBSP}mg<br>Cagrilintide 1.7${NBSP}mg`));
+  // Change history: the server's own plan events, and dose edits in the shape it records them (server/change-history.js:
+  // a dose's brand, substance, dose, time and zone). Each names its pair; a plan's dose and later doses too.
+  const edit=id=>{const j=a.jab(id),facts={brand_id:j.brand_id,custom_id:null,substance_id:j.substance_id,dose:j.dose,occurred_at:j.occurred_at,timezone:j.timezone};
+    return {id:'edit-'+id,request_id:'request-'+id,actor_kind:'owner',actor_ref:'',occurred_at:now,action:'edited',entity_kind:'doses',entity_id:j.id,purged:0,attribution:'You',actor:{code:'you'},
+      identity_json:JSON.stringify(facts),before_json:JSON.stringify(facts),after_json:JSON.stringify({...facts,dose:2})};};
+  const events=[...(await a.call('coach-changes?limit=20')).data.events,...['glemway','cagrisema','wegovy'].map(edit)],panel=historyPanel({...data,change_history:{events}});
+  assert.match(panel,new RegExp(`<p class="change-identity">Glemway 1\\.7${NBSP}mg/1\\.7${NBSP}mg, Every 7 days at 12:30, from 1 Dec 2026</p>`));
+  assert.match(panel,new RegExp(`<p class="change-identity">Glemway 1\\.7${NBSP}mg/1\\.7${NBSP}mg, 30 Nov 2026, 09:00</p>`));
+  assert.match(panel,new RegExp(`<p class="change-identity">CagriSema 1${NBSP}mg/1${NBSP}mg, 23 Nov 2026, 09:00</p>`));
+  assert.match(panel,new RegExp(`<p class="change-identity">Wegovy 2\\.4${NBSP}mg, 16 Nov 2026, 09:00</p>`),'another medicine is unchanged');
+  assert.match(panel,new RegExp(`<p class="change-identity">Wegovy 2\\.4${NBSP}mg, Every 7 days at 12:45, from 1 Dec 2026</p>`));
+  // A dose field is the pair under a name that says the unit; later doses carry theirs.
+  for(const dd of ['1.7/1.7','2/2','1/1','2.4','2'])assert.ok(panel.includes(`<dd class="notes">${dd}</dd>`),dd);
+  assert.ok(panel.includes(`<dd class="notes">15 Dec 2026: 2.4${NBSP}mg/2.4${NBSP}mg</dd>`));
+  assert.doesNotMatch(panel,/2\.4\/2\.4(?! )|(?<![\d.])3[.,]4(?!\d)/);
+});

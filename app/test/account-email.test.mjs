@@ -312,7 +312,7 @@ test('original undo survives subsequent changes',async t=>{
 });
 for(const route of ['delete-entries','delete-account'])test(`${route} removes every new row; export includes only confirmed backup and no token/code/undo`,async t=>{
   const h=await harness(t);await h.request('backup',BACKUP);await h.confirm('backup');h.advance(60000);await h.request('change',NEW);await h.confirm();h.advance(60000);await h.request('backup','pending@example.test');
-  const exported=await h.call('/api/export/data.json');assert.equal(exported.status,200);assert.equal(exported.data.format_version,9);assert.equal(exported.data.tables.account_backup_emails[0].email,BACKUP);
+  const exported=await h.call('/api/export/data.json');assert.equal(exported.status,200);assert.equal(exported.data.format_version,10);assert.equal(exported.data.tables.account_backup_emails[0].email,BACKUP);
   assert.doesNotMatch(JSON.stringify(exported.data),/token_hash|code_hash|account_email_undo|account_email_codes|account_email_limits|account-undo#|pending@example/);
   assert.equal((await h.call('/api/'+route,{confirmation:'DELETE'})).status,200);
   for(const table of ACCOUNT_EMAIL_TABLES)assert.equal(h.rows(table).length,0,table);

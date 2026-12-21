@@ -2,7 +2,8 @@ import test from 'node:test';
 import { renderSettings } from '../public/lib/render.js';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
-import { recap, recapPeriod, RECAP_ROWS } from '../public/lib/recap.js';
+import { recap, recapPeriod, recapMedicine, RECAP_ROWS } from '../public/lib/recap.js';
+import { historyAccount, SWITCHER, PLAN_NOW } from './combination-fixture.mjs';
 import { renderRecap, renderRecapDates, recapWeight, answerClauses, effectSentence } from '../public/lib/recap-ui.js';
 import { renderDayView } from '../public/lib/day-view.js';
 import { canonicalLogHash, logNavigation } from '../public/lib/logs-ui.js';
@@ -204,4 +205,17 @@ test('static preview matrix has heavy data, all sizes/themes, bounded days and r
   const data=recapFixture();assert.equal(new Set(data.jabs.map(j=>j.brand_id)).size,3);assert.ok(data.side_effects.length>=20);assert.equal(new Set(data.check_ins.map(c=>c.local_date)).size,14);
   for(const item of RECAP_VARIANTS){const html=readFileSync(new URL(`../../preview/${item.name}.html`,import.meta.url),'utf8');assert.ok(html.includes(`--preview-width:${item.width}px`));assert.ok(html.includes(`data-theme="${item.theme}"`));assert.doesNotMatch(html,/<script|<form\b|<link\b/);}
   for(const file of readdirSync(new URL('../public/lib/',import.meta.url)).filter(n=>n.startsWith('recap'))){const source=readFileSync(new URL('../public/lib/'+file,import.meta.url),'utf8');assert.doesNotMatch(source,/medicineDates|medicineRows|fetch\(|localStorage|sessionStorage/);}
+});
+
+// dose-reports-1 (Glemway/CagriSema step 7, PLAN CP8), with the switch on (test/combination-fixture.mjs historyAccount): Recap
+// counts each CagriSema or Glemway injection once, in the one Injections row, names it by its product and never sums.
+test('dose-reports-1: Recap has one entry per Glemway or CagriSema injection, named by its product, with no summed number',async t=>{
+  const {data}=await historyAccount(t,{doses:[...SWITCHER,['cagrisema','2026-11-30T08:00:00.000Z',2.4]]}),m=recap(data,{period:'month',now:PLAN_NOW});
+  assert.deepEqual(m.medicines.map(row=>[row.route,row.cells.filter(c=>c.count).map(c=>[c.day,c.count])]),
+    [['Injection',[['2026-11-10',1],['2026-11-17',1],['2026-11-24',1],['2026-11-30',1],['2026-12-01',1]]]],'one per injection, never one per substance');
+  for(const [id,name] of [['glemway','Glemway'],['cagrisema','CagriSema'],['wegovy','Wegovy']])assert.deepEqual(recapMedicine(data,data.jabs.find(j=>j.brand_id===id)),{name,route:'Injection'},id);
+  const html=renderRecap(data,{period:'month',now:PLAN_NOW});
+  assert.doesNotMatch(html,/data-recap-cell="medicine-[^"]*"[^>]*><span class="recap-swatch recap-medicine-mark logged" aria-hidden="true">2</);
+  assert.equal((html.match(/recap-medicine-mark logged" aria-hidden="true">◆</g)??[]).length,5);
+  assert.doesNotMatch(html,/Cagrilintide|4\.8|3\.4/);
 });
