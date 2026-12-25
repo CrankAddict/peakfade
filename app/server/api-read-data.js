@@ -4,7 +4,7 @@ import { COACH_COLUMNS } from './subject-reads.js';
 import { medicationModel,planModel } from './read-models.js';
 import { reminderPreferences,REMINDER_FIELDS } from '../public/lib/reminders.js';
 import { localDate,validDate,addDays,dateDistance,occurrences,UPCOMING_DAYS } from '../public/lib/planner.js';
-import { dueOccurrences,matchingJab } from '../public/lib/due.js';
+import { dueOccurrences,matchingJab,earlyMatches } from '../public/lib/due.js';
 import { levelAt } from '../public/lib/engine.js';
 import { phaseAt } from '../public/lib/phases.js';
 import { hasLevel } from '../public/lib/catalog.js';
@@ -60,6 +60,7 @@ export function dependencies(db,scope,{owner=false,insights=false,history=true,d
   add('plans','plans',COACH_COLUMNS.plans,READ_LIMITS.plans);
   for(const table of ['plan_weekdays','plan_dates','plan_steps','occurrence_overrides','plan_jab_details','jab_supply_uses'])add(table,table,COACH_COLUMNS[table]);
   add('legacy_jab_links','planned_jabs','id,logged_jab_id');
+  add('kept_doses','kept_doses','jab_id,jab_at,plan_id,original_date');
   // Date filters never cut off contributing old doses or linked history.
   if(history)add('jabs','jabs',COACH_COLUMNS.jabs,READ_LIMITS.history,'occurred_at,id');
   if(insights)add('weight_history','weights',COACH_COLUMNS.weights,READ_LIMITS.history,'occurred_at,id');
@@ -81,7 +82,7 @@ export function dependencyModel(queries,results){
   if(!rows.settings[0])apiFail(404,'context_unavailable');
   return {raw:rows,settings:rows.settings[0],...medicationModel(rows.defaults,rows.pk_overrides,rows.custom_medications,rows.brands),
     ...planModel(rows.plans,rows.plan_weekdays,rows.plan_dates,rows.plan_steps,rows.occurrence_overrides,rows.phase_text_overrides,rows.plan_jab_details),
-    jabs:rows.jabs??[],sites:rows.sites,legacy_jab_links:rows.legacy_jab_links};
+    jabs:rows.jabs??[],sites:rows.sites,legacy_jab_links:rows.legacy_jab_links,kept_doses:rows.kept_doses??[]};
 }
 export function recordQuery(db,scope,kind,{after=null,from=null,to=null,zone=null,id=null,source=null,metric=null,limit=READ_LIMITS.records,combinationEnabled=false}={}){
   const config=RECORDS[kind];if(!config)apiFail(404,'not_found');
@@ -134,6 +135,14 @@ export function waitingModel(model,at){
     // 484: an injection takes a site, and no dose requires one.
     site_required:false,takes_site:model.choices.find(m=>m.id===o.medication_id)?.route!=='By mouth',matching_dose:matchingJab(model,o,at)}));
 }
+// early-dose-1: logged doses that match a planned dose before its planned time, as Overview asks about them, without the
+// ones answered No, there or by a client (kept_doses). Both fields are added only when there is one, and waiting doses
+// stay the due ones. REST and MCP say the same.
+export const EARLY_MATCHES_NOTE='Planned doses whose time has not come yet, each with the logged dose that matches it (matching_dose). Ask the person if that was this planned dose, and never guess the answer. If they say yes, answer it like a waiting dose: taken, with existing_dose_id set to the id of matching_dose. Only if they say no, answer not_this_one with the same existing_dose_id: the planned dose and its reminders stay as they are, and the match is no longer listed. Do not use not_taken for that: it skips a planned dose. Without write permission change nothing; the person can answer on Overview.';
+export function earlyModel(model,at){
+  return earlyMatches(model,at).map(({o,jab})=>({...o,planned_dose:o.dose,route:model.choices.find(m=>m.id===o.medication_id)?.route??null,matching_dose:jab}));
+}
+export const earlyFields=rows=>rows?.length?{early_matches:rows,early_matches_note:EARLY_MATCHES_NOTE}:{};
 export function estimateModel(model,at,planned=[],combinationEnabled=false){
   const logged=expandDoses(model,model.jabs).map(j=>({id:j.id,substance:j.substance,at:j.at,dose:j.dose}));
   // dose-api-1 (step 8): with the switch on, a combination's planned doses also feed each of its substances, as the
@@ -170,7 +179,7 @@ export function pageData(model,range,at,rows,{snapshot=false,deferDays=false,com
   const data={range,view:range.view,medications:meds,medication_choices:model.choices,plans:model.plans,supplies:(rows.supplies??[]).map(penTotal),sites:model.sites,effects:model.raw.effect_types,
     phase_texts:model.phase_text_overrides,settings:model.settings,doses:rows.doses??[],weights:rows.weights??[],side_effects:rows.side_effects??[],check_ins:rows.check_ins??[],
     daily_metrics:daily,daily_metrics_status:'available',main_source,supply_uses:model.raw.jab_supply_uses,
-    occurrences:plannedModel(model,start,end-1),waiting_doses:waitingModel(model,at),
+    occurrences:plannedModel(model,start,end-1),waiting_doses:waitingModel(model,at),...earlyFields(earlyModel(model,at)),
     ...(model.raw.reminder_preferences?{reminders:reminderPreferences(model.raw.reminder_preferences[0]),reminder_plan_settings:model.raw.reminder_plan_settings,legacy_jab_links:model.legacy_jab_links}:{}),
     signal_metadata:SIGNAL_METADATA};
   const aligned={...model,settings:{...model.settings,timezone:range.timezone}};
@@ -228,7 +237,7 @@ export function pageData(model,range,at,rows,{snapshot=false,deferDays=false,com
   }
   // dose-api-1: dose-bearing records state their dose basis and components while the switch is on (api-doses.js).
   if(combinationEnabled){
-    for(const key of ['plans','doses','occurrences','waiting_doses','last_actual_doses','next_planned_occurrences'])if(data[key])data[key]=apiDoses(data[key],true);
+    for(const key of ['plans','doses','occurrences','waiting_doses','early_matches','last_actual_doses','next_planned_occurrences'])if(data[key])data[key]=apiDoses(data[key],true);
     // dose-pens-1 (step 10): so do the supplies that name a medicine.
     data.supplies=apiSupplies(data.supplies,true);
     data.signal_metadata=COMBINATION_SIGNAL_METADATA;

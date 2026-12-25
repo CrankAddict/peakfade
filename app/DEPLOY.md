@@ -1,5 +1,35 @@
 # Peakfade deployment
 
+## A dose logged before its planned time: migration 0042, then Worker and static assets (early-dose-1)
+
+One migration, `migrations/0042_kept_doses.sql`, then the Worker (with the AI chart resource, `mcp-ui/resource.json`, unchanged) and the static assets: no secret, binding, cron, dependency or endpoint change. SHELL_VERSION is `early-dose-1`, with the same 92 shell paths (no file added). It builds on `dose-enable-1` and needs both parts: the static assets ask the question, and only this Worker accepts the answers.
+
+0042 is additive: it creates the table `kept_doses` and one index, and changes no existing table, row, index or trigger. The table holds the answers "No, keep the planned dose".
+
+A key or AI connection with Write permission can give that answer too, as `not_this_one` on the waiting-dose answer route and in MCP `answer_waiting_dose`. No permission, scope or endpoint is added, and every other answer works as before. An AI app that keeps an older tool list offers the new answer once it reads the list again. A No saved this way adds one line to the person's Change history, "Planned dose · Kept", with the key's or connection's name. The Worker writes it to the existing `api_health_audit` table, so 0042 has no trigger; coaches do not see it.
+
+The migration comes first. `dose-enable-1` never reads the new table, so it works the same before and after 0042. This Worker reads it in the app's first load, the API's plan reads, downloads, deletions and the every-minute cleanup, and all of those fail without it.
+
+Order:
+
+1. Rehearse 0042 on a scratch D1 database loaded from a copy of the live database (Coach). Read back the migration ledger: 0001 to 0041 applied and 0042 the only pending migration. Otherwise stop. Then run the read-back:
+
+<!-- 0042-readback-sql -->
+```sql
+SELECT (SELECT count(*) FROM kept_doses) AS kept_doses,
+  (SELECT count(*) FROM pragma_table_info('kept_doses')) AS columns,
+  (SELECT count(*) FROM sqlite_master WHERE type='index' AND name='kept_doses_expiry') AS expiry_index;
+```
+
+It must return one row: `kept_doses` 0, `columns` 6 and `expiry_index` 1.
+2. Apply 0042 to production once, while `dose-enable-1` runs, and read back the ledger and the check in step 1. After an uncertain outcome, read back before doing anything else, and never apply it again unread.
+3. Check that the website's privacy page covers what is stored: for each "No, keep the planned dose", given in the app or through a key or connection, the logged dose's ID and time, the plan's ID, the planned dose's date and the moment the row expires, in the account's own data in the same database as the doses. It is removed a week after the planned time, and earlier with the dose, by Delete entries and by Delete account. Check also that the page covers the Change history line of a No saved through a key or connection: which planned dose was kept (its plan's ID, date and planned time), the logged dose's ID, the name and ID of the key or connection, and when it was saved. That line stays after the answer itself is removed and after the logged dose is deleted, until Delete entries or Delete account, like the line of a linked dose.
+4. Deploy the Worker and the static assets together, as usual; normal waiting-worker activation applies. A window left open across the deploy keeps the old shell until it reloads and works as before: it asks at the planned time. A JSON or compact export through the API or MCP that is between two pages at the deploy can fail or repeat rows, because the new table joins the list of sections; its cursor lasts 15 minutes, and starting the export again solves it.
+
+After deploying, on the operator's own account, without adding anything: Settings > Support shows `early-dose-1`, Overview and Log dose read as before when no logged dose matches an upcoming planned dose, a data.json download has an empty `tables.kept_doses`, and a weekly dose logged before its planned time shows "Did you take it early?" on Overview. Daniel decides when to deploy.
+
+Rollback: deploy `dose-enable-1` again, Worker and static assets, and leave 0042 applied. No row needs repair. A dose linked early stays linked, and that build shows it as taken, as it does for a slot marked as taken early from Plan. That build does not read `kept_doses`: it asks at the planned time only, its downloads leave the table out, and its API and MCP refuse `not_this_one`. A line "Planned dose · Kept" already in a Change history stays and reads "Planned dose · Changed" in that build, with the planned time and the logged dose in its details; coaches still do not see it. Deleting a dose, the entries or the account still removes the answers, through the table's foreign keys. That build does not remove them after their week; the first minutes of this release or a later one do, at most 100 a minute. If the rollback is meant to last, empty the table by hand (`DELETE FROM kept_doses;`) with Daniel's go. Dropping the table needs its own reviewed migration, never while this Worker runs.
+
 ## Enable combination products: Worker and static assets (Glemway/CagriSema step 12)
 
 The Worker (with the AI chart resource, `mcp-ui/resource.json`, unchanged) and the static assets: no migration, secret, binding, cron, dependency or endpoint change. SHELL_VERSION is `dose-enable-1`, with the same 92 shell paths (no file added). It builds on steps 1 to 11 and releases them: step 11 (catalog, sources and search) goes live with it. `COMBINATION_ENABLED` in `server/combination.js` is true. From this deploy, for every account:

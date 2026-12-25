@@ -17,7 +17,7 @@ const zone = 'Europe/Copenhagen';
 const contentTables = [
   'coach_notes','coach_change_events','coach_owner_preferences','support_messages',
   'reminder_deliveries','reminder_delivery_keys','reminder_events','reminder_email_days','reminder_preferences',
-  'occurrence_overrides','planned_jabs','plans','jab_supply_uses','jabs','vials',
+  'kept_doses','occurrence_overrides','planned_jabs','plans','jab_supply_uses','jabs','vials',
   'side_effects','effect_types','weights','feelings','daily_appetite','check_in_saves','check_ins',
   'phase_text_overrides','pk_overrides','custom_medications','sites','daily_metric_values',
   'metric_preferences','metric_sources','settings','account_consent',

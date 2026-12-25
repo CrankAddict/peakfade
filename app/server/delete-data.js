@@ -37,7 +37,7 @@ export const DELETE_ORDER=Object.freeze([
   ...ACCOUNT_EMAIL_TABLES,
   ...REMINDER_TABLES,
   'support_messages',
-  'occurrence_overrides','planned_jabs','plan_jab_details','plan_weekdays',
+  'kept_doses','occurrence_overrides','planned_jabs','plan_jab_details','plan_weekdays',
   'plan_steps','plan_dates','plans','jab_supply_uses','jabs','vials','side_effects','effect_types',
   'weights','feelings','daily_appetite','check_in_saves','check_ins','phase_text_overrides','pk_overrides','custom_medications',
   'sites','settings','users',

@@ -114,8 +114,8 @@ test('the saved language: a new account has none, an existing account reads Engl
 });
 test('migration 0039 is additive on the baseline schema: two columns, no row rewritten, old rows read English and NULL; the new Worker needs it first',async t=>{
   const files=readdirSync(new URL('../migrations/',import.meta.url)).filter(name=>name.endsWith('.sql')).sort();
-  // 0040 (composition-2) follows; it only inserts catalog rows. 0041 (dose-pens-1) adds the pen columns of supplies.
-  assert.deepEqual(files.slice(-4),['0038_optional_site.sql','0039_language.sql','0040_combination_products.sql','0041_combination_supplies.sql']);assert.equal(files.length,41);
+  // 0040 (composition-2) follows; it only inserts catalog rows. 0041 (dose-pens-1) adds the pen columns of supplies, 0042 (early-dose-1) a new table.
+  assert.deepEqual(files.slice(-5),['0038_optional_site.sql','0039_language.sql','0040_combination_products.sql','0041_combination_supplies.sql','0042_kept_doses.sql']);assert.equal(files.length,42);
   const sql=new DatabaseSync(':memory:');t.after(()=>sql.close());
   for(const file of files.slice(0,files.indexOf('0039_language.sql'))){const text=read('../migrations/'+file);if(['0012_oral_usage.sql','0014_supplies_other.sql'].includes(file))sql.exec('BEGIN');sql.exec(text);if(['0012_oral_usage.sql','0014_supplies_other.sql'].includes(file))sql.exec('COMMIT');}
   sql.exec(`INSERT INTO users(user_id,email) VALUES('old','old@example.test');INSERT INTO settings(user_id,theme) VALUES('old','dark');

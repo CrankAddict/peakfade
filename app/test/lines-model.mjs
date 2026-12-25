@@ -118,7 +118,7 @@ function pseudo(el,{name,arg},anchor){
     case 'empty':return !el.children.length&&!el.text;
     case 'root':return el.tag==='html';
     case 'disabled':return 'disabled' in el.attrs;
-    case 'checked':return 'checked' in el.attrs;
+    case 'checked':return el.checked??'checked' in el.attrs;
     case 'hover':case 'focus':case 'focus-visible':case 'focus-within':case 'active':case 'visited':case 'target':case 'placeholder-shown':case 'autofill':case '-webkit-autofill':return false;
     default:throw new Error('Pseudo-class outside the model: :'+name);
   }

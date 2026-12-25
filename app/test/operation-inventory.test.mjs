@@ -34,12 +34,12 @@ function sourceCoverage(files,inventory=implemented){
   const actions=[...new Set([...files['planner-api.js'].matchAll(/\[([^\]]+)\]\.includes\(body\??\.action\)/g)].flatMap(m=>quoted(m[1])))].sort();
   actions.push(...[...files['planner-api.js'].matchAll(/body\?\.action==='(note)'/g)].map(m=>m[1]));actions.sort();
   const declared=[...new Set(inventory.filter(r=>r.path==='/api/occurrences/:id'&&r.method==='PUT'&&r.variant!=='due_card').map(r=>r.variant.startsWith('reset')?'reset':r.variant))].sort();
-  assert.deepEqual(actions,['link','move','note','reset','skip','unlink']);
+  assert.deepEqual(actions,['keep','link','move','note','reset','skip','unlink']);
   assert.deepEqual(actions,declared);
 }
 test('inventory covers dispatcher resource families, exact downloads/auth and occurrence actions; new dispatcher routes fail coverage',()=>{
   sourceCoverage(sources);
-  for(const action of ['link','unlink'])assert.throws(()=>sourceCoverage(sources,implemented.filter(r=>r.id!=='occurrences.'+action)));
+  for(const action of ['link','unlink','keep'])assert.throws(()=>sourceCoverage(sources,implemented.filter(r=>r.id!=='occurrences.'+action)));
   assert.throws(()=>sourceCoverage({...sources,'worker.js':sources['worker.js']+"\nif(resource==='future-route')return json({ok:true});"}));
   assert.throws(()=>sourceCoverage(sources,implemented.filter(r=>r.path!=='/api/export/appetite.csv')));
   assert.throws(()=>sourceCoverage({...sources,'planner-api.js':sources['planner-api.js'].replace("['move','skip','reset']","['move','skip','reset','log']")}));

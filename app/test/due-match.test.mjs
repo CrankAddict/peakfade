@@ -203,7 +203,7 @@ async function addDose(h,values,t) {
   const controls=Object.fromEntries(['[type="submit"]','#jab-error','.repeat-jab','#repeat-plan','[name="medication_id"]','#med-warning','#jab-site-field','#jab-pain-field','#pen-field'].map(k=>[k,element()]));
   controls['.repeat-jab'].insertAdjacentHTML=(position,html)=>{assert.equal(position,'beforebegin');state.added++;state.field=build(html);};
   const form={...element(),values:{...values},planned:()=>state.field?.box.checked?[['planned_dose',state.field.box.value]]:[],querySelectorAll:()=>[],
-    querySelector:s=>s==='#planned-dose-field'?state.field:s==='[name="planned_dose"]'?state.field?.box??null:controls[s]??null};
+    querySelector:s=>s==='#planned-dose-field'?state.field:s==='[name="planned_dose"]:checked'?(state.field?.box.checked?state.field.box:null):controls[s]??null};
   const dialog={...element(),showModal(){},close(){this.closed=true;},querySelector:s=>s==='form'?form:controls[s]??element()};
   const old=globalThis.FormData;globalThis.FormData=FormDataDouble;t.after(()=>{globalThis.FormData=old;});
   const context=createContext({viewer:{followed:false,interactive:true},dataGeneration:0,deletionComplete:false,data,dialogRoot:{innerHTML:'',contains:()=>true},document:{querySelector:()=>dialog},
@@ -368,5 +368,5 @@ test('due-match-1 previews: three standalone pages show the card with Taken and 
   }
 });
 test('due-match-1 shell: the version is bumped and the changed modules stay in the shell',()=>{
-  assert.equal(SHELL_VERSION,'dose-enable-1');for(const path of ['/lib/due.js','/lib/due-ui.js','/lib/jab-controller.js','/app.js'])assert.ok(SHELL_PATHS.includes(path),path);
+  assert.equal(SHELL_VERSION,'early-dose-1');for(const path of ['/lib/due.js','/lib/due-ui.js','/lib/jab-controller.js','/app.js'])assert.ok(SHELL_PATHS.includes(path),path);
 });

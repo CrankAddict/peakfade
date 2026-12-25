@@ -58,6 +58,7 @@ async function populate(h) {
     insert('plan_dates',{user_id:uid,plan_id:'plan',local_date:'2030-03-13'});
     insert('occurrence_overrides',{user_id:uid,plan_id:'plan',original_date:'2030-03-13',status:'done',logged_jab_id:'pen'});
     insert('occurrence_overrides',{user_id:uid,plan_id:'revision',original_date:'2030-03-20',status:'skipped'});
+    insert('kept_doses',{user_id:uid,jab_id:'pen',jab_at:'2030-03-13T09:00:00Z',plan_id:'revision',original_date:'2030-03-15',expires_at:Date.parse('2030-03-22T10:00:00Z')});
     insert('planned_jabs',{user_id:uid,id:'legacy',plan_id:'plan',original_at:'2030-03-13T09:00:00Z',scheduled_at:'2030-03-13T09:00:00Z',custom_id:'custom',dose:1,status:'done',logged_jab_id:'vial'});
     insert('phase_text_overrides',{user_id:uid,substance_key:'custom',phase:'Low',now_text:'Saved Now',watch_text:'Saved Watch',tip_text:'Saved Tip'});
     insert('effect_types',{user_id:uid,id:'custom-effect',name:'Saved effect',active:0,builtin:0});
@@ -84,7 +85,7 @@ for(const account of [false,true])test(`${account?'account':'entries'} deletion 
   let batches=0,statements=0;const batch=h.DB.batch;h.DB.batch=async items=>{batches++;statements=items.length;return batch(items);};
   const r=await h.call('a',account?'delete-account':'delete-entries');assert.equal(r.status,200);assert.equal(r.data.deleted,account?'account':'entries');
   assert.equal(batches,1);assert.equal(statements,removed.length+(account?LOGIN_EMAIL_TABLES.length+28:9));assert.equal(r.response.headers.get('Cache-Control'),'no-store');
-  assert.equal(statements,account?76:42);
+  assert.equal(statements,account?77:43);assert.equal(r.data.counts.kept_doses,1);
   assert.deepEqual(r.data.counts,Object.fromEntries([...removed,...(account?[...LOGIN_EMAIL_TABLES,...Object.keys(COACH_TABLE_POLICIES),...Object.keys(API_TABLE_POLICIES)]:['coach_change_events','api_write_context','api_health_audit'])].map(table=>[table,before[table].filter(row=>row.user_id===uid).length])));
   const after=snapshot(db);for(const [table,rows]of Object.entries(before))if(!['coach_subject_versions','api_changes','api_subject_state'].includes(table))assert.deepEqual(after[table],removed.includes(table)?rows.filter(row=>row.user_id!==uid):rows,table);
   for(const table of ['api_changes','api_subject_state'])assert.deepEqual(after[table].filter(row=>row.user_id!==uid),before[table].filter(row=>row.user_id!==uid));

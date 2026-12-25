@@ -33,7 +33,7 @@ async function harness(t,mode='access') {
 
 // Populate every old table, including Other supply uses and private login data.
 function populated0014(t) {
-  const DB=database({support:false});t.after(()=>DB.close());const db=DB.sqlite;
+  const DB=database({support:false,keptDoses:false});t.after(()=>DB.close());const db=DB.sqlite;
   const insert=(table,values)=>db.prepare(`INSERT INTO ${table}(${Object.keys(values)}) VALUES(${Object.keys(values).map(()=>'?')})`).run(...Object.values(values));
   for(const uid of ['a','b']){
     const email=uid+'@example.test';insert('users',{user_id:uid,email});

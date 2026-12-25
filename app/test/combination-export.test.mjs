@@ -18,7 +18,11 @@ test('dose-export-1: with the switch off every download is byte-identical to ste
   // dose-enable-1: the deployed switch is on; `off` (downloadSet's default) is the rollback state.
   assert.equal(COMBINATION_ENABLED,true);
   assert.deepEqual(Object.keys(off),Object.keys(GOLDEN),'the same 74 downloads');
-  for(const [key,text] of Object.entries(off))assert.equal(sha(text),GOLDEN[key],key);
+  // early-dose-1 adds one table to the person's own data.json and /v1 JSON export (these accounts have no answers); without
+  // exactly that empty table every byte is step 8's.
+  const kept=/,\s*"kept_doses": ?\[\]/,holds=Object.keys(off).filter(key=>off[key].includes('kept_doses'));
+  assert.deepEqual(holds,[...ACCOUNTS.map(uid=>`app ${uid} data.json`),'rest switcher json','rest single json'],'no CSV and nothing of a coach');for(const key of holds)assert.equal(off[key].split(kept).length,2,key);
+  for(const [key,text] of Object.entries(off))assert.equal(sha(text.replace(kept,'')),GOLDEN[key],key);
   assert.deepEqual([DATA_FORMAT_VERSION,SHARED_FORMAT_VERSION],[9,1]);
   assert.equal(json(off['app switcher data.json']).format_version,9);assert.equal(json(off['rest coach json']).content.format_version,1);
   // A rollback account (combination rows from a time the switch was on) also reads exactly as before.

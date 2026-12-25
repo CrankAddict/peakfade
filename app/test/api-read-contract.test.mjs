@@ -53,12 +53,12 @@ test('B no-change uses no health queries, private events stay hidden, and expiry
   f.set(NOW+FEED_LIFETIME);const expired=await f.call('/v1/subjects/coach:'+link+'/changes?cursor='+snap.changes_cursor,k.key);assert.equal(expired.status,410);
   assert.ok(f.db.sqlite.prepare('SELECT count(*) n FROM api_changes').get().n>0,'Physical cleanup has not run');
 });
-test('C retention cleanup shares one batch across six indexed bounded statements and reaches idle accounts',async t=>{
+test('C retention cleanup shares one batch across seven indexed bounded statements and reaches idle accounts',async t=>{
   const f=fixture(t);f.set(NOW-FEED_LIFETIME);
   for(let i=0;i<FEED_CLEANUP_ROWS+3;i++)await event(f,i%2?'owner':'other','old-'+i);
   f.set(NOW);await event(f,'other','retained');
   const sql=[],prepare=f.db.prepare;f.db.prepare=q=>{sql.push(q);return prepare(q);};
-  await cleanupFeed(f.db,NOW);assert.equal(sql.length,6);assert.ok(sql.every(s=>s.includes('INDEXED BY')));assert.match(sql.at(-1),/INDEXED BY api_changes_expiry/);
+  await cleanupFeed(f.db,NOW);assert.equal(sql.length,7);assert.ok(sql.every(s=>s.includes('INDEXED BY')));assert.equal(sql.filter(s=>s.includes('INDEXED BY kept_doses_expiry')).length,1,'early-dose-1');assert.match(sql.at(-1),/INDEXED BY api_changes_expiry/);
   assert.equal(f.db.sqlite.prepare('SELECT count(*) n FROM api_changes').get().n,4);
   await cleanupFeed(f.db,NOW);assert.deepEqual(f.db.sqlite.prepare('SELECT entity_id FROM api_changes').all().map(r=>r.entity_id),['retained']);
 });

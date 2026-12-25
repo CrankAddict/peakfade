@@ -14,7 +14,7 @@ import { metricTableFilter } from './metric-data.js';
 
 const keys={metric_preferences:['metric'],users:['user_id'],settings:['user_id'],pk_overrides:['substance_id'],plan_weekdays:['plan_id','weekday'],plan_steps:['plan_id','from_date'],plan_dates:['plan_id','local_date'],
   occurrence_overrides:['plan_id','original_date'],phase_text_overrides:['substance_key','phase'],feelings:['local_date'],daily_appetite:['local_date'],
-  plan_jab_details:['plan_id'],jab_supply_uses:['jab_id','supply_id'],reminder_preferences:['user_id'],reminder_plan_settings:['plan_id'],account_backup_emails:['user_id']};
+  plan_jab_details:['plan_id'],jab_supply_uses:['jab_id','supply_id'],reminder_preferences:['user_id'],reminder_plan_settings:['plan_id'],account_backup_emails:['user_id'],kept_doses:['jab_id','plan_id','original_date']};
 const extraKeys=[['id'],['id'],['id'],['last_shared_name'],['occurred_at','id'],['created_at','id'],['grant_id','context'],['grant_id','day_start'],['link_id'],['occurred_at','id']];
 const exportKinds={'daily-metrics.csv':'daily_metric_values','jabs.csv':'jabs','weights.csv':'weights','side-effects.csv':'side_effects','feelings.csv':'feelings','supplies.csv':'vials','appetite.csv':'daily_appetite','check-ins.csv':'check_ins'};
 // Capture the existing finite export inventory as ordinary query descriptors.

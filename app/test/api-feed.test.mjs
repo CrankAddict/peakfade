@@ -14,7 +14,7 @@ const groups=[
   ['logs-api.js','feedBatch','weights.create weights.edit weights.delete side-effects.create side-effects.edit side-effects.delete vials.create vials.edit effects.add-name effects.create-settings effects.archive effects.edit effects.delete'],
   ['check-ins.js','feedStatements','check-ins.quick check-ins.manual check-ins.edit check-ins.delete'],
   ['planner-api.js','feedStatements','plans.POST plans.DELETE/:id plans.PUT/:id plans.end occurrences.log occurrences.move occurrences.skip occurrences.reset occurrences.reset-other occurrences.due-answer phase-texts.edit phase-texts.reset'],
-  ['occurrence-link.js','feedBatch','occurrences.link occurrences.unlink'],
+  ['occurrence-link.js','feedBatch','occurrences.link occurrences.unlink occurrences.keep'],
   ['add-jab.js','feedStatements','add-jab.log add-jab.log_and_plan add-jab.plan'],
   ['link-jabs.js','feedBatch','link-jabs'],['setup.js','feedStatements','setup'],
   ['reminders-api.js','feedBatch','reminders.write plan-reminders.write'],

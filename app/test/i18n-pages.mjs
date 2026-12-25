@@ -286,8 +286,10 @@ export function convertedPages2(i18n) {
   const state={phase:'Falling',phaseStarts:[{phase:'Rising',at:now-6*DAY},{phase:'Falling',at:now-2*DAY}],next:{planned:false,at:now+DAY}};
   const iu={...logs,substances:[...logs.substances,{id:'iu-medicine',name:'Ιυ',route:'Injection',custom:true,dose_unit:'IU',unit_locked:1,halfLife:30,tmax:12,F:.4}],
     choices:[...logs.choices,{id:'iu-medicine',name:'Ιυ',substance_id:'iu-medicine',route:'Injection',custom:true}],jabs:[...logs.jabs,{...logs.jabs[0],id:'iu-dose',brand_id:null,substance_id:null,custom_id:'iu-medicine',dose:5000}]};
+  // early-dose-1: the matched fixture with its dose planned for later today.
+  const early=dueMatchedFixture();early.plans[0].local_time='18:00';
   return withoutPartnerLines({
-    'Due card':[dueFixture('pill'),dueFixture('jab'),dueMatchedFixture()].map(d=>renderDueCard(language(d),{now})).join('')+renderDueCard(dueGroup,{now})+renderDueCard(dueGroup,{now,expanded:true,busy:true,receipts:[{kind:'skipped',o:dueRows[0]},{kind:'logged',o:dueRows[1]}]}),
+    'Due card':[dueFixture('pill'),dueFixture('jab'),dueMatchedFixture(),early].map(d=>renderDueCard(language(d),{now})).join('')+renderDueCard(dueGroup,{now})+renderDueCard(dueGroup,{now,expanded:true,busy:true,receipts:[{kind:'skipped',o:dueRows[0]},{kind:'logged',o:dueRows[1]}]}),
     'Coach notes':notes,
     'Next':renderNext(logs,now)+renderNext(later,now)+renderNext(gap,now),
     'Phase cards':[personalFixture(),watchOnlyFixture(),tipOnlyFixture()].map(d=>renderPhases(personal(d),OVERVIEW_DAY_NOW)).join('')+renderPhases(own,OVERVIEW_DAY_NOW)+renderPhases(rising,now)+renderAllPhases(state,logs.settings,now,{open:true,id:'x',i18n})
@@ -379,7 +381,7 @@ export function convertedPages3(i18n) {
     'Log dose dialog':renderJabForm(logs,{now})+renderJabForm(logs,{now,jab:logs.jabs[0]})+renderJabForm(logs,{now,occurrence:ahead})+renderJabForm(logs,{now,occurrence:earlier})
       +[two,away,logs].map(d=>renderJabForm(d,{now,repeatDays:7})).join('')+renderJabForm(oral,{now})
       +renderJabSite(oral,byMouth)+renderJabPain(oral,byMouth)+renderJabSite({...logs,sites:[]},injected)+renderJabPain(logs,injected,null,true)
-      +plannedDoseHTML(logs,{o:ahead,checked:true,key:'k'},now)+plannedTimeLine(logs,ahead,sameDay,near)+plannedTimeLine(logs,ahead,otherDay,now),
+      +plannedDoseHTML(logs,{o:ahead,checked:true,key:'k'},now)+plannedDoseHTML(logs,{choices:[earlier,ahead],key:'k'},now)+plannedTimeLine(logs,ahead,sameDay,near)+plannedTimeLine(logs,ahead,otherDay,now),
     'Doses tab':[many,coach(logs),empty,{...logs,plans:[]},coach(empty),{...logs,plans:[{...plan,start_date:'2033-01-01'}]}].map(d=>renderJabs(d,{now})).join(''),
     'Wellness tab':laterParts3(['body','run','pending','recap-week'].map(kind=>renderWellness(wellness(kind),{now:SIGNALS_NOW,periodNow:SIGNALS_NOW})).join('')+renderWellness(coach(wellness('body')),{now:SIGNALS_NOW,periodNow:SIGNALS_NOW})
       // Nothing logged yet, and the automatic-sync hint while the API switch is on without a source.
@@ -479,6 +481,8 @@ function historyEvents(by=BY) {
     change('check-ins','legacy:2030-03-14','edited',facts({feeling:'Good',hunger:'some',cravings:'none',readiness:'high',local_date:'2030-03-14',time_not_set:1},{feeling:'Poor'})),
     change('supplies','synthetic-pen','edited',facts({type:'Vial',name:'Φιαλίδιο',brand_id:'mounjaro',pieces:10,total_mg:18,total_iu:5000,total_ml:3,tablets_per_pack:30,mg_per_tablet:6,first_used_override:'2030-01-15',dose_unit:'IU',jab_id:'cycle-jab-1'},{total_mg:6.4,dose_unit:'mg'})),
     change('reminders','reminders','edited',facts({enabled:1,channel:'push',lead_minutes:15,again:0,text_index:1,full_details:1,coach_changes:0,supply_low:1},{channel:'email'})),
+    // early-dose-1: a planned dose kept, with the logged dose it was about there or deleted since.
+    ...[by.you,by.key,by.ai].flatMap(who=>['cycle-jab-1','gone-dose'].map(jab_id=>change('occurrences','synthetic-plan:2030-03-15','kept',{...who,after_json:json({scheduled_at:'2030-03-15T16:00:00.000Z',jab_id})}))),
     // A code the app has no label for is shown as it is stored.
     change('reminders','reminders','edited',facts({channel:'both'},{channel:'κανάλι'})),
     change('settings','settings','edited',facts({time_format:'24',theme:'system',weight_unit:'kg',height_cm:180,goal_weight_kg:80,weight_change_start:null},{theme:'dark',weight_change_start:'first_weigh_in'})),

@@ -26,6 +26,8 @@ const ACTIONS={
   added:action('logbook.history.action.added','logbook.history.by.added','logbook.history.via.added'),
   archived:action('logbook.history.action.archived','logbook.history.by.archived','logbook.history.via.archived'),
   imported:action('logbook.history.action.imported','logbook.history.by.imported','logbook.history.via.imported'),
+  // early-dose-1: "No, keep the planned dose", saved by a key or an AI connection (server/api-writes.js).
+  kept:action('logbook.history.action.kept','logbook.history.by.kept','logbook.history.via.kept'),
 };
 const CHANGED=action('logbook.history.action.changed','logbook.history.by.changed','logbook.history.via.changed');
 const actionOf=event=>Object.hasOwn(ACTIONS,event.action)?ACTIONS[event.action]:CHANGED;
@@ -142,8 +144,12 @@ export function historyIdentity(event,data){
   if(kind==='side-effects')return [entryEffect(data,value,i18n)??t('logbook.history.removed.sideEffectType'),recordTime(value,data.settings)].filter(Boolean).join(', ');
   if(['plans','plan-reminders'].includes(kind))return value.rule?planIdentity(value,data):t('logbook.history.deleted.plan');
   if(kind==='occurrences'){
-    const plan=find(data.plans,event.entity_id?.split(':')[0]);
-    return [medicine(data,{...plan,...value}),recordTime(value,data.settings)].filter(Boolean).join(', ');
+    const plan=find(data.plans,event.entity_id?.split(':')[0]),kept=event.action==='kept'?parse(event.after_json):null;
+    const planned=[medicine(data,{...plan,...value}),recordTime({...value,...(kept?{scheduled_at:kept.scheduled_at}:{})},data.settings)].filter(Boolean).join(', ');
+    if(!kept)return planned;
+    // Kept: also the logged dose that was not this one, as it is now, or that it has been deleted.
+    const dose=find(data.jabs,kept.jab_id);
+    return dose?t('logbook.history.identity.kept',{planned,logged:recordTime(dose,data.settings)}):t('logbook.history.identity.keptRemoved',{planned});
   }
   if(kind==='phase-texts')return [medicine(data,value),phaseLabel(value.phase,i18n)].filter(Boolean).join(', ');
   if(kind==='medication-model')return value.name??find(data.substances,event.entity_id)?.name??t('logbook.history.removed.medication');
@@ -198,6 +204,11 @@ function eventFacts(event,data){
   if(event.entity_kind==='imports'){
     const value=parse(event.after_json);
     return `<ul>${(value.metrics??[]).filter(metric=>METRICS.includes(metric)).map(metric=>{const n=value.counts?.[metric]??{};return `<li>${th('logbook.history.importCounts',{},{metric:metricLabel(metric,i18n),created:n.created??0,updated:n.updated??0,unchanged:n.unchanged??0})}</li>`;}).join('')}</ul>`;
+  }
+  // early-dose-1: a kept planned dose is as it was, so its facts have no before and after.
+  if(event.action==='kept'){
+    const value=parse(event.after_json),planned={...settings,timezone:parse(event.identity_json).timezone??settings.timezone};
+    return `<dl><dt>${th('logbook.history.field.scheduledAt')}</dt><dd class="notes">${e(factValue('scheduled_at',value.scheduled_at,planned,data))}</dd><dt>${th('logbook.history.field.notThisDose')}</dt><dd class="notes">${e(keepMg(factValue('jab_id',value.jab_id,settings,data)))}</dd></dl>`;
   }
   const sleep=['before_json','after_json','identity_json'].some(key=>parse(event[key]).metric==='sleep_hours');
   // 390b: a plan's Dose and Later doses use its own unit, also when the event carries no identity facts.

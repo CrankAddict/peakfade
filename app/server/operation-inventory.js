@@ -117,8 +117,8 @@ route('occurrences.note','PUT','/api/occurrences/:id','plan_write','note',c=>!du
 for(const action of ['move','skip'])route('occurrences.'+action,'PUT','/api/occurrences/:id','plan_write',action,c=>!dueSource(c)&&c.body?.action===action);
 route('occurrences.reset','PUT','/api/occurrences/:id','plan_write','reset_moved_or_skipped',c=>!dueSource(c)&&c.body?.action==='reset'&&['moved','skipped'].includes(c.facts?.occurrenceState));
 route('occurrences.reset-other','PUT','/api/occurrences/:id','owner_write','reset_other',c=>!dueSource(c)&&c.body?.action==='reset'&&['planned','done'].includes(c.facts?.occurrenceState));
-for(const action of ['link','unlink'])route('occurrences.'+action,'PUT','/api/occurrences/:id','owner_write',action,c=>c.body?.action===action);
-route('occurrences.due-answer','PUT','/api/occurrences/:id','owner_write','due_card',c=>dueSource(c)&&!['link','unlink'].includes(c.body?.action));
+for(const action of ['link','unlink','keep'])route('occurrences.'+action,'PUT','/api/occurrences/:id','owner_write',action,c=>c.body?.action===action);
+route('occurrences.due-answer','PUT','/api/occurrences/:id','owner_write','due_card',c=>dueSource(c)&&!['link','unlink','keep'].includes(c.body?.action));
 basic('phase-texts.list','GET','/api/phase-texts','subject_read');
 basic('phase-texts.get','GET','/api/phase-texts/:id','subject_read');
 basic('phase-texts.edit','PUT','/api/phase-texts/:id','owner_write');

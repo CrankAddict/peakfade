@@ -29,7 +29,7 @@ const componentsText=j=>(COMBINATION_PRODUCTS[j.brand_id]??[componentsOf(null,j)
 // Shared inventory for export and deletion. Metadata coverage is tested against
 // the complete migrated schema; keep the export order and format stable.
 export const APP_NOTE_TABLES=Object.freeze(['coach_notes']);
-export const OWNED_TABLES=Object.freeze(['users','settings','pk_overrides','custom_medications','sites','jabs','plans','plan_weekdays','plan_steps','plan_dates','planned_jabs','occurrence_overrides','phase_text_overrides','weights','side_effects','effect_types','vials','feelings','plan_jab_details','jab_supply_uses','support_messages','daily_appetite','check_ins','check_in_saves',...METRIC_TABLES,...REMINDER_TABLES,...ACCOUNT_EMAIL_TABLES,...RETENTION_TABLES,...APP_NOTE_TABLES,...CONSENT_TABLES]);
+export const OWNED_TABLES=Object.freeze(['users','settings','pk_overrides','custom_medications','sites','jabs','plans','plan_weekdays','plan_steps','plan_dates','planned_jabs','occurrence_overrides','phase_text_overrides','weights','side_effects','effect_types','vials','feelings','plan_jab_details','jab_supply_uses','support_messages','daily_appetite','check_ins','check_in_saves',...METRIC_TABLES,...REMINDER_TABLES,...ACCOUNT_EMAIL_TABLES,...RETENTION_TABLES,...APP_NOTE_TABLES,...CONSENT_TABLES,'kept_doses']);
 // Guard text in every CSV download; keep numeric cells and raw JSON unchanged.
 export const EXPORTED_TABLES=Object.freeze(OWNED_TABLES.filter(table=>![...CONSENT_TABLES,...APP_NOTE_TABLES,...REMINDER_PRIVATE_TABLES,...ACCOUNT_EMAIL_PRIVATE_TABLES,...RETENTION_TABLES].includes(table)));
 // API/MCP use the existing inventory and default formatter unchanged.

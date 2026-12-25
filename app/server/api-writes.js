@@ -13,7 +13,7 @@ import { feedStatements } from './api-feed.js';
 import { prepareMutation } from './api-mutation-plan.js';
 import { plannerState } from './planner-api.js';
 import { occurrence,withLinkedHistory } from '../public/lib/planner.js';
-import { dueOccurrences,matchingJab } from '../public/lib/due.js';
+import { dueOccurrences,linkableJab,earlyMatches } from '../public/lib/due.js';
 import { CHECK_IN_WINDOW } from '../public/lib/check-ins.js';
 import { prepareMetrics,MAIN_SOURCE_KEY,PREFERENCES_REPLACED_MESSAGE } from './daily-metrics.js';
 import { API_CONSENT_MESSAGE } from './consent.js';
@@ -107,7 +107,7 @@ async function prepareOne({db,mutate,uid,r,method,body,facts,at,requestId,report
   // dose-api-1 (step 8): with the switch on, a combination dose states dose_basis per_component (api-doses.js); the
   // app handler then stores the one amount as sent. Off, the body is unchanged.
   if(method!=='DELETE')body=doseBasisBody(r.resource==='records'?{doses:'jabs',plans:'plans'}[r.kind]:r.resource,body,combinationEnabled);
-  let resource=r.resource,id=r.id,payload=body,verb=method,phase=null,intent=null;
+  let resource=r.resource,id=r.id,payload=body,verb=method,phase=null,intent=null,history=[];
   if(method==='DELETE'&&r.kind!=='phase-texts')fields(body,[]);
   if(id&&r.resource==='records'){
     const table={doses:'jabs',weights:'weights','side-effects':'side_effects','check-ins':'check_ins',supplies:'vials',sites:'sites',effects:'effect_types',plans:'plans',medications:'custom_medications'}[r.kind];
@@ -141,12 +141,25 @@ async function prepareOne({db,mutate,uid,r,method,body,facts,at,requestId,report
   if(resource==='waiting-doses'){
     fields(body,['answer','site_id','pain','used_supply_ids','existing_dose_id','confirm_new']);
     const state={...facts.planner,jabs:(await stmt(db,'SELECT * FROM jabs WHERE user_id=?',uid).all()).results};
-    const item=dueOccurrences(state,at).find(o=>o.id===id);if(!item)apiFail(409,'dose_not_waiting');
+    // early-dose-1: before its planned time a dose can only be answered with the logged dose that matches it (early_matches):
+    // taken, also after an earlier No, or not_this_one, the app's "No, keep the planned dose", while the match is listed.
+    const due=dueOccurrences(state,at).find(o=>o.id===id),no=body.answer==='not_this_one';
+    if(no&&(Object.keys(body).some(k=>!['answer','existing_dose_id'].includes(k))||typeof body.existing_dose_id!=='string'||!body.existing_dose_id))apiFail(400,'invalid_fields');
+    if(no&&due)apiFail(409,'dose_already_due');
+    const item=due??(no||body.answer==='taken'&&body.existing_dose_id?earlyMatches(no?state:{...state,kept_doses:[]},at).find(m=>m.o.id===id)?.o:undefined);if(!item)apiFail(409,'dose_not_waiting');
     resource='occurrences';
     if(body.answer==='not_taken'){
       if(Object.keys(body).some(k=>k!=='answer'))apiFail(400,'invalid_fields');verb='PUT';payload={action:'skip'};
+    }else if(no){
+      if(linkableJab(state,item,at)?.id!==body.existing_dose_id)apiFail(409,'dose_match_changed');
+      verb='PUT';payload={action:'keep',jab_id:body.existing_dose_id,scheduled_at:item.scheduled_at};
+      // 274a: kept_doses has no history trigger (the app's own No has no line), so a client's No writes its line here, in
+      // the same transaction. Only the owner sees it; it names the dose by its id, as a linked dose's line does.
+      history=[stmt(db,`INSERT INTO api_health_audit(user_id,id,request_id,actor_id,actor_kind,actor_label,grant_id,link_ref,occurred_at,action,entity_kind,entity_id,before_json,after_json,visibility)
+        SELECT c.user_id,?,c.request_id,c.actor_id,'api_key',c.label,c.grant_id,c.link_ref,c.occurred_at,'kept','occurrences',?,NULL,?,'owner'
+        FROM api_write_context c WHERE c.user_id=? AND c.request_id=?`,crypto.randomUUID(),id,JSON.stringify({scheduled_at:item.scheduled_at,jab_id:body.existing_dose_id}),uid,requestId)];
     }else if(body.answer==='taken'){
-      const match=matchingJab(state,item,at);
+      const match=linkableJab(state,item,at);
       if(body.existing_dose_id){
         if(Object.keys(body).some(k=>!['answer','existing_dose_id'].includes(k))||match?.id!==body.existing_dose_id)apiFail(409,'dose_match_changed');
         verb='PUT';payload={action:'link',jab_id:match.id,scheduled_at:item.scheduled_at};
@@ -171,7 +184,7 @@ async function prepareOne({db,mutate,uid,r,method,body,facts,at,requestId,report
     if(verb==='DELETE'&&r.resource!=='archives'){fields(body,['phase']);phase=body.phase;payload=undefined;}
   }
   const url='https://app.peakfade.com/api/'+resource+(id?'/'+encodeURIComponent(id):'')+(phase?'?phase='+encodeURIComponent(phase):'');
-  return prepareMutation(db,args=>mutate({...args,changes:apiChanges(args.db,uid,at,r.context!=='self',report),combinationEnabled}),{request:new Request(url,{method:verb}),uid,resource,id,body:payload,now:()=>at,requestId,intent});
+  return [...await prepareMutation(db,args=>mutate({...args,changes:apiChanges(args.db,uid,at,r.context!=='self',report),combinationEnabled}),{request:new Request(url,{method:verb}),uid,resource,id,body:payload,now:()=>at,requestId,intent}),...history];
 }
 async function receipt(db,credential,scope,key,digest,authority,at,bit){
   const result=await readBatch(db,[writeGuard(db,credential,at,bit),scope.guard,stmt(db,'SELECT digest,authority,outcome_json FROM api_write_receipts WHERE grant_id=? AND user_id='+scope.subject+' AND request_key=? AND expires_at>?',credential.grant.id,...scope.args,key,at)]);

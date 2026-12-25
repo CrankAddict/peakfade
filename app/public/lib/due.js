@@ -1,5 +1,5 @@
 import { DAY } from './engine.js';
-import { occurrences, occurrence, withLinkedHistory, localDate, addDays, dateDistance } from './planner.js';
+import { occurrences, occurrence, expandPlan, withLinkedHistory, localDate, addDays, dateDistance } from './planner.js';
 import { localParts } from './time.js';
 
 // Seven local calendar days, inclusive at the same wall-clock time. Comparing
@@ -17,6 +17,17 @@ export function dueOccurrences(data, now=Date.now()) {
   // The expansion is deliberately wider than the local-day filter, including
   // moved-in entries whose original date lies outside this bounded window.
   return occurrences(data,now-9*DAY,now).filter(o=>isDue(o,now));
+}
+// early-dose-1: a planned slot whose time has not come yet, open as isDue asks.
+export function isUpcoming(o, now) {
+  return o.status==='planned'&&!o.logged_jab_id&&!o.clock_gap&&Number.isFinite(o.at)&&o.at>now;
+}
+// The upcoming slots a dose taken up to `reach` can fit: matchLimit never exceeds half
+// the interval, or 3.5 days for weekdays and single dates.
+function upcomingOccurrences(data, now, reach=now) {
+  const overrides=data.occurrence_overrides??[];
+  return withLinkedHistory(data.plans??[],overrides).flatMap(p=>expandPlan(p,now,Math.max(now,reach)+(p.rule==='interval'?p.interval_days/2:3.5)*DAY,overrides))
+    .filter(o=>isUpcoming(o,now)).sort((a,b)=>a.at-b.at||a.id.localeCompare(b.id));
 }
 export function nextDueDelay(data, now=Date.now()) {
   const next=occurrences(data,now+1,now+DAY).find(o=>o.status==='planned'&&!o.logged_jab_id&&!o.clock_gap);
@@ -45,16 +56,23 @@ function revisions(plans, id) {
 // fulfilled dates and kept moves (391a). occurrence() gives a slot at or after
 // a revision's cutoff to the newer revision only, so a slot the new revision
 // owns is never counted again from the revision it replaced.
+// early-dose-1: the medicine's other plans count too (such as 08:00 and 20:00), so
+// one dose never fits a slot of two plans. Where two plans have a dose at the same
+// instant it goes to one of them: the one still open, then the lower id.
 function neighbours(data, target) {
   const overrides=data.occurrence_overrides??[],plans=withLinkedHistory(data.plans??[],overrides);
   if(!plans.some(p=>p.id===target.plan_id))return [];
+  const chain=new Set(revisions(plans,target.plan_id).map(p=>p.id));
   let before=null,after=null;
   function consider(o) {
-    if(!o||o.id===target.id||!Number.isFinite(o.at))return;
+    if(!o||o.id===target.id||!Number.isFinite(o.at))return false;
+    if(o.at===target.at&&!chain.has(o.plan_id)&&(o.status!=='planned'||o.logged_jab_id||o.id>target.id))return false;
     if(o.at<=target.at&&(!before||o.at>before.at))before=o;
     if(o.at>=target.at&&(!after||o.at<after.at))after=o;
+    return true;
   }
-  for(const plan of revisions(plans,target.plan_id)){
+  for(const plan of plans){
+    if(!chain.has(plan.id)&&(plan.medication_id??plan.brand_id??plan.custom_id??plan.substance_id)!==target.medication_id)continue;
     const own=overrides.filter(o=>o.plan_id===plan.id),changed=new Set(own.map(o=>o.original_date));
     for(const o of own)consider(occurrence(plan,o.original_date,overrides));
     if(plan.rule==='single'){
@@ -74,9 +92,7 @@ function neighbours(data, target) {
       for(;date>=first&&date<=last;date=addDays(date,direction)){
         if(changed.has(date))continue;
         const o=occurrence(plan,date,overrides);
-        if(!o||o.id===target.id||!Number.isFinite(o.at))continue;
-        consider(o);
-        if(direction<0?o.at<=target.at:o.at>=target.at)break;
+        if(consider(o)&&(direction<0?o.at<=target.at:o.at>=target.at))break;
       }
     }
   }
@@ -98,12 +114,36 @@ export function matchLimit(data, o) {
     :Math.min(6,...plan.dates.filter(d=>d!==o.original_date).map(d=>Math.abs(dateDistance(o.original_date,d))));
   return days*DAY/2;
 }
-export function matchingJab(data,o,now=Date.now()) {
-  if(!isDue(o,now))return null;
+// The matching rule for one slot: does an instant fit it?
+function fits(data, o) {
+  const adjacent=neighbours(data,o),limit=matchLimit(data,o);
+  return at=>Math.abs(at-o.at)<limit&&adjacent.every(n=>Math.abs(at-o.at)<Math.abs(at-n.at));
+}
+function nearestJab(data, o, now) {
   const linked=new Set([...(data.occurrence_overrides??[]),...(data.legacy_jab_links??[])].map(v=>v.logged_jab_id).filter(Boolean));
   const candidates=(data.jabs??[]).filter(j=>!linked.has(j.id)&&(j.brand_id??j.custom_id)===o.medication_id&&Number.isFinite(Date.parse(j.occurred_at))&&Date.parse(j.occurred_at)<=now);
   if(!candidates.length)return null;
-  const adjacent=neighbours(data,o),distance=j=>Math.abs(Date.parse(j.occurred_at)-o.at),limit=matchLimit(data,o);
-  return candidates.filter(j=>distance(j)<limit&&adjacent.every(n=>distance(j)<Math.abs(Date.parse(j.occurred_at)-n.at)))
-    .sort((a,b)=>distance(a)-distance(b)||a.id.localeCompare(b.id))[0]??null;
+  const fit=fits(data,o),distance=j=>Math.abs(Date.parse(j.occurred_at)-o.at);
+  return candidates.filter(j=>fit(Date.parse(j.occurred_at))).sort((a,b)=>distance(a)-distance(b)||a.id.localeCompare(b.id))[0]??null;
+}
+export function matchingJab(data,o,now=Date.now()) {
+  return isDue(o,now)?nearestJab(data,o,now):null;
+}
+// early-dose-1: the dose a slot may be linked to, whether the slot is due or upcoming.
+export function linkableJab(data,o,now=Date.now()) {
+  return isDue(o,now)||isUpcoming(o,now)?nearestJab(data,o,now):null;
+}
+// The logged, unlinked doses that match a slot before its planned time: Overview asks about them, API and MCP list them.
+// A match answered "No, keep the planned dose" (kept_doses) is left out: that dose at that time, and the slot by its
+// original date in whichever revision of the plan owns it now, so a plan edit or a move does not ask again.
+export function earlyMatches(data,now=Date.now()) {
+  return upcomingOccurrences(data,now).map(o=>({o,jab:nearestJab(data,o,now)})).filter(m=>m.jab&&!isKept(data,m));
+}
+function isKept(data,{o,jab}) {
+  const answers=(data.kept_doses??[]).filter(k=>k.jab_id===jab.id&&k.original_date===o.original_date&&Date.parse(k.jab_at)===Date.parse(jab.occurred_at));
+  return answers.length>0&&revisions(data.plans,o.plan_id).some(p=>answers.some(k=>k.plan_id===p.id));
+}
+// The upcoming slot of a medicine that a dose taken at `at` is for, if any (Log dose).
+export function upcomingSlot(data,medication,at,now=Date.now()) {
+  return upcomingOccurrences(data,now,at).find(o=>o.medication_id===medication&&fits(data,o)(at))??null;
 }

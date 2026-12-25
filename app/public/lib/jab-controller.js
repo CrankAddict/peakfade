@@ -13,7 +13,7 @@ export { doseComponents } from './composition.js';
 import { refreshDosePreviews } from './medication-ui.js';
 import { parseDecimal, fillAmount } from './decimal.js';
 import { amountText } from './amount-field.js';
-import { dueOccurrences, matchLimit } from './due.js';
+import { dueOccurrences, matchLimit, upcomingSlot } from './due.js';
 import { formatDay, formatClock } from './time.js';
 import { english } from './i18n/translator.js';
 import { i18nOf } from './i18n/labels.js';
@@ -138,10 +138,13 @@ export function refreshAddition(form,data,now) {
 // that slot (matchLimit), and unticked otherwise, also while the date or time is
 // incomplete. There is none when Repeat is filled or for a time Log dose refuses
 // (more than an hour ahead, 438a), as there was none for a planned dose before.
+// early-dose-1: when the entered time matches an upcoming slot, the checkbox is for
+// that slot, ticked. The match is strict (upcomingSlot), so an entered time never fits
+// a due slot as well. While an earlier slot of the medicine is still due, the person
+// says which one it was instead: the latest due slot, the matching one or neither.
+// Neither is the default: a late dose is then not saved as the next one unseen.
 export function plannedDose(data,fields,now) {
   if(fields.repeat_days!=null&&fields.repeat_days!=='')return null;
-  const due=dueOccurrences(data,now).filter(o=>o.medication_id===fields.medication_id);
-  if(due.length!==1)return null;
   let at=null;
   try{
     // The same entered instant and time rule as addition(), without needing a dose.
@@ -151,16 +154,28 @@ export function plannedDose(data,fields,now) {
     if(timeErrorCode(error)==='future_log')return null;
     /* Incomplete date or time: shown unticked. */
   }
+  const early=at==null?null:upcomingSlot(data,fields.medication_id,at,now),waiting=dueOccurrences(data,now).filter(o=>o.medication_id===fields.medication_id);
+  if(early&&waiting.length){
+    // The entered time is not in the key: another time that offers the same two doses keeps the person's choice.
+    const choices=[waiting.at(-1),early];return {choices,key:JSON.stringify(choices.map(o=>[o.id,o.scheduled_at]))};
+  }
+  const due=early?[early]:waiting;
+  if(due.length!==1)return null;
   const o=due[0];
-  return {o,checked:at!=null&&Math.abs(at-o.at)<matchLimit(data,o),key:JSON.stringify([o.id,o.scheduled_at,at])};
+  return {o,checked:!!early||at!=null&&Math.abs(at-o.at)<matchLimit(data,o),key:JSON.stringify([o.id,o.scheduled_at,at])};
 }
 export function plannedDoseHTML(data,dose,now) {
-  const {o}=dose,settings={...data.settings,timezone:o.timezone};
-  return `<label class="supply-jab-choice" id="planned-dose-field" data-planned-key="${e(dose.key)}"><input type="checkbox" name="planned_dose" value="${e(o.id)}" data-scheduled-at="${e(o.scheduled_at)}"${dose.checked?' checked':''}><span>${i18nOf(data).th('logbook.dose.plannedDose',{},{day:formatDay(o.at,settings,now,true),time:formatClock(o.at,settings)})}</span></label>`;
+  const {th}=i18nOf(data),when=o=>{const settings={...data.settings,timezone:o.timezone};return {day:formatDay(o.at,settings,now,true),time:formatClock(o.at,settings)};};
+  if(dose.choices){
+    const option=(attributes,text)=>`<label class="supply-jab-choice"><input type="radio" name="planned_dose" ${attributes}><span>${text}</span></label>`;
+    return `<fieldset id="planned-dose-field" data-planned-key="${e(dose.key)}"><legend>${th('logbook.dose.whichPlanned')}</legend>${dose.choices.map(o=>option(`value="${e(o.id)}" data-scheduled-at="${e(o.scheduled_at)}"`,`${e(when(o).day)} · ${e(when(o).time)}`)).join('')}${option('value="" checked',th('logbook.dose.nonePlanned'))}</fieldset>`;
+  }
+  const {o}=dose;
+  return `<label class="supply-jab-choice" id="planned-dose-field" data-planned-key="${e(dose.key)}"><input type="checkbox" name="planned_dose" value="${e(o.id)}" data-scheduled-at="${e(o.scheduled_at)}"${dose.checked?' checked':''}><span>${th('logbook.dose.plannedDose',{},{day:when(o).day,time:when(o).time})}</span></label>`;
 }
 // Added before Repeat (where the planned-dose note was until 438a) and removed again
-// as the state changes. A new medicine, time or slot sets the default again;
-// otherwise the choice stays.
+// as the state changes. A new medicine, time or slot sets the default again (for the
+// choice of two doses: other doses); otherwise the choice stays.
 export function refreshPlannedDose(form,data,now) {
   const dose=plannedDose(data,Object.fromEntries(new FormData(form)),now),field=form.querySelector('#planned-dose-field');
   if(!dose){field?.remove();return;}
@@ -169,10 +184,10 @@ export function refreshPlannedDose(form,data,now) {
   if(field)field.outerHTML=html;
   else form.querySelector('.repeat-jab').insertAdjacentHTML('beforebegin',html);
 }
-// The ticked checkbox of a logged dose without Repeat: the slot and planned time it showed.
+// The ticked checkbox or chosen dose of a logged dose without Repeat: the slot and planned time it showed.
 export function plannedDoseLink(form,fields,next) {
-  const box=fields.planned_dose&&!next.body.repeat_days?form.querySelector('[name="planned_dose"]'):null;
-  return box?.checked?{id:box.value,scheduled_at:box.dataset.scheduledAt}:null;
+  const box=fields.planned_dose&&!next.body.repeat_days?form.querySelector('[name="planned_dose"]:checked'):null;
+  return box?{id:box.value,scheduled_at:box.dataset.scheduledAt}:null;
 }
 // 438a: the inline error on the time field when a dose is more than an hour
 // ahead. "Plan" opens the Plan page (app.js closes the dialog first).

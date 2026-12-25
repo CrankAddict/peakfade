@@ -101,7 +101,7 @@ test('Lines 2type: the thick line sits on the footer, the submenu and the menu-a
   for(const rule of ['.reminders-panel .reminder-other{min-width:0;padding:8px 0;border-top:1px solid var(--border)}','.page-settings .panel details{border-top:1px solid var(--border);padding:4px 0}','.mode-coach{background:var(--accent);color:var(--on-accent)}'])assert.ok(css.includes(rule),rule);
   assert.match(css,/\.wellness-tile\{[^}]*;border:1px solid var\(--border\);/);
   assert.doesNotMatch(css,/\.log-day>\.log-entry\{|\.page-settings :is\(\.coach-row,\.key-row,\.reminder-plan\)\{|\.page-settings :is\(\.site-form,\.list-name,\.own-effect-row\)\{/,'rules that only set the hairline are gone');
-  assert.equal(SHELL_VERSION,'dose-enable-1');
+  assert.equal(SHELL_VERSION,'early-dose-1');
 });
 
 test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages cover tablet and 130% text at 360 px',()=>{
@@ -113,14 +113,17 @@ test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages
   const contact='<span><a href="mailto:support@peakfade.com">support@peakfade.com</a></span>';
   const staticTip='<span><span target="_blank" rel="noopener noreferrer" data-preview-link>Tip on Ko-fi</span></span>';
   const staticContact='<span><span data-preview-link>support@peakfade.com</span></span>';
-  let centered=0,dosed=0,guided=0;
+  let centered=0,dosed=0,guided=0,asked=0;
+  // early-dose-1: "Did you take it early?" on the Overview pages whose made-up dose matches a dose planned later that day or week.
+  const earlyQuestion=/<section class="panel due-card" aria-labelledby="early-title">[\s\S]*?<\/section>/g;
   const doseLine=/<small class="readout-note readout-dose(?: readout-spacer" aria-hidden="true">|">)[^<]*<\/small>/g;
   // site-guide-1: "Where is this?" beside Manage sites, "Where is each site?" in Settings and the Injection sites section of
   // Facts and sources (one heading level down where Settings pages show it).
   const guideLinks=['<span data-site-guide data-preview-link>Where is this?</span><span aria-hidden="true"> · </span>','<p class="fine"><span data-site-guide data-preview-link>Where is each site?</span></p>'];
   const guideSection=/\n    <section class="panel sources-group"><h[23] id="source-injection-sites" tabindex="-1">[\s\S]*?<\/section>/g;
   for(const name of earlier){
-    const html=readFileSync(new URL(name,root),'utf8'),body=html.slice(html.indexOf('<body>'));
+    const html=readFileSync(new URL(name,root),'utf8'),drawn=html.slice(html.indexOf('<body>')),body=drawn.replace(earlyQuestion,'');
+    if(body!==drawn)asked++;
     // dose-readout-1 (Daniel D1, D3): first undo only the readout's new dose line under each level.
     if(body.includes('<small class="readout-note readout-dose'))dosed++;
     // site-guide-1: then undo only its two links and its section.
@@ -233,7 +236,9 @@ test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages
   // site-guide-1 adds "Where is this?" to Log dose and Edit dose, "Where is each site?" to Settings > Injection sites and
   // the Injection sites section to the Facts and sources section of Settings pages, on 471 of these 2350 pages; removing
   // exactly those, with no other text change, reproduces both digests.
-  assert.equal(earlier.length,2350);assert.equal(centered,53);assert.equal(dosed,287);assert.equal(guided,471);
+  // early-dose-1 adds the question about a dose logged before its planned time to 71 of these 2350 pages; removing exactly
+  // that section, with no other text change, reproduces both digests.
+  assert.equal(earlier.length,2350);assert.equal(centered,53);assert.equal(dosed,287);assert.equal(guided,471);assert.equal(asked,71);
   assert.equal(previous.digest('hex'),'7f80146446e79b80537de105bbea68fc1234aea07c2043aaaf226e96e3410d7b');
   assert.equal(hash.digest('hex'),'4e1861a235c07e97c303acf219994dcc98e48643f982caeaf13136c8ae1f00bc');
   assert.equal(LINES_VARIANTS.length,56);

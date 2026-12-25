@@ -20,6 +20,7 @@ export function currentRetention(DB) {
   DB.sqlite.exec(readFileSync(new URL('../migrations/0036_dose_units.sql',import.meta.url),'utf8'));
   DB.sqlite.exec(readFileSync(new URL('../migrations/0037_oauth_open.sql',import.meta.url),'utf8'));
   DB.sqlite.exec(readFileSync(new URL('../migrations/0039_language.sql',import.meta.url),'utf8'));
+  DB.sqlite.exec(readFileSync(new URL('../migrations/0042_kept_doses.sql',import.meta.url),'utf8'));
   fixtureConsent(DB.sqlite);
   DB.sqlite.prepare('UPDATE users SET last_active_at=?,inactive_after=?,retention_check_at=?').run(NOW,inactiveAfter(NOW),inactiveAfter(NOW)-30*DAY_MS);
 }
@@ -27,7 +28,7 @@ export const rows=(db,table)=>db.prepare(`SELECT * FROM ${table} ORDER BY rowid`
 export const snapshot=db=>Object.fromEntries(db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all().map(({name})=>[name,rows(db,name)]));
 export const insert=(db,table,values)=>db.prepare(`INSERT INTO ${table}(${Object.keys(values)}) VALUES(${Object.keys(values).map(()=>'?')})`).run(...Object.values(values));
 export function populated0017(t) {
-  const DB=database({coaching:false});t.after(()=>DB.close());const db=DB.sqlite;
+  const DB=database({coaching:false,keptDoses:false});t.after(()=>DB.close());const db=DB.sqlite;
   const insert=(table,values)=>db.prepare(`INSERT INTO ${table}(${Object.keys(values)}) VALUES(${Object.keys(values).map(()=>'?')})`).run(...Object.values(values));
   for(const uid of ['a','b']){
     const email=uid+'@example.test';insert('users',{user_id:uid,email});

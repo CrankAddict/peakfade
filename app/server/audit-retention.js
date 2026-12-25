@@ -35,5 +35,7 @@ export function auditCleanupStatements(db,at){
     stmt(db,`UPDATE api_changes SET data_json=NULL WHERE seq IN (SELECT seq FROM api_changes INDEXED BY api_changes_values_expiry
       WHERE deleted_values_expire_at IS NOT NULL AND data_json IS NOT NULL AND deleted_values_expire_at<=? ORDER BY deleted_values_expire_at LIMIT ?)`,at,AUDIT_PURGE_ROWS),
     stmt(db,'DELETE FROM api_write_receipts WHERE rowid IN (SELECT rowid FROM api_write_receipts INDEXED BY api_receipts_expiry WHERE expires_at<=? ORDER BY expires_at LIMIT ?)',at,AUDIT_PURGE_ROWS),
+    // early-dose-1: the answers "No, keep the planned dose", a week after the planned time (0042).
+    stmt(db,'DELETE FROM kept_doses WHERE rowid IN (SELECT rowid FROM kept_doses INDEXED BY kept_doses_expiry WHERE expires_at<=? ORDER BY expires_at LIMIT ?)',at,AUDIT_PURGE_ROWS),
   ];
 }

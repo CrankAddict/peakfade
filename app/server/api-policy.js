@@ -55,7 +55,7 @@ export function classifyApiOperation({method,path,body={},facts={}}) {
     const planning=!facts.logged&&(['move','skip'].includes(body.action)||body.action==='reset'&&['moved','skipped'].includes(facts.state));
     return op('W5',{coach:planning?'planning':'none'});
   }
-  if(method==='POST'&&resource==='waiting-doses'&&kind&&id==='answer'&&['taken','not_taken'].includes(body.action))return op('W6');
+  if(method==='POST'&&resource==='waiting-doses'&&kind&&id==='answer'&&['taken','not_taken','not_this_one'].includes(body.action))return op('W6');
   if(method==='PUT'&&resource==='imports'&&kind==='daily'&&!id)return op('W7');
   // 140a: one main source for all measurements.
   if(method==='PUT'&&resource==='metric-preferences'&&kind==='main'&&!id)return op('W8');

@@ -3,7 +3,7 @@ import { readFileSync } from 'node:fs';
 import { CONSENT_VERSIONS } from '../public/lib/consent.js';
 // Real in-memory SQLite, not a SQL-string fake. Implements the D1 surface used
 // by this app, including atomic batch/rollback and changes metadata.
-export function database({otherSupplies=true,support=otherSupplies,appetite=support,checkIns=appetite,coaching=checkIns,reminders=coaching,accountEmail=reminders,retention=accountEmail,apiAccess=retention,apiWrites=apiAccess,apiImports=apiWrites,apiOAuth=apiImports,coachNotes=apiOAuth,consent=coachNotes,garmin=apiAccess,intervals=garmin,levelAverage=true,weightStart=apiWrites&&levelAverage,supplyPrices=weightStart,doseUnits=supplyPrices,openOAuth=apiOAuth,optionalSite=true,language=consent&&optionalSite,combination=true,combinationSupplies=combination,consented=true}={}) {
+export function database({otherSupplies=true,support=otherSupplies,appetite=support,checkIns=appetite,coaching=checkIns,reminders=coaching,accountEmail=reminders,retention=accountEmail,apiAccess=retention,apiWrites=apiAccess,apiImports=apiWrites,apiOAuth=apiImports,coachNotes=apiOAuth,consent=coachNotes,garmin=apiAccess,intervals=garmin,levelAverage=true,weightStart=apiWrites&&levelAverage,supplyPrices=weightStart,doseUnits=supplyPrices,openOAuth=apiOAuth,optionalSite=true,language=consent&&optionalSite,combination=true,combinationSupplies=combination,keptDoses=true,consented=true}={}) {
   const sqlite=new DatabaseSync(':memory:');sqlite.exec(readFileSync(new URL('../migrations/0001_init.sql',import.meta.url),'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0002_theme.sql',import.meta.url),'utf8'));
   sqlite.exec(readFileSync(new URL('../migrations/0003_remove_dose_strengths.sql',import.meta.url),'utf8'));
@@ -68,6 +68,8 @@ export function database({otherSupplies=true,support=otherSupplies,appetite=supp
     sqlite.exec(readFileSync(new URL('../migrations/0041_combination_supplies.sql',import.meta.url),'utf8'));
     sqlite.exec('COMMIT');
   }
+  // early-dose-1: the answers "No, keep the planned dose" (a new table; it needs only 0001's doses and plans).
+  if(keptDoses)sqlite.exec(readFileSync(new URL('../migrations/0042_kept_doses.sql',import.meta.url),'utf8'));
   function prepare(sql){
     const params=[];
     const stmt={sql,params,bind(...values){params.splice(0,params.length,...values);return stmt;},

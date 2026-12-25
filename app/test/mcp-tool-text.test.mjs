@@ -43,7 +43,9 @@ const MEANINGS={
   get_period_insight:[/^Read a period's daily records/,/estimated medicine level per day \(estimates\)/,/Section 11 wellness rules and get_daily_insight's notes apply, also to body_status/,/Weight change and weekly rate use start_date \(start_rule\); baseline_weigh_in_date is the starting weigh-in\./],
   get_changes:[/^Check for changes/,/selected people's records/,/If a page is partial, read the next one now; otherwise wait five minutes\./],
   get_waiting_doses:[/due planned doses/,/still need the answer Taken or Not taken/],
-  answer_waiting_dose:[/as the person said/,/Taken logs it at its planned amount and time and uses up recorded supplies if named, or links a dose already logged\./,/Not taken skips it\./],
+  answer_waiting_dose:[/as the person said/,/Taken logs it at its planned amount and time and uses up recorded supplies if named, or links a dose already logged\./,/Not taken skips it\./,
+    // early-dose-1: the No to an early match.
+    /Early match: ask the person first, never guess; not_this_one keeps it planned\.$/],
   save_record:[/^Create or update/,/the person's own values/,/Updates replace saved values and need the current version\./,/the medicine's mg or IU/,/Clearing or archiving needs Delete permission\./,/main_source is one source for all measurements, counted after Manual values\./],
   import_daily_metrics:[/up to 90 days of recorded measurements, all or none/,/replaces this connection's earlier one for that day/],
   delete_item:[/^Delete or archive one item\./,/current version and a retry key/],
@@ -65,6 +67,7 @@ test('the advertised text keeps each meaning and says what the write tools chang
   for(const t of MCP_TOOLS.filter(t=>!t.annotations.readOnlyHint))assert.ok(text(t.name,'idempotency_key')&&text(t.name,'expected_version'),t.name);
   // What an argument refuses or leaves alone: settings take no action, CSV takes no include, view changes nothing.
   assert.equal(text('save_record','action'),'Records only: create or update');assert.match(text('export_records','format'),/CSV without include/);assert.match(text('get_period_insight','view'),/^No effect/);
+  assert.equal(text('answer_waiting_dose','answer'),'taken, not_taken, or not_this_one only if the person says no');
   for(const key of ['source_id','metric','date'])assert.match(text('delete_item',key),/^Metric /);
   // The write tools stay marked destructive (23 Nov chart round) and their text agrees.
   assert.deepEqual(MCP_TOOLS.filter(t=>t.annotations.destructiveHint).map(t=>t.name),['answer_waiting_dose','save_record','import_daily_metrics','delete_item']);
@@ -107,7 +110,9 @@ test('names, titles, annotations, chart metadata and the validation schemas are 
   assert.deepEqual(MCP_TOOLS.map(t=>Object.keys(t)),TOOLS_BEFORE_498A.map(t=>Object.keys(t)));
   // SHA-256 of the list as served by mcp-public-tools-1, and of its MCP_VALIDATION_TOOLS.
   assert.equal(sha(TOOLS_BEFORE_498A),'31b7b25500be00000dc9abf1a8a172def043e1b9a7ec4766cb971858bd65644c');
-  assert.equal(sha(MCP_VALIDATION_TOOLS),'566c14692869f9539cf926f961040335edc0736b89f3d2f13c248e61dfee0246');
+  // early-dose-1 adds one answer beside taken with existing_dose_id; without it the validation schemas are the ones of then.
+  const added='{"enum":["taken","not_this_one"]}',parts=JSON.stringify(MCP_VALIDATION_TOOLS).split(added);assert.equal(parts.length,2);
+  assert.equal(sha(JSON.parse(parts.join('{"const":"taken"}'))),'566c14692869f9539cf926f961040335edc0736b89f3d2f13c248e61dfee0246');
   assert.deepEqual(MCP_TOOLS_GARMIN.map(t=>t.inputSchema),MCP_TOOLS.map(t=>t.inputSchema));
   assert.deepEqual(MCP_TOOLS_GARMIN.filter((t,i)=>t.description!==MCP_TOOLS[i].description).map(t=>t.name),['get_daily_insight','get_period_insight','export_records']);
 });
@@ -177,6 +182,14 @@ for(const name of RESTRUCTURED)test(name+' accepts and rejects the same inputs a
   // except the empty existing_dose_id the earlier list already rejected.
   for(const value of list)if(schemaAccepts(tool(name,MCP_VALIDATION_TOOLS).inputSchema,value))assert.ok(schemaAccepts(schemaOf(name),value)||value.answer?.existing_dose_id==='',JSON.stringify(value));
 });
+test('early-dose-1: not_this_one takes the dose it is about and nothing else, listed and validated alike; no other tool takes it',()=>{
+  const id='plan:2026-11-23',accepted=(answer,name='answer_waiting_dose')=>[schemaOf(name),combined(name).inputSchema,tool(name,MCP_VALIDATION_TOOLS).inputSchema,tool(name,MCP_COMBINATION_VALIDATION_TOOLS).inputSchema,before(name)].map(schema=>schemaAccepts(schema,{id,answer,...write}));
+  assert.deepEqual(accepted({answer:'not_this_one',existing_dose_id:'early'}),[true,true,true,true,false],'only the earlier list refuses it');
+  for(const answer of [{answer:'not_this_one'},{answer:'not_this_one',existing_dose_id:null},{answer:'not_this_one',existing_dose_id:1},{answer:'not_this_one',existing_dose_id:'early',site_id:'site'},{answer:'not_this_one',existing_dose_id:'early',confirm_new:true},{answer:'not_taken',existing_dose_id:'early'},{answer:'keep',existing_dose_id:'early'}])
+    assert.deepEqual(accepted(answer),[false,false,false,false,false],JSON.stringify(answer));
+  assert.equal(schemaAccepts(tool('answer_waiting_dose',MCP_VALIDATION_TOOLS).inputSchema,{id,answer:{answer:'not_this_one',existing_dose_id:''},...write}),false);
+  assert.deepEqual(MCP_TOOLS.filter(t=>JSON.stringify(t).includes('not_this_one')).map(t=>t.name),['answer_waiting_dose']);
+});
 test('the comparison notices a schema that is a little too wide or too narrow',()=>{
   const change=(name,from,to)=>{const text=JSON.stringify(schemaOf(name));assert.ok(text.includes(from),name+' '+from);return differences(samples(name),before(name),JSON.parse(text.replace(from,to))).length;};
   assert.ok(change('save_record','"id":{"not":{}}','"id":{}')>0,'create with an id');
@@ -185,6 +198,8 @@ test('the comparison notices a schema that is a little too wide or too narrow',(
   assert.ok(change('save_record','"additionalProperties":false,"oneOf"','"oneOf"')>0,'foreign argument');
   assert.ok(change('save_record','"timezone":{"type":"string"}','"timezone":{}')>0,'a field typed once');
   assert.ok(change('save_record','"maxItems":100','"maxItems":101')>0,'batch size');
+  assert.ok(change('save_record','"not":{"required":["records"],"minProperties":2},','')>0,'a batch next to a field of one record');
+  assert.ok(change('save_record',',{"required":["records"]}','')>0,'no batch at all');
   assert.ok(change('delete_item','"phase":{"not":{}}','"phase":{}')>0,'metric with a phase');
   assert.ok(change('get_changes','"context":{"not":{}}','"context":{}')>0,'all_selected with a context');
   assert.ok(change('answer_waiting_dose','"required":["answer"]','"required":[]')>0,'no answer');

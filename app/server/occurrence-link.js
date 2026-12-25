@@ -1,7 +1,10 @@
 import { HttpError } from './auth.js';
 import { feedBatch } from './api-feed.js';
 import { occurrence, validDate, withLinkedHistory } from '../public/lib/planner.js';
-import { matchingJab } from '../public/lib/due.js';
+import { isUpcoming, linkableJab } from '../public/lib/due.js';
+
+// early-dose-1: an answer "No" is kept until a week after the planned time, so a dose moved a little later is not asked about again.
+export const KEPT_MS=7*86400000;
 
 // One statement reads every input to matching. The same ordered snapshot is
 // asserted inside the write transaction, so matching cannot use mixed reads or
@@ -34,15 +37,20 @@ export async function occurrenceLink({db,uid,id,body,now}) {
   if(!jab)throw new HttpError(404,'Dose not found.','dose_not_found');
   if(!o||o.scheduled_at!==body.scheduled_at)changed();
   const existing=overrides.find(v=>v.plan_id===plan.id&&v.original_date===o.original_date);
-  if(body.action==='link'){
-    if(matchingJab({plans,occurrence_overrides:overrides,jabs:raw.jabs,legacy_jab_links:raw.planned_jabs},o,now())?.id!==jab.id)changed();
+  if(body.action!=='unlink'){
+    // early-dose-1: a slot may be linked before its planned time, under the same matching rule. Keep is the answer "No,
+    // keep the planned dose" to that same match, so only before the planned time.
+    if(body.action==='keep'&&!isUpcoming(o,now())||linkableJab({plans,occurrence_overrides:overrides,jabs:raw.jabs,legacy_jab_links:raw.planned_jabs},o,now())?.id!==jab.id)changed();
   }else{
     if(o.status!=='done'||o.logged_jab_id!==jab.id)changed();
     const restored=occurrence(plan,key[2],overrides.map(v=>v===existing?{...v,status:'planned',logged_jab_id:null}:v));
     if(!restored||restored.scheduled_at!==o.scheduled_at)changed();
   }
   const scheduled=existing?.scheduled_at??null;
-  const writes=body.action==='link'?[
+  const writes=body.action==='keep'?[
+    // The answer is a row of its own (0042): the plan, the dose, its supplies and its reminders stay as they are.
+    stmt(db,'INSERT INTO kept_doses(user_id,jab_id,jab_at,plan_id,original_date,expires_at) VALUES(?,?,?,?,?,?) ON CONFLICT(user_id,jab_id,plan_id,original_date) DO UPDATE SET jab_at=excluded.jab_at,expires_at=excluded.expires_at',uid,jab.id,jab.occurred_at,plan.id,o.original_date,o.at+KEPT_MS),
+  ]:body.action==='link'?[
     stmt(db,"INSERT INTO occurrence_overrides(user_id,plan_id,original_date,scheduled_at,status,logged_jab_id) VALUES(?,?,?,?,'done',?) ON CONFLICT(user_id,plan_id,original_date) DO UPDATE SET status='done',logged_jab_id=excluded.logged_jab_id",uid,plan.id,o.original_date,scheduled,jab.id),
   ]:[
     // The old double-log trigger intentionally forbids UPDATE of a live link.
@@ -51,7 +59,7 @@ export async function occurrenceLink({db,uid,id,body,now}) {
     stmt(db,"INSERT INTO occurrence_overrides(user_id,plan_id,original_date,scheduled_at,status,logged_jab_id) VALUES(?,?,?,?,'planned',NULL)",uid,plan.id,o.original_date,scheduled),
   ];
   try{
-    await feedBatch(db,uid,[stmt(db,`SELECT CASE WHEN (${snapshotSQL})=? THEN 1 ELSE abs(-9223372036854775808) END AS eligible`,...args,row.snapshot),...writes],{kind:'occurrences',id,at:now(),invalidate:['occurrences','waiting_doses','plans']});
+    await feedBatch(db,uid,[stmt(db,`SELECT CASE WHEN (${snapshotSQL})=? THEN 1 ELSE abs(-9223372036854775808) END AS eligible`,...args,row.snapshot),...writes],{kind:'occurrences',id,at:now(),invalidate:body.action==='keep'?['waiting_doses']:['occurrences','waiting_doses','plans']});
   }catch(error){if(/integer overflow|already linked|UNIQUE|FOREIGN KEY/i.test(error.message))changed();throw error;}
   return {occurrence_id:o.id,logged_jab_id:body.action==='link'?jab.id:null,occurred_at:jab.occurred_at};
 }

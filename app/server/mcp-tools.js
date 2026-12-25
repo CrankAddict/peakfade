@@ -70,7 +70,8 @@ const doseActions={oneOf:[object({action:choice('log','plan','log_and_plan'),jab
 const occurrenceActions={oneOf:[object({action:choice('move','skip','reset'),date,time:string(5),fold:nullable(choice('earlier','later'))},['action']),object({action:choice('link','unlink'),jab_id:string(),scheduled_at:instant},['action','jab_id','scheduled_at']),object({action:{const:'log'},jab:dose},['action','jab'])]};
 for(const record of doseActions.oneOf)saveBranches.push(object({...mutationFields,type:{const:'dose_action'},record},['type','record','idempotency_key',...(record.properties.action.const==='link_supplies'?['expected_version']:[])]));
 saveBranches.push(object({...mutationFields,type:{const:'occurrence'},id,record:occurrenceActions},['type','id','record','idempotency_key','expected_version']));
-const answer={oneOf:[object({answer:{const:'not_taken'}},['answer']),object({answer:{const:'taken'},existing_dose_id:{...string(),minLength:1}},['answer','existing_dose_id']),
+// early-dose-1: not_this_one is the app's "No, keep the planned dose" for an early match; it names the dose as taken does.
+const answer={oneOf:[object({answer:{const:'not_taken'}},['answer']),object({answer:choice('taken','not_this_one'),existing_dose_id:{...string(),minLength:1}},['answer','existing_dose_id']),
   object({answer:{const:'taken'},existing_dose_id:choice(null,''),site_id:nullable(string()),pain:nullable(choice(...PAINS)),used_supply_ids:{...array({...string(),minLength:1}),uniqueItems:true},confirm_new:bool},['answer'])]};
 const deleteSchema={type:'object',oneOf:[
   object({...mutationFields,type:{const:'record'},kind:choice(...Object.keys(recordSchemas).filter(k=>k!=='metrics')),id,phase:choice(...PHASES)},['type','kind','id','idempotency_key','expected_version']),
@@ -182,11 +183,17 @@ function saveSchema(branches=saveBranches){
   const batches=shapes.filter(s=>s.properties.records),lists=batches.map(s=>s.properties.records),{items,...list}=lists[0];
   list.items={type:items.type,properties:typeOnce(lists.map(l=>l.items))};
   for(const s of batches){const {type,...fields}=s.properties.records.items;s.properties.records={items:fields};}
+  const once=typeOnce(shapes);
+  // early-dose-1: a single record and its batch share one closed list of fields, and that a batch stands alone is said once, on record.
+  for(const {properties} of records){
+    const [single,batch]=properties.record.oneOf??[];
+    if(batch?.properties.records)properties.record={properties:{...single.properties,...batch.properties},additionalProperties:false,anyOf:[{required:single.required},{required:batch.required}]};
+  }
   return {type:'object',properties:{type:{type:'string'},action:{enum:['create','update']},id:advertised(id),
-    record:{type:'object',properties:{...typeOnce(shapes),records:list}},...advertised(object(mutationFields)).properties},
+    record:{type:'object',properties:{...once,records:list},not:{required:['records'],minProperties:2}},...advertised(object(mutationFields)).properties},
   required:['type','record','idempotency_key'],additionalProperties:false,oneOf:[
-    {required:['action'],oneOf:[{properties:{action:{const:'create'},id:never}},
-      {properties:{action:{const:'update'},record:{properties:{records:never,how_many:never}}},required:['id','expected_version']}],allOf:[{oneOf:records}]},
+    {required:['action'],anyOf:[{properties:{action:{const:'create'},id:never}},
+      {properties:{action:{const:'update'},record:{properties:{records:never,how_many:never}}},required:['id','expected_version']}],oneOf:records},
     {properties:{action:never},oneOf:[...others].map(([needs,rows])=>{
       const required=needs.split(',').filter(Boolean),refused=required.includes('id')?{}:{properties:{id:never}},rule=required.length?{required}:{};
       return rows.length===1?{properties:{...refused.properties,...rows[0].properties},...rule}:{...refused,...rule,oneOf:rows};
@@ -200,7 +207,7 @@ const descriptions={
   get_period_insight:"Read a period's daily records, signals and estimated medicine level per day (estimates). Section 11 wellness rules and get_daily_insight's notes apply, also to body_status. Weight change and weekly rate use start_date (start_rule); baseline_weigh_in_date is the starting weigh-in.",
   get_changes:"Check for changes to the selected people's records. If a page is partial, read the next one now; otherwise wait five minutes.",
   get_waiting_doses:'List due planned doses that still need the answer Taken or Not taken.',
-  answer_waiting_dose:'Answer a waiting dose as the person said. Taken logs it at its planned amount and time and uses up recorded supplies if named, or links a dose already logged. Not taken skips it.',
+  answer_waiting_dose:'Answer a waiting dose as the person said. Taken logs it at its planned amount and time and uses up recorded supplies if named, or links a dose already logged. Not taken skips it. Early match: ask the person first, never guess; not_this_one keeps it planned.',
   save_record:"Create or update records, plans and settings with the person's own values. Updates replace saved values and need the current version. Doses use the medicine's mg or IU. Clearing or archiving needs Delete permission. main_source is one source for all measurements, counted after Manual values.",
   import_daily_metrics:"Save up to 90 days of recorded measurements, all or none. A new value replaces this connection's earlier one for that day.",
   delete_item:'Delete or archive one item. Needs the current version and a retry key.',
@@ -218,7 +225,7 @@ const argumentTexts={
   get_period_insight:{...person,...days,timezone:'IANA time zone; default saved',view:'No effect; default full',...sections,...next},
   get_changes:{scope:'all_selected (default) or context',context:'Person, for scope context',...sections,cursor:"next_cursor, or a read's changes_cursor"},
   get_waiting_doses:{...person,...sections,...next},
-  answer_waiting_dose:{...change,id:'Waiting dose id',answer:'taken or not_taken'},
+  answer_waiting_dose:{...change,id:'Waiting dose id',answer:'taken, not_taken, or not_this_one only if the person says no'},
   save_record:{type:'What to save',action:'Records only: create or update',id:'Id of the item to change',record:'Fields for that type',...change},
   import_daily_metrics:{...change,record:'One day, or up to 90 days'},
   delete_item:{...change,type:'record, metric or archive',kind:'Kind of item',id:'Id of the item',phase:'Phase, for phase texts',source_id:'Metric source',metric:'Metric name',date:'Metric day, YYYY-MM-DD'},

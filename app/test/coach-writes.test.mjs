@@ -49,13 +49,13 @@ test('both coach roles deny every timed check-in and due-card answer while ordin
   await okay(await call('check-ins','POST',quick,{self:true,actor:'a@example.test'}));
   assert.equal((await call('check-ins','GET')).status,200);
 });
-test('link/unlink deny both coach roles before payload, resource or snapshot validation, with or without the card marker',async t=>{
+test('link/unlink/keep deny both coach roles before payload, resource or snapshot validation, with or without the card marker',async t=>{
   const {DB,call}=fixture(t),prepare=DB.prepare,queries=[];
   DB.prepare=sql=>{queries.push(sql);return prepare(sql);};
   for(const role of [0,1]){
     DB.sqlite.prepare('UPDATE coach_links SET can_plan=? WHERE id=?').run(role,LINK);
     const before=snapshot(DB.sqlite);
-    for(const action of ['link','unlink'])for(const source of [undefined,'due-card'])for(const [id,fields] of [
+    for(const action of ['link','unlink','keep'])for(const source of [undefined,'due-card'])for(const [id,fields] of [
       ['plan:2030-03-13',{jab_id:'pen',scheduled_at:'2030-03-13T10:00:00.000Z'}],
       ['foreign:2030-03-13',{jab_id:'foreign',scheduled_at:'2030-03-13T10:00:00.000Z'}],
       ['not-an-occurrence',{jab_id:42,scheduled_at:null,unexpected:true}],
@@ -165,7 +165,7 @@ test('every forbidden inventory write is denied with valid write headers across 
   const writes=OPERATION_INVENTORY.filter(r=>r.path.startsWith('/api/')&&!r.path.startsWith('/api/auth/')&&r.method!=='GET'&&!OPERATION_CLASSES[r.operationClass].planning);
   for(const row of writes){
     const path=row.path.slice(5).replace(':id',row.id.startsWith('medications.')?'semaglutide':row.id==='occurrences.reset-other'?'plan:2030-03-13':'record');
-    const body=row.variant==='with_settings'?{name:'No',active:1}:row.id==='occurrences.reset-other'?{action:'reset'}:['link','unlink'].includes(row.variant)?{action:row.variant}:{};
+    const body=row.variant==='with_settings'?{name:'No',active:1}:row.id==='occurrences.reset-other'?{action:'reset'}:['link','unlink','keep'].includes(row.variant)?{action:row.variant}:{};
     for(const [role,version] of [[1,1],[0,1],[0,2]]){
       DB.sqlite.prepare('UPDATE coach_links SET can_plan=?,version=? WHERE id=?').run(role,version,LINK);
       const before=snapshot(DB.sqlite),r=await call(path,row.method,body,{version,source:row.variant==='due_card'?'due-card':undefined});assert.equal(r.status,403,row.id);assert.deepEqual(snapshot(DB.sqlite),before,row.id);

@@ -7,7 +7,7 @@ import { cursorCodec,cursorBase,bindCursor,PAGE_LIFETIME } from './api-cursors.j
 import { ApiError,apiFail,iso } from './api-errors.js';
 import { readBatch,readCredentialGuard,manifestStatement,subjectScope,revisionGuard,publicContext,sameAuthority } from './api-read-auth.js';
 import { readChanges,changesCursor } from './api-feed.js';
-import { dependencies,dependencyModel,recordQuery,cleanRecord,recordPosition,keyOrder,readRange,pageData,waitingModel,plannedModel,READ_LIMITS,RECORDS,SECTION_ORDER } from './api-read-data.js';
+import { dependencies,dependencyModel,recordQuery,cleanRecord,recordPosition,keyOrder,readRange,pageData,waitingModel,earlyModel,earlyFields,plannedModel,READ_LIMITS,RECORDS,SECTION_ORDER } from './api-read-data.js';
 import { addDays,localDate,validDate,occurrence,withLinkedHistory } from '../public/lib/planner.js';
 import { dayBoundary,nextDate } from './api-days.js';
 import { readApiExport } from './api-read-export.js';
@@ -97,7 +97,7 @@ export function createApiReader({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,m
       if(chartRead&&operation.id==='R2')return reply(await chartRead({db,scope,guards,metadata,at,params:url.searchParams,credential,operation}));
       let refreshAt=at;
       const finish=async(payload,next=null)=>{
-        if(!compact&&payload.data?.waiting_doses)for(const row of payload.data.waiting_doses)row.answer_version=await codec.seal({...base,type:'answer',id:row.id});
+        if(!compact&&payload.data?.waiting_doses)for(const row of [...payload.data.waiting_doses,...(payload.data.early_matches??[])])row.answer_version=await codec.seal({...base,type:'answer',id:row.id});
         if(!pageBytes&&byteSize(payload)>READ_LIMITS.bytes-32768)apiFail(503,'computation_limit',{section:'response_bytes'});
         const next_cursor=next?await codec.seal({...base,...next}):null;
         return reply({context:publicContext(metadata,credential.grant),subject_revision:metadata.revision,...(!compact||credential.grant.can_write||credential.grant.can_delete?{expected_version:await writeVersion(codec,credential,metadata,at)}:{}),timezone:metadata.timezone,...payload,next_cursor,complete:next===null,...(pageBytes?{partial_page:next!==null}:{}),
@@ -142,18 +142,20 @@ export function createApiReader({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,m
       refreshAt=Math.min(base.sample_at+3600000,dayBoundary(nextDate(localDate(base.sample_at,metadata.timezone)),metadata.timezone),
         ...plannedModel(model,base.sample_at+1,base.sample_at+3600000).filter(o=>o.status==='planned'&&!o.clock_gap).map(o=>o.at));
       if(operation.id==='R4'){
-        const data=apiDoses(waitingModel(model,base.sample_at),combinationEnabled);
-        if(!compact)for(const row of data)row.answer_version=await codec.seal({...base,type:'answer',id:row.id});
-        if(data.length+model.sites.length>READ_LIMITS.records)apiFail(503,'computation_limit',{section:'waiting_doses'});
+        const data=apiDoses(waitingModel(model,base.sample_at),combinationEnabled),early=apiDoses(earlyModel(model,base.sample_at),combinationEnabled);
+        if(!compact)for(const row of [...data,...early])row.answer_version=await codec.seal({...base,type:'answer',id:row.id});
+        if(data.length+early.length+model.sites.length>READ_LIMITS.records)apiFail(503,'computation_limit',{section:'waiting_doses'});
+        // early-dose-1: next to the waiting doses, and only when a logged dose matches a planned dose before its time.
+        const emptyPage=rows=>({data:[],...earlyFields(rows),...(rows?.length?{early_matches:[]}:{}),sites:[]});
         if(compact){
-          const values=compactWaiting(data,model.sites,compactOptions),all=[...values.data.map(row=>({section:'data',row})),...(values.sites??[]).map(row=>({section:'sites',row}))];
-          const start=cursor?.waiting_offset??0,page={data:[],sites:[]};let count=0;
+          const values=compactWaiting(data,model.sites,compactOptions,early),all=[...values.data.map(row=>({section:'data',row})),...(values.early_matches??[]).map(row=>({section:'early_matches',row})),...(values.sites??[]).map(row=>({section:'sites',row}))];
+          const start=cursor?.waiting_offset??0,page=emptyPage(values.early_matches);let count=0;
           for(const {section,row} of all.slice(start)){page[section].push(row);if(count&&compactBytes(page)>pageBytes){page[section].pop();break;}count++;}
           const bytes=compactBytes(page);return finish({...page,...(bytes>pageBytes?{oversized_items:[{section:'waiting_doses',bytes}]}:{})},start+count<all.length?{waiting_offset:start+count}:null);
         }
         if(pageBytes){
-          const values=[...data.map(row=>({section:'data',row})),...model.sites.map(row=>({section:'sites',row}))];
-          const start=cursor?.waiting_offset??0,page={data:[],sites:[]},oversized_items=[];let size=0,count=0;
+          const values=[...data.map(row=>({section:'data',row})),...early.map(row=>({section:'early_matches',row})),...model.sites.map(row=>({section:'sites',row}))];
+          const start=cursor?.waiting_offset??0,page=emptyPage(early),oversized_items=[];let size=0,count=0;
           for(const {section,row} of values.slice(start)){
             const n=byteSize(row);if(count&&size+n>pageBytes)break;
             page[section].push(row);size+=n;count++;
@@ -161,7 +163,7 @@ export function createApiReader({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,m
           }
           return finish({...page,...(oversized_items.length?{oversized_items}:{})},start+count<values.length?{waiting_offset:start+count}:null);
         }
-        return finish({data,sites:model.sites});
+        return finish({data,...earlyFields(early),sites:model.sites});
       }
       if(operation.id==='R5'){
         const kind=suffix[1],id=suffix[2];let data;

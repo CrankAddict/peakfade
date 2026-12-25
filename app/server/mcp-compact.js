@@ -271,7 +271,7 @@ export function compactInsight(data,options={},projectedDays){
     days.push(o);
   }
   const out={days};
-  if(wants(options,'doses'))for(const section of ['waiting_doses','last_actual_doses','next_planned_occurrences','next_planned_range','supply_uses','legacy_jab_links'])if(!empty(data[section]))out[section]=compactRecord(data[section],opts);
+  if(wants(options,'doses'))for(const section of ['waiting_doses','early_matches','early_matches_note','last_actual_doses','next_planned_occurrences','next_planned_range','supply_uses','legacy_jab_links'])if(!empty(data[section]))out[section]=compactRecord(data[section],opts);
   if(wants(options,'estimates')&&data.level_now){out.level_now=estimateRows(data.level_now);out.level_now_at=data.level_now.find(r=>r.estimate)?.estimate.as_of;}
   const last=data.days?.at(-1);
   if(wants(options,'metrics')&&last?.weight)out.weight_facts=factRows(last.weight,opts,last.day,data.settings?.weight_unit);
@@ -305,11 +305,11 @@ export function insightPage(data,options,budget){
   }
   return {data:result,kept:days.length,...(bytes>budget?{oversized_items:[{section:'days',id:days[0]?.day,bytes,reason:'indivisible_day_with_references'}]}:{})};
 }
-export function compactWaiting(rows,sites,options){
-  const data=wants(options,'doses')?rows.map(row=>compactRecord(row,options)):[];
+export function compactWaiting(rows,sites,options,early=[]){
+  const [data,early_matches]=[rows,early].map(list=>wants(options,'doses')?list.map(row=>compactRecord(row,options)):[]);
   // Every offered site is a referenced answer choice, even if no previous
   // dose used it. The same response version works for all waiting answers.
-  return {data,...(data.some(row=>row.takes_site)?{sites:sites.map(row=>compactRecord(row,{...options,write:true}))}:{})};
+  return {data,...(early_matches.length?{early_matches}:{}),...(data.some(row=>row.takes_site)?{sites:sites.map(row=>compactRecord(row,{...options,write:true}))}:{})};
 }
 export function compactEvent(event,options){
   const section=({weights:'metrics',metrics:'metrics','daily-metrics':'metrics',doses:'doses',occurrences:'doses','check-ins':'check_ins','side-effects':'side_effects'})[event.entity.kind]??'records';

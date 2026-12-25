@@ -17,7 +17,7 @@ const json = (value, status = 200) => new Response(JSON.stringify(value), { stat
 const fail = (status, message, code) => { throw new HttpError(status, message, code); };
 const fields = (b, keys) => { if (!b || typeof b !== 'object' || Array.isArray(b) || Object.keys(b).some(k => !keys.includes(k))) fail(400, 'Unknown or invalid fields.', 'unknown_fields'); };
 export async function plannerState(db, uid) {
-  const [plans, weekdays, dates, steps, occurrence_overrides, phase_text_overrides, details, legacy_jab_links] = await Promise.all([
+  const [plans, weekdays, dates, steps, occurrence_overrides, phase_text_overrides, details, legacy_jab_links, kept_doses] = await Promise.all([
     rows(db, `SELECT *${unitColumn('plans')} FROM plans WHERE user_id=? ORDER BY start_date,id`, uid),
     rows(db, 'SELECT * FROM plan_weekdays WHERE user_id=? ORDER BY weekday', uid),
     rows(db, 'SELECT * FROM plan_dates WHERE user_id=? ORDER BY local_date', uid),
@@ -26,8 +26,9 @@ export async function plannerState(db, uid) {
     rows(db, 'SELECT * FROM phase_text_overrides WHERE user_id=?', uid),
     rows(db, 'SELECT * FROM plan_jab_details WHERE user_id=?', uid),
     rows(db, 'SELECT logged_jab_id FROM planned_jabs WHERE user_id=? AND logged_jab_id IS NOT NULL', uid),
+    rows(db, 'SELECT jab_id,jab_at,plan_id,original_date FROM kept_doses WHERE user_id=?', uid),
   ]);
-  return {...planModel(plans,weekdays,dates,steps,occurrence_overrides,phase_text_overrides,details),legacy_jab_links};
+  return {...planModel(plans,weekdays,dates,steps,occurrence_overrides,phase_text_overrides,details),legacy_jab_links,kept_doses};
 }
 export async function planMedication(db, uid, id, combinationEnabled = COMBINATION_ENABLED) {
   // An unreleased combination product is refused as an unknown medicine is (combination.js).
@@ -79,7 +80,7 @@ export async function plannerApi({ request, db, uid, resource, id, body, now, ja
   const save=(statements,event,guards=[])=>changes?changes.save(statements,event,guards):feedBatch(db,uid,[...guards,...statements],{kind:resource,id:event.id,at:now(),invalidate:['plans','occurrences','levels','waiting_doses']});
   const method = request.method, url = new URL(request.url);
   if (!['plans','occurrences','phase-texts'].includes(resource)) return null;
-  if(resource==='occurrences'&&id&&method==='PUT'&&['link','unlink'].includes(body?.action))return json(await occurrenceLink({db,uid,id,body,now}));
+  if(resource==='occurrences'&&id&&method==='PUT'&&['link','unlink','keep'].includes(body?.action))return json(await occurrenceLink({db,uid,id,body,now}));
   const state = await plannerState(db, uid);
   if(['plans','occurrences'].includes(resource)&&id&&method==='PUT'&&body?.action==='note'){
     fields(body,['action','coach_note']);

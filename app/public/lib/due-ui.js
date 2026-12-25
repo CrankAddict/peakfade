@@ -1,5 +1,5 @@
 import { renderDoseNotes } from './coach-notes.js';
-import { dueOccurrences, isDue, nextDueDelay, matchingJab } from './due.js';
+import { dueOccurrences, earlyMatches, isDue, isUpcoming, nextDueDelay, matchingJab } from './due.js';
 import { medicationRoute, medicationUnit } from './catalog.js';
 import { pairedDose } from './composition.js';
 import { preferredVial, preferredOtherSupplies } from './logs.js';
@@ -12,14 +12,23 @@ import { i18nOf, occurrenceLabel } from './i18n/labels.js';
 import { errorText } from './session.js';
 
 const name=(data,o)=>data.choices.find(m=>m.id===o.medication_id)?.name??o.medication_id;
-export function renderDueCard(data,{now=Date.now(),expanded=false,busy=false,receipts=[],error=''}={}) {
-  const rows=dueOccurrences(data,now).filter(o=>!receipts.some(r=>r.o.id===o.id)),shown=expanded?rows:rows.slice(0,3);
-  if(!rows.length&&!receipts.length&&!error)return '';
+// early-dose-1: a logged dose that matches a dose planned for later has its own section and heading, first, since it
+// was just logged. `early` says that the last action was there, so its error shows there.
+export function renderDueCard(data,{now=Date.now(),expanded=false,busy=false,receipts=[],error='',early=false}={}) {
+  const open=o=>!receipts.some(r=>r.o.id===o.id),rows=dueOccurrences(data,now).filter(open),shown=expanded?rows:rows.slice(0,3);
+  const questions=earlyMatches(data,now).filter(({o})=>open(o));
   const disabled=busy?' disabled':'',i18n=i18nOf(data),{th}=i18n;
-  return `<section class="panel due-card" aria-labelledby="due-title"><h2 id="due-title">${th('overview.due.title')}</h2><div class="due-rows" id="due-rows">${shown.map(o=>{
-    const settings={...data.settings,timezone:o.timezone},match=matchingJab(data,o,now),at=match&&Date.parse(match.occurred_at);
-    return `<article class="due-row"><div><h3>${e(keepMg(name(data,o)))} <span class="muted">· ${pairedDose(data,o,mg(e(o.dose),medicationUnit(data,o)))}</span></h3><p class="entry-date">${e(formatDay(o.at,settings,now,true))} · ${e(formatClock(o.at,settings))} · ${e(shortZone(o.at,o.timezone))}</p>${match?`<p class="due-match">${th('overview.due.match',{},{day:formatDay(at,settings,now,true),time:formatClock(at,settings)})}</p>`:''}${renderDoseNotes(data,o,{add:false})}</div><div class="row-actions"><button type="button" class="primary" data-due-id="${e(o.id)}" data-due-action="${match?'link':'taken'}"${match?` data-due-jab="${e(match.id)}"`:''}${disabled}>${th(match?'overview.due.yes':'overview.due.taken')}</button><button type="button" data-due-id="${e(o.id)}" data-due-action="skip"${disabled}>${th('overview.due.notTaken')}</button><button type="button" data-due-id="${e(o.id)}" data-due-action="other"${disabled}>${th('overview.due.otherTime')}</button></div></article>`;
-  }).join('')}</div>${rows.length>3?`<button type="button" class="disclosure-toggle" data-due-more aria-controls="due-rows" aria-expanded="${expanded}"${disabled}>${toggleText(expanded,rows.length,i18n)}</button>`:''}${receipts.map(r=>`<div class="due-confirmation"><p role="status">${e(keepMg(name(data,r.o)))} · ${e(r.kind==='skipped'?i18n.t('overview.due.notTaken'):occurrenceLabel('Logged',i18n))} · ${e(formatClock(r.loggedAt??r.o.at,{...data.settings,timezone:r.o.timezone}))}</p><button type="button" data-due-undo="${e(r.o.id)}"${disabled}>${th('overview.due.undo')}</button></div>`).join('')}${error?`<p class="form-error" role="alert">${e(error)}</p>`:''}</section>`;
+  const button=(o,action,key,match=null,primary=false)=>`<button type="button"${primary?' class="primary"':''} data-due-id="${e(o.id)}" data-due-action="${action}"${match?` data-due-jab="${e(match.id)}"`:''}${disabled}>${th(key)}</button>`;
+  const row=(o,match,actions)=>{
+    const settings={...data.settings,timezone:o.timezone},at=match&&Date.parse(match.occurred_at);
+    return `<article class="due-row"><div><h3>${e(keepMg(name(data,o)))} <span class="muted">· ${pairedDose(data,o,mg(e(o.dose),medicationUnit(data,o)))}</span></h3><p class="entry-date">${e(formatDay(o.at,settings,now,true))} · ${e(formatClock(o.at,settings))} · ${e(shortZone(o.at,o.timezone))}</p>${match?`<p class="due-match">${th('overview.due.match',{},{day:formatDay(at,settings,now,true),time:formatClock(at,settings)})}</p>`:''}${renderDoseNotes(data,o,{add:false})}</div><div class="row-actions">${actions}</div></article>`;
+  };
+  const end=ofEarly=>`${receipts.filter(r=>!!r.early===ofEarly).map(r=>`<div class="due-confirmation"><p role="status">${e(keepMg(name(data,r.o)))} · ${e(r.kind==='skipped'?i18n.t('overview.due.notTaken'):occurrenceLabel('Logged',i18n))} · ${e(formatClock(r.loggedAt??r.o.at,{...data.settings,timezone:r.o.timezone}))}</p><button type="button" data-due-undo="${e(r.o.id)}"${disabled}>${th('overview.due.undo')}</button></div>`).join('')}${error&&early===ofEarly?`<p class="form-error" role="alert">${e(error)}</p>`:''}</section>`;
+  const shows=(list,ofEarly)=>list.length||receipts.some(r=>!!r.early===ofEarly)||error&&early===ofEarly;
+  return `${shows(questions,true)?`<section class="panel due-card" aria-labelledby="early-title"><h2 id="early-title">${th('overview.due.earlyTitle')}</h2><div class="due-rows">${questions.map(({o,jab})=>row(o,jab,button(o,'link','overview.due.yes',jab,true)+button(o,'keep','overview.due.keep',jab))).join('')}</div>${end(true)}`:''}${shows(rows,false)?`<section class="panel due-card" aria-labelledby="due-title"><h2 id="due-title">${th('overview.due.title')}</h2><div class="due-rows" id="due-rows">${shown.map(o=>{
+    const match=matchingJab(data,o,now);
+    return row(o,match,button(o,match?'link':'taken',match?'overview.due.yes':'overview.due.taken',match,true)+button(o,'skip','overview.due.notTaken')+button(o,'other','overview.due.otherTime'));
+  }).join('')}</div>${rows.length>3?`<button type="button" class="disclosure-toggle" data-due-more aria-controls="due-rows" aria-expanded="${expanded}"${disabled}>${toggleText(expanded,rows.length,i18n)}</button>`:''}${end(false)}`:''}`;
 }
 
 // These are the same shared defaults used by the existing Mark as taken form.
@@ -34,7 +43,7 @@ export function restoreSkipped(o) {
   return {action:'move',...input,fold:wallInstant(input.date,input.time,o.timezone,'earlier')===o.at?'earlier':'later'};
 }
 export function createDueController({getData,api,refresh,openJab,changed,canSubmit=()=>true,now=()=>Date.now()}) {
-  const state={expanded:false,busy:false,receipts:[],error:''};
+  const state={expanded:false,busy:false,receipts:[],error:'',early:false};
   async function run(work) {
     if(state.busy||!canSubmit())return;
     state.busy=true;state.error='';changed();
@@ -51,16 +60,21 @@ export function createDueController({getData,api,refresh,openJab,changed,canSubm
         (data.occurrence_overrides??[]).some(o=>`${o.plan_id}:${o.original_date}`===r.o.id&&o.status==='skipped'&&(o.scheduled_at??null)===(r.o.moved?r.o.scheduled_at:null)));
     },
     answer(id,action,jabId){return run(async()=>{
-      if(!['taken','link','skip','other'].includes(action)||state.receipts.some(r=>r.o.id===id))return;
-      const expected=dueOccurrences(getData(),now()).find(o=>o.id===id);if(!expected)return;
+      if(!['taken','link','skip','other','keep'].includes(action)||state.receipts.some(r=>r.o.id===id))return;
+      const match=['link','keep'].includes(action)?earlyMatches(getData(),now()).find(m=>m.o.id===id):null;state.early=!!match;
+      if(action==='keep'&&!match)return;
+      const expected=match?.o??dueOccurrences(getData(),now()).find(o=>o.id===id);if(!expected)return;
       const o=await api(`occurrences/${id}`);
-      if(!isDue(o,now())||['scheduled_at','dose','medication_id'].some(k=>o[k]!==expected[k])){
+      if(!isDue(o,now())&&!(match&&isUpcoming(o,now()))||['scheduled_at','dose','medication_id'].some(k=>o[k]!==expected[k])){
         await refresh();state.error=i18nOf(getData()).t('overview.due.planChanged');return;
       }
       if(action==='other'||action==='taken'&&medicationRoute(getData(),o.medication_id)!=='By mouth'){openJab(null,o);return;}
       if(action==='link'){
         const result=await api(`occurrences/${id}`,'PUT',{action:'link',jab_id:jabId,scheduled_at:o.scheduled_at});
-        state.receipts.push({kind:'linked',o,jabId:result.logged_jab_id,loggedAt:Date.parse(result.occurred_at)});
+        state.receipts.push({kind:'linked',o,jabId:result.logged_jab_id,loggedAt:Date.parse(result.occurred_at),...(match?{early:true}:{})});
+      }else if(action==='keep'){
+        // "No, keep the planned dose": the account remembers the answer (0042); the plan and the dose stay as they are.
+        await api(`occurrences/${id}`,'PUT',{action:'keep',jab_id:jabId,scheduled_at:o.scheduled_at});
       }else if(action==='taken'){
         const result=await api(`occurrences/${id}`,'POST',oralLogPayload(getData(),o,now()));
         state.receipts.push({kind:'logged',o,jabId:result.logged_jab_id});
@@ -71,6 +85,7 @@ export function createDueController({getData,api,refresh,openJab,changed,canSubm
     });},
     undo(id){return run(async()=>{
       const r=state.receipts.find(r=>r.o.id===id);if(!r)return;
+      state.early=!!r.early;
       const current=await api(`occurrences/${id}`);
       if(r.kind==='linked'&&current.status==='done'&&current.logged_jab_id===r.jabId&&current.scheduled_at===r.o.scheduled_at)await api(`occurrences/${id}`,'PUT',{action:'unlink',jab_id:r.jabId,scheduled_at:r.o.scheduled_at});
       else if(r.kind==='logged'&&current.status==='done'&&current.logged_jab_id===r.jabId)await api(`jabs/${r.jabId}`,'DELETE');

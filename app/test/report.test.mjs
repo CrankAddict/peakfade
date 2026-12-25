@@ -560,11 +560,11 @@ test('page 1 holds the summary with a filled timeline on A4 and US Letter, by a 
 
 // --- Shell, previews and wording ---
 test('shell: the report\'s files are cached and preloaded under the new version',()=>{
-  assert.equal(SHELL_VERSION,'dose-enable-1');assert.equal(SHELL_PATHS.length,92);for(const path of ['/report.css','/lib/report.js','/lib/report-ui.js'])assert.ok(SHELL_PATHS.includes(path),path);
+  assert.equal(SHELL_VERSION,'early-dose-1');assert.equal(SHELL_PATHS.length,92);for(const path of ['/report.css','/lib/report.js','/lib/report-ui.js'])assert.ok(SHELL_PATHS.includes(path),path);
   assert.equal(shellType('/report.css','text/css; charset=utf-8'),true);const index=read('../public/index.html');assert.match(index,/<link rel="modulepreload" href="\/lib\/report\.js">/);assert.match(index,/<link rel="modulepreload" href="\/lib\/report-ui\.js">/);
   // No server file knows the report: no endpoint, no migration.
   const walk=dir=>readdirSync(new URL(dir,import.meta.url),{withFileTypes:true}).flatMap(f=>f.isDirectory()?walk(dir+f.name+'/'):[dir+f.name]);
-  for(const file of walk('../server/'))assert.doesNotMatch(read(file),/lib\/report|report-ui|#report|\/report\b/,file);assert.equal(readdirSync(new URL('../migrations/',import.meta.url)).length,41,'0039 is i18n-4-3, 0040 composition-2, 0041 dose-pens-1');
+  for(const file of walk('../server/'))assert.doesNotMatch(read(file),/lib\/report|report-ui|#report|\/report\b/,file);assert.equal(readdirSync(new URL('../migrations/',import.meta.url)).length,42,'0039 is i18n-4-3, 0040 composition-2, 0041 dose-pens-1, 0042 early-dose-1');
 });
 test('previews: eighteen report pages, static, with every section on the full print page and none of the absent ones on the sparse page',()=>{
   const dir=new URL('../../previews/report/',import.meta.url);assert.deepEqual(readdirSync(dir).filter(n=>n.endsWith('.html')).sort(),REPORT_PAGES.map(([name])=>name+'.html').sort());

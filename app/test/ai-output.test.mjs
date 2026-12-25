@@ -45,7 +45,9 @@ const sum=(pages,key)=>pages.reduce((n,p)=>n+(p.data.counts[key]??0),0);
 
 test('instructions: plain words for sections, estimates, counts and charts; Section 11 and Garmin texts unchanged; concise',async t=>{
   // Body status 1 appends BODY_STATUS_NOTE to the two validation descriptions only.
-  const validation=beforeChartTools(MCP_VALIDATION_TOOLS).map(t=>({...t,description:withoutBodyStatus(t.description)}));
+  // early-dose-1 adds one answer to answer_waiting_dose; take it out exactly before hashing.
+  const added='{"enum":["taken","not_this_one"]}',parts=JSON.stringify(beforeChartTools(MCP_VALIDATION_TOOLS)).split(added);assert.equal(parts.length,2);
+  const validation=JSON.parse(parts.join('{"const":"taken"}')).map(t=>({...t,description:withoutBodyStatus(t.description)}));
   // 148a drops "(Apple)" from the SDNN rule sentence only; restore it exactly before hashing.
   const SDNN_148A=['the same rule on SDNN against','the same rule on SDNN (Apple) against'];
   assert.equal(MCP_INSTRUCTIONS.split(SDNN_148A[0]).length,2,'the 148a sentence once');
