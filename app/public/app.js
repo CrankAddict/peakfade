@@ -483,7 +483,8 @@ function draw() {
     if(canPlan()){
       showPlanningDialog(coachView.planDialog(data,editor,{now}),true);
     }
-    entryTime.bindTimeFields(document.querySelector('#plan-form'),{settings:data.settings,timeName:'local_time',dateName:'start_date',planDates:true,say:words.t});
+    const planForm=document.querySelector('#plan-form');
+    entryTime.bindTimeFields(planForm,{settings:planSettings(planForm),timeName:'local_time',dateName:'start_date',planDates:true,say:words.t,zoneOf:planForm?.querySelector('[name="account_zone"]')?()=>planSettings(planForm).timezone:null});
     // A prefilled Edit plan is complete, so its curve shows at once; Replace from date shows its waiting line until a date is chosen (398a item 4).
     if(editor.id)previewPlan();
   }
@@ -901,6 +902,12 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
       button.disabled=false;}}
   });
 }
+// plan-edit-zone-1: the settings with the zone the open plan editor works in: the edited plan's own, or the account's for a
+// new plan and while the choice to move the plan there is on.
+function planSettings(form) {
+  const plan=data.plans?.find(p=>p.id===editor?.id),moved=!!form?.querySelector?.('[name="account_zone"]')?.checked;
+  return {...data.settings,timezone:plannerUI.editorZone(data,plan,moved)};
+}
 function previewPlan(time=null) {
   const form=document.querySelector('#plan-form'),host=document.querySelector('#plan-preview');if(!form||!host)return;
   const next=document.querySelector('#plan-next-doses');
@@ -908,7 +915,7 @@ function previewPlan(time=null) {
     const f=new FormData(form),options={now,oldId:editor?.id,fromDate:f.get('from_date')||null,replace:!!editor?.replace};
     // 398a item 4: Replace from date waits for its date in the list and the curve alike.
     if(plannerUI.replaceDatePending(data,options)){host.innerHTML=plannerUI.replaceCurvePending(i18nOf(data));if(next)next.innerHTML=plannerUI.nextDosesPending(i18nOf(data));return;}
-    const p=plannerUI.readPlanFields(f,data.settings,data);
+    const p=plannerUI.readPlanFields(f,planSettings(form),data);
     // 391a: Next doses reads the same draft, cutoff and time as the curve below.
     if(next)next.innerHTML=plannerUI.renderNextDoses(data,p,options);
     const plot=plannerUI.draftPlot(data,p,{...options,chartWidth:Math.max(80,host.clientWidth)});
@@ -1183,7 +1190,7 @@ async function pageClick(event){
     if(button.dataset.editorAdd){const form=button.closest('form'),date=button.dataset.stepDate;plannerUI.clearSaveNotice(form);
       // 391a: Change dose from here presets that slot's date; a row already on that date is focused instead.
       const existing=date&&plannerUI.doseInputFor(form,date);if(existing){existing.focus();return;}
-      document.querySelector(button.dataset.editorAdd==='step'?'#plan-doses':'#plan-dates').insertAdjacentHTML('beforeend',button.dataset.editorAdd==='step'?plannerUI.stepRow(date??'','',medicationUnit(data,form.elements.medication_id.value),{settings:data.settings,now:Date.now(),i18n:data.i18n,components:plannerUI.doseComponents(data,form.elements.medication_id.value)}):plannerUI.dateRow('',i18nOf(data)));previewPlan();
+      document.querySelector(button.dataset.editorAdd==='step'?'#plan-doses':'#plan-dates').insertAdjacentHTML('beforeend',button.dataset.editorAdd==='step'?plannerUI.stepRow(date??'','',medicationUnit(data,form.elements.medication_id.value),{settings:planSettings(form),now:Date.now(),i18n:data.i18n,components:plannerUI.doseComponents(data,form.elements.medication_id.value)}):plannerUI.dateRow('',i18nOf(data)));previewPlan();
       if(date)document.querySelector('#plan-doses')?.lastElementChild?.querySelector('[name="step_dose"]')?.focus();return;}
     if(button.hasAttribute('data-editor-remove')){plannerUI.clearSaveNotice(button.closest('form'));button.closest('.editor-row,.dose-row').remove();previewPlan();return;}
     if(button.dataset.range){label=button.dataset.range;range=rangeFor(label,now,engineJabs(data));crosshair=null;draw();return;}
@@ -1218,7 +1225,7 @@ for(const target of [root,dialogRoot])target.addEventListener('submit',async eve
   }
   if(event.target.id==='plan-form'){
     event.preventDefault();const form=event.target,button=form.querySelector('[type="submit"]'),label=button.textContent;button.disabled=true;if(viewer.followed)button.textContent=i18nOf(data).t('common.saving');
-    try{const f=new FormData(form),p=plannerUI.readPlanFields(f,data.settings,data),note=viewer.followed?String(f.get('coach_note')??''):'';
+    try{const f=new FormData(form),p=plannerUI.readPlanFields(f,planSettings(form),data),note=viewer.followed?String(f.get('coach_note')??''):'';
       // 375a: an untouched prefilled form saves nothing, so no revision ends and every move and skip stays.
       if(editor?.id&&!note.trim()&&plannerUI.samePlan(data.plans?.find(plan=>plan.id===editor.id),p)){
         if(viewer.followed)event.target.closest('dialog')?.close();editor=null;dirty=false;draw();message(i18nOf(data).t('plan.message.noChanges'));return;
@@ -1270,9 +1277,9 @@ document.addEventListener('submit',event=>{
 },true);
 // A fill held for a focused section applies once focus leaves it, unless a write or redraw came first.
 root.addEventListener('focusout',()=>{if(heldFills.size)setTimeout(()=>{for(const held of [...heldFills]){heldFills.delete(held);if(held.token===dataRequest)fillRead(held.read,held.run);}},0);});
-const syncDoseRows=form=>plannerUI.syncDoseRows(form,{settings:data.settings,now:Date.now(),unit:medicationUnit(data,form.elements?.medication_id?.value),i18n:data.i18n});
+const syncDoseRows=form=>plannerUI.syncDoseRows(form,{settings:planSettings(form),now:Date.now(),unit:medicationUnit(data,form.elements?.medication_id?.value),i18n:data.i18n});
 for(const target of [root,dialogRoot])target.addEventListener('input',event=>{const form=event.target.closest('#plan-form');if(form){syncDoseRows(form);plannerUI.clearSaveNotice(form);clearTimeout(previewTimer);const generation=dataGeneration;previewTimer=setTimeout(()=>{if(generation===dataGeneration&&viewer.interactive)previewPlan();},180);}});
-for(const target of [root,dialogRoot])target.addEventListener('change',event=>{plannerUI.clearSaveNotice(event.target.closest?.('#plan-form'));if(event.target.name==='medication_id'&&event.target.closest('#plan-form')){updateDoseLabels(event.target.form,medicationUnit(data,event.target.value),data.i18n,plannerUI.doseComponents(data,event.target.value));syncDoseRows(event.target.form);}if(event.target.name==='rule'&&event.target.closest('#plan-form')){document.querySelectorAll('[data-rule-section]').forEach(el=>el.hidden=el.dataset.ruleSection!==event.target.value);previewPlan();}});
+for(const target of [root,dialogRoot])target.addEventListener('change',event=>{plannerUI.clearSaveNotice(event.target.closest?.('#plan-form'));if(event.target.name==='medication_id'&&event.target.closest('#plan-form')){updateDoseLabels(event.target.form,medicationUnit(data,event.target.value),data.i18n,plannerUI.doseComponents(data,event.target.value));syncDoseRows(event.target.form);}if(event.target.name==='rule'&&event.target.closest('#plan-form')){document.querySelectorAll('[data-rule-section]').forEach(el=>el.hidden=el.dataset.ruleSection!==event.target.value);previewPlan();}if(event.target.name==='account_zone'&&event.target.closest('#plan-form'))previewPlan();});
 root.addEventListener('change',event=>{
   if(event.target.name==='weight_start_rule'){
     const label=event.target.form.querySelector('[data-weight-start-date]'),input=label.querySelector('input');

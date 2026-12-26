@@ -101,6 +101,7 @@ import { buildZoneShortPreviews } from './zone-short-previews.mjs';
 import { buildOverviewZonePreviews } from './overview-zone-previews.mjs';
 import { buildOverviewZone2Previews } from './overview-zone-2-previews.mjs';
 import { buildPlanZonePreviews } from './plan-zone-previews.mjs';
+import { buildPlanEditZonePreviews } from './plan-edit-zone-previews.mjs';
 import { buildReportPreviews } from './report-previews.mjs';
 import { buildAmountPreviews } from './amount-previews.mjs';
 import { buildSettingsFixesPreviews } from './settings-fixes-1-previews.mjs';
@@ -268,6 +269,8 @@ export function buildPreviews({only=''}={}) {
   if(!only||only==='overview-zone-2')buildOverviewZone2Previews(fullCss,captureCss);
   // plan-zone-1: three numbered review pages in ../previews/ (test/plan-zone.test.mjs).
   if(!only||only==='plan-zone')buildPlanZonePreviews(fullCss,captureCss);
+  // plan-edit-zone-1: three numbered review pages in ../previews/ (test/plan-edit-zone.test.mjs).
+  if(!only||only==='plan-edit-zone')buildPlanEditZonePreviews(fullCss,captureCss);
   // pdf-report-1: ten numbered review pages in ../previews/report/ (test/report.test.mjs).
   if(!only||only==='report')buildReportPreviews(fullCss,captureCss);
   // Typed amounts: the question under the field (its own stylesheet, amount.css).

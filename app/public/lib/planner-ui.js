@@ -25,8 +25,16 @@ export const zoneName=(at,zone,...others)=>others.some(other=>other&&other!==zon
 // without one has the account's, as in its own row (entrySettings), so nothing is named.
 const accountZoneName=(dose,settings)=>zoneName(dose.at,settings.timezone,entrySettings(dose,settings).timezone);
 // The date and time in the title of a dose's dot in Overview's level graph and, since plan-zone-1, in the plan editor's
-// (draftChart): both are on the account's clock (chart.js doseTime).
-export const doseTime=settings=>dose=>formatTime(dose.at,settings)+accountZoneName(dose,settings);
+// (draftChart; chart.js doseTime). Overview's is on the account's clock. The editor's is on the clock the editor works in
+// (plan-edit-zone-1) and names it also where one of the `others` shows another time (draftPlot's zones).
+export const doseTime=(settings,...others)=>dose=>formatTime(dose.at,settings)+zoneName(dose.at,settings.timezone,entrySettings(dose,settings).timezone,...others);
+// plan-edit-zone-1: the zone the plan editor works in. A saved plan keeps its own until the person chooses to move it to the
+// account's (moved); a new plan has the account's. The form, Next doses, the graph, the notice and the save all read it here.
+export const editorZone=(data,plan,moved=false)=>!moved&&plan?.timezone||data.settings.timezone;
+const savedZone=(data,oldId)=>data.plans?.find(v=>v.id===oldId)?.timezone;
+// Whether two zones ever show another time in the year from now, looked at once a day: New York and Copenhagen do, Phoenix and
+// Denver do in summer, Copenhagen and Oslo never do.
+const clocksDiffer=(a,b,now)=>Array.from({length:366},(_,day)=>now+day*DAY).some(at=>zoneName(at,a,b));
 
 // dose-graph-1 (Glemway/CagriSema step 5): each line is named by composition.js lineName, "Semaglutide (CagriSema)"
 // while a CagriSema or Glemway dose, logged or planned, feeds it; any other line keeps its substance's name. The Now
@@ -303,9 +311,25 @@ const WEEKDAYS=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 const weekdayChoice=(i,locale)=>!locale?WEEKDAYS[i]:dateFormat({weekday:'short',timeZone:'UTC'},locale).format(new Date(Date.UTC(2000,0,2+i)));
 export const nextDosesPending=({th}=i18nOf())=>`<p class="fine">${th('plan.next.pending')}</p>`;
 export const saveButton=({th}=i18nOf())=>`<button class="primary" type="submit">${th('plan.editor.save')}</button>`;
-export function renderPlanEditor(data,{ plan = null, draft = false, replace = false, now = Date.now(), chartWidth = 700, date = null, rule = 'interval', locale }={}) {
-  const p=plan??{start_date:date??localDate(now,data.settings.timezone),rule,dates:rule==='single'?[date??localDate(now,data.settings.timezone)]:[]},zone=data.settings.timezone;
-  const time=p.local_time??'',unit=medicationUnit(data,p.medication_id),mark=decimalMark(locale),coach=!!data.view_context,names={settings:data.settings,now,i18n:i18nOf(data),components:doseComponents(data,p.medication_id)},{t,th}=names.i18n;
+// plan-edit-zone-1: under the time fields of a plan whose zone isn't the account's, which zone it is saved in and, where the
+// clocks ever differ, the choice to move it to the account's. The form sends no zone: app.js reads the choice through
+// editorZone. Nothing is written for a new plan or a plan in the account's zone.
+function planZoneChoice(data,plan,{moved,now,coach,i18n:{th}}) {
+  const own=plan?.timezone,account=data.settings.timezone;
+  if(!own||own===account)return '';
+  const from=readableZone(own),to=readableZone(account);
+  if(!clocksDiffer(own,account,now))return `
+    <p class="fine">${th(coach?'plan.editor.zoneSameClockCoach':'plan.editor.zoneSameClockOwn',{},{plan:from,account:to})}</p>`;
+  return `
+    <p class="fine">${th(coach?'plan.editor.zoneDiffersCoach':'plan.editor.zoneDiffersOwn',{},{plan:from,account:to})}</p>
+    <label class="supply-jab-choice"><input type="checkbox" name="account_zone" value="1" aria-describedby="plan-zone-hint"${moved?' checked':''}><span>${th('plan.editor.zoneMove',{},{account:to})}</span></label>
+    <p id="plan-zone-hint" class="fine">${th('plan.editor.zoneMoveHint')}</p>`;
+}
+// moved: the plan is drawn as after choosing the account's zone (previews; in the app the checkbox is off when the editor opens).
+export function renderPlanEditor(data,{ plan = null, draft = false, replace = false, now = Date.now(), chartWidth = 700, date = null, rule = 'interval', locale, moved = false }={}) {
+  const p=plan??{start_date:date??localDate(now,data.settings.timezone),rule,dates:rule==='single'?[date??localDate(now,data.settings.timezone)]:[]},zone=editorZone(data,plan,moved);
+  const time=p.local_time??'',unit=medicationUnit(data,p.medication_id),mark=decimalMark(locale),coach=!!data.view_context,names={settings:{...data.settings,timezone:zone},now,i18n:i18nOf(data),components:doseComponents(data,p.medication_id)},{t,th}=names.i18n;
+  const zoneChoice=planZoneChoice(data,plan,{moved,now,coach,i18n:names.i18n});
   return `<header class="page-heading"><h1>${th(replace?'plan.editor.titleReplace':plan?'plan.editor.titleEdit':'plan.editor.titleNew')}</h1><button data-action="plan-cancel">${th(coach?'common.cancel':'plan.editor.back')}</button></header>
     <form id="plan-form" class="panel" data-plan-id="${e(p.id??'')}" data-replace="${replace}"><p class="fine">${th(plan?'plan.editor.introEdit':coach?'plan.editor.introCoach':'plan.editor.introOwn')}</p>${replace?`<label>${th('plan.editor.replaceFrom')}<input name="from_date" type="date" required></label>`:''}
     ${medicationSelect(data.choices,p.medication_id,names.i18n)}
@@ -313,12 +337,12 @@ export function renderPlanEditor(data,{ plan = null, draft = false, replace = fa
     <div data-rule-section="interval"${p.rule&&p.rule!=='interval'?' hidden':''}><label>${th('plan.editor.intervalDays')}<input name="interval_days" type="number" min="1" max="90" value="${e(p.interval_days??'')}"></label></div>
     <fieldset data-rule-section="weekdays"${p.rule!=='weekdays'?' hidden':''}><legend>${th('plan.editor.weekdays')}</legend><div class="weekday-choices">${WEEKDAYS.map((d,i)=>`<label><input type="checkbox" name="weekdays" value="${i}"${p.weekdays?.includes(i)?' checked':''}>${e(weekdayChoice(i,data.settings.locale))}</label>`).join('')}</div></fieldset>
     <div data-rule-section="single"${p.rule!=='single'?' hidden':''}><div id="plan-dates">${(p.dates?.length?p.dates:['']).map(d=>dateRow(d,names.i18n)).join('')}</div><button type="button" data-editor-add="date">${th('plan.editor.addDate')}</button></div>
-    ${timeFields({zone,date:p.start_date??'',time,timeName:'local_time',dateName:'start_date',dateLabel:th('plan.editor.startDate'),editableZone:false,now,fold:p.fold??'reject',timeFormat:data.settings.time_format,say:t})}
+    ${timeFields({zone,date:p.start_date??'',time,timeName:'local_time',dateName:'start_date',dateLabel:th('plan.editor.startDate'),editableZone:false,now,fold:p.fold??'reject',timeFormat:data.settings.time_format,say:t})}${zoneChoice}
     <h2 id="plan-doses-title">${th('plan.editor.doses')}</h2><p class="fine">${th('plan.editor.dosesNote')}</p>
     <ol id="plan-doses" class="dose-list" aria-labelledby="plan-doses-title">${startDoseRow(p.start_date??'',decimalText(p.dose,mark),unit,names)}${(p.steps??[]).map(s=>stepRow(s.from_date,decimalText(s.dose,mark),unit,names)).join('')}</ol><button type="button" data-editor-add="step">${th('plan.editor.addStep')}</button>
     <section class="next-doses" aria-labelledby="plan-next-doses-title"><h3 id="plan-next-doses-title">${th('plan.next.title')}</h3><div id="plan-next-doses">${draft?renderNextDoses(data,p,{now,replace,locale}):nextDosesPending(names.i18n)}</div></section>
     <div class="form-grid date-time-grid"><label>${th('plan.editor.endDate')}<input name="end_date" type="date" value="${e(p.end_date??'')}"></label><div><label>${th('plan.editor.maxCount')}<input name="max_count" type="number" min="1" max="10000" value="${e(p.max_count??'')}" aria-describedby="plan-count-hint"></label><p id="plan-count-hint" class="fine">${th('plan.editor.maxCountHint')}</p></div></div>
-    <p class="fine">${th(coach?'plan.editor.zoneCoach':'plan.editor.zoneOwn')}</p>
+    <p class="fine">${th(zoneChoice?'plan.editor.gaps':coach?'plan.editor.zoneCoach':'plan.editor.zoneOwn')}</p>
     ${data.view_context?.role==='planning'?noteField('',names.i18n):''}<p id="plan-error" role="alert"></p>${saveButton(names.i18n)}</form>
     <section class="panel"><h2>${th('plan.preview.title')}</h2><p class="fine">${th('plan.preview.note')}</p><div id="plan-preview">${draft?renderDraftCurve(data,p,{now,chartWidth,replace}):`<p>${th('plan.preview.empty')}</p>`}</div></section>`;
 }
@@ -370,8 +394,8 @@ export function readPlanFields(f, settings, data={}) {
 }
 // 375a: saving an untouched Edit plan or Replace from date changes nothing. Every
 // field the editor shows is compared as validatePlan stores it (rule-specific fields
-// only for their rule); the zone is not an editor field.
-const EDITOR_FIELDS=['medication_id','rule','interval_days','local_time','start_date','end_date','max_count','dose','fold','weekdays','dates'];
+// only for their rule). plan-edit-zone-1: so is the zone, which only the choice to move the plan changes.
+const EDITOR_FIELDS=['medication_id','rule','interval_days','local_time','timezone','start_date','end_date','max_count','dose','fold','weekdays','dates'];
 const RULE_FIELDS={interval_days:'interval',weekdays:'weekdays',dates:'single'};
 export function samePlan(saved,next) {
   if(!saved||!next)return false;
@@ -460,9 +484,10 @@ export function renderNextDoses(data,p,{now=Date.now(),oldId,fromDate=null,repla
     // dose-text-1 (P7): a combination dose's pair, with its substances under it where it is shown (not when skipped).
     const one=mg(e(decimalText(o.dose,mark)),medicationUnit(data,o)),amount=pairedDose(data,o,one);
     const parts=kind==='skipped'?'':dosePartsHTML(doseParts(data,o,mg(decimalText(o.dose,mark),medicationUnit(data,o))),{inline:true});
-    // plan-zone-1: the form's own times are on the account's clock, named beside its time field. A dose kept by the plan as it
-    // was saved is on that plan's clock, so it names that zone when the account's clock shows another time then.
-    const clock=o.at==null?'':formatClock(o.at,settings)+zoneName(o.at,o.timezone,data.settings.timezone);
+    // plan-zone-1: a time names its zone when the account's clock shows another time then. plan-edit-zone-1: the form's own
+    // times are on the clock of the zone the editor works in, and once the plan is moved to the account's zone they name that
+    // zone where the clock the plan was saved on shows another time.
+    const clock=o.at==null?'':formatClock(o.at,settings)+zoneName(o.at,o.timezone,data.settings.timezone,savedZone(data,oldId));
     // A moved dose names its new time, and its new day when that differs.
     const moved=kind==='moved'?localDate(o.at,o.timezone)===o.original_date?t('plan.next.movedTo',{time:clock}):t('plan.next.movedToDay',{day:formatDay(o.at,settings,now,true),time:clock}):'';
     const text=kind==='skipped'?` ${status('Skipped')}`:kind==='gap'?`, ${amount} ${status('Clock-change time unavailable')}`:`, ${e(moved||clock)}, ${amount}`;
@@ -516,7 +541,9 @@ export function draftPlot(data,p,{now=Date.now(),chartWidth=700,oldId,fromDate}=
   const missing=(compare?.lines??[]).filter(line=>!g.substances.some(s=>s.id===line.id));
   const substances=missing.length?lineOrder(data,data.substances.filter(s=>g.substances.some(x=>x.id===s.id)||missing.some(line=>line.id===s.id)),[p.medication_id]).map(s=>g.substances.find(x=>x.id===s.id)??missing.find(line=>line.id===s.id)):g.substances;
   // The plot carries the viewer's translator, so app.js redraws its chart, readout and key in the same words.
-  return {...g,substances,now,start:now-14*DAY,end,width:chartWidth,settings:data.settings,i18n:i18nOf(data),...(compare?{compare}:{})};
+  // plan-edit-zone-1: it is on the clock of the zone the form's plan has, as Next doses is, and names it by the same two
+  // zones: the account's and the one the plan was saved in.
+  return {...g,substances,now,start:now-14*DAY,end,width:chartWidth,settings:{...data.settings,timezone:p.timezone??data.settings.timezone},zones:[data.settings.timezone,savedZone(data,oldId)],i18n:i18nOf(data),...(compare?{compare}:{})};
 }
 // 459a: Edit plan and Replace from date also draw the plan as it is saved now
 // ("Current plan") as a fainter line beside the draft ("With this change"), for the
@@ -560,7 +587,7 @@ function pathFrom(d,x) {
   return kept.length<2?'':kept.map(([px,py],j)=>`${j?'L':'M'}${px.toFixed(2)},${py.toFixed(2)}`).join(' ');
 }
 export function draftChart(plot,crosshair=null) {
-  const {t}=plotI18n(plot),titles=doseTime(plot.settings);
+  const {t}=plotI18n(plot),titles=doseTime(plot.settings,...plot.zones??[]);
   if(!plot.compare)return renderChart({...plot,crosshair,say:t,doseTime:titles});
   const {compare,substances,start,end,now,width}=plot,lines=compareLines(plot),twinOf=id=>TWIN+id;
   // The chart's note is said once for each unit's chart, by its first twin.
@@ -586,7 +613,12 @@ export function draftChart(plot,crosshair=null) {
   }).join('');
 }
 // Both values from the cutoff on, the current plan first; before it the one line has one value.
+// plan-edit-zone-1: the time above them names its zone as the dots do.
 export function draftReadout(plot,time) {
+  const name=zoneName(time,plot.settings.timezone,...plot.zones??[]),html=readoutValues(plot,time);
+  return name?html.replace('</span>',()=>`${e(name)}</span>`):html;
+}
+function readoutValues(plot,time) {
   const {jabs,planned,substances,settings,compare}=plot,{t}=plotI18n(plot);
   if(!compare||time<compare.from)return renderReadout(time,jabs,substances,settings,planned,t);
   // The medicine's name and which line, as the chart's own key pairs them; each compared line its own two values.

@@ -38,15 +38,17 @@ test('F0 Workers init guard rejects browser-only options and redirect error, acc
   for(const init of [{redirect:'error'},{credentials:'omit'},{mode:'cors'},{referrer:'https://example.test'},{referrerPolicy:'no-referrer'}])assert.throws(()=>workerRequest('https://example.test',init));
   for(const redirect of ['manual','follow'])assert.equal(workerRequest('https://example.test',{redirect,cache:'no-store',signal:new AbortController().signal}).redirect,redirect);
   for(const file of readdirSync(new URL('../server/',import.meta.url)).filter(f=>f.endsWith('.js'))){const source=read('../server/'+file);assert.doesNotMatch(source,/\b(?:credentials|mode|referrer|referrerPolicy)\s*:|redirect\s*:\s*['"]error['"]/);}
-  assert.equal(SHELL_VERSION,'plan-zone-1');for(const path of ['/lib/entry-time.js','/lib/setup.js','/lib/medication-ui.js'])assert.ok(SHELL_PATHS.includes(path));
+  assert.equal(SHELL_VERSION,'plan-edit-zone-1');for(const path of ['/lib/entry-time.js','/lib/setup.js','/lib/medication-ui.js'])assert.ok(SHELL_PATHS.includes(path));
   assert.match(read('../public/styles.css'),/#connection-state\[hidden\]\{display:none\}/);
 });
-test('F1 real grouped zone selects replace datalists and plan edits use Settings zone',()=>{
+test('F1 real grouped zone selects replace datalists and the plan editor has no zone field',()=>{
   const data=withLogs(plannerFixture());
   const html=render.renderSettings(data,{now:FIXTURE_NOW});assert.match(html,/>Time zone<select name="timezone">/);assert.match(html,/<optgroup label="UTC\+1">/);assert.match(html,/value="Europe\/Copenhagen" selected>Copenhagen, CET \(UTC\+1\)/);assert.doesNotMatch(html,/datalist|list="timezones"/);
   const p={...data.plans[0],timezone:'Asia/Tokyo'},editor=plannerUI.renderPlanEditor(data,{plan:p});assert.doesNotMatch(editor,/name="timezone"/);
   const form=new FormData();for(const [key,value] of Object.entries({...p,local_time:'17:00',dose:'0.8',weekdays:[],dates:[],step_date:[],step_dose:[]}))if(!Array.isArray(value))form.set(key,String(value??''));
-  const parsed=plannerUI.readPlanFields(form,settings);assert.equal(parsed.timezone,zone);assert.equal(p.timezone,'Asia/Tokyo');
+  // plan-edit-zone-1: an edited plan keeps its own zone, not Settings'; a new plan, and one the person chose to move, has Settings'.
+  const parsed=(...choice)=>plannerUI.readPlanFields(form,{...settings,timezone:plannerUI.editorZone(data,...choice)}).timezone;
+  assert.deepEqual([parsed(p),parsed(p,true),parsed(null)],['Asia/Tokyo',zone,zone]);assert.equal(p.timezone,'Asia/Tokyo');
   for(const format of ['12','24'])assert.match(plannerUI.renderPlanEditor({...data,settings:{...settings,time_format:format}}),/name="local_time" type="time" required value=""/);
 });
 test('F2/F6 migration preserves existing rows, two Copenhagen jabs and schema objects',t=>{

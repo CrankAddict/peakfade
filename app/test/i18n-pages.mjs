@@ -573,6 +573,9 @@ function movesFixture() {
   data.occurrence_overrides=[{plan_id:plan.id,original_date:'2030-03-22',status:'skipped',scheduled_at:null},{plan_id:plan.id,original_date:'2030-03-29',status:'planned',scheduled_at:'2030-03-30T16:00:00.000Z',moved:1},{plan_id:plan.id,original_date:'2030-04-05',status:'planned',scheduled_at:'2030-04-05T08:00:00.000Z',moved:1}];
   return data;
 }
+// plan-edit-zone-1: the plan editor names the zone of a plan that isn't the account's: its place name and, by its time, its short name.
+const EDITOR_ZONES=['America/New_York','Europe/Oslo'];
+export const editorZoneNames=()=>[...EDITOR_ZONES.map(readableZone),'EST'];
 export function convertedPages5(i18n) {
   const language=data=>({...data,i18n,settings:{...data.settings,...(i18n?{locale:i18n.locale}:{})}});
   const now=FIXTURE_NOW,DAY=86400000,rated=language(appetiteFixture()),empty={...rated,jabs:[],plans:[],weights:[],side_effects:[],check_ins:[],feelings:[],daily_appetite:[]};
@@ -604,7 +607,9 @@ export function convertedPages5(i18n) {
       // link-details-1: and one logged in another time zone than the plan's.
       +[[plan.medication_id],['mounjaro'],['mounjaro','UTC']].map(([brand_id,timezone=coached.jabs[0].timezone])=>detail({...coached,jabs:[{...coached.jabs[0],brand_id,timezone}],occurrence_overrides:[{plan_id:plan.id,original_date:'2030-03-15',scheduled_at:null,status:'done',logged_jab_id:coached.jabs[0].id}]},'jab',coached.jabs[0].id,{now})).join(''),
     'Plan editor':[{},{rule:'weekdays'},{rule:'single',date:'2030-03-20'},{plan},{plan,replace:true},{plan:{...plan,rule:'weekdays',weekdays:[1,4],end_date:'2030-06-01',max_count:12,steps:[{from_date:'2030-04-01',dose:1}]},draft:true}].map(options=>renderPlanEditor(moves,{now,...options})).join('')
-      +renderPlanEditor(asCoach,{plan,now})+dateRow('',i18n)+stepRow('2030-04-01','1','IU',{settings:moves.settings,now,i18n})+stepRow('','','mg',{i18n})
+      +renderPlanEditor(asCoach,{plan,now})
+      // plan-edit-zone-1: a plan in another zone than the account's, with and without a clock that ever differs.
+      +EDITOR_ZONES.flatMap(timezone=>[moves,asCoach].map(viewed=>renderPlanEditor(viewed,{plan:{...plan,timezone},now}))).join('')+dateRow('',i18n)+stepRow('2030-04-01','1','IU',{settings:moves.settings,now,i18n})+stepRow('','','mg',{i18n})
       // dose-entry-1: a combination product's later doses, dated and new.
       +stepRow('2030-04-01','1,7','mg',{settings:moves.settings,now,i18n,components:COMBINATION})+stepRow('','','mg',{i18n,components:COMBINATION}),
     'Next doses':[[plan,{}],[changed,{}],[plan,{replace:true}],[plan,{replace:true,fromDate:'2030-03-25'}],[{...plan,end_date:'2030-03-10'},{}],[{...plan,medication_id:'gone'},{}]].map(([p,options])=>renderNextDoses(moves,p,{now,oldId:plan.id,...options})).join('')

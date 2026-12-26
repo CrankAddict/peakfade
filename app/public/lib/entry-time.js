@@ -153,8 +153,11 @@ function typeTimeOnDesktop(input,settings,date,say=englishEntry) {
   date.addEventListener('click',()=>{try{date.showPicker?.();}catch{}});
   return {value,show(){if(value.value&&parseTypedTime(input.value)!==value.value){input.value=typedTimeText(value.value,format);input.setCustomValidity('');}}};
 }
-export function bindTimeFields(form,{settings,original=null,timeName='time',dateName='date',now=Date.now,planDates=false,say=englishEntry}={}) {
+// plan-edit-zone-1: zoneOf gives the zone of a form whose zone a choice of its own can change (Edit plan). Each date, time and
+// zone then keeps its answer about a repeated time, so a choice that is taken back leaves the form as it was.
+export function bindTimeFields(form,{settings,original=null,timeName='time',dateName='date',now=Date.now,planDates=false,say=englishEntry,zoneOf=null}={}) {
   if(!form)return;
+  const answers=new Map();
   const field=name=>form.querySelector(`[name="${name}"]`),date=field(dateName),zone=field('timezone'),fold=field('fold');
   let time=field(timeName);
   if(!time||!date||!fold)return;
@@ -166,8 +169,8 @@ export function bindTimeFields(form,{settings,original=null,timeName='time',date
     typed?.show();
     if(inputHost)inputHost.dataset.timeEmpty=typed?'false':String(!time.value&&!time.validity?.badInput);
     const dates=planDates&&field('rule')?.value==='single'?[...form.querySelectorAll('[name="dates"]')].map(input=>input.value):[date.value];
-    const z=zone?.value??settings.timezone,next=JSON.stringify([dates,time.value,z]);
-    if(next!==key){if(key!==undefined)fold.value='reject';key=next;
+    const z=zone?.value??zoneOf?.()??settings.timezone,next=JSON.stringify([dates,time.value,z]);
+    if(next!==key){if(key!==undefined){if(zoneOf)answers.set(key,fold.value);fold.value=answers.get(next)??'reject';}key=next;
       if(original&&z===settings.timezone){const old=nativeInput(Date.parse(original),z);if(old.date===date.value&&old.time===time.value){const state=clockState(date.value,time.value,z);fold.value=Date.parse(state.later)===Math.floor(Date.parse(original)/60000)*60000?'later':'earlier';}}
     }
     const states=dates.map(d=>clockState(d,time.value,z,say)),state=states.find(s=>s.kind==='skipped')??states.find(s=>s.kind==='repeated')??states[0]??{kind:'empty'},host=form.querySelector('[data-clock-question]');
@@ -186,7 +189,7 @@ export function bindTimeFields(form,{settings,original=null,timeName='time',date
   form.addEventListener('click',event=>{
     const button=event.target.closest('button');if(!button)return;
     if(button.hasAttribute('data-zone-toggle')){const picker=form.querySelector('[data-zone-picker]');picker.hidden=!picker.hidden;button.setAttribute('aria-expanded',String(!picker.hidden));if(!picker.hidden){refresh();zone.focus();}}
-    if(button.hasAttribute('data-time-now')){const at=now(),z=zone?.value??settings.timezone,input=nativeInput(at,z);date.value=input.date;time.value=input.time;refresh();const state=clockState(input.date,input.time,z);fold.value=Date.parse(state.later)===Math.floor(at/60000)*60000?'later':'earlier';refresh();form.dispatchEvent(new Event('input',{bubbles:true}));}
+    if(button.hasAttribute('data-time-now')){const at=now(),z=zone?.value??zoneOf?.()??settings.timezone,input=nativeInput(at,z);date.value=input.date;time.value=input.time;refresh();const state=clockState(input.date,input.time,z);fold.value=Date.parse(state.later)===Math.floor(at/60000)*60000?'later':'earlier';refresh();form.dispatchEvent(new Event('input',{bubbles:true}));}
     if(button.dataset.clockAnswer){fold.value=button.dataset.clockAnswer;refresh();form.dispatchEvent(new Event('input',{bubbles:true}));}
   });
   refresh();

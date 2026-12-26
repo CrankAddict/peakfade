@@ -31,7 +31,7 @@ import { profileSettings, renderAllLogs, renderMonthPicker, renderVials, renderW
 import { REFERENCE } from '../public/lib/reference.js';
 import { settingsLayoutFixture } from '../scripts/settings-layout-fixtures.mjs';
 import { catalogProblems, leftoverEnglish, pluralForms, pseudoCatalog, pseudoText, usageProblems } from './i18n-check.mjs';
-import { codePages, connectionCounts, convertedPages, convertedPages2, convertedPages3, convertedPages4, convertedPages5, convertedPages6, convertedPages7, convertedPages8, convertedPages9, convertedPages41, CONSENT_RECORD41, dataTexts, DETAILS9, historyTexts, mixedPages, part9Texts, reminderData, reportTexts, runtimeTexts, runtimeTexts3, runtimeTexts4, runtimeTexts5, runtimeTexts6, runtimeTexts7, runtimeTexts8, runtimeTexts9, runtimeTexts41, settingsTexts, typedTexts, zoneNames } from './i18n-pages.mjs';
+import { codePages, connectionCounts, convertedPages, convertedPages2, convertedPages3, convertedPages4, convertedPages5, convertedPages6, convertedPages7, convertedPages8, convertedPages9, convertedPages41, CONSENT_RECORD41, dataTexts, DETAILS9, editorZoneNames, historyTexts, mixedPages, part9Texts, reminderData, reportTexts, runtimeTexts, runtimeTexts3, runtimeTexts4, runtimeTexts5, runtimeTexts6, runtimeTexts7, runtimeTexts8, runtimeTexts9, runtimeTexts41, settingsTexts, typedTexts, zoneNames } from './i18n-pages.mjs';
 import { ACCOUNT_CODES42, ACTORS42, convertedPages42, LOGIN_CODES42, runtimeTexts42 } from './i18n-pages.mjs';
 import { demoRefusal, runtimeTexts42b } from './i18n-pages.mjs';
 import { completeSetup } from '../server/setup.js';
@@ -261,6 +261,8 @@ const TYPED=[...new Set([logsFixture(),oralFixture(),appetiteFixture(),otherSupp
 const HISTORY=historyTexts(),HISTORY_PAGES=['Change history','Change history, coach','Change history, states','Change history, plan schedules','Rows with change lines','Run time 4'];
 // i18n-3-5: Recap and the coach's entry details show a zone by its stored tz database name (zoneNames).
 const ZONES=zoneNames(),ZONE_PAGES=['Recap','Coach details'];
+// plan-edit-zone-1: the plan editor names the zone of a plan that isn't in the account's (editorZoneNames).
+const EDITOR_ZONES=editorZoneNames();
 // i18n-3-6: the report pages show the report fixtures' own names, notes, sources and zones (i18n-pages reportTexts).
 const REPORTED=reportTexts(),REPORT_PAGES=['Report','Report, heavy data','Report, little data and refusals','Report, states','Report settings','Run time 6'];
 // i18n-3-8: the Settings pages also show the partner's name, the MCP address, the tz database's place names, the
@@ -274,7 +276,7 @@ const PART9=part9Texts(),PART9_PAGES=['Support page','Facts and sources','Keys, 
 const FEET=['ft','in'],FEET_PAGES=['Server refusals','Run time 4-2'];
 // i18n-4-2b: also the word DELETE, which a person types to confirm, in the server's refusal of another word (type_delete).
 const DELETE_PAGES=['Server refusals','Run time 4-2b'];
-const leftArea=(html,name='')=>leftoverEnglish(html,[...DATA,...SYMBOLS,...TYPED,...(name==='Your data'||DELETE_PAGES.includes(name)?['DELETE']:[]),...(HISTORY_PAGES.includes(name)?HISTORY:[]),...(ZONE_PAGES.includes(name)?ZONES:[]),...(REPORT_PAGES.includes(name)?REPORTED:[]),...([...SETTINGS_PAGES,'Keys, access history and limit line'].includes(name)?SETTINGS8:[]),...(PART9_PAGES.includes(name)?PART9:[]),...(FEET_PAGES.includes(name)?FEET:[])]);
+const leftArea=(html,name='')=>leftoverEnglish(html,[...DATA,...SYMBOLS,...TYPED,...(name==='Your data'||DELETE_PAGES.includes(name)?['DELETE']:[]),...(HISTORY_PAGES.includes(name)?HISTORY:[]),...(ZONE_PAGES.includes(name)?ZONES:[]),...(name==='Plan editor'?EDITOR_ZONES:[]),...(REPORT_PAGES.includes(name)?REPORTED:[]),...([...SETTINGS_PAGES,'Keys, access history and limit line'].includes(name)?SETTINGS8:[]),...(PART9_PAGES.includes(name)?PART9:[]),...(FEET_PAGES.includes(name)?FEET:[])]);
 
 test('Pseudo-language: the converted areas hold no literal English, and every key is drawn',async()=>{
   const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=new Set();
@@ -490,7 +492,7 @@ test('i18n-3-5 controls: literals put back, removed keys, zone names elsewhere, 
   assert.ok(leftArea(convertedPages5(without('plan.notice.mixed'))['Plan save notice'],'Plan save notice').includes('skipped'));
   assert.ok(leftArea(await runtimeTexts5(without('plan.editor.chooseAmount')),'Run time 5').includes('amount'));
   // Zone names are allowed on their pages alone; with a British locale the dates and weekdays are English.
-  assert.ok(leftArea(drawn['Recap'],'Weight').includes('Europe'));
+  assert.ok(leftArea(drawn['Recap'],'Weight').includes('Europe'));for(const word of ['York','Oslo','EST'])assert.ok(leftArea(drawn['Plan editor'],'Weight').includes(word),word);
   const british=leftArea(convertedPages5(createTranslator('xx',pseudoCatalog(),'en-GB'))['Recap'],'Recap');
   for(const word of ['Mar','Mon'])assert.ok(british.includes(word),word);
   for(const [name,html] of Object.entries({...convertedPages5(),'Run time 5':await runtimeTexts5()}))assert.ok(leftArea(html,name).length>0,name);

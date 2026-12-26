@@ -188,8 +188,9 @@ test('2: only the names are added: the same markup, buttons and requests; to the
   for(const [html,row] of [[plan.before,'8 Jan 2027, 17:00</span><span class="entry-status muted">Skipped</span></div></div>'],[plan.after,'8 Jan 2027, 17:00</span><span class="entry-status muted">Planned</span></div></div>'],[plan.before,'2 Jan 2027, 20:30</span><span class="entry-status muted">Moved from Fri 1 Jan 2027</span></div></div>']])assert.ok(html.includes('<span class="entry-date">'+row),row);
 });
 
-// 3. The plan editor's graph is on the account's clock. A plan saved in the app gets the account's zone, so the dots of the form's
-// own doses name nothing; logged doses and the doses of plans on another clock do.
+// 3. The plan editor's graph. For a new plan it is on the account's clock: the dots of the form's own doses name nothing; logged
+// doses and the doses of plans on another clock do. Since plan-edit-zone-1 an edited plan's graph is on that plan's own clock and
+// every dot names it where the account's clock shows another time (test/plan-edit-zone.test.mjs).
 const LOGGED='Tirzepatide: 2.5 mg, ',PLANNED='Planned: Tirzepatide, 2.5 mg, ',NEW='Planned: Semaglutide, 0.5 mg, ',pick=(dots,start)=>dots.filter(text=>text.startsWith(start)).map(text=>text.slice(start.length));
 test('3: a new plan beside a plan on another clock: each dot by the rule of Overview’s dots',async t=>{
   for(const [name,options,logged,saved,own='28 Dec 2026, 17:00',date='2026-12-28'] of [
@@ -215,46 +216,46 @@ test('3: clocks that change between two doses: each dot by its own moment',async
 });
 test('3: an edited plan compared with the saved one, and Replace from date, whose earlier doses are still the saved plan’s',async t=>{
   const h=await boot(t);await h.edit();await h.fill({dose:'5'});assert.ok(h.$('[data-plan-current]'),'both lines are drawn');
-  assert.deepEqual(pick(h.dots(),LOGGED),['25 Dec 2026, 23:02 CET']);assert.deepEqual(pick(h.dots(),PLANNED),[],'the saved plan has a line and no dots, as before');assert.equal(pick(h.dots(),'Planned: Tirzepatide, 5 mg, ')[0],'1 Jan 2027, 17:00');
+  assert.deepEqual(pick(h.dots(),LOGGED),['25 Dec 2026, 17:02 EST']);assert.deepEqual(pick(h.dots(),PLANNED),[],'the saved plan has a line and no dots, as before');assert.equal(pick(h.dots(),'Planned: Tirzepatide, 5 mg, ')[0],'1 Jan 2027, 17:00 EST');
   // Looking along the graph draws it again.
   const before=h.dots();h.$('[data-draft-graph]').onkeydown({key:'ArrowRight',preventDefault(){}});assert.ok(h.$('[data-draft-graph]').dataset.time);assert.deepEqual(h.dots(),before);
   await h.go('#plan');h.all('[data-plan-replace]').find(b=>b.dataset.planReplace===h.made.plan).click();await settle();await h.fill({from_date:'2027-01-10',dose:'5'});
-  assert.deepEqual([pick(h.dots(),PLANNED),pick(h.dots(),'Planned: Tirzepatide, 5 mg, ')],[['1 Jan 2027, 23:00 CET','8 Jan 2027, 23:00 CET'],['15 Jan 2027, 17:00','22 Jan 2027, 17:00']]);
+  assert.deepEqual([pick(h.dots(),PLANNED),pick(h.dots(),'Planned: Tirzepatide, 5 mg, ')],[['1 Jan 2027, 17:00 EST','8 Jan 2027, 17:00 EST'],['15 Jan 2027, 17:00 EST','22 Jan 2027, 17:00 EST']]);
   const home=await boot(t,{zone:HOME});await home.edit();await home.fill({dose:'5'});assert.ok(home.$('[data-plan-current]'));assert.ok(home.dots().length>2);assert.doesNotMatch(home.dots().join(),/CET/);
 });
 const units=async({ok,made,fields})=>{await ok('medications','POST',{name:'Sample units',route:'Injection',halfLife:30,tmax:10,F:1,dose_unit:'IU'});const {id}=(await ok('bootstrap')).choices.find(m=>m.name==='Sample units');made.units=(await ok('plans','POST',{...fields,medication_id:id,dose:500,dose_unit:'IU'})).id;};
 test('3: medicines in mg and in IU, a combination medicine, and both together',async t=>{
   const h=await boot(t,{seed:units});await h.create();assert.equal(h.all('#plan-preview svg[role="img"]').length,2);assert.equal(pick(h.dots(),'Planned: Sample units, 500 IU, ')[0],'1 Jan 2027, 23:00 CET');assert.equal(pick(h.dots(),PLANNED)[0],'1 Jan 2027, 23:00 CET');
-  await h.edit(h.made.units);await h.fill({dose:'600'});assert.ok(h.$('[data-plan-current]'));assert.equal(pick(h.dots(),'Planned: Sample units, 600 IU, ')[0],'1 Jan 2027, 17:00');assert.equal(pick(h.dots(),PLANNED)[0],'1 Jan 2027, 23:00 CET');
+  await h.edit(h.made.units);await h.fill({dose:'600'});assert.ok(h.$('[data-plan-current]'));assert.equal(pick(h.dots(),'Planned: Sample units, 600 IU, ')[0],'1 Jan 2027, 17:00 EST');assert.equal(pick(h.dots(),PLANNED)[0],'1 Jan 2027, 17:00 EST');
   const pair=await boot(t,{medicine:'glemway',amount:1.7});await pair.create({medication_id:'tirzepatide',dose:'2.5'});assert.deepEqual(pick(pair.dots(),'Glemway: 1.7 mg/1.7 mg, '),['25 Dec 2026, 23:02 CET']);assert.equal(pick(pair.dots(),'Planned: Glemway, 1.7 mg/1.7 mg, ')[0],'1 Jan 2027, 23:00 CET');assert.equal(pick(pair.dots(),PLANNED)[0],'28 Dec 2026, 17:00');
-  await pair.edit();await pair.fill({dose:'2.4'});assert.equal(pick(pair.dots(),'Planned: Glemway, 2.4 mg/2.4 mg, ')[0],'1 Jan 2027, 17:00');assert.deepEqual(pick(pair.dots(),'Glemway: 1.7 mg/1.7 mg, '),['25 Dec 2026, 23:02 CET']);
+  await pair.edit();await pair.fill({dose:'2.4'});assert.equal(pick(pair.dots(),'Planned: Glemway, 2.4 mg/2.4 mg, ')[0],'1 Jan 2027, 17:00 EST');assert.deepEqual(pick(pair.dots(),'Glemway: 1.7 mg/1.7 mg, '),['25 Dec 2026, 17:02 EST']);
 });
 test('3: a coach who can change the plan sees the names by the person’s settings; one who can only read has no editor',async t=>{
-  const h=await boot(t,{coach:1});await h.edit();assert.ok(h.$('#coach-plan-dialog #plan-form'));await h.fill({dose:'5'});assert.deepEqual(pick(h.dots(),LOGGED),['25 Dec 2026, 23:02 CET']);assert.equal(pick(h.dots(),'Planned: Tirzepatide, 5 mg, ')[0],'1 Jan 2027, 17:00');
+  const h=await boot(t,{coach:1});await h.edit();assert.ok(h.$('#coach-plan-dialog #plan-form'));await h.fill({dose:'5'});assert.deepEqual(pick(h.dots(),LOGGED),['25 Dec 2026, 17:02 EST']);assert.equal(pick(h.dots(),'Planned: Tirzepatide, 5 mg, ')[0],'1 Jan 2027, 17:00 EST');
   const home=await boot(t,{coach:1,zone:HOME});await home.edit();await home.fill({dose:'5'});assert.deepEqual(pick(home.dots(),LOGGED),['25 Dec 2026, 17:02']);
   const watch=await boot(t,{coach:0});await watch.go('#plan');assert.equal(watch.$('[data-plan-edit]'),null);assert.equal(watch.$('[data-action="plan-new"]'),null);
 });
-test('3: the graph itself: its settings are the account’s, a dose has its plan’s zone, and where the clocks agree it is to the letter what it was',async t=>{
+test('3: the graph itself: it is on the clock of the zone the form has, a dose has its plan’s zone, and where the clocks agree it is to the letter what it was',async t=>{
   for(const [zone,named] of [[NY,true],[HOME,false],['Europe/Oslo',false]]){
     const h=await boot(t,{zone}),data=await h.ok('bootstrap'),[saved]=data.plans,options={now:h.now,oldId:saved.id};
     for(const p of [{...saved,dose:5,timezone:HOME},{...saved,dose:5}]){
-      const plot=plannerUI.draftPlot(data,p,options),svg=plannerUI.draftChart(plot),undo=text=>text.replace(/ CET(?=<\/title>)/g,'');assert.equal(plot.settings.timezone,HOME);assert.ok(plot.planned.length&&plot.planned.every(o=>o.timezone===p.timezone));
-      assert.ok(plot.compare);assert.equal(/ CET<\/title>/.test(svg),named,zone);assert.doesNotMatch(undo(svg),/CET/,'only the titles name it');
+      const plot=plannerUI.draftPlot(data,p,options),svg=plannerUI.draftChart(plot),undo=text=>text.replace(/ (?:CET|EST)(?=<\/title>)/g,'');assert.equal(plot.settings.timezone,p.timezone);assert.ok(plot.planned.length&&plot.planned.every(o=>o.timezone===p.timezone));
+      assert.ok(plot.compare);assert.deepEqual([...new Set(svg.match(/[A-Z]{3}(?=<\/title>)/g))],named?[p.timezone===NY?'EST':'CET']:[],zone);assert.doesNotMatch(undo(svg),/CET|EST/,'only the titles name it');
       const {compare,...alone}=plot,single=plannerUI.draftChart(alone);assert.equal(undo(single),renderChart(alone));assert.equal(single===renderChart(alone),!named);
     }
   }
 });
 
-// Next doses and the notice before saving. The form's own times are on the account's clock, which its time field names. A moved
-// dose the saved plan keeps, or one the save would remove, is on the saved plan's clock.
+// Next doses and the notice before saving. A moved dose the saved plan keeps, or one the save would remove, is on the saved plan's
+// clock. Since plan-edit-zone-1 the form's own times are too, as its time field says, and they name the zone in the same way.
 const next=h=>h.all('#plan-next-doses li').map(li=>[li.dataset.nextDose,plain(h.$('.next-dose-text',li).textContent),!!h.$('button',li)]);
 const kept=({ok,made})=>ok(`occurrences/${made.plan}:2026-12-25`,'PUT',{action:'move',date:'2026-12-25',time:'20:30'}),later=({ok,made})=>ok(`occurrences/${made.plan}:2027-01-08`,'PUT',{action:'move',date:'2027-01-08',time:'20:30'});
-test('Next doses: a moved dose the saved plan keeps names that plan’s zone; the form’s own doses name none, as its time field does',async t=>{
-  for(const [options,name] of [[{},' EST'],[{zone:HOME},''],[{zone:HOME,settings:{timezone:NY}},' CET'],[{zone:'Europe/Oslo'},'']]){
+test('Next doses: a moved dose the saved plan keeps and the form’s own doses name that plan’s zone, the one its time field has',async t=>{
+  for(const [options,name,label=/^CET/] of [[{},' EST',/^EST/],[{zone:HOME},''],[{zone:HOME,settings:{timezone:NY}},' CET'],[{zone:'Europe/Oslo'},'']]){
     const h=await boot(t,{logged:null,seed:kept,...options});await h.edit();await h.fill({dose:'5'});
     const [first,...own]=next(h);assert.deepEqual(first,['moved',`Fri 25 Dec, moved to 20:30${name}, 2.5 mg`,false],name);
-    assert.ok(own.some(([kind,text,button])=>kind==='planned'&&text==='Fri 1 Jan 2027, 17:00, 5 mg'&&button),name);for(const [,text] of own)assert.doesNotMatch(text,/[A-Z]{3}/,name);
-    assert.match(plain(h.$('[data-zone-label]').textContent),h.account===NY?/^EST/:/^CET/);
+    assert.ok(own.some(([kind,text,button])=>kind==='planned'&&text===`Fri 1 Jan 2027, 17:00${name}, 5 mg`&&button),name);for(const [,text] of own)assert.equal(text.match(/ [A-Z]{3}(?=,)/)?.[0]??'',name);
+    assert.match(plain(h.$('[data-zone-label]').textContent),label);
   }
   const day=await boot(t,{logged:null,seed:({ok,made})=>ok(`occurrences/${made.plan}:2026-12-25`,'PUT',{action:'move',date:'2026-12-27',time:'20:30'})});await day.edit();await day.fill({dose:'5'});assert.equal(next(day)[0][1],'Fri 25 Dec, moved to Sun 27 Dec 20:30 EST, 2.5 mg');
 });
@@ -280,7 +281,7 @@ test('2: the row itself: the name is the only new text, within the same element'
   }
 });
 test('plan-zone-1 shell and wiring: the version, no new shell file, one rule for the zone, the graph module as it was',()=>{
-  assert.equal(SHELL_VERSION,'plan-zone-1');assert.equal(SHELL_PATHS.length,92);const source=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
+  assert.equal(SHELL_VERSION,'plan-edit-zone-1');assert.equal(SHELL_PATHS.length,92);const source=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
   for(const file of ['public/lib/due-ui.js','public/lib/day-view.js','public/app.js'])assert.doesNotMatch(source(file),/offsetMinutes/,file+': the comparison is in planner-ui.js zoneName');
   assert.equal(source('public/lib/planner-ui.js').match(/offsetMinutes\(/g).length,2,'both in zoneName');for(const file of ['mcp-ui/charts.js','server/mcp-chart.js'])assert.doesNotMatch(source(file),/doseTime|zoneName/,file);
 });
