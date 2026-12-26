@@ -1,5 +1,18 @@
 # Peakfade deployment
 
+## The time zone of the last planned dose times: Worker and static assets (plan-zone-1)
+
+The Worker (with the AI chart resource, `mcp-ui/resource.json`, unchanged) and the static assets: no migration, secret, binding, cron, dependency or endpoint change. SHELL_VERSION is `plan-zone-1`, with the same 92 shell paths (no file added). It builds on `overview-zone-2`. No file under `server/` changes, but the Worker carries the version it sends with each shell file, so deploy both parts together.
+
+Order:
+
+1. Read back the production migration ledger: 0001 to 0042 applied and none pending. Otherwise stop: `early-dose-1`, which this builds on, needs 0042.
+2. Deploy the Worker and the static assets together, as usual; normal waiting-worker activation applies. A window left open across the deploy keeps the old shell until it reloads and works as before, without the new time zone names.
+
+After deploying, on the operator's own account, without saving anything: the Support page (the Support link at the bottom of every page, also in Settings > Account) shows `plan-zone-1` in the small text under "Include app details". Plan opens as before. In an account whose plan is on the account's own clock, the doses under Upcoming and in the window of a day in Plan's calendar have no time zone. In an account with a plan on another clock, each of them ends in the plan's zone, for example "17:00 EST". Edit plan shows its graph as before; the title of a dot (hold the mouse over it on a computer) names a zone only for a dose from another clock. Close the editor without saving. Without a plan on another clock, leave that check out, as well as the line after "Yes, that was it": the offline tests cover both. Do not answer, log, move, skip or plan a real dose to test it, and do not change the time zone in Settings. Daniel decides when to deploy.
+
+Rollback: deploy `overview-zone-2` again, Worker and static assets. No row needs repair: this release stores nothing new. In that build these times don't name their zone, and the line after "Yes, that was it" names it only when the dose's own zone shows another time.
+
 ## The time zone of the other dose times on Overview: Worker and static assets (overview-zone-2)
 
 The Worker (with the AI chart resource, `mcp-ui/resource.json`, rebuilt) and the static assets: no migration, secret, binding, cron, dependency or endpoint change. SHELL_VERSION is `overview-zone-2`, with the same 92 shell paths (no file added). It builds on `overview-zone-1`. No file under `server/` changes, but the Worker carries the version it sends with each shell file and the AI chart resource, so deploy both parts together.

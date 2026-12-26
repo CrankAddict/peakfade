@@ -34,11 +34,13 @@ async function boot(t,{plan={},zone=HOME,settings={},logged=-8,after=-5}={}) {
     async press(selector){const from=h.requests.length;h.$(selector,h.$('#due-card-slot')).click();await settle();return h.requests.slice(from).map(r=>[r.method,r.path,r.body,r.status]);}});
 }
 const question=when=>`You logged one ${when}. Was that it?`,after=time=>`Tirzepatide · Logged · ${time}`;
-// Both sections of one case, before the planned time and after it, and the line after Yes in each. when: [day, time].
-async function both(t,[day,time],options={},label=`${day} ${time}`) {
+// Both sections of one case, before the planned time and after it, and the line after Yes in each. when: [day, time, line].
+// line: the time in the line after Yes where it is not the question's. Since plan-zone-1 the line names the plan's zone also
+// when the account's clock shows another time; the question still goes by the dose's own zone alone.
+async function both(t,[day,time,line=time],options={},label=`${day} ${time}`) {
   for(const [heading,minutes] of [[EARLY,-5],[DUE,5]]){
     const h=await boot(t,{...options,after:minutes});assert.deepEqual([h.asked()[0],h.asked()[2]],[heading,question(`${day} · ${time}`)],label);
-    await h.press('[data-due-action="link"]');assert.deepEqual(h.answered(),[heading,after(time)],label);
+    await h.press('[data-due-action="link"]');assert.deepEqual(h.answered(),[heading,after(line)],label);
   }
 }
 const JUNE={start_date:'2026-06-26'},DAY='Fri 25 Dec';
@@ -55,26 +57,31 @@ test('Did you take it?: the same after the planned time',async t=>{
 test('the other way round: a plan at home and a dose logged in New York; also when the account itself is set to New York',async t=>{
   await both(t,[DAY,'16:52 CET'],{plan:{timezone:HOME},zone:NY});await both(t,[DAY,'16:52 CET'],{plan:{timezone:HOME},zone:NY,settings:{timezone:NY}});
 });
-test('the zone of the logged dose decides, not the account’s: a dose logged on the plan’s clock reads as before',async t=>{
-  await both(t,[DAY,'16:52'],{zone:NY});await both(t,[DAY,'16:52'],{plan:{timezone:HOME},settings:{timezone:NY}});
+test('the zone of the logged dose decides about the question, not the account’s: for a dose logged on the plan’s clock it reads as before',async t=>{
+  await both(t,[DAY,'16:52','16:52 EST'],{zone:NY});await both(t,[DAY,'16:52','16:52 CET'],{plan:{timezone:HOME},settings:{timezone:NY}});
+  await both(t,[DAY,'16:52'],{zone:NY,settings:{timezone:NY}});
 });
 test('a zone without a name of its own is written as an offset, and summer has its own name',async t=>{
   for(const [timezone,time] of [['Asia/Tokyo','16:52 GMT+9'],['Asia/Kolkata','16:52 GMT+5:30'],['UTC','16:52 UTC']])await both(t,[DAY,time],{plan:{timezone}});
   await both(t,['Fri 26 Jun','16:52 EDT'],{plan:JUNE});await both(t,['Fri 26 Jun','16:52 CEST'],{plan:{...JUNE,timezone:HOME},zone:NY});
 });
 test('the same clock under another zone name: the words of before',async t=>{
-  for(const [timezone,zone,plan,day] of [['Europe/Oslo',HOME,{},DAY],[HOME,'Europe/Oslo',{},DAY],[NY,'America/Toronto',{},DAY],['UTC','Europe/London',{},DAY],['America/Cancun','America/Chicago',JUNE,'Fri 26 Jun']])await both(t,[day,'16:52'],{plan:{...plan,timezone},zone},`${timezone} beside ${zone}`);
+  // The last three are not the account's clock in Copenhagen, so the line after answering names the plan's zone.
+  for(const [timezone,zone,plan,day,line] of [['Europe/Oslo',HOME,{},DAY],[HOME,'Europe/Oslo',{},DAY],[NY,'America/Toronto',{},DAY,'16:52 EST'],['UTC','Europe/London',{},DAY,'16:52 UTC'],['America/Cancun','America/Chicago',JUNE,'Fri 26 Jun','16:52 EST']]){
+    await both(t,[day,'16:52',line],{plan:{...plan,timezone},zone},`${timezone} beside ${zone}`);await both(t,[day,'16:52'],{plan:{...plan,timezone},zone,settings:{timezone:zone}},`${timezone} beside ${zone}, the account's too`);
+  }
 });
 test('zones that differ only part of the year: by the logged dose’s own moment, not the planned one',async t=>{
-  for(const [timezone,zone,name] of [['America/Denver','America/Phoenix','MDT'],['America/Phoenix','America/Denver','MST'],['Europe/London','UTC','BST']]){
-    await both(t,['Fri 26 Jun','16:52 '+name],{plan:{...JUNE,timezone},zone});await both(t,[DAY,'16:52'],{plan:{timezone},zone},`${timezone} beside ${zone} in winter`);
+  // winter: the plan's name then, in the line after answering, because the account is in Copenhagen.
+  for(const [timezone,zone,name,winter] of [['America/Denver','America/Phoenix','MDT','MST'],['America/Phoenix','America/Denver','MST','MST'],['Europe/London','UTC','BST','GMT']]){
+    await both(t,['Fri 26 Jun','16:52 '+name],{plan:{...JUNE,timezone},zone});await both(t,[DAY,'16:52','16:52 '+winter],{plan:{timezone},zone},`${timezone} beside ${zone} in winter`);
   }
   // Denver's clocks went back on Sun 1 Nov 2026 at 02:00 and are Phoenix's from then on. Planned after it and logged before
   // it: named, although the clocks agree at the planned moment. The other way round: not named, although they differed then.
   const phoenix=start_date=>({timezone:'America/Phoenix',start_date}),early=await boot(t,{plan:phoenix('2026-11-01'),zone:'America/Denver',logged:-21*60});
   assert.deepEqual(early.asked(),[EARLY,'Sun 1 Nov · 17:00 · MST',question('Sat 31 Oct · 20:00 MST')]);await early.press('[data-due-action="link"]');assert.deepEqual(early.answered(),[EARLY,after('20:00 MST')]);
   const late=await boot(t,{plan:phoenix('2026-10-31'),zone:'America/Denver',logged:19*60,after:20*60});
-  assert.deepEqual(late.asked(),[DUE,'Sat 31 Oct · 17:00 · MST',question('Sun 1 Nov · 12:00')]);await late.press('[data-due-action="link"]');assert.deepEqual(late.answered(),[DUE,after('12:00')]);
+  assert.deepEqual(late.asked(),[DUE,'Sat 31 Oct · 17:00 · MST',question('Sun 1 Nov · 12:00')]);await late.press('[data-due-action="link"]');assert.deepEqual(late.answered(),[DUE,after('12:00 MST')],'the account in Copenhagen shows another time');
 });
 test('the clocks change between the planned and the logged moment: each time has the name of its own moment',async t=>{
   const h=await boot(t,{plan:{start_date:'2026-10-31'},logged:24*60,after:24*60+5});assert.deepEqual(h.asked(),[DUE,'Sat 31 Oct · 17:00 · EDT',question('Sun 1 Nov · 16:00 EST')]);
@@ -85,7 +92,7 @@ test('a logged time that falls on another day on the plan’s clock: the plan’
   await both(t,[DAY,'16:52 EST'],{zone:'Asia/Tokyo'});await both(t,['Sat 26 Dec','07:52 GMT+9'],{plan:{timezone:'Asia/Tokyo',start_date:'2026-12-26',local_time:'08:00'},zone:NY});
 });
 test('the 12-hour clock',async t=>{
-  const settings={time_format:'12'};await both(t,[DAY,'4:52 pm EST'],{settings});await both(t,[DAY,'4:52 pm'],{settings,zone:NY});
+  const settings={time_format:'12'};await both(t,[DAY,'4:52 pm EST'],{settings});await both(t,[DAY,'4:52 pm','4:52 pm EST'],{settings,zone:NY});
 });
 test('an older dose without a saved zone has the account’s zone, as in its own row',async t=>{
   const h=await boot(t,{zone:null}),{data}=await h.call('bootstrap');assert.equal(data.jabs[0].timezone,null);
@@ -118,7 +125,8 @@ test('where the clocks differ only the zone’s name is added; the requests are 
       assert.deepEqual(yes.filter(r=>r[0]!=='GET'),[['PUT',h.made.path,{action:'link',jab_id:h.made.dose,scheduled_at:iso(h.made.slot)},200]]);
       seen.push({card,linked,requests:same([opened,yes,undo])});
     }
-    const [plan,away]=seen;assert.notEqual(away.card,plan.card);assert.equal(away.card,plan.card.replace('16:52. Was','16:52 EST. Was'));assert.deepEqual(away.linked,[plan.linked[0],plan.linked[1]+' EST']);assert.deepEqual(away.requests,plan.requests);
+    const [plan,away]=seen;assert.notEqual(away.card,plan.card);assert.equal(away.card,plan.card.replace('16:52. Was','16:52 EST. Was'));// plan-zone-1: the account in Copenhagen has another clock than the plan, so the line names the zone for both doses.
+    assert.deepEqual(away.linked,plan.linked);assert.equal(plan.linked[1],after('16:52 EST'));assert.deepEqual(away.requests,plan.requests);
   }
 });
 // overview-zone-2: these two lines had no zone until then; they name the plan's in an account with another clock.
@@ -137,7 +145,7 @@ test('several rows: each question goes by its own dose and its own plan',async t
 });
 
 test('overview-zone-1 shell and wiring: the version, no new shell file, one rule for the zone, nothing asked for or kept',()=>{
-  assert.equal(SHELL_VERSION,'overview-zone-2');assert.equal(SHELL_PATHS.length,92);
+  assert.equal(SHELL_VERSION,'plan-zone-1');assert.equal(SHELL_PATHS.length,92);
   const source=readFileSync(new URL('../public/lib/due-ui.js',import.meta.url),'utf8');assert.doesNotMatch(source,/fetch\(|[lL]ocalStorage|sessionStorage|document\.cookie/);assert.doesNotMatch(source,/offsetMinutes/,'the comparison stays in plannedWhen');
 });
 test('overview-zone-1 review pages: one h1, no script, form or vh units, the texts, in both themes',async()=>{

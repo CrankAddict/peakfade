@@ -24,7 +24,8 @@ export const zoneName=(at,zone,...others)=>others.some(other=>other&&other!==zon
 // For a logged or planned dose whose time is on the account's clock: the account's zone, by the dose's own zone. A dose
 // without one has the account's, as in its own row (entrySettings), so nothing is named.
 const accountZoneName=(dose,settings)=>zoneName(dose.at,settings.timezone,entrySettings(dose,settings).timezone);
-// The date and time in the title of a dose's dot in Overview's level graph (chart.js doseTime).
+// The date and time in the title of a dose's dot in Overview's level graph and, since plan-zone-1, in the plan editor's
+// (draftChart): both are on the account's clock (chart.js doseTime).
 export const doseTime=settings=>dose=>formatTime(dose.at,settings)+accountZoneName(dose,settings);
 
 // dose-graph-1 (Glemway/CagriSema step 5): each line is named by composition.js lineName, "Semaglutide (CagriSema)"
@@ -41,7 +42,9 @@ export function graphData(data, now, end) {
   return { jabs:jabs.filter(j=>ids.has(j.substance)), planned:planned.filter(j=>ids.has(j.substance)), substances };
 }
 const medName = (data, id) => data.choices.find(m => m.id === id)?.name ?? id;
-const shownTime = (data, o) => o.at == null ? `${o.original_date} ${o.local_time}` : formatTime(o.at,{...data.settings,timezone:o.timezone});
+// plan-zone-1: a planned dose's time on its plan's clock, in the day view and Upcoming. It names the plan's zone when the
+// account's clock shows another time then. A dose without a moment (clock change) has none to compare the clocks at.
+const shownTime = (data, o) => o.at == null ? `${o.original_date} ${o.local_time}` : formatTime(o.at,{...data.settings,timezone:o.timezone})+zoneName(o.at,o.timezone,data.settings.timezone);
 export const activePlans=(data,now)=>(data.plans??[]).filter(p=>p.active&&(!p.valid_until_at||Date.parse(p.valid_until_at)>now));
 // 391a item 2: an active plan's own entries include those still held by the
 // revisions it replaced once they have ended (a dose moved past an edit).
@@ -457,20 +460,24 @@ export function renderNextDoses(data,p,{now=Date.now(),oldId,fromDate=null,repla
     // dose-text-1 (P7): a combination dose's pair, with its substances under it where it is shown (not when skipped).
     const one=mg(e(decimalText(o.dose,mark)),medicationUnit(data,o)),amount=pairedDose(data,o,one);
     const parts=kind==='skipped'?'':dosePartsHTML(doseParts(data,o,mg(decimalText(o.dose,mark),medicationUnit(data,o))),{inline:true});
+    // plan-zone-1: the form's own times are on the account's clock, named beside its time field. A dose kept by the plan as it
+    // was saved is on that plan's clock, so it names that zone when the account's clock shows another time then.
+    const clock=o.at==null?'':formatClock(o.at,settings)+zoneName(o.at,o.timezone,data.settings.timezone);
     // A moved dose names its new time, and its new day when that differs.
-    const moved=kind==='moved'?localDate(o.at,o.timezone)===o.original_date?t('plan.next.movedTo',{time:formatClock(o.at,settings)}):t('plan.next.movedToDay',{day:formatDay(o.at,settings,now,true),time:formatClock(o.at,settings)}):'';
-    const text=kind==='skipped'?` ${status('Skipped')}`:kind==='gap'?`, ${amount} ${status('Clock-change time unavailable')}`:`, ${e(moved||formatClock(o.at,settings))}, ${amount}`;
+    const moved=kind==='moved'?localDate(o.at,o.timezone)===o.original_date?t('plan.next.movedTo',{time:clock}):t('plan.next.movedToDay',{day:formatDay(o.at,settings,now,true),time:clock}):'';
+    const text=kind==='skipped'?` ${status('Skipped')}`:kind==='gap'?`, ${amount} ${status('Clock-change time unavailable')}`:`, ${e(moved||clock)}, ${amount}`;
     return `<li class="next-dose-row" data-next-dose="${kind}"><p class="next-dose-text"><strong>${e(day)}</strong>${text}${parts?`<br>${parts}`:''}</p>${change?`<button type="button" data-editor-add="step" data-step-date="${e(o.original_date)}" aria-label="${th('plan.next.changeFrom',{},{day})}">${th('plan.next.changeFromHere')}</button>`:''}</li>`;
   };
   return `<ol class="next-dose-list" aria-labelledby="plan-next-doses-title">${list.rows.map(row).join('')}</ol>`;
 }
 // 390a: the save flow names moves and skips that no longer fit, by original date, before anything is sent.
 export const carryKey=removed=>removed.map(o=>`${o.plan_id}:${o.original_date}:${o.status}:${o.scheduled_at??''}`).join();
-// One removed move or skip as the notice names it; Next doses uses the same words (391a).
+// One removed move or skip as the notice names it; Next doses uses the same words (391a). A moved time is on the saved
+// plan's clock and names its zone by zoneName (plan-zone-1).
 export function removedItemText(data,o,now=Date.now(),{kind=true}={}) {
   const settings=data.settings,zone=data.plans?.find(p=>p.id===o.plan_id)?.timezone??settings.timezone,day=calendarLabel(o.original_date,settings,now),{t}=i18nOf(data);
   if(o.status==='skipped')return kind?t('plan.removed.skipped',{day}):day;
-  const at=Date.parse(o.scheduled_at),to=localDate(at,zone)===o.original_date?formatClock(at,{...settings,timezone:zone}):calendarLabel(localDate(at,zone),settings,now);
+  const at=Date.parse(o.scheduled_at),to=localDate(at,zone)===o.original_date?formatClock(at,{...settings,timezone:zone})+zoneName(at,zone,settings.timezone):calendarLabel(localDate(at,zone),settings,now);
   return t('plan.removed.moved',{day,to});
 }
 // One whole sentence for moved, skipped, or moved and skipped doses, by their number.
@@ -553,12 +560,12 @@ function pathFrom(d,x) {
   return kept.length<2?'':kept.map(([px,py],j)=>`${j?'L':'M'}${px.toFixed(2)},${py.toFixed(2)}`).join(' ');
 }
 export function draftChart(plot,crosshair=null) {
-  const {t}=plotI18n(plot);
-  if(!plot.compare)return renderChart({...plot,crosshair,say:t});
+  const {t}=plotI18n(plot),titles=doseTime(plot.settings);
+  if(!plot.compare)return renderChart({...plot,crosshair,say:t,doseTime:titles});
   const {compare,substances,start,end,now,width}=plot,lines=compareLines(plot),twinOf=id=>TWIN+id;
   // The chart's note is said once for each unit's chart, by its first twin.
   const units=new Set(),notes=Object.fromEntries(lines.filter(l=>!units.has(doseUnit(l.s))&&units.add(doseUnit(l.s))).map(l=>[l.twin.id,t('plan.compare.note')]));
-  const svg=renderChart({...plot,crosshair,say:t,jabs:[...compare.jabs,...compare.planned].map(j=>({...j,substance:twinOf(j.substance),planned:true})).concat(plot.jabs),
+  const svg=renderChart({...plot,crosshair,say:t,doseTime:titles,jabs:[...compare.jabs,...compare.planned].map(j=>({...j,substance:twinOf(j.substance),planned:true})).concat(plot.jabs),
     substances:[...lines.map(l=>l.twin),...substances],colors:[...lines.map(l=>l.k),...substances.keys()].map(i=>COLORS[i%COLORS.length]),notes});
   const b=chartBounds(width),cut=b.left+(compare.from-start)/(end-start)*(b.right-b.left);
   const marked=crosshair!=null&&Math.min(end,Math.max(start,crosshair))>=compare.from;

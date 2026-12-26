@@ -236,7 +236,8 @@ test('after Yes the graph, next dose, Plan, supplies, Recap and report count one
   await v.controller.answer(h.slot,'link',early.id);
   assert.equal(v.controller.state.error,'');assert.deepEqual(v.writes(),[['occurrences/'+h.slot,'PUT',{action:'link',jab_id:early.id,scheduled_at:PLANNED}]],'one write');
   const o=await h.ok('occurrences/'+h.slot);assert.equal(o.status,'done');assert.equal(o.logged_jab_id,early.id);
-  assert.match(section(v.html(),'early-title'),/<p role="status">Tirzepatide · Logged · 14:34<\/p><button type="button" data-due-undo="[^"]+">Undo<\/button>/);assert.deepEqual(v.asked(),[]);
+  // plan-zone-1: this account is still on UTC, where 14:34 in Copenhagen is another time, so the line names the plan's zone.
+  assert.match(section(v.html(),'early-title'),/<p role="status">Tirzepatide · Logged · 14:34 CET<\/p><button type="button" data-due-undo="[^"]+">Undo<\/button>/);assert.deepEqual(v.asked(),[]);
   assert.equal(slots(v.data),0);assert.equal(graphData(v.data,h.now(),end).planned.filter(p=>p.at===Date.parse(PLANNED)).length,0);
   assert.match(text(renderNext(v.data,h.now())),/Fri 1 Jan(?: 2027)? 17:00/);assert.doesNotMatch(text(renderNext(v.data,h.now())),/25 Dec/);
   // Same doses, amounts and supply use: only the plan row changed.
@@ -794,7 +795,7 @@ test('coaches: watching and planning coaches are refused an early link in the ap
 });
 
 test('early-dose-1 shell and wiring: the version, no new shell file and nothing kept on the device',()=>{
-  assert.equal(SHELL_VERSION,'overview-zone-2');assert.equal(SHELL_PATHS.length,92);
+  assert.equal(SHELL_VERSION,'plan-zone-1');assert.equal(SHELL_PATHS.length,92);
   for(const file of ['../public/app.js','../public/lib/due.js','../public/lib/due-ui.js','../public/lib/jab-controller.js'])assert.doesNotMatch(readFileSync(new URL(file,import.meta.url),'utf8'),/kept-doses|KEPT_DOSES/,file);
   assert.doesNotMatch(readFileSync(new URL('../public/lib/due-ui.js',import.meta.url),'utf8'),/fetch\(|[lL]ocalStorage|deviceStorage|sessionStorage|document\.cookie/);
 });

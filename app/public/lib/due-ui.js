@@ -18,12 +18,12 @@ const name=(data,o)=>data.choices.find(m=>m.id===o.medication_id)?.name??o.medic
 // A dose without a saved zone has the account's, as in its own row (entrySettings).
 const loggedWhen=(data,o,at,now,jab,account)=>plannedWhen(data,{at,timezone:o.timezone},now,jab&&entrySettings(jab,data.settings).timezone,account);
 // overview-zone-2: the time in the line after answering. A logged dose has its time as it is in the data now, so a change in
-// Edit dose shows; until the data has the dose it is the time of the answer. After Taken and Not taken it is a planned time,
-// which names the plan's zone when the account's clock shows another. After "Yes, that was it" only the dose's own zone decides,
-// as in the question.
+// Edit dose shows; until the data has the dose it is the time of the answer.
+// plan-zone-1: it names the plan's zone when the account's clock or the dose's own shows another time, after each of the
+// answers. The question before "Yes, that was it" goes by the dose's own zone alone: the planned time above it names the zone.
 const answeredWhen=(data,r,now)=>{
   const jab=data.jabs?.find(j=>j.id===r.jabId);
-  return loggedWhen(data,r.o,jab?Date.parse(jab.occurred_at):r.loggedAt??r.o.at,now,jab,r.kind==='linked'?null:data.settings.timezone);
+  return loggedWhen(data,r.o,jab?Date.parse(jab.occurred_at):r.loggedAt??r.o.at,now,jab,data.settings.timezone);
 };
 // early-dose-1: a logged dose that matches a dose planned for later has its own section and heading, first, since it
 // was just logged. `early` says that the last action was there, so its error shows there.

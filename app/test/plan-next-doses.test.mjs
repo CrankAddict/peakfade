@@ -121,9 +121,9 @@ test('391a: list rows read like the Plan page, with the plan unit, the device de
   // A same-day move names only the new time; the 12-hour setting is followed.
   const sameDay = {...data, settings:{...data.settings, time_format:'12'}, occurrence_overrides:data.occurrence_overrides.map(o => o.original_date === '2030-03-21' ? {...o, scheduled_at:'2030-03-21T18:30:00.000Z'} : o)};
   assert.match(plannerUI.renderNextDoses(sameDay, draft, {now:NOW, oldId:f.id, locale:'en-GB'}), /<strong>Thu 21 Mar<\/strong>, moved to 6:30 pm, 1\.2 mg/);
-  // IU plans show IU.
+  // IU plans show IU. The draft is on the account's clock, as the editor makes it (plan-zone-1 names any other).
   const iu = {...nextDosesFixture(), choices:[...nextDosesFixture().choices, {id:'custom-iu', name:'Example IU', substance_id:'custom-iu', route:'Injection', dose_unit:'IU', custom:true}]};
-  assert.match(plannerUI.renderNextDoses(iu, planner.validatePlan({...PLAN, medication_id:'custom-iu', dose_unit:'IU', dose:312.5, steps:[]}), {now:NOW, locale:'da-DK'}), /<strong>Thu 21 Mar<\/strong>, 10:00, 312,5 IU<\/p>/);
+  assert.match(plannerUI.renderNextDoses(iu, planner.validatePlan({...PLAN, timezone:iu.settings.timezone, medication_id:'custom-iu', dose_unit:'IU', dose:312.5, steps:[]}), {now:NOW, locale:'da-DK'}), /<strong>Thu 21 Mar<\/strong>, 10:00, 312,5 IU<\/p>/);
   // The editor places the list directly under the Doses list, above the end fields and Save plan, with its heading.
   const editor = plannerUI.renderPlanEditor(data, {plan:data.plans.find(p => p.id === f.id), now:NOW});
   assert.match(editor, /<\/ol><button type="button" data-editor-add="step">New dose from a date<\/button>\s*<section class="next-doses" aria-labelledby="plan-next-doses-title"><h3 id="plan-next-doses-title">Next doses<\/h3><div id="plan-next-doses"><p class="fine">Fill in the schedule to see the next doses\.<\/p><\/div><\/section>\s*<div class="form-grid date-time-grid"><label>End date/);

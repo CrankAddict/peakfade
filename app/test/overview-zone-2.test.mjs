@@ -175,13 +175,15 @@ test('after Yes, that was it: another time in Edit dose shows in the line at onc
 });
 test('after Yes, that was it: another time zone in Edit dose decides anew whether the line names the plan’s zone',async t=>{
   const h=await answered(t);assert.equal(h.line(),SAID('16:52 EST'));
-  await h.edit({timezone:NY,time:'16:52'});assert.equal(h.line(),SAID('16:52'),'now logged on the plan’s clock');await h.edit({timezone:'Europe/London',time:'21:45'});assert.equal(h.line(),SAID('16:45 EST'));
+  // plan-zone-1: on the plan's clock now, and still named: the account's clock in Copenhagen shows another time.
+  await h.edit({timezone:NY,time:'16:52'});assert.equal(h.line(),SAID('16:52 EST'));await h.edit({timezone:'Europe/London',time:'21:45'});assert.equal(h.line(),SAID('16:45 EST'));
   await h.press('[data-due-undo]');assert.equal(h.asked(),ASKED('16:45 EST'));
   // Only the zone: the same digits on another clock are another moment.
-  const only=await answered(t,{zone:'Europe/London',dose:'Europe/London'});assert.equal(only.line(),SAID('16:52'));await only.edit({timezone:HOME});assert.equal(only.line(),SAID('15:52 GMT'));await only.press('[data-due-undo]');assert.equal(only.asked(),ASKED('15:52 GMT'));
+  const only=await answered(t,{zone:'Europe/London',dose:'Europe/London',settings:{timezone:'Europe/London'}});assert.equal(only.line(),SAID('16:52'));await only.edit({timezone:HOME});assert.equal(only.line(),SAID('15:52 GMT'));await only.press('[data-due-undo]');assert.equal(only.asked(),ASKED('15:52 GMT'));
 });
 test('after Yes, that was it: the changed time in every other case of the rule, and Undo asks with the same words',async t=>{
-  const PHOENIX={zone:'America/Phoenix',dose:'America/Denver'};
+  // The account is on the dose's clock too, so that the line and the question go by the same two clocks (plan-zone-1).
+  const PHOENIX={zone:'America/Phoenix',dose:'America/Denver',settings:{timezone:'America/Denver'}};
   for(const [name,options,fields,before,changed,day='Fri 25 Dec'] of [
     ['a plan at home, dose and account in New York',{zone:HOME,dose:NY,settings:{timezone:NY}},{time:'10:40'},'16:52 CET','16:40 CET'],
     ['a zone written as an offset',{zone:TOKYO},{time:'08:40'},'16:52 GMT+9','16:40 GMT+9'],
@@ -224,7 +226,7 @@ test('the graph an AI app draws keeps its text: without doseTime a dot has its t
   for(const file of ['../mcp-ui/charts.js','../server/mcp-chart.js'])assert.doesNotMatch(readFileSync(new URL(file,import.meta.url),'utf8'),/doseTime|zoneName/,file);
 });
 test('overview-zone-2 shell and wiring: the version, no new shell file, one rule for the zone',()=>{
-  assert.equal(SHELL_VERSION,'overview-zone-2');assert.equal(SHELL_PATHS.length,92);const source=file=>readFileSync(new URL('../public/'+file,import.meta.url),'utf8');
+  assert.equal(SHELL_VERSION,'plan-zone-1');assert.equal(SHELL_PATHS.length,92);const source=file=>readFileSync(new URL('../public/'+file,import.meta.url),'utf8');
   for(const file of ['lib/due-ui.js','lib/jab-controller.js','lib/render.js','lib/chart.js','app.js'])assert.doesNotMatch(source(file),/offsetMinutes/,file+': the comparison is in planner-ui.js zoneName');
   assert.match(source('app.js'),/renderChart\([^\n]*doseTime: plannerUI\.doseTime\(data\.settings\)/);assert.match(source('lib/render.js'),/renderChart\([^\n]*doseTime: doseTime\(data\.settings\)/);
 });
