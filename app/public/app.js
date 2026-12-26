@@ -892,7 +892,7 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
         unlinked=(await (due?dueApi:api)(occurrence?`occurrences/${occurrence.id}`:`jabs/${id}`,id?'PUT':'POST',occurrence?{jab:payload}:payload))?.unlinked_occurrence_id;
       }
       // dose-medicine-1: another medicine also removed the dose's planned-dose link; the message then says so.
-      if(!current())return;dialog.close();await load();if(current())message(jabController.savedDoseText(data,unlinked,Date.now()));
+      if(!current())return;dialog.close();await load();if(current())message(jabController.savedDoseText(data,unlinked,Date.now(),payload.timezone));
     } catch(error){if(current()&&!error.stale){
       // 438a: a time more than an hour ahead (here or from the server) is shown on the time field;
       // 451a: so is a time Edit dose refuses, in its own words.

@@ -1,11 +1,11 @@
-import { entryInstant, readableZone, nativeInput } from './entry-time.js';
-import { jabTiming, jabFlow, currentPlans, repeatReplacementDate, repeatCarry, tooFarAhead, unlinksPlanned } from './jab-flow.js';
+import { entryInstant, entrySettings, readableZone, nativeInput, offsetMinutes, utcOffset } from './entry-time.js';
+import { jabTiming, jabFlow, currentPlans, repeatReplacementDate, repeatCarry, tooFarAhead, unlinksPlanned, otherPlannedMedicine } from './jab-flow.js';
 import { localDate, occurrence, withLinkedHistory } from './planner.js';
 export { FUTURE_LOG_ERROR, tooFarAhead, EDIT_TIME_ERROR, tooLateForEdit } from './jab-flow.js';
 import { planCarry, carryKey, showSaveNotice, clearSaveNotice, renderSaveNotice, decimalMark, decimalText } from './planner-ui.js';
 import { calendarLabel, formVialUnits } from './logs-ui.js';
 import { medicationOf } from './logs.js';
-import { mg, escapeHTML as e } from './chart.js';
+import { mg, keepMg, escapeHTML as e } from './chart.js';
 import { medicationRoute, customDoseUnit, medicationUnit } from './catalog.js';
 import { pairedDose, sameProduct } from './composition.js';
 // dose-entry-1: the dialog's medicine change relabels the dose field by these (app.js).
@@ -165,8 +165,21 @@ export function plannedDose(data,fields,now) {
   const o=due[0];
   return {o,checked:!!early||at!=null&&Math.abs(at-o.at)<matchLimit(data,o),key:JSON.stringify([o.id,o.scheduled_at,at])};
 }
+// link-details-1: a time with the plan's zone, "17:00 New York time". The place is the one of the app's own list of zones;
+// a zone without a place (UTC) is written as its offset at that moment, "17:00 UTC".
+function planClock(o,time,{t}) {
+  const place=o.timezone.startsWith('Etc/')?'':o.timezone.split('/').slice(1).join(' / ').replaceAll('_',' ');
+  return place?t('common.time.atPlace',{time,place}):`${time} ${utcOffset(o.at,o.timezone)}`;
+}
 // A planned dose's day and time, in its plan's zone. A coach's dose details (coach-view.js) say it with this too.
-export const plannedWhen=(data,o,now)=>{const settings={...data.settings,timezone:o.timezone};return {day:formatDay(o.at,settings,now,true),time:formatClock(o.at,settings)};};
+// link-details-1: zones are those of the times shown beside it, first of all the logged dose's own. The time names the plan's
+// zone when one of their clocks shows another time at that very moment. So Oslo beside Copenhagen is not named, and a zone
+// without daylight saving time only in the part of the year that it differs. Without zones the time is as it always was.
+export function plannedWhen(data,o,now,...zones) {
+  const settings={...data.settings,timezone:o.timezone},time=formatClock(o.at,settings);
+  const away=zones.some(zone=>zone&&offsetMinutes(o.at,zone)!==offsetMinutes(o.at,o.timezone));
+  return {day:formatDay(o.at,settings,now,true),time:away?planClock(o,time,i18nOf(data)):time};
+}
 export function plannedDoseHTML(data,dose,now) {
   const {th}=i18nOf(data),when=o=>plannedWhen(data,o,now);
   if(dose.choices){
@@ -218,7 +231,8 @@ export function linkAgain(data,o,jab,now) {
 }
 // dose-medicine-1: whether saving Edit dose with this medicine removes that link, by the server's own rule. Without a
 // medicine ("Choose medicine") there is nothing to save.
-export const medicineUnlinks=(data,o,jab,medication)=>!!medication&&unlinksPlanned({from:medicationOf(data.jabs.find(j=>j.id===jab.id)??jab),to:medication,planned:o.medication_id});
+export const medicineUnlinks=(data,o,jab,medication)=>!!medication&&unlinksPlanned({from:savedMedicine(data,jab),to:medication,planned:o.medication_id});
+const savedMedicine=(data,jab)=>medicationOf(data.jabs.find(j=>j.id===jab.id)??jab);
 // What is open once that link is gone: the planned dose itself, or the dose of that date in the plan that replaced its
 // plan since. null when the plan has none (ended, or changed to other days) or when that time does not exist that day.
 // data may still have the link or be read after it was removed.
@@ -233,37 +247,48 @@ export function openedDose(data,o) {
   return null;
 }
 // One sentence for each of the three: planned again, shown as Not logged, or gone from the plan. o has its time.
-const openedText=(data,o,now,ahead,past,gone)=>{const slot=openedDose(data,o),{day,time}=plannedWhen(data,slot??o,now);return i18nOf(data).t(!slot?gone:slot.at>now?ahead:past,{day,time});};
+// link-details-1: zone is the logged dose's (here and below). A changed plan can have a zone of its own: its time then names
+// that zone beside the line's time in the zone of o, also when it is the logged dose's.
+const openedText=(data,o,now,zone,ahead,past,gone)=>{const slot=openedDose(data,o),{day,time}=plannedWhen(data,slot??o,now,zone,o.timezone);return i18nOf(data).t(!slot?gone:slot.at>now?ahead:past,{day,time});};
 // Before saving, under the line, while the chosen medicine will remove the link.
-export const medicineLinkText=(data,o,now)=>openedText(data,o,now,'logbook.plannedLink.medicineAhead','logbook.plannedLink.medicinePast','logbook.plannedLink.medicineGone');
+export const medicineLinkText=(data,o,now,zone)=>openedText(data,o,now,zone,'logbook.plannedLink.medicineAhead','logbook.plannedLink.medicinePast','logbook.plannedLink.medicineGone');
 // After saving. id: the planned dose the server says lost its link ("plan:date"), also when that link was made on another
 // device while the window was open; without one it is the message it always was. data: read again after the save.
-export function savedDoseText(data,id,now) {
+export function savedDoseText(data,id,now,zone) {
   const {t}=i18nOf(data),saved=t('logbook.message.doseSaved');if(!id)return saved;
   const original_date=id.slice(-10),plan_id=id.slice(0,-11),plan=(data.plans??[]).find(p=>p.id===plan_id);
   // The planned dose as it was linked, whatever became of its plan: its time names it when the plan no longer has it.
   const o=plan&&occurrence({...plan,valid_from_at:null,valid_until_at:null},original_date,data.occurrence_overrides??[]);
-  return `${saved} ${o?.at==null?t('logbook.plannedLink.removedOther'):openedText(data,o,now,'logbook.plannedLink.removedAhead','logbook.plannedLink.removedPast','logbook.plannedLink.removedGone')}`;
+  return `${saved} ${o?.at==null?t('logbook.plannedLink.removedOther'):openedText(data,o,now,zone,'logbook.plannedLink.removedAhead','logbook.plannedLink.removedPast','logbook.plannedLink.removedGone')}`;
+}
+// link-details-1: what the window shows the dose with: the zone of its date and time, and its medicine. Its fields can change both.
+const shownWith=(data,jab)=>({zone:entrySettings(jab,data.settings).timezone,medicine:medicationOf(jab)});
+// The line's words. The planned medicine is named while the dose has another one, until the planned one is chosen for it. When
+// the dose has the planned medicine and another one is chosen, the line stays as it is: medicineLinkText below it says that.
+function plannedLinkText(data,o,jab,now,{zone,medicine}) {
+  const {t}=i18nOf(data),{day,time}=plannedWhen(data,o,now,zone),named=own=>otherPlannedMedicine(data.choices,o.medication_id,own),saved=savedMedicine(data,jab);
+  const name=named(saved)&&named(medicine||saved);
+  return name?t('logbook.plannedLink.lineOther',{day,time,medicine:keepMg(name)}):t('logbook.plannedLink.line',{day,time});
 }
 // The empty place for medicineLinkText is there from the start, so a screen reader reads out what comes into it.
-const plannedLinkLine=(data,o,now)=>{const {th}=i18nOf(data),{day,time}=plannedWhen(data,o,now);return `<div class="planned-link"><p class="fine">${th('logbook.plannedLink.line',{},{day,time})}</p><button type="button" class="text-action" data-remove-link>${th('logbook.plannedLink.remove')}</button></div><div role="status" data-medicine-link></div>`;};
+const plannedLinkLine=(data,o,jab,now,shown)=>`<div class="planned-link"><p class="fine">${e(plannedLinkText(data,o,jab,now,shown))}</p><button type="button" class="text-action" data-remove-link>${i18nOf(data).th('logbook.plannedLink.remove')}</button></div><div role="status" data-medicine-link></div>`;
 export const medicineLinkNote=text=>text?`<p class="fine">${e(text)}</p>`:'';
 // Edit dose shows this under the date and time; nothing for a dose without a link.
 export function plannedLinkHTML(data,jab,now) {
   const o=plannedLink(data,jab);
-  return o?`<div id="planned-link">${plannedLinkLine(data,o,now)}</div>`:'';
+  return o?`<div id="planned-link">${plannedLinkLine(data,o,jab,now,shownWith(data,jab))}</div>`:'';
 }
 export const plannedLinkDone=text=>`<p class="fine" role="status" tabindex="-1">${e(text)}</p>`;
 export const plannedLinkError=text=>`<p class="form-error" role="alert">${e(text)}</p>`;
 // The question, the result and the refusals, each of whole sentences.
-export function removeLinkQuestion(data,o,jab,now) {
-  const {t}=i18nOf(data),{day,time}=plannedWhen(data,o,now);
+export function removeLinkQuestion(data,o,jab,now,zone=shownWith(data,jab).zone) {
+  const {t}=i18nOf(data),{day,time}=plannedWhen(data,o,now,zone);
   return [t('logbook.plannedLink.confirm',{day,time}),linkAgain(data,o,jab,now)==='never'?t('logbook.plannedLink.notAgain'):''].filter(Boolean).join(' ');
 }
 // data is still the data with the link. edited: the window has changes that aren't saved. They may change the dose's
 // time or medicine, so what Overview will ask is then not said.
-export function removedLinkText(data,o,jab,now,edited=false) {
-  const {t}=i18nOf(data),{day,time}=plannedWhen(data,o,now),again=edited?null:linkAgain(data,o,jab,now);
+export function removedLinkText(data,o,jab,now,edited=false,zone=shownWith(data,jab).zone) {
+  const {t}=i18nOf(data),{day,time}=plannedWhen(data,o,now,zone),again=edited?null:linkAgain(data,o,jab,now);
   return [o.at>now?t('logbook.plannedLink.removedAhead',{day,time}):t('logbook.plannedLink.removedPast',{day,time}),
     again==='now'?t('logbook.plannedLink.askNow'):again==='later'?t('logbook.plannedLink.askLater'):'',edited?t('logbook.plannedLink.unsaved'):''].filter(Boolean).join(' ');
 }
@@ -275,6 +300,7 @@ export function removedLinkText(data,o,jab,now,edited=false) {
 export function bindPlannedLink(dialog,{jab,getData,api,read,changed,notify,confirmRemoval=message=>confirm(message),current=()=>true,ready=current,now=()=>Date.now()}) {
   const host=dialog.querySelector('#planned-link');if(!host)return;
   const form=dialog.querySelector('form'),save=form.querySelector('[type="submit"]'),edited=()=>form.dataset.sessionEdited!==undefined;
+  const fields=()=>({zone:form.querySelector('[name="timezone"]').value,medicine:form.querySelector('[name="medication_id"]').value});
   let shown=plannedLink(getData(),jab);if(!shown)return;
   const same=link=>link?.id===shown.id&&link.scheduled_at===shown.scheduled_at;
   const done=text=>{if(!dialog.open){notify(text);return;}host.innerHTML=plannedLinkDone(text);host.querySelector('[role="status"]').focus();};
@@ -290,32 +316,34 @@ export function bindPlannedLink(dialog,{jab,getData,api,read,changed,notify,conf
     if(!data.jabs.some(j=>j.id===jab.id)){refuse(errorText({code:'dose_not_found'},i18n));return;}
     if(!link){done([t('logbook.plannedLink.removedBefore'),edited()?t('logbook.plannedLink.unsaved'):''].filter(Boolean).join(' '));return;}
     const refused=same(link)&&!canRemoveLink(data,link);
-    if(dialog.open&&!same(link))host.innerHTML=plannedLinkLine(data,link,now());
+    if(dialog.open&&!same(link))host.innerHTML=plannedLinkLine(data,link,jab,now(),fields());
     shown=link;refuse(t(refused?'logbook.plannedLink.refused':'logbook.plannedLink.changed'));
   }
   // dose-medicine-1: while the chosen medicine will remove the link, the window says so under the line and leaves Remove
   // link out: Save removes it then, also where the button cannot. With the medicine changed back the line is as before.
   // Once the link is gone there is no place for it. While Remove link runs its own result comes first.
+  // link-details-1: the line's words follow the chosen medicine too, and both follow the zone chosen for the dose's time.
   let removing=false;
   function follow() {
     const note=host.querySelector('[data-medicine-link]');if(!note||removing||!current())return;
-    const data=getData(),link=plannedLink(data,jab),html=link&&medicineUnlinks(data,link,jab,form.querySelector('[name="medication_id"]').value)?medicineLinkNote(medicineLinkText(data,link,now())):'';
+    const data=getData(),link=plannedLink(data,jab),{zone,medicine}=fields(),html=link&&medicineUnlinks(data,link,jab,medicine)?medicineLinkNote(medicineLinkText(data,link,now(),zone)):'';
+    host.querySelector('.planned-link p').textContent=plannedLinkText(data,shown,jab,now(),{zone,medicine});
     host.querySelector('[data-remove-link]').hidden=!!html;
     if(html)host.querySelector('[role="alert"]')?.remove();
     if(note.innerHTML!==html)note.innerHTML=html;
   }
-  form.addEventListener('change',event=>{if(event.target.name==='medication_id')follow();});
+  form.addEventListener('change',event=>{if(['medication_id','timezone'].includes(event.target.name))follow();});
   host.addEventListener('click',async event=>{
     const button=event.target.closest('[data-remove-link]');
     if(!button||button.disabled||save.disabled||!ready())return;
     const data=getData();
     if(!same(plannedLink(data,jab))||!canRemoveLink(data,shown)){explain(data);return;}
-    if(!confirmRemoval(removeLinkQuestion(data,shown,jab,now())))return;
+    if(!confirmRemoval(removeLinkQuestion(data,shown,jab,now(),fields().zone)))return;
     button.disabled=save.disabled=removing=true;
     try{
       await api(`occurrences/${shown.id}`,'PUT',{action:'unlink',jab_id:jab.id,scheduled_at:shown.scheduled_at});
       if(!current())return;
-      const before=getData(),text=removedLinkText(before,shown,jab,now(),edited());
+      const before=getData(),text=removedLinkText(before,shown,jab,now(),edited(),fields().zone);
       changed(withoutLink(before,shown));done(text);
     }catch(error){
       if(error.stale||!current())return;

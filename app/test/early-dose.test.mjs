@@ -793,7 +793,7 @@ test('coaches: watching and planning coaches are refused an early link in the ap
 });
 
 test('early-dose-1 shell and wiring: the version, no new shell file and nothing kept on the device',()=>{
-  assert.equal(SHELL_VERSION,'coach-link-1');assert.equal(SHELL_PATHS.length,92);
+  assert.equal(SHELL_VERSION,'link-details-1');assert.equal(SHELL_PATHS.length,92);
   for(const file of ['../public/app.js','../public/lib/due.js','../public/lib/due-ui.js','../public/lib/jab-controller.js'])assert.doesNotMatch(readFileSync(new URL(file,import.meta.url),'utf8'),/kept-doses|KEPT_DOSES/,file);
   assert.doesNotMatch(readFileSync(new URL('../public/lib/due-ui.js',import.meta.url),'utf8'),/fetch\(|[lL]ocalStorage|deviceStorage|sessionStorage|document\.cookie/);
 });

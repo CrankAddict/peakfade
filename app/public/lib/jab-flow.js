@@ -31,6 +31,9 @@ const medicineKey=id=>{
   return [entry.route,...substances.map(s=>INGREDIENT[s]??s)].join('+');
 };
 export const sameMedicine=(a,b)=>a===b||medicineKey(a)!==null&&medicineKey(a)===medicineKey(b);
+// link-details-1: the planned medicine's name beside a linked dose that has another one (own), and null when it is the same
+// medicine. Edit dose (jab-controller.js) and a coach's dose details (coach-view.js) share this. choices: the medicine list.
+export const otherPlannedMedicine=(choices,planned,own)=>own&&!sameMedicine(own,planned)?choices.find(m=>m.id===planned)?.name??null:null;
 // Whether an edit takes the dose's planned-dose link away: the new medicine (to) is neither the one the dose had (from)
 // nor the planned dose's (planned). So a dose that was logged for a planned dose of another medicine keeps its link until
 // it becomes a third one. Edit dose (jab-controller.js) and the server's dose update (dose-medicine.js) share this.

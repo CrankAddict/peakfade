@@ -463,6 +463,7 @@ export const LOGBOOK=Object.freeze({
   'logbook.plannedLink.changed':'Your plan or doses just changed, so nothing was removed. Check the link and try again.',
   'logbook.plannedLink.confirm':'Remove the link to your planned dose for {day} · {time}? The logged dose stays as it is.',
   'logbook.plannedLink.line':'Counts as your planned dose for {day} · {time}',
+  'logbook.plannedLink.lineOther':'Counts as your planned dose for {day} · {time} (planned medicine: {medicine})',
   'logbook.plannedLink.medicineAhead':"This isn't the planned medicine. Saving removes the link to your planned dose, and your dose for {day} · {time} is planned again.",
   'logbook.plannedLink.medicineGone':"This isn't the planned medicine. Saving removes the link to your planned dose. The plan no longer has a dose for {day} · {time}.",
   'logbook.plannedLink.medicinePast':"This isn't the planned medicine. Saving removes the link to your planned dose, and your dose for {day} · {time} then shows as Not logged.",

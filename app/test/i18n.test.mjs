@@ -31,7 +31,7 @@ import { profileSettings, renderAllLogs, renderMonthPicker, renderVials, renderW
 import { REFERENCE } from '../public/lib/reference.js';
 import { settingsLayoutFixture } from '../scripts/settings-layout-fixtures.mjs';
 import { catalogProblems, leftoverEnglish, pluralForms, pseudoCatalog, pseudoText, usageProblems } from './i18n-check.mjs';
-import { codePages, connectionCounts, convertedPages, convertedPages2, convertedPages3, convertedPages4, convertedPages5, convertedPages6, convertedPages7, convertedPages8, convertedPages9, convertedPages41, CONSENT_RECORD41, dataTexts, DETAILS9, historyTexts, mixedPages, part9Texts, reminderData, reportTexts, runtimeTexts, runtimeTexts3, runtimeTexts4, runtimeTexts5, runtimeTexts6, runtimeTexts7, runtimeTexts8, runtimeTexts9, runtimeTexts41, settingsTexts, typedTexts, zoneNames } from './i18n-pages.mjs';
+import { codePages, connectionCounts, convertedPages, convertedPages2, convertedPages3, convertedPages4, convertedPages5, convertedPages6, convertedPages7, convertedPages8, convertedPages9, convertedPages41, CONSENT_RECORD41, dataTexts, DETAILS9, historyTexts, mixedPages, part9Texts, reminderData, reportTexts, runtimeTexts, runtimeTexts3, runtimeTexts4, runtimeTexts5, runtimeTexts6, runtimeTexts7, runtimeTexts8, runtimeTexts9, runtimeTexts41, settingsTexts, typedTexts, zoneNames, zonePlaces } from './i18n-pages.mjs';
 import { ACCOUNT_CODES42, ACTORS42, convertedPages42, LOGIN_CODES42, runtimeTexts42 } from './i18n-pages.mjs';
 import { demoRefusal, runtimeTexts42b } from './i18n-pages.mjs';
 import { completeSetup } from '../server/setup.js';
@@ -261,6 +261,8 @@ const TYPED=[...new Set([logsFixture(),oralFixture(),appetiteFixture(),otherSupp
 const HISTORY=historyTexts(),HISTORY_PAGES=['Change history','Change history, coach','Change history, states','Change history, plan schedules','Rows with change lines','Run time 4'];
 // i18n-3-5: Recap and the coach's entry details show a zone by its stored tz database name (zoneNames).
 const ZONES=zoneNames(),ZONE_PAGES=['Recap','Coach details'];
+// link-details-1: Edit dose and the coach's dose details name the plan's zone by its place (zonePlaces).
+const PLACES=zonePlaces(),PLACE_PAGES=['Log dose dialog','Coach details'];
 // i18n-3-6: the report pages show the report fixtures' own names, notes, sources and zones (i18n-pages reportTexts).
 const REPORTED=reportTexts(),REPORT_PAGES=['Report','Report, heavy data','Report, little data and refusals','Report, states','Report settings','Run time 6'];
 // i18n-3-8: the Settings pages also show the partner's name, the MCP address, the tz database's place names, the
@@ -274,7 +276,7 @@ const PART9=part9Texts(),PART9_PAGES=['Support page','Facts and sources','Keys, 
 const FEET=['ft','in'],FEET_PAGES=['Server refusals','Run time 4-2'];
 // i18n-4-2b: also the word DELETE, which a person types to confirm, in the server's refusal of another word (type_delete).
 const DELETE_PAGES=['Server refusals','Run time 4-2b'];
-const leftArea=(html,name='')=>leftoverEnglish(html,[...DATA,...SYMBOLS,...TYPED,...(name==='Your data'||DELETE_PAGES.includes(name)?['DELETE']:[]),...(HISTORY_PAGES.includes(name)?HISTORY:[]),...(ZONE_PAGES.includes(name)?ZONES:[]),...(REPORT_PAGES.includes(name)?REPORTED:[]),...([...SETTINGS_PAGES,'Keys, access history and limit line'].includes(name)?SETTINGS8:[]),...(PART9_PAGES.includes(name)?PART9:[]),...(FEET_PAGES.includes(name)?FEET:[])]);
+const leftArea=(html,name='')=>leftoverEnglish(html,[...DATA,...SYMBOLS,...TYPED,...(name==='Your data'||DELETE_PAGES.includes(name)?['DELETE']:[]),...(HISTORY_PAGES.includes(name)?HISTORY:[]),...(ZONE_PAGES.includes(name)?ZONES:[]),...(PLACE_PAGES.includes(name)?PLACES:[]),...(REPORT_PAGES.includes(name)?REPORTED:[]),...([...SETTINGS_PAGES,'Keys, access history and limit line'].includes(name)?SETTINGS8:[]),...(PART9_PAGES.includes(name)?PART9:[]),...(FEET_PAGES.includes(name)?FEET:[])]);
 
 test('Pseudo-language: the converted areas hold no literal English, and every key is drawn',async()=>{
   const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=new Set();
@@ -429,7 +431,10 @@ test('i18n-3-2 controls: a removed key, literals put back and pages without thei
 test('i18n-3-3 controls: literals put back, a removed key and pages without their translator are found',async()=>{
   const pseudo=createTranslator('xx',pseudoCatalog(),LOCALE),drawn=convertedPages3(pseudo);
   const put=(page,key,literal)=>{const text=pseudo.th(key);assert.ok(drawn[page].includes(text),key);return drawn[page].replace(text,literal);};
-  assert.deepEqual(leftArea(put('Log dose dialog','logbook.dose.noSite','No site')),['No','site']);
+  assert.deepEqual(leftArea(put('Log dose dialog','logbook.dose.noSite','No site'),'Log dose dialog'),['No','site']);
+  // link-details-1: the place of a plan's zone is allowed on its two pages alone, and the words around it are the catalog's.
+  assert.deepEqual([...new Set(leftArea(drawn['Log dose dialog']))],['Copenhagen']);
+  const {['common.time.atPlace']:clock,...unplaced}=pseudoCatalog();assert.ok(clock);assert.deepEqual([...new Set(leftArea(convertedPages3(createTranslator('xx',unplaced,LOCALE))['Log dose dialog'],'Log dose dialog'))],['time']);
   assert.deepEqual(leftArea(put('Doses tab','logbook.doses.entries','Dose entries')),['Dose','entries']);
   assert.deepEqual(leftArea(put('Wellness tab','wellness.tab.history','History')),['History']);
   assert.deepEqual(leftArea(put('Measurement grids','wellness.grid.bodyNote','Sleep, HRV and resting heart rate together.')),['Sleep','HRV','and','resting','heart','rate','together']);

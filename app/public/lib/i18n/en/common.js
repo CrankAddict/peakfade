@@ -35,6 +35,7 @@ export const COMMON=Object.freeze({
   'common.save':'Save',
   'common.saving':'Saving…',
   'common.time.after':'After',
+  'common.time.atPlace':'{time} {place} time',
   'common.time.before':'Before',
   'common.time.changeZone':'Change entry time zone: {zone}',
   'common.time.choose':'Choose a date and time.',

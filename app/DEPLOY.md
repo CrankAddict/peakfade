@@ -1,5 +1,18 @@
 # Peakfade deployment
 
+## The time zone and medicine of the planned dose that a logged dose counts as: Worker and static assets (link-details-1)
+
+The Worker (with the AI chart resource, `mcp-ui/resource.json`, unchanged) and the static assets: no migration, secret, binding, cron, dependency or endpoint change. SHELL_VERSION is `link-details-1`, with the same 92 shell paths (no file added). It builds on `coach-link-1`. No file under `server/` changes, but the Worker carries the version it sends with each shell file and shares `public/lib/jab-flow.js` with the app, so deploy both parts together.
+
+Order:
+
+1. Read back the production migration ledger: 0001 to 0042 applied and none pending. Otherwise stop: `early-dose-1`, which this builds on, needs 0042.
+2. Deploy the Worker and the static assets together, as usual; normal waiting-worker activation applies. A window left open across the deploy keeps the old shell until it reloads and works as before, without the time zone and the planned medicine.
+
+After deploying, on the operator's own account, without saving anything: the Support page (the Support link at the bottom of every page, also in Settings > Account) shows `link-details-1` in the small text under "Include app details". Edit dose for a dose that shows "Counts as your planned dose for" reads as before when it was logged in the plan's time zone with the planned medicine. Choosing a time zone with another clock in that window, for example Tokyo for a plan in Copenhagen, adds "Copenhagen time" to that line; choosing the first zone again takes it away. Close the window without Save changes and without pressing Remove link. The coach's row needs an account that agreed to be used for this check and has such a dose; without one, leave that check out: the offline tests cover both coach roles. Daniel decides when to deploy.
+
+Rollback: deploy `coach-link-1` again, Worker and static assets. No row needs repair: this release stores nothing new. In that build both windows give the planned time without its time zone, and Edit dose does not name the planned medicine.
+
 ## A coach sees which planned dose a logged dose counts as: Worker and static assets (coach-link-1)
 
 The Worker (with the AI chart resource, `mcp-ui/resource.json`, unchanged) and the static assets: no migration, secret, binding, cron, dependency or endpoint change. SHELL_VERSION is `coach-link-1`, with the same 92 shell paths (no file added). It builds on `dose-medicine-1`. No file under `server/` changes, but the Worker carries the version it sends with each shell file, so deploy both parts together.

@@ -1,9 +1,9 @@
 import { amountWithUnit, mg, keepMg, escapeHTML as e } from './chart.js';
 import { modeBar, roleLine } from './view-mode.js';
-import { entryStamp, readableZone } from './entry-time.js';
+import { entrySettings, entryStamp, readableZone } from './entry-time.js';
 import { formatTime } from './time.js';
 import { kgToUnit, medicationOf } from './logs.js';
-import { sameMedicine } from './jab-flow.js';
+import { otherPlannedMedicine } from './jab-flow.js';
 import { plannedLink, plannedWhen } from './jab-controller.js';
 import { CHECK_IN_ROWS } from './check-ins.js';
 import { i18nOf, checkInRowLabel, entryEffect, painLabel, ratingText, siteName, sourceLabel, supplyLabel } from './i18n/labels.js';
@@ -115,9 +115,10 @@ export function detail(data,kind,id,{staticOpen=false,now=Date.now()}={}){
   // coach-link-1: the planned dose this dose counts as, by the link and with the day and time the person's Edit dose shows
   // (jab-controller.js). Text only: a coach cannot remove the link. A dose without one has no such row. The planned
   // medicine is named when the dose has another one; another name of the same medicine is not another one (jab-flow.js).
+  // link-details-1: the plan's zone is named when its clock differs from the one of the Date row above (entryStamp).
   const countsAs=jab=>{
     const o=plannedLink(data,jab);if(!o)return '';
-    const {day,time}=plannedWhen(data,o,now),own=medicationOf(jab),medicine=own&&!sameMedicine(own,o.medication_id)?data.choices.find(m=>m.id===o.medication_id)?.name:null;
+    const {day,time}=plannedWhen(data,o,now,entrySettings(jab,data.settings).timezone),medicine=otherPlannedMedicine(data.choices,o.medication_id,medicationOf(jab));
     return pair('coach.detail.countsAs',medicine?t('coach.detail.plannedDoseOther',{day,time,medicine}):t('coach.detail.plannedDose',{day,time}));
   };
   let body='',title=Object.hasOwn(DETAIL_TITLES,kind)?DETAIL_TITLES[kind]:'coach.detail.entry';

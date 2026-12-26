@@ -1,5 +1,17 @@
 # Peakfade
 
+## The time zone and medicine of the planned dose that a logged dose counts as (link-details-1)
+
+The planned dose's time is in its plan's time zone, and the logged dose's time beside it is in its own. When the two differ, for example on a trip, both windows now name the plan's zone: "Counts as your planned dose for Fri 25 Dec · 17:00 New York time" in Edit dose, and "Planned dose for Fri 25 Dec · 17:00 New York time" in a coach's dose details. Edit dose also names the planned medicine when the dose has another one, as the coach's row already did: "(planned medicine: Tirzepatide)". It is text only: no button, question or action is new, and when a link is made, kept or removed is as before.
+
+- **When the zone is named.** When the zone the dose is shown in has another clock time than the plan's zone at the planned moment. The names are not compared: Copenhagen and Oslo read as before, and Denver beside Phoenix is named in summer and not in winter. In Edit dose the zone is the one chosen in the window, so the line follows that field.
+- **How it is written.** By the place, as in the app's own list of time zones: "17:00 New York time", "17:00 Argentina / Buenos Aires time". A zone without a place is written as its offset, "17:00 UTC". Place names are not translated, as in that list.
+- **The other sentences of Edit dose.** The note for another medicine, the question before Remove link, its result and the message after saving use the same day and time, so they name the zone too. When a changed plan has another zone than the plan the dose was linked to, the note and the message name the changed plan's zone, because its time stands beside the older one.
+- **The planned medicine.** Named in Edit dose while the saved dose has another medicine, until the planned one is chosen for it; another name of the same medicine is not another medicine (`sameMedicine`, dose-medicine-1 below). When the dose has the planned medicine and another one is chosen, the line stays as it is, because the note under it already says "This isn't the planned medicine."
+- **Unchanged.** With the planned medicine and the same clock, and for a dose without a link or with a link of the old planned list, Edit dose and the coach's details are the same in markup and requests. So are Log dose and Overview.
+
+`plannedWhen` in `public/lib/jab-controller.js` gives both windows the day and time, with the zones shown beside it as arguments; `otherPlannedMedicine` in `public/lib/jab-flow.js` gives both the planned medicine's name. No migration and no change to the server, API, MCP or the matching rule. The new text is in English only for now. The shell is `link-details-1`. Review pages: `previews/01-edit-dose-zone-medicine`, `02-edit-dose-zone-medicine-dark` and `03-coach-dose-zone` (`scripts/link-details-previews.mjs`, `test/link-details.test.mjs`).
+
 ## A coach sees which planned dose a logged dose counts as (coach-link-1)
 
 When a coach opens a logged dose that counts as a planned dose, the details now say which one: a row "Counts as" with "Planned dose for Fri 25 Dec · 17:00", directly under the date. It is text only, the same for a coach who can view and a coach who can also change the plan. There is no button and no new action; only the person can remove the link, in Edit dose, and the server still answers a coach's attempt with 403.

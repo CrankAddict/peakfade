@@ -370,7 +370,9 @@ const grid=(data,{period='week',anchor='',now=SIGNALS_NOW}={})=>metricPeriodView
 // dose-link-1: Edit dose's planned dose, the question of Remove link, its results and its refusals (bindPlannedLink).
 function plannedLinkTexts(logs,o,linked,now,{t}=english) {
   const jab=linked.jabs.find(j=>j.id===EARLY_JAB),slot=plannedLink(linked,jab),kept={...linked,kept_doses:[{jab_id:jab.id,jab_at:jab.occurred_at,plan_id:slot.plan_id,original_date:slot.original_date}]};
-  return renderJabForm({...logs,occurrence_overrides:[{plan_id:o.plan_id,original_date:o.original_date,scheduled_at:null,status:'done',logged_jab_id:logs.jabs[0].id}]},{now,jab:logs.jabs[0]})
+  // link-details-1: and for a dose logged in another time zone, with another medicine than the planned one.
+  const away={...logs.jabs[0],timezone:'UTC',brand_id:'mounjaro',substance_id:'tirzepatide'};
+  return [logs.jabs[0],away].map(dose=>renderJabForm({...logs,jabs:[dose],occurrence_overrides:[{plan_id:o.plan_id,original_date:o.original_date,scheduled_at:null,status:'done',logged_jab_id:dose.id}]},{now,jab:dose})).join('')
     +p([linked,{...linked,legacy_jab_links:[{logged_jab_id:jab.id}]}].map(d=>e(removeLinkQuestion(d,slot,jab,EARLY_NOW))))
     +[[linked,EARLY_NOW],[kept,EARLY_NOW],[linked,EARLY_NOW+86400000],[linked,EARLY_NOW,true]].map(([d,at,edited])=>plannedLinkDone(removedLinkText(d,slot,jab,at,edited))).join('')
     +plannedLinkDone(t('logbook.plannedLink.removedBefore'))+[t('logbook.plannedLink.refused'),t('logbook.plannedLink.changed')].map(plannedLinkError).join('')
@@ -564,6 +566,8 @@ import { noteDialog } from '../public/lib/coach-notes.js';
 import { dateRow, draftPlot, draftPlotMarkup, renderDraftCurve, renderMoveForm, renderNextDoses, renderPlanEditor, renderSaveNotice, stepRow, syncDoseRows, withSaveNotice } from '../public/lib/planner-ui.js';
 // Recap and the coach's entry details show a zone by its tz database name (Europe/Copenhagen), as stored.
 export const zoneNames=()=>[...new Set([logsFixture(),appetiteFixture(),signalsFixture('body')].map(data=>data.settings.timezone))];
+// link-details-1: beside a planned dose's time its plan's zone is named by the place alone ("17:00 Copenhagen time").
+export const zonePlaces=()=>[...new Set([logsFixture(),appetiteFixture()].flatMap(data=>data.plans).map(plan=>plan.timezone.split('/').at(-1)))];
 const COACHED={id:'coach:x',role:'planning',shared_name:'Κάπα',coach_rename:'Λάμδα',picker_code:'K4P8',link_version:1,subject_revision:1};
 // A plan with a skipped dose, a dose moved to the next day and one moved within its day.
 function movesFixture() {
@@ -599,7 +603,8 @@ export function convertedPages5(i18n) {
     // A dose with other supplies used (otherSuppliesFixture), then each kind of entry.
     'Coach details':detail(language({...otherSuppliesFixture(),view_context:COACHED}),'jab',otherSuppliesFixture().jabs[0].id)+[['jab',coached.jabs[0].id],['weight',coached.weights[0].id],['weight','round4-date-only'],['effect',coached.side_effects[0].id],['vial','synthetic-pen'],['vial','synthetic-empty'],['checkin','current'],['checkin','legacy:2030-03-14'],['day','2030-03-14'],['other','x']].map(([kind,id])=>detail(coached,kind,id)).join('')
       // coach-link-1: a dose that counts as a planned dose, with the planned medicine and with another one.
-      +[plan.medication_id,'mounjaro'].map(brand_id=>detail({...coached,jabs:[{...coached.jabs[0],brand_id}],occurrence_overrides:[{plan_id:plan.id,original_date:'2030-03-15',scheduled_at:null,status:'done',logged_jab_id:coached.jabs[0].id}]},'jab',coached.jabs[0].id,{now})).join(''),
+      // link-details-1: and one logged in another time zone than the plan's.
+      +[[plan.medication_id],['mounjaro'],['mounjaro','UTC']].map(([brand_id,timezone=coached.jabs[0].timezone])=>detail({...coached,jabs:[{...coached.jabs[0],brand_id,timezone}],occurrence_overrides:[{plan_id:plan.id,original_date:'2030-03-15',scheduled_at:null,status:'done',logged_jab_id:coached.jabs[0].id}]},'jab',coached.jabs[0].id,{now})).join(''),
     'Plan editor':[{},{rule:'weekdays'},{rule:'single',date:'2030-03-20'},{plan},{plan,replace:true},{plan:{...plan,rule:'weekdays',weekdays:[1,4],end_date:'2030-06-01',max_count:12,steps:[{from_date:'2030-04-01',dose:1}]},draft:true}].map(options=>renderPlanEditor(moves,{now,...options})).join('')
       +renderPlanEditor(asCoach,{plan,now})+dateRow('',i18n)+stepRow('2030-04-01','1','IU',{settings:moves.settings,now,i18n})+stepRow('','','mg',{i18n})
       // dose-entry-1: a combination product's later doses, dated and new.

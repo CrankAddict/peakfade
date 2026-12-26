@@ -187,9 +187,11 @@ test('a custom medicine: to one, from one, and between two',async t=>{
 test('a dose already linked with another medicine: it stays linked until its medicine changes, and the planned medicine keeps it',async t=>{
   // Log as done, with Ozempic chosen in the window: the app links that dose to the planned tirzepatide dose, as before.
   const seed=async({ok,made})=>{await ok('jabs/'+made.dose,'DELETE');made.dose=(await ok(`occurrences/${made.plan}:2026-12-25`,'POST',{jab:dose(TAKEN,{medication_id:'ozempic',dose:1}),scheduled_at:iso(SLOT)})).logged_jab_id;};
-  const h=await boot(t,{seed}),w=await h.open();assert.equal(w.line(),LINE);assert.equal(w.note(),'','nothing is said while its medicine is not changed');assert.equal(w.button().hidden,false);
+  // link-details-1: the line names the planned medicine, until that one is chosen for the dose.
+  const named=LINE+' (planned medicine: Tirzepatide)';
+  const h=await boot(t,{seed}),w=await h.open();assert.equal(w.line(),named);assert.equal(w.note(),'','nothing is said while its medicine is not changed');assert.equal(w.button().hidden,false);
   await w.set('notes','typed here');await w.submit();assert.equal(h.message(),SAVED);assert.deepEqual(h.link(),['done',h.made.dose,null]);
-  const right=await h.open();await right.medicine('tirzepatide');assert.equal(right.note(),'');await right.submit();assert.equal(h.message(),SAVED);assert.deepEqual(h.link(),['done',h.made.dose,null],'now it is the planned medicine');
+  const right=await h.open();assert.equal(right.line(),named);await right.medicine('tirzepatide');assert.equal(right.note(),'');assert.equal(right.line(),LINE);await right.submit();assert.equal(h.message(),SAVED);assert.deepEqual(h.link(),['done',h.made.dose,null],'now it is the planned medicine');
   // Another name of the medicine it had, or of the planned one, keeps it too; a third medicine does not.
   for(const [chosen,removes] of [['wegovy',false],['zepbound',false],['retatrutide',true],['wegovy-tablet',true]]){
     const other=await boot(t,{seed}),window=await other.open();await window.medicine(chosen);assert.equal(window.note(),removes?NOTE_AHEAD():'',chosen);await window.submit();
@@ -358,7 +360,7 @@ test('the texts by themselves: a planned dose the app cannot name, a time that d
 });
 
 test('dose-medicine-1 shell and wiring: the version, no new shell file, one rule for app and server, nothing kept on the device',()=>{
-  assert.equal(SHELL_VERSION,'coach-link-1');assert.equal(SHELL_PATHS.length,92);
+  assert.equal(SHELL_VERSION,'link-details-1');assert.equal(SHELL_PATHS.length,92);
   const read=file=>readFileSync(new URL(file,import.meta.url),'utf8');
   for(const file of ['../server/dose-medicine.js','../public/lib/jab-controller.js'])assert.match(read(file),/unlinksPlanned\(\{from/,file);assert.doesNotMatch(read('../public/lib/jab-controller.js'),/fetch\(|[lL]ocalStorage|sessionStorage|document\.cookie/);
   const rule=(from,to,planned)=>jabFlow.unlinksPlanned({from,to,planned});
