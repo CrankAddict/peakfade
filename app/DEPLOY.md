@@ -1,5 +1,18 @@
 # Peakfade deployment
 
+## A coach sees which planned dose a logged dose counts as: Worker and static assets (coach-link-1)
+
+The Worker (with the AI chart resource, `mcp-ui/resource.json`, unchanged) and the static assets: no migration, secret, binding, cron, dependency or endpoint change. SHELL_VERSION is `coach-link-1`, with the same 92 shell paths (no file added). It builds on `dose-medicine-1`. No file under `server/` changes, but the Worker carries the version it sends with each shell file, so deploy both parts together.
+
+Order:
+
+1. Read back the production migration ledger: 0001 to 0042 applied and none pending. Otherwise stop: `early-dose-1`, which this builds on, needs 0042.
+2. Deploy the Worker and the static assets together, as usual; normal waiting-worker activation applies. A window left open across the deploy keeps the old shell until it reloads and works as before, without the new row.
+
+After deploying, without changing anything: the Support page (the Support link at the bottom of every page, also in Settings > Account) shows `coach-link-1` in the small text under "Include app details". On the operator's own account, Edit dose reads as before. If the operator coaches an account that agreed to be used for this check, a logged dose there that was marked as a planned dose shows the row "Counts as" with "Planned dose for", its day and time, under the date and without a button; a dose without a link has no such row. Without such an account, leave that check out: the offline tests cover both coach roles. Do not link or unlink a real dose to test it. Daniel decides when to deploy.
+
+Rollback: deploy `dose-medicine-1` again, Worker and static assets. No row needs repair: this release writes nothing. In that build a coach's dose details have no such row.
+
 ## Changing the medicine of a linked dose reopens its planned dose: Worker and static assets (dose-medicine-1)
 
 The Worker (with the AI chart resource, `mcp-ui/resource.json`, unchanged) and the static assets: no migration, secret, binding, cron, dependency or endpoint change. SHELL_VERSION is `dose-medicine-1`, with the same 92 shell paths (no file added). It builds on `dose-link-1`. The Worker removes the link and the static assets say so, so deploy both parts together.

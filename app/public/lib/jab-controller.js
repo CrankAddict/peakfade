@@ -165,8 +165,8 @@ export function plannedDose(data,fields,now) {
   const o=due[0];
   return {o,checked:!!early||at!=null&&Math.abs(at-o.at)<matchLimit(data,o),key:JSON.stringify([o.id,o.scheduled_at,at])};
 }
-// A planned dose's day and time, in its plan's zone.
-const plannedWhen=(data,o,now)=>{const settings={...data.settings,timezone:o.timezone};return {day:formatDay(o.at,settings,now,true),time:formatClock(o.at,settings)};};
+// A planned dose's day and time, in its plan's zone. A coach's dose details (coach-view.js) say it with this too.
+export const plannedWhen=(data,o,now)=>{const settings={...data.settings,timezone:o.timezone};return {day:formatDay(o.at,settings,now,true),time:formatClock(o.at,settings)};};
 export function plannedDoseHTML(data,dose,now) {
   const {th}=i18nOf(data),when=o=>plannedWhen(data,o,now);
   if(dose.choices){

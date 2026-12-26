@@ -95,6 +95,7 @@ import { buildDoseOptionsPreviews } from './dose-options-previews.mjs';
 import { buildEarlyDosePreviews } from './early-dose-previews.mjs';
 import { buildDoseLinkPreviews } from './dose-link-previews.mjs';
 import { buildDoseMedicinePreviews } from './dose-medicine-previews.mjs';
+import { buildCoachLinkPreviews } from './coach-link-previews.mjs';
 import { buildReportPreviews } from './report-previews.mjs';
 import { buildAmountPreviews } from './amount-previews.mjs';
 import { buildSettingsFixesPreviews } from './settings-fixes-1-previews.mjs';
@@ -250,6 +251,8 @@ export function buildPreviews({only=''}={}) {
   if(!only||only==='dose-link')buildDoseLinkPreviews(fullCss,captureCss);
   // dose-medicine-1: three numbered review pages in ../previews/ (test/dose-medicine.test.mjs).
   if(!only||only==='dose-medicine')buildDoseMedicinePreviews(fullCss,captureCss);
+  // coach-link-1: two numbered review pages in ../previews/ (test/coach-link.test.mjs).
+  if(!only||only==='coach-link')buildCoachLinkPreviews(fullCss,captureCss);
   // pdf-report-1: ten numbered review pages in ../previews/report/ (test/report.test.mjs).
   if(!only||only==='report')buildReportPreviews(fullCss,captureCss);
   // Typed amounts: the question under the field (its own stylesheet, amount.css).

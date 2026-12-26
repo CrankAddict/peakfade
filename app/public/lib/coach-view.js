@@ -2,7 +2,9 @@ import { amountWithUnit, mg, keepMg, escapeHTML as e } from './chart.js';
 import { modeBar, roleLine } from './view-mode.js';
 import { entryStamp, readableZone } from './entry-time.js';
 import { formatTime } from './time.js';
-import { kgToUnit } from './logs.js';
+import { kgToUnit, medicationOf } from './logs.js';
+import { sameMedicine } from './jab-flow.js';
+import { plannedLink, plannedWhen } from './jab-controller.js';
 import { CHECK_IN_ROWS } from './check-ins.js';
 import { i18nOf, checkInRowLabel, entryEffect, painLabel, ratingText, siteName, sourceLabel, supplyLabel } from './i18n/labels.js';
 import { checkInStamp } from './check-ins-ui.js';
@@ -103,13 +105,21 @@ export function taxonomyDialog(data,resource,options={}){
 }
 export { renderPlanDetails as planDetails } from './planner-ui.js';
 const DETAIL_TITLES={jab:'coach.detail.titleDose',weight:'coach.detail.titleWeight',effect:'coach.detail.titleEffect',vial:'coach.detail.titleSupply',day:'coach.detail.titleDay',checkin:'coach.detail.titleCheckIn'};
-export function detail(data,kind,id,{staticOpen=false}={}){
+export function detail(data,kind,id,{staticOpen=false,now=Date.now()}={}){
   const item=kind==='jab'?data.jabs.find(r=>r.id===id):kind==='weight'?weightEntries(data).find(r=>r.id===id):kind==='effect'?data.side_effects.find(r=>r.id===id):kind==='vial'?data.vials.find(r=>r.id===id):kind==='checkin'?data.check_ins.find(r=>r.id===id):null;
   const i18n=i18nOf(data),{t,th}=i18n,pair=(key,value)=>value==null||value===''?'':`<dt>${e(t(key))}</dt><dd class="notes">${e(keepMg(value))}</dd>`;
   // A check-in's answers are named as the check-in rows name them (labels.js checkInRowLabel).
   const answer=(name,value)=>value==null||value===''?'':`<dt>${e(name)}</dt><dd class="notes">${e(keepMg(value))}</dd>`;
   // dose-text-1 (P7): an entry's detail has room for a combination dose's substances, under its pair.
   const dose=item=>{const one=mg(item.dose,medicationUnit(data,item));return `<dt>${e(t('coach.detail.dose'))}</dt><dd class="notes">${e(keepMg(pairedDose(data,item,one)))}${dosePartsHTML(doseParts(data,item,one))}</dd>`;};
+  // coach-link-1: the planned dose this dose counts as, by the link and with the day and time the person's Edit dose shows
+  // (jab-controller.js). Text only: a coach cannot remove the link. A dose without one has no such row. The planned
+  // medicine is named when the dose has another one; another name of the same medicine is not another one (jab-flow.js).
+  const countsAs=jab=>{
+    const o=plannedLink(data,jab);if(!o)return '';
+    const {day,time}=plannedWhen(data,o,now),own=medicationOf(jab),medicine=own&&!sameMedicine(own,o.medication_id)?data.choices.find(m=>m.id===o.medication_id)?.name:null;
+    return pair('coach.detail.countsAs',medicine?t('coach.detail.plannedDoseOther',{day,time,medicine}):t('coach.detail.plannedDose',{day,time}));
+  };
   let body='',title=Object.hasOwn(DETAIL_TITLES,kind)?DETAIL_TITLES[kind]:'coach.detail.entry';
   if(kind==='checkin'&&item){
     body=pair('coach.detail.date',checkInStamp(item,data.settings,undefined,i18n))+pair('coach.detail.timeZone',item.timezone)+CHECK_IN_ROWS.map(row=>answer(checkInRowLabel(row.key,i18n),item[row.key]==null?null:ratingText(item[row.key],i18n))).join('');
@@ -118,7 +128,7 @@ export function detail(data,kind,id,{staticOpen=false}={}){
     body=pair('coach.detail.date',id)+answer(checkInRowLabel('feeling',i18n),ratingText(feeling?.feeling,i18n))+pair('coach.detail.feelTimeZone',feeling?.timezone)+answer(checkInRowLabel('hunger',i18n),ratingText(appetite?.hunger,i18n))+answer(checkInRowLabel('cravings',i18n),ratingText(appetite?.cravings,i18n))+pair('coach.detail.appetiteTimeZone',appetite?.timezone)+pair('coach.detail.source',feeling||appetite?t('values.source.manual'):null);
   }else if(item){
     if(kind!=='vial')body+=kind==='weight'&&item.date_only?pair('coach.detail.date',item.entry_date):`<dt>${th('coach.detail.date')}</dt><dd>${readOnlyMarkup(entryStamp(item,data.settings,kind,t),false,i18n)}</dd>`;
-    if(kind==='jab')body+=pair('coach.detail.medication',data.choices.find(m=>m.id===(item.brand_id??item.custom_id))?.name)+dose(item)+pair('coach.detail.site',siteName(data.sites.find(s=>s.id===item.site_id),i18n))+pair('coach.detail.pain',painLabel(item.pain,i18n))+pair('coach.detail.supply',data.vials.find(v=>v.id===item.vial_id)?.name)+pair('coach.detail.otherSupplies',(data.jab_supply_uses??[]).filter(u=>u.jab_id===id).map(u=>data.vials.find(v=>v.id===u.supply_id)?.name).filter(Boolean).join(', '));
+    if(kind==='jab')body+=countsAs(item)+pair('coach.detail.medication',data.choices.find(m=>m.id===(item.brand_id??item.custom_id))?.name)+dose(item)+pair('coach.detail.site',siteName(data.sites.find(s=>s.id===item.site_id),i18n))+pair('coach.detail.pain',painLabel(item.pain,i18n))+pair('coach.detail.supply',data.vials.find(v=>v.id===item.vial_id)?.name)+pair('coach.detail.otherSupplies',(data.jab_supply_uses??[]).filter(u=>u.jab_id===id).map(u=>data.vials.find(v=>v.id===u.supply_id)?.name).filter(Boolean).join(', '));
     if(kind==='weight')body+=pair('coach.detail.weight',amountWithUnit(kgToUnit(item.kg,data.settings.weight_unit).toFixed(1),data.settings.weight_unit));
     if(kind==='effect')body+=pair('coach.detail.effect',entryEffect(data,item,i18n))+pair('coach.detail.severity',item.severity);
     if(kind==='vial')body+=pair('coach.detail.name',item.name)+pair('coach.detail.type',supplyLabel(item.type,i18n))+pair('coach.detail.firstUsed',item.first_used_override);
