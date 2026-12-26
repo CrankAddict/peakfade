@@ -361,7 +361,7 @@ function paintGraph() {
   if (host.clientWidth <= 60) return;
   // dose-graph-1 (step 5): a redraw says the viewer's words, as the first drawing does (render.js renderHome).
   const say=i18nOf(data).t;
-  host.innerHTML = renderChart({ ...graphData(), now, ...range, width: host.clientWidth, settings: data.settings, crosshair, say });
+  host.innerHTML = renderChart({ ...graphData(), now, ...range, width: host.clientWidth, settings: data.settings, crosshair, say, doseTime: plannerUI.doseTime(data.settings) });
   const g=graphData();document.querySelector('#readout').innerHTML = renderReadout(crosshair ?? now,g.jabs,g.substances,data.settings,g.planned,say);
 }
 function paintWeightChart() {

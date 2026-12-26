@@ -197,10 +197,12 @@ function firstOfEvent() {
   const seen = new Set();
   return j => { if (!(j.parts > 1)) return true; const key = j.event_id ?? `${j.at}:${j.dose}`; if (seen.has(key)) return false; seen.add(key); return true; };
 }
-export function renderChart({ jabs, planned = [], substances, now, start, end, width = 700, settings, crosshair = null, colors = COLORS, notes = {}, say = englishLevel }) {
+// overview-zone-2: doseTime writes the date and time in a marker's title. Overview's names the time zone where the clocks
+// differ (planner-ui.js doseTime); without one, as in the AI chart, it is the time alone.
+export function renderChart({ jabs, planned = [], substances, now, start, end, width = 700, settings, crosshair = null, colors = COLORS, notes = {}, say = englishLevel, doseTime = j => formatTime(j.at, settings) }) {
   const groups = ['mg','IU'].map(unit => substances.filter(s=>doseUnit(s)===unit));
   if (groups.every(group=>group.length)) {
-    return groups.map(group=>renderChart({jabs,planned,substances:group,now,start,end,width,settings,crosshair,notes,say,
+    return groups.map(group=>renderChart({jabs,planned,substances:group,now,start,end,width,settings,crosshair,notes,say,doseTime,
       colors:group.map(s=>colors[substances.indexOf(s)%colors.length])})).join('');
   }
   const axis=doseUnit(substances[0]),spokenUnit=say(axis==='IU'?'overview.graph.unitIU':'overview.graph.unitMg');
@@ -256,10 +258,10 @@ export function renderChart({ jabs, planned = [], substances, now, start, end, w
   substances.forEach((s, i) => {
     const color = colors[i % colors.length];
     for (const j of jabs.filter(j => !j.planned && j.substance === s.id && j.at >= start && j.at <= end && j.at <= now).filter(marked)) {
-      svg += `<circle data-jab-marker="${escapeHTML(s.id)}" cx="${x(j.at)}" cy="${b.bottom}" r="4" fill="${color}"><title>${escapeHTML(markerName(j, s))}: ${paired(`${j.dose} ${doseUnit(s)}`, j)}, ${escapeHTML(formatTime(j.at, settings))}</title></circle>`;
+      svg += `<circle data-jab-marker="${escapeHTML(s.id)}" cx="${x(j.at)}" cy="${b.bottom}" r="4" fill="${color}"><title>${escapeHTML(markerName(j, s))}: ${paired(`${j.dose} ${doseUnit(s)}`, j)}, ${escapeHTML(doseTime(j))}</title></circle>`;
     }
     for (const j of planned.filter(j => j.substance === s.id && j.at >= Math.max(start,now) && j.at <= end).filter(plannedMarked)) {
-      svg += `<rect data-planned-marker="${escapeHTML(s.id)}" x="${x(j.at)-4}" y="${b.bottom-4}" width="8" height="8" fill="var(--paper)" stroke="${color}" stroke-width="2"><title>${escapeHTML(say('overview.graph.plannedMarker',{name:markerName(j, s),dose:paired(`${j.dose} ${doseUnit(s)}`, j),time:formatTime(j.at,settings)}))}</title></rect>`;
+      svg += `<rect data-planned-marker="${escapeHTML(s.id)}" x="${x(j.at)-4}" y="${b.bottom-4}" width="8" height="8" fill="var(--paper)" stroke="${color}" stroke-width="2"><title>${escapeHTML(say('overview.graph.plannedMarker',{name:markerName(j, s),dose:paired(`${j.dose} ${doseUnit(s)}`, j),time:doseTime(j)}))}</title></rect>`;
     }
   });
   return svg + '</svg>';

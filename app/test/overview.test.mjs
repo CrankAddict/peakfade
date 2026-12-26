@@ -281,7 +281,7 @@ test('dose-graph-1: the Now cards and phase rows are named by line, each with it
 test('dose-graph-1: a redraw of the graph and readout says the viewer\'s words, as the first drawing does',()=>{
   const app=readFileSync(new URL('../public/app.js',import.meta.url),'utf8'),paint=app.slice(app.indexOf('function paintGraph()'),app.indexOf('function paintWeightChart()'));
   assert.match(paint,/const say=i18nOf\(data\)\.t;/);
-  assert.match(paint,/renderChart\(\{ \.\.\.graphData\(\), now, \.\.\.range, width: host\.clientWidth, settings: data\.settings, crosshair, say \}\)/);
+  assert.match(paint,/renderChart\(\{ \.\.\.graphData\(\), now, \.\.\.range, width: host\.clientWidth, settings: data\.settings, crosshair, say, doseTime: plannerUI\.doseTime\(data\.settings\) \}\)/);
   assert.match(paint,/renderReadout\(crosshair \?\? now,g\.jabs,g\.substances,data\.settings,g\.planned,say\)/);
   // The words it passes are the ones the first drawing uses: the readout and graph change with the translator.
   const data=withLogs(plannerFixture()),g=graphData(data,now,now+30*DAY),pseudo=createTranslator('xx',pseudoCatalog(),'en-GB');

@@ -15,8 +15,17 @@ import { componentsOf, doseComponents, doseParts, expandDoses, lineName, lineOrd
 import { medicationSelect, doseLabel, dosePreview, refreshDosePreviews } from './medication-ui.js';
 import { renderCoachNote, renderDoseNotes, noteField, savedDoseNotes } from './coach-notes.js';
 import { attribution } from './coach-history.js';
-import { nativeInput, timeFields, clockInstant, entryStamp, shortZone, readableZone } from './entry-time.js';
+import { nativeInput, timeFields, clockInstant, entrySettings, entryStamp, offsetMinutes, shortZone, readableZone } from './entry-time.js';
 import { i18nOf, effectNames, occurrenceLabel, phaseLabel, siteName } from './i18n/labels.js';
+
+// overview-zone-2: the one rule for naming a zone. What to write after a time on the clock of `zone`: its short name, " EST",
+// when one of the other zones shows another time at that very moment, and nothing when they all show the same or aren't known.
+export const zoneName=(at,zone,...others)=>others.some(other=>other&&other!==zone&&offsetMinutes(at,other)!==offsetMinutes(at,zone))?` ${shortZone(at,zone)}`:'';
+// For a logged or planned dose whose time is on the account's clock: the account's zone, by the dose's own zone. A dose
+// without one has the account's, as in its own row (entrySettings), so nothing is named.
+const accountZoneName=(dose,settings)=>zoneName(dose.at,settings.timezone,entrySettings(dose,settings).timezone);
+// The date and time in the title of a dose's dot in Overview's level graph (chart.js doseTime).
+export const doseTime=settings=>dose=>formatTime(dose.at,settings)+accountZoneName(dose,settings);
 
 // dose-graph-1 (Glemway/CagriSema step 5): each line is named by composition.js lineName, "Semaglutide (CagriSema)"
 // while a CagriSema or Glemway dose, logged or planned, feeds it; any other line keeps its substance's name. The Now
@@ -125,10 +134,12 @@ export function renderPhases(data, now, {phasesOpen=null}={}) {
       <div class="phase-notes"><p class="fine">${th('overview.phases.dayZero')}</p>${phaseSourceLink(s.id,i18n,t.product)}</div></article>`;
   }).join('')}</section>`;
 }
+// overview-zone-2: every row is on the account's clock. Only the next dose names it, when the dose's own zone shows another time:
+// Overview also gives that dose's time on its plan's clock. The other rows are estimates to the hour that no plan gives a time for.
 export function renderAllPhases(state,settings,now,{open=false,id='',i18n=i18nOf()}={}) {
   const {t,th}=i18n,around=(day,clock)=>t('overview.phases.around',{day,time:clock});
-  const time=(at,curve=false)=>`<time datetime="${new Date(at).toISOString()}">${e(curve?formatCurveTime(at,settings,now,around):formatPhaseTime(at,settings,now))}</time>`;
-  return `<details class="all-phases"${id?` data-phases="${e(id)}"`:''}${open?' open':''}><summary class="disclosure-toggle">${th('overview.phases.all',{},{count:state.phaseStarts.length})}</summary><ol>${state.phaseStarts.map(p=>`<li${p.phase===state.phase?' aria-current="step"':''}><span class="phase-name"><strong>${e(phaseLabel(p.phase,i18n))}</strong>${p.phase===state.phase?` <span>${th('overview.phases.current')}</span>`:''}</span>${time(p.at,true)}</li>`).join('')}${state.next?`<li><span class="phase-name">${th(state.next.planned?'overview.phases.nextPlanned':'overview.phases.nextLogged')}</span>${time(state.next.at)}</li>`:''}</ol></details>`;
+  const time=(at,curve=false,zone='')=>`<time datetime="${new Date(at).toISOString()}">${e((curve?formatCurveTime(at,settings,now,around):formatPhaseTime(at,settings,now))+zone)}</time>`;
+  return `<details class="all-phases"${id?` data-phases="${e(id)}"`:''}${open?' open':''}><summary class="disclosure-toggle">${th('overview.phases.all',{},{count:state.phaseStarts.length})}</summary><ol>${state.phaseStarts.map(p=>`<li${p.phase===state.phase?' aria-current="step"':''}><span class="phase-name"><strong>${e(phaseLabel(p.phase,i18n))}</strong>${p.phase===state.phase?` <span>${th('overview.phases.current')}</span>`:''}</span>${time(p.at,true)}</li>`).join('')}${state.next?`<li><span class="phase-name">${th(state.next.planned?'overview.phases.nextPlanned':'overview.phases.nextLogged')}</span>${time(state.next.at,false,accountZoneName(state.next,settings))}</li>`:''}</ol></details>`;
 }
 // By the status codes of planner.js occurrenceStatus.
 export const STATUS_MARKERS={'Logged':'●','Planned':'□','Moved':'↗','Skipped':'×','Not logged':'·','Clock-change time unavailable':'◇'};

@@ -15,9 +15,16 @@ import { errorText } from './session.js';
 const name=(data,o)=>data.choices.find(m=>m.id===o.medication_id)?.name??o.medication_id;
 // overview-zone-1: the day and time of a logged dose on the clock of the plan of o, beside the planned time. By the rule of
 // plannedWhen, at the logged dose's own moment: the time names the plan's zone when the dose's own zone shows another time.
-// A dose without a saved zone has the account's, as in its own row (entrySettings). Without a dose (Not taken, or one that
-// is not in the data yet) there is no second clock.
-const loggedWhen=(data,o,at,now,jab)=>plannedWhen(data,{at,timezone:o.timezone},now,jab&&entrySettings(jab,data.settings).timezone);
+// A dose without a saved zone has the account's, as in its own row (entrySettings).
+const loggedWhen=(data,o,at,now,jab,account)=>plannedWhen(data,{at,timezone:o.timezone},now,jab&&entrySettings(jab,data.settings).timezone,account);
+// overview-zone-2: the time in the line after answering. A logged dose has its time as it is in the data now, so a change in
+// Edit dose shows; until the data has the dose it is the time of the answer. After Taken and Not taken it is a planned time,
+// which names the plan's zone when the account's clock shows another. After "Yes, that was it" only the dose's own zone decides,
+// as in the question.
+const answeredWhen=(data,r,now)=>{
+  const jab=data.jabs?.find(j=>j.id===r.jabId);
+  return loggedWhen(data,r.o,jab?Date.parse(jab.occurred_at):r.loggedAt??r.o.at,now,jab,r.kind==='linked'?null:data.settings.timezone);
+};
 // early-dose-1: a logged dose that matches a dose planned for later has its own section and heading, first, since it
 // was just logged. `early` says that the last action was there, so its error shows there.
 export function renderDueCard(data,{now=Date.now(),expanded=false,busy=false,receipts=[],error='',early=false}={}) {
@@ -29,7 +36,7 @@ export function renderDueCard(data,{now=Date.now(),expanded=false,busy=false,rec
     const settings={...data.settings,timezone:o.timezone},logged=match&&loggedWhen(data,o,Date.parse(match.occurred_at),now,match);
     return `<article class="due-row"><div><h3>${e(keepMg(name(data,o)))} <span class="muted">· ${pairedDose(data,o,mg(e(o.dose),medicationUnit(data,o)))}</span></h3><p class="entry-date">${e(formatDay(o.at,settings,now,true))} · ${e(formatClock(o.at,settings))} · ${e(shortZone(o.at,o.timezone))}</p>${match?`<p class="due-match">${th('overview.due.match',{},{day:logged.day,time:logged.time})}</p>`:''}${renderDoseNotes(data,o,{add:false})}</div><div class="row-actions">${actions}</div></article>`;
   };
-  const end=ofEarly=>`${receipts.filter(r=>!!r.early===ofEarly).map(r=>`<div class="due-confirmation"><p role="status">${e(keepMg(name(data,r.o)))} · ${e(r.kind==='skipped'?i18n.t('overview.due.notTaken'):occurrenceLabel('Logged',i18n))} · ${e(loggedWhen(data,r.o,r.loggedAt??r.o.at,now,data.jabs?.find(j=>j.id===r.jabId)).time)}</p><button type="button" data-due-undo="${e(r.o.id)}"${disabled}>${th('overview.due.undo')}</button></div>`).join('')}${error&&early===ofEarly?`<p class="form-error" role="alert">${e(error)}</p>`:''}</section>`;
+  const end=ofEarly=>`${receipts.filter(r=>!!r.early===ofEarly).map(r=>`<div class="due-confirmation"><p role="status">${e(keepMg(name(data,r.o)))} · ${e(r.kind==='skipped'?i18n.t('overview.due.notTaken'):occurrenceLabel('Logged',i18n))} · ${e(answeredWhen(data,r,now).time)}</p><button type="button" data-due-undo="${e(r.o.id)}"${disabled}>${th('overview.due.undo')}</button></div>`).join('')}${error&&early===ofEarly?`<p class="form-error" role="alert">${e(error)}</p>`:''}</section>`;
   const shows=(list,ofEarly)=>list.length||receipts.some(r=>!!r.early===ofEarly)||error&&early===ofEarly;
   return `${shows(questions,true)?`<section class="panel due-card" aria-labelledby="early-title"><h2 id="early-title">${th('overview.due.earlyTitle')}</h2><div class="due-rows">${questions.map(({o,jab})=>row(o,jab,button(o,'link','overview.due.yes',jab,true)+button(o,'keep','overview.due.keep',jab))).join('')}</div>${end(true)}`:''}${shows(rows,false)?`<section class="panel due-card" aria-labelledby="due-title"><h2 id="due-title">${th('overview.due.title')}</h2><div class="due-rows" id="due-rows">${shown.map(o=>{
     const match=matchingJab(data,o,now);

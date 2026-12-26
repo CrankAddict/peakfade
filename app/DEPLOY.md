@@ -1,5 +1,20 @@
 # Peakfade deployment
 
+## The time zone of the other dose times on Overview: Worker and static assets (overview-zone-2)
+
+The Worker (with the AI chart resource, `mcp-ui/resource.json`, rebuilt) and the static assets: no migration, secret, binding, cron, dependency or endpoint change. SHELL_VERSION is `overview-zone-2`, with the same 92 shell paths (no file added). It builds on `overview-zone-1`. No file under `server/` changes, but the Worker carries the version it sends with each shell file and the AI chart resource, so deploy both parts together.
+
+The AI chart resource has a copy of `public/lib/chart.js`, which this release changes, so it is rebuilt with `node scripts/build-mcp-chart.mjs`. Only `renderChart` differs in it: the new option `doseTime` with its comment, passed on for a graph in both mg and IU, and used in the titles of the dots of logged and planned doses. The AI chart doesn't pass the option, so an AI app shows the same text as before.
+
+Order:
+
+1. Read back the production migration ledger: 0001 to 0042 applied and none pending. Otherwise stop: `early-dose-1`, which this builds on, needs 0042.
+2. Deploy the Worker and the static assets together, as usual; normal waiting-worker activation applies. A window left open across the deploy keeps the old shell until it reloads and works as before, without the new time zone names.
+
+After deploying, on the operator's own account, without saving anything: the Support page (the Support link at the bottom of every page, also in Settings > Account) shows `overview-zone-2` in the small text under "Include app details". Overview opens as before. In an account whose plan is on the account's own clock, All phases gives the next planned dose without a time zone, and so does the title of a dot in the level graph (hold the mouse over it on a computer), except for a dose logged in a zone with another clock. In an account with a plan on another clock, the next planned dose ends in the account's zone, for example "23:00 CET", and the next dose of a medicine without a level in the plan's zone, for example "17:00 EST". Without such an account, leave that check out, as well as the line after answering: the offline tests cover both. Do not answer, log, change or plan a real dose to test it, and do not change the time zone in Settings. Daniel decides when to deploy.
+
+Rollback: deploy `overview-zone-1` again, Worker and static assets. No row needs repair: this release stores nothing new. In that build these four times don't name their zone, and the line after "Yes, that was it" keeps the time of the answer when the dose is changed.
+
 ## The time zone in Overview's question about a logged dose: Worker and static assets (overview-zone-1)
 
 The Worker (with the AI chart resource, `mcp-ui/resource.json`, unchanged) and the static assets: no migration, secret, binding, cron, dependency or endpoint change. SHELL_VERSION is `overview-zone-1`, with the same 92 shell paths (no file added). It builds on `zone-short-1`. No file under `server/` changes, but the Worker carries the version it sends with each shell file, so deploy both parts together.

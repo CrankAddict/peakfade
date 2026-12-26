@@ -121,13 +121,14 @@ test('where the clocks differ only the zone’s name is added; the requests are 
     const [plan,away]=seen;assert.notEqual(away.card,plan.card);assert.equal(away.card,plan.card.replace('16:52. Was','16:52 EST. Was'));assert.deepEqual(away.linked,[plan.linked[0],plan.linked[1]+' EST']);assert.deepEqual(away.requests,plan.requests);
   }
 });
-test('a tablet marked with Taken is logged in the plan’s zone, and Not taken has no logged dose: neither line names a zone, also in an account with another clock',async t=>{
+// overview-zone-2: these two lines had no zone until then; they name the plan's in an account with another clock.
+test('a tablet marked with Taken is logged in the plan’s zone, and Not taken has no logged dose: both lines name the plan’s zone in an account with another clock',async t=>{
   const h=await boot(t,{plan:{medication_id:'rybelsus',rule:'interval',interval_days:1,local_time:'08:00',dose:4},logged:-3*24*60,after:5});
   assert.deepEqual(h.asked(),[DUE,'Fri 25 Dec · 08:00 · EST',null]);
-  await h.press('[data-due-action="taken"]');assert.deepEqual(h.answered(),[DUE,'Rybelsus 1.5/4/9 mg · Logged · 08:00']);const {data}=await h.call('bootstrap');assert.deepEqual(data.jabs.map(j=>j.timezone).sort(),[NY,HOME].sort());
-  // Before the page has read the new dose there is nothing to compare with, so no name comes and goes.
-  const [o]=dueOccurrences({...data,occurrence_overrides:[]},h.now);assert.match(renderDueCard(data,{now:h.now,receipts:[{kind:'logged',o,jabId:'not-read-yet'}]}),/· Logged · 08:00<\/p>/);
-  await h.press('[data-due-undo]');await h.press('[data-due-action="skip"]');assert.deepEqual(h.answered(),[DUE,'Rybelsus 1.5/4/9 mg · Not taken · 08:00']);
+  await h.press('[data-due-action="taken"]');assert.deepEqual(h.answered(),[DUE,'Rybelsus 1.5/4/9 mg · Logged · 08:00 EST']);const {data}=await h.call('bootstrap');assert.deepEqual(data.jabs.map(j=>j.timezone).sort(),[NY,HOME].sort());
+  // Before the page has read the new dose the line is the same, so no name comes and goes.
+  const [o]=dueOccurrences({...data,occurrence_overrides:[]},h.now);assert.match(renderDueCard(data,{now:h.now,receipts:[{kind:'logged',o,jabId:'not-read-yet'}]}),/· Logged · 08:00 EST<\/p>/);
+  await h.press('[data-due-undo]');await h.press('[data-due-action="skip"]');assert.deepEqual(h.answered(),[DUE,'Rybelsus 1.5/4/9 mg · Not taken · 08:00 EST']);
 });
 test('several rows: each question goes by its own dose and its own plan',async t=>{
   const h=await boot(t,{after:5}),{data}=await h.call('bootstrap'),[plan]=data.plans,[jab]=data.jabs;
@@ -136,7 +137,7 @@ test('several rows: each question goes by its own dose and its own plan',async t
 });
 
 test('overview-zone-1 shell and wiring: the version, no new shell file, one rule for the zone, nothing asked for or kept',()=>{
-  assert.equal(SHELL_VERSION,'overview-zone-1');assert.equal(SHELL_PATHS.length,92);
+  assert.equal(SHELL_VERSION,'overview-zone-2');assert.equal(SHELL_PATHS.length,92);
   const source=readFileSync(new URL('../public/lib/due-ui.js',import.meta.url),'utf8');assert.doesNotMatch(source,/fetch\(|[lL]ocalStorage|sessionStorage|document\.cookie/);assert.doesNotMatch(source,/offsetMinutes/,'the comparison stays in plannedWhen');
 });
 test('overview-zone-1 review pages: one h1, no script, form or vh units, the texts, in both themes',async()=>{

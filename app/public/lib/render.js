@@ -16,7 +16,7 @@ import { mg, keepMg, escapeHTML as e, renderChart, renderReadout, renderKey, ran
 import { formatTime, localInput, formatDay, formatClock } from './time.js';
 import { shortZone } from './entry-time.js';
 import { occurrences, PROJECTION_DAYS, UPCOMING_DAYS } from './planner.js';
-import { graphData, renderNext, renderPhases, activePlans, renderPlanLine, planHref, renderLastDays, decimalMark, decimalText } from './planner-ui.js';
+import { graphData, doseTime, zoneName, renderNext, renderPhases, activePlans, renderPlanLine, planHref, renderLastDays, decimalMark, decimalText } from './planner-ui.js';
 import { loggedDoseAmount, logNavigation, weightSettings, profileSettings, renderHomeWeight, homeWeightSources, exportSettings, penField, usedSupplyField, renderFeelings, renderOverviewLogMenu, renderEffects, renderOwnEffects } from './logs-ui.js';
 
 import { renderDueCard } from './due-ui.js';
@@ -96,6 +96,7 @@ function lastJabLine(data,last,now) {
 }
 // 411a: the per-medicine "This week · last 7 days" strips (usageWeek, renderUsageWeek)
 // are replaced by Overview's one Last 7 days row (planner-ui renderLastDays).
+// overview-zone-2: the next dose is on its plan's clock and names that zone when the account's clock shows another time then.
 export function renderUsage(data,now) {
   const next=occurrences(data,now,now+UPCOMING_DAYS*DAY).filter(o=>o.status==='planned');
   const medicines=data.substances.filter(s=>!hasLevel(s)&&(data.jabs.some(j=>componentsOf(data,j).includes(s.id))||(data.plans??[]).some(p=>componentsOf(data,p).includes(s.id))));
@@ -103,7 +104,7 @@ export function renderUsage(data,now) {
   return medicines.length?`<section class="usage-medicines" aria-label="${th('overview.usage.label')}"><p class="fine">${th('overview.usage.note')}</p><div class="levels-grid">${medicines.map(s=>{
     const last=[...data.jabs].filter(j=>componentsOf(data,j).includes(s.id)&&Date.parse(j.occurred_at)<=now).sort((a,b)=>Date.parse(b.occurred_at)-Date.parse(a.occurred_at))[0];
     const planned=next.find(o=>o.substance===s.id||o.substance_id===s.id||o.custom_id===s.id||componentsOf(data,{medication_id:o.medication_id}).includes(s.id));
-    return `<article class="level-card"><h3>${e(keepMg(s.name))}</h3><p class="fine">${e(routeLabel(s.route,i18n))}</p><p>${last?`${th('overview.usage.lastDose',{},{dose:pairedDose(data,last,mg(last.dose,doseUnit(s)))})} · ${entryStamp(last,data.settings,'jab',i18n.t)}`:th('overview.usage.noDose')}</p><p>${planned?`<a href="${planHref(data,planned)}">${th('overview.usage.nextDose',{},{dose:pairedDose(data,planned,mg(planned.dose,doseUnit(s))),time:planned.at==null?occurrenceLabel('Clock-change time unavailable',i18n):formatTime(planned.at,{...data.settings,timezone:planned.timezone})})}</a>`:th('overview.usage.noPlan')}</p>${planned?renderDoseNotes(data,planned,{add:false}):''}</article>`;
+    return `<article class="level-card"><h3>${e(keepMg(s.name))}</h3><p class="fine">${e(routeLabel(s.route,i18n))}</p><p>${last?`${th('overview.usage.lastDose',{},{dose:pairedDose(data,last,mg(last.dose,doseUnit(s)))})} · ${entryStamp(last,data.settings,'jab',i18n.t)}`:th('overview.usage.noDose')}</p><p>${planned?`<a href="${planHref(data,planned)}">${th('overview.usage.nextDose',{},{dose:pairedDose(data,planned,mg(planned.dose,doseUnit(s))),time:planned.at==null?occurrenceLabel('Clock-change time unavailable',i18n):formatTime(planned.at,{...data.settings,timezone:planned.timezone})+zoneName(planned.at,planned.timezone,data.settings.timezone)})}</a>`:th('overview.usage.noPlan')}</p>${planned?renderDoseNotes(data,planned,{add:false}):''}</article>`;
   }).join('')}</div></section>`:'';
 }
 // Footer. Peakfade is published under AGPL-3.0 at public launch (owner decision 191a);
@@ -152,7 +153,7 @@ export function renderHome(data, opts = {}) {
   ${!substances.length?'':`<section class="panel graph-panel"><div class="section-heading"><h2>${th('overview.graph.title')}</h2></div>
   <div id="readout" class="readout" aria-live="polite">${renderReadout(crosshair ?? now,jabs,substances,data.settings,planned,i18n.t)}</div>
   ${renderKey(substances,data.settings,{say:i18n.t})}
-  <div id="chart" class="chart" tabindex="0" role="group" aria-label="${th('common.inspectChart')}">${renderChart({ jabs, planned, substances, now, ...range, width: opts.chartWidth ?? 700, settings: data.settings, crosshair, say: i18n.t })}</div>
+  <div id="chart" class="chart" tabindex="0" role="group" aria-label="${th('common.inspectChart')}">${renderChart({ jabs, planned, substances, now, ...range, width: opts.chartWidth ?? 700, settings: data.settings, crosshair, say: i18n.t, doseTime: doseTime(data.settings) })}</div>
   <div class="chart-tools"><button data-action="pan-left" aria-label="${th('overview.graph.earlier')}">←</button><label class="scrubber">${th('overview.graph.range')}<input id="pan" type="range" min="-100" max="100" value="0" aria-label="${th('overview.graph.pan')}"></label><button data-action="pan-right" aria-label="${th('overview.graph.later')}">→</button><button data-action="zoom-out" aria-label="${th('overview.graph.zoomOut')}">−</button><button data-action="zoom-in" aria-label="${th('overview.graph.zoomIn')}">＋</button></div>
   <div class="range-buttons" aria-label="${th('overview.graph.ranges')}">${RANGES.map(([r,key]) => `<button data-range="${r}" aria-pressed="${(opts.label ?? '1m')===r}">${th(key)}</button>`).join('')}</div>
   <p class="fine">${th('overview.graph.includes')}</p><p class="fine">${th('overview.graph.estimate')}</p></section>`}`;

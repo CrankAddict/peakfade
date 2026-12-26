@@ -1,8 +1,8 @@
-import { entryInstant, entrySettings, readableZone, nativeInput, offsetMinutes, shortZone } from './entry-time.js';
+import { entryInstant, entrySettings, readableZone, nativeInput } from './entry-time.js';
 import { jabTiming, jabFlow, currentPlans, repeatReplacementDate, repeatCarry, tooFarAhead, unlinksPlanned, otherPlannedMedicine } from './jab-flow.js';
 import { localDate, occurrence, withLinkedHistory } from './planner.js';
 export { FUTURE_LOG_ERROR, tooFarAhead, EDIT_TIME_ERROR, tooLateForEdit } from './jab-flow.js';
-import { planCarry, carryKey, showSaveNotice, clearSaveNotice, renderSaveNotice, decimalMark, decimalText } from './planner-ui.js';
+import { planCarry, carryKey, showSaveNotice, clearSaveNotice, renderSaveNotice, decimalMark, decimalText, zoneName } from './planner-ui.js';
 import { calendarLabel, formVialUnits } from './logs-ui.js';
 import { medicationOf } from './logs.js';
 import { mg, keepMg, escapeHTML as e } from './chart.js';
@@ -171,10 +171,10 @@ export function plannedDose(data,fields,now) {
 // without daylight saving time only in the part of the year that it differs. Without zones the time is as it always was.
 // zone-short-1: the name is the short one of the rest of the app at that moment, "17:00 EST".
 // overview-zone-1: Overview's question writes the logged dose's own moment on the plan's clock with it (due-ui.js loggedWhen).
+// overview-zone-2: the comparison is zoneName of planner-ui.js, which the other dose times on Overview use too.
 export function plannedWhen(data,o,now,...zones) {
-  const settings={...data.settings,timezone:o.timezone},time=formatClock(o.at,settings);
-  const away=zones.some(zone=>zone&&offsetMinutes(o.at,zone)!==offsetMinutes(o.at,o.timezone));
-  return {day:formatDay(o.at,settings,now,true),time:away?`${time} ${shortZone(o.at,o.timezone)}`:time};
+  const settings={...data.settings,timezone:o.timezone};
+  return {day:formatDay(o.at,settings,now,true),time:formatClock(o.at,settings)+zoneName(o.at,o.timezone,...zones)};
 }
 // What the checkbox or each choice says, in the order drawn. zone is the one chosen for the dose in this window.
 function plannedDoseTexts(data,dose,now,zone) {

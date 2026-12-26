@@ -65,8 +65,8 @@ const caption=(theme,time,text)=>`<div class="preview-caption">Synthetic preview
 // each holds the graph drawn for a phone, a tablet and a laptop, and the stylesheet shows the one that fits.
 const GRAPHS=[['phone',350],['tablet',688],['laptop',1104]];
 export const EARLY_GRAPH_CSS='.early-graph-tablet,.early-graph-laptop{display:none}@container preview (min-width:761px){.early-graph-phone{display:none}.early-graph-tablet{display:block}}@container preview (min-width:1100px){.early-graph-tablet{display:none}.early-graph-laptop{display:block}}';
-export function overview(data,due,now=EARLY_NOW) {
-  const chart=/(<div id="chart"[^>]*>)([\s\S]*?)(<\/div>\s*<div class="chart-tools">)/,drawn=GRAPHS.map(([name,chartWidth])=>[name,renderHome(data,{now,chartWidth,due})]);
+export function overview(data,due,now=EARLY_NOW,options={}) {
+  const chart=/(<div id="chart"[^>]*>)([\s\S]*?)(<\/div>\s*<div class="chart-tools">)/,drawn=GRAPHS.map(([name,chartWidth])=>[name,renderHome(data,{now,chartWidth,due,...options})]);
   const graphs=drawn.map(([name,html])=>`<div class="early-graph-${name}">${html.match(chart)[2]}</div>`).join('');
   return shell(drawn[0][1].replace(chart,(_,open,_graph,close)=>open+graphs+close),'home');
 }
