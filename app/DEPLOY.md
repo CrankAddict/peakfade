@@ -1,5 +1,18 @@
 # Peakfade deployment
 
+## Edit dose shows and removes the planned dose of a logged dose: Worker and static assets (dose-link-1)
+
+The Worker (with the AI chart resource, `mcp-ui/resource.json`, unchanged) and the static assets: no migration, secret, binding, cron, dependency or endpoint change. SHELL_VERSION is `dose-link-1`, with the same 92 shell paths (no file added). It builds on `early-dose-1`. No file under `server/` changes, but the Worker carries the version it sends with each shell file, so deploy both parts together.
+
+Order:
+
+1. Read back the production migration ledger: 0001 to 0042 applied and none pending. Otherwise stop: `early-dose-1`, which this builds on, needs 0042.
+2. Deploy the Worker and the static assets together, as usual; normal waiting-worker activation applies. A window left open across the deploy keeps the old shell until it reloads and works as before, without the new line.
+
+After deploying, on the operator's own account, without changing anything: the Support page (the Support link at the bottom of every page, also in Settings > Account) shows `dose-link-1` in the small text under "Include app details", Edit dose for a dose that was marked as a planned dose shows "Counts as your planned dose for" with that dose's day and time and the button Remove link, and Edit dose for a dose without a link reads as before. Do not press Remove link on a real dose to test it. Daniel decides when to deploy.
+
+Rollback: deploy `early-dose-1` again, Worker and static assets. No row needs repair: Remove link writes the same row as Undo on Overview, so a removed link stays removed and that build shows the planned dose as planned or Not logged.
+
 ## A dose logged before its planned time: migration 0042, then Worker and static assets (early-dose-1)
 
 One migration, `migrations/0042_kept_doses.sql`, then the Worker (with the AI chart resource, `mcp-ui/resource.json`, unchanged) and the static assets: no secret, binding, cron, dependency or endpoint change. SHELL_VERSION is `early-dose-1`, with the same 92 shell paths (no file added). It builds on `dose-enable-1` and needs both parts: the static assets ask the question, and only this Worker accepts the answers.
@@ -26,7 +39,7 @@ It must return one row: `kept_doses` 0, `columns` 6 and `expiry_index` 1.
 3. Check that the website's privacy page covers what is stored: for each "No, keep the planned dose", given in the app or through a key or connection, the logged dose's ID and time, the plan's ID, the planned dose's date and the moment the row expires, in the account's own data in the same database as the doses. It is removed a week after the planned time, and earlier with the dose, by Delete entries and by Delete account. Check also that the page covers the Change history line of a No saved through a key or connection: which planned dose was kept (its plan's ID, date and planned time), the logged dose's ID, the name and ID of the key or connection, and when it was saved. That line stays after the answer itself is removed and after the logged dose is deleted, until Delete entries or Delete account, like the line of a linked dose.
 4. Deploy the Worker and the static assets together, as usual; normal waiting-worker activation applies. A window left open across the deploy keeps the old shell until it reloads and works as before: it asks at the planned time. A JSON or compact export through the API or MCP that is between two pages at the deploy can fail or repeat rows, because the new table joins the list of sections; its cursor lasts 15 minutes, and starting the export again solves it.
 
-After deploying, on the operator's own account, without adding anything: Settings > Support shows `early-dose-1`, Overview and Log dose read as before when no logged dose matches an upcoming planned dose, a data.json download has an empty `tables.kept_doses`, and a weekly dose logged before its planned time shows "Did you take it early?" on Overview. Daniel decides when to deploy.
+After deploying, on the operator's own account, without adding anything: the Support page (the Support link at the bottom of every page, also in Settings > Account) shows `early-dose-1` in the small text under "Include app details", Overview and Log dose read as before when no logged dose matches an upcoming planned dose, a data.json download has an empty `tables.kept_doses`, and a weekly dose logged before its planned time shows "Did you take it early?" on Overview. Daniel decides when to deploy.
 
 Rollback: deploy `dose-enable-1` again, Worker and static assets, and leave 0042 applied. No row needs repair. A dose linked early stays linked, and that build shows it as taken, as it does for a slot marked as taken early from Plan. That build does not read `kept_doses`: it asks at the planned time only, its downloads leave the table out, and its API and MCP refuse `not_this_one`. A line "Planned dose · Kept" already in a Change history stays and reads "Planned dose · Changed" in that build, with the planned time and the logged dose in its details; coaches still do not see it. Deleting a dose, the entries or the account still removes the answers, through the table's foreign keys. That build does not remove them after their week; the first minutes of this release or a later one do, at most 100 a minute. If the rollback is meant to last, empty the table by hand (`DELETE FROM kept_doses;`) with Daniel's go. Dropping the table needs its own reviewed migration, never while this Worker runs.
 
@@ -45,7 +58,7 @@ Order:
 2. Deploy this Worker and the static assets together, as usual; normal waiting-worker activation applies. Windows left open across the deploy keep the old shell until they reload.
 3. The website release goes with this one (Daniel 64231). Turn the website's app-support setting on only after this Worker is live, and never while the switch is off.
 
-After deploying, on the operator's own account, without adding anything: Log dose's medicine list shows CagriSema after Retatrutide and Glemway after Zepbound, Facts and sources has the Glemway (CagriSema) entry, Settings > Support shows `dose-enable-1`, a data.json download is format 10, and every existing dose, plan, supply and graph reads as before. A window opened before the deploy and left open keeps working for this account. Daniel decides when to deploy.
+After deploying, on the operator's own account, without adding anything: Log dose's medicine list shows CagriSema after Retatrutide and Glemway after Zepbound, Facts and sources has the Glemway (CagriSema) entry, the Support page (the Support link at the bottom of every page, also in Settings > Account) shows `dose-enable-1` in the small text under "Include app details", a data.json download is format 10, and every existing dose, plan, supply and graph reads as before. A window opened before the deploy and left open keeps working for this account. Daniel decides when to deploy.
 
 Rollback (switch off; never delete rows):
 

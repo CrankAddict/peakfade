@@ -9,7 +9,7 @@ import { doseUnit, levelText, medicationUnit, PAINS, DEFAULT_SITES, jabRoute, ha
 import { componentsOf, doseComponents, expandDoses, pairedDose } from './composition.js';
 import { medicationSelect, doseLabel, dosePreview, pkFields, customMedicationFields } from './medication-ui.js';
 import { jabTiming } from './jab-flow.js';
-import { repeatPlanHTML, plannedFill, plannedFillLine, plannedTimeHTML, lastAmount } from './jab-controller.js';
+import { repeatPlanHTML, plannedFill, plannedFillLine, plannedTimeHTML, plannedLinkHTML, lastAmount } from './jab-controller.js';
 import { summary, DAY } from './engine.js';
 import { entryStamp, entrySettings, nativeInput, timeFields, zoneSelect } from './entry-time.js';
 import { mg, keepMg, escapeHTML as e, renderChart, renderReadout, renderKey, rangeFor } from './chart.js';
@@ -234,7 +234,7 @@ export function renderJabForm(data, { jab = null, occurrence = null, now = Date.
   return `<dialog id="jab-dialog"${staticOpen ? ' open class="static-dialog"' : ''} aria-labelledby="dialog-title"><form id="jab-form" data-id="${e(jab?.id ?? '')}">
     <div class="dialog-heading"><h2 id="dialog-title">${th(jab?'logbook.dose.editTitle':'logbook.dose.logTitle')}</h2><button type="button" data-action="close" aria-label="${th('common.closeDialog')}">×</button></div>
     ${detailSource(data,jab)}${occurrence?`<p class="fine">${plannedFillLine(shown,now,i18n)}</p>`+renderDoseNotes(data,occurrence,{controls:false}):''}
-    ${timeFields({zone:settings.timezone,date:date??input.date,time:jab||occurrence?input.time:'',now:shown,timeFormat:settings.time_format,hintId:'jab-time-example',say:i18n.t})}${occurrence?plannedTimeHTML(data,occurrence,{date:input.date,time:input.time,timezone:settings.timezone},now):''}
+    ${timeFields({zone:settings.timezone,date:date??input.date,time:jab||occurrence?input.time:'',now:shown,timeFormat:settings.time_format,hintId:'jab-time-example',say:i18n.t})}${occurrence?plannedTimeHTML(data,occurrence,{date:input.date,time:input.time,timezone:settings.timezone},now):''}${plannedLinkHTML(data,jab,now)}
     ${medicationSelect(data.choices,medId,i18n)}<p id="med-warning" class="fine">${e(substance?.warning ?? '')}</p>
     ${doseLabel(unit,i18n,'',components)}<input type="text" inputmode="decimal" name="dose" required autocomplete="off"${occurrence||amount!==''?` value="${e(amount)}"`:''}></label>${dosePreview(amount,unit,components)}
     <div id="pen-field">${penField(data,medId,jab,false,now,amount)}</div>${usedSupplyField(data,medId,jab,false,now)}

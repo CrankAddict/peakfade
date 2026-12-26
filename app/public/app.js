@@ -812,6 +812,11 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
   jabController.bindSupplyManagement(dialog,{i18n:data.i18n,confirmLeave:message=>current()&&confirm(message),navigate:()=>{if(!current())return;if(location.hash==='#supplies')draw();else location.hash='#supplies';}});
   // site-guide-1: the guide's Facts and sources link over this dialog (pageClick, openSiteGuide) asks first, as Manage sites does.
   dialog.siteGuideSources=jabController.siteGuideSources(dialog,{i18n:data.i18n,confirmLeave:message=>current()&&confirm(message),navigate:()=>{if(!current())return;if(location.hash==='#sources/injection-sites')draw();else location.hash='#sources/injection-sites';}});
+  // dose-link-1: "Counts as your planned dose for …" with Remove link, for a linked dose only. The page behind is read again
+  // once this window is closed (flushWakeRefresh), so nothing typed here is lost.
+  jabController.bindPlannedLink(dialog,{jab:original,current,ready:()=>current()&&session.status==='ready',getData:()=>data,api:(...args)=>api(...args),notify:text=>message(text),
+    read:async()=>{const {plans,occurrence_overrides,jabs,legacy_jab_links,kept_doses}=await api('bootstrap');return {...data,plans,occurrence_overrides,jabs,legacy_jab_links,kept_doses};},
+    changed:next=>{data=next;dueController.reconcile();refreshWanted=true;void flushWakeRefresh();}});
   // 438a: "Plan" in the time error opens the Plan page; Log dose cannot save that time.
   dialog.addEventListener('click',event=>{
     if(!current()||!event.target.closest('[data-plan-link]'))return;

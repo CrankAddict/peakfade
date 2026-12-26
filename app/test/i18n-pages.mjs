@@ -354,7 +354,9 @@ function cycleFixture() {
 
 // i18n-3-3: the Log dose dialog, the Doses tab and the Wellness tab.
 import { renderJabForm, renderJabPain } from '../public/lib/render.js';
-import { addition, bindEffectManagement, bindSiteManagement, bindSupplyManagement, plannedDoseHTML, plannedTimeLine, siteGuideSources } from '../public/lib/jab-controller.js';
+import { addition, bindEffectManagement, bindSiteManagement, bindSupplyManagement, plannedDoseHTML, plannedLink, plannedLinkDone, plannedLinkError, plannedTimeLine, removedLinkText, removeLinkQuestion, siteGuideSources } from '../public/lib/jab-controller.js';
+import { doseLinkFixture } from '../scripts/dose-link-previews.mjs';
+import { EARLY_JAB, EARLY_NOW } from '../scripts/early-dose-previews.mjs';
 import { loadWellness, openWellness, renderWellness, renderWellnessForm, wellnessPayload } from '../public/lib/wellness.js';
 import { gridSignalText, metricPeriodView } from '../public/lib/metric-ui.js';
 import { recap } from '../public/lib/recap.js';
@@ -365,6 +367,14 @@ import { localDate } from '../public/lib/planner.js';
 export const laterParts3=html=>html.replace(/<section class="panel garmin-cycle" id="wellness-cycle"[\s\S]*?<\/section>(?=<section class="panel wellness-summary")/g,'');
 // A plan's measurement grid on its own: Recap's period model, drawn by metricPeriodView.
 const grid=(data,{period='week',anchor='',now=SIGNALS_NOW}={})=>metricPeriodView(data,recap(withEffectiveWeights(data),{period,anchor,now}).period).html;
+// dose-link-1: Edit dose's planned dose, the question of Remove link, its results and its refusals (bindPlannedLink).
+function plannedLinkTexts(logs,o,linked,now,{t}=english) {
+  const jab=linked.jabs.find(j=>j.id===EARLY_JAB),slot=plannedLink(linked,jab),kept={...linked,kept_doses:[{jab_id:jab.id,jab_at:jab.occurred_at,plan_id:slot.plan_id,original_date:slot.original_date}]};
+  return renderJabForm({...logs,occurrence_overrides:[{plan_id:o.plan_id,original_date:o.original_date,scheduled_at:null,status:'done',logged_jab_id:logs.jabs[0].id}]},{now,jab:logs.jabs[0]})
+    +p([linked,{...linked,legacy_jab_links:[{logged_jab_id:jab.id}]}].map(d=>e(removeLinkQuestion(d,slot,jab,EARLY_NOW))))
+    +[[linked,EARLY_NOW],[kept,EARLY_NOW],[linked,EARLY_NOW+86400000],[linked,EARLY_NOW,true]].map(([d,at,edited])=>plannedLinkDone(removedLinkText(d,slot,jab,at,edited))).join('')
+    +plannedLinkDone(t('logbook.plannedLink.removedBefore'))+[t('logbook.plannedLink.refused'),t('logbook.plannedLink.changed')].map(plannedLinkError).join('');
+}
 export function convertedPages3(i18n) {
   const language=data=>({...data,i18n,settings:{...data.settings,...(i18n?{locale:i18n.locale}:{})}});
   const now=FIXTURE_NOW,DAY=86400000,logs=language(logsFixture()),oral=language(oralFixture()),coach=data=>({...data,view_context:{id:'coach:x',role:'watch',shared_name:'Κάπα'}});
@@ -381,7 +391,8 @@ export function convertedPages3(i18n) {
     'Log dose dialog':renderJabForm(logs,{now})+renderJabForm(logs,{now,jab:logs.jabs[0]})+renderJabForm(logs,{now,occurrence:ahead})+renderJabForm(logs,{now,occurrence:earlier})
       +[two,away,logs].map(d=>renderJabForm(d,{now,repeatDays:7})).join('')+renderJabForm(oral,{now})
       +renderJabSite(oral,byMouth)+renderJabPain(oral,byMouth)+renderJabSite({...logs,sites:[]},injected)+renderJabPain(logs,injected,null,true)
-      +plannedDoseHTML(logs,{o:ahead,checked:true,key:'k'},now)+plannedDoseHTML(logs,{choices:[earlier,ahead],key:'k'},now)+plannedTimeLine(logs,ahead,sameDay,near)+plannedTimeLine(logs,ahead,otherDay,now),
+      +plannedDoseHTML(logs,{o:ahead,checked:true,key:'k'},now)+plannedDoseHTML(logs,{choices:[earlier,ahead],key:'k'},now)+plannedTimeLine(logs,ahead,sameDay,near)+plannedTimeLine(logs,ahead,otherDay,now)
+      +plannedLinkTexts(logs,ahead,language(doseLinkFixture()),now,i18n),
     'Doses tab':[many,coach(logs),empty,{...logs,plans:[]},coach(empty),{...logs,plans:[{...plan,start_date:'2033-01-01'}]}].map(d=>renderJabs(d,{now})).join(''),
     'Wellness tab':laterParts3(['body','run','pending','recap-week'].map(kind=>renderWellness(wellness(kind),{now:SIGNALS_NOW,periodNow:SIGNALS_NOW})).join('')+renderWellness(coach(wellness('body')),{now:SIGNALS_NOW,periodNow:SIGNALS_NOW})
       // Nothing logged yet, and the automatic-sync hint while the API switch is on without a source.
