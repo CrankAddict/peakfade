@@ -3,9 +3,15 @@ import { localInput, localParts, parseLocal, formatTime, dateFormat } from './ti
 
 export const nativeInput=(at,zone)=>localInput(at,{timezone:zone,time_format:'24'});
 export const entrySettings=(item,settings)=>({...settings,timezone:item?.timezone??item?.entry_timezone??settings.timezone});
+// zone-short-1: British English has the European names (CET/CEST, GMT/BST) and writes most other zones as an offset from
+// GMT. Such a zone gets its US English name where there is one (EST/EDT for New York); without one it stays an offset
+// (GMT+9). US English comes second because it writes the European zones as offsets.
 export function shortZone(at,zone) {
-  // British English supplies CET/CEST where available and GMT offsets elsewhere.
-  return dateFormat({timeZone:zone,timeZoneName:'short'}).formatToParts(new Date(at)).find(p=>p.type==='timeZoneName').value;
+  const name=locale=>dateFormat({timeZone:zone,timeZoneName:'short'},locale).formatToParts(new Date(at)).find(p=>p.type==='timeZoneName').value;
+  const isOffset=text=>/^(?:GMT|UTC)[+\-−]\d/.test(text),british=name();
+  if(!isOffset(british))return british;
+  const american=name('en-US');
+  return isOffset(american)?british:american;
 }
 export function readableZone(zone) {
   const [region,...parts]=zone.split('/');

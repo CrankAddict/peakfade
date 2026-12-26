@@ -1,4 +1,4 @@
-import { entryInstant, entrySettings, readableZone, nativeInput, offsetMinutes, utcOffset } from './entry-time.js';
+import { entryInstant, entrySettings, readableZone, nativeInput, offsetMinutes, shortZone } from './entry-time.js';
 import { jabTiming, jabFlow, currentPlans, repeatReplacementDate, repeatCarry, tooFarAhead, unlinksPlanned, otherPlannedMedicine } from './jab-flow.js';
 import { localDate, occurrence, withLinkedHistory } from './planner.js';
 export { FUTURE_LOG_ERROR, tooFarAhead, EDIT_TIME_ERROR, tooLateForEdit } from './jab-flow.js';
@@ -165,38 +165,45 @@ export function plannedDose(data,fields,now) {
   const o=due[0];
   return {o,checked:!!early||at!=null&&Math.abs(at-o.at)<matchLimit(data,o),key:JSON.stringify([o.id,o.scheduled_at,at])};
 }
-// link-details-1: a time with the plan's zone, "17:00 New York time". The place is the one of the app's own list of zones;
-// a zone without a place (UTC) is written as its offset at that moment, "17:00 UTC".
-function planClock(o,time,{t}) {
-  const place=o.timezone.startsWith('Etc/')?'':o.timezone.split('/').slice(1).join(' / ').replaceAll('_',' ');
-  return place?t('common.time.atPlace',{time,place}):`${time} ${utcOffset(o.at,o.timezone)}`;
-}
 // A planned dose's day and time, in its plan's zone. A coach's dose details (coach-view.js) say it with this too.
 // link-details-1: zones are those of the times shown beside it, first of all the logged dose's own. The time names the plan's
 // zone when one of their clocks shows another time at that very moment. So Oslo beside Copenhagen is not named, and a zone
 // without daylight saving time only in the part of the year that it differs. Without zones the time is as it always was.
+// zone-short-1: the name is the short one of the rest of the app at that moment, "17:00 EST".
 export function plannedWhen(data,o,now,...zones) {
   const settings={...data.settings,timezone:o.timezone},time=formatClock(o.at,settings);
   const away=zones.some(zone=>zone&&offsetMinutes(o.at,zone)!==offsetMinutes(o.at,o.timezone));
-  return {day:formatDay(o.at,settings,now,true),time:away?planClock(o,time,i18nOf(data)):time};
+  return {day:formatDay(o.at,settings,now,true),time:away?`${time} ${shortZone(o.at,o.timezone)}`:time};
 }
-export function plannedDoseHTML(data,dose,now) {
-  const {th}=i18nOf(data),when=o=>plannedWhen(data,o,now);
+// What the checkbox or each choice says, in the order drawn. zone is the one chosen for the dose in this window.
+function plannedDoseTexts(data,dose,now,zone) {
+  const {t}=i18nOf(data);
+  if(dose.choices)return [...dose.choices.map(o=>{const {day,time}=plannedWhen(data,o,now,zone);return `${day} · ${time}`;}),t('logbook.dose.nonePlanned')];
+  const {day,time}=plannedWhen(data,dose.o,now,zone);
+  return [t('logbook.dose.plannedDose',{day,time})];
+}
+export function plannedDoseHTML(data,dose,now,zone) {
+  const texts=plannedDoseTexts(data,dose,now,zone).map(e);
   if(dose.choices){
     const option=(attributes,text)=>`<label class="supply-jab-choice"><input type="radio" name="planned_dose" ${attributes}><span>${text}</span></label>`;
-    return `<fieldset id="planned-dose-field" data-planned-key="${e(dose.key)}"><legend>${th('logbook.dose.whichPlanned')}</legend>${dose.choices.map(o=>option(`value="${e(o.id)}" data-scheduled-at="${e(o.scheduled_at)}"`,`${e(when(o).day)} · ${e(when(o).time)}`)).join('')}${option('value="" checked',th('logbook.dose.nonePlanned'))}</fieldset>`;
+    return `<fieldset id="planned-dose-field" data-planned-key="${e(dose.key)}"><legend>${i18nOf(data).th('logbook.dose.whichPlanned')}</legend>${dose.choices.map((o,i)=>option(`value="${e(o.id)}" data-scheduled-at="${e(o.scheduled_at)}"`,texts[i])).join('')}${option('value="" checked',texts.at(-1))}</fieldset>`;
   }
   const {o}=dose;
-  return `<label class="supply-jab-choice" id="planned-dose-field" data-planned-key="${e(dose.key)}"><input type="checkbox" name="planned_dose" value="${e(o.id)}" data-scheduled-at="${e(o.scheduled_at)}"${dose.checked?' checked':''}><span>${th('logbook.dose.plannedDose',{},{day:when(o).day,time:when(o).time})}</span></label>`;
+  return `<label class="supply-jab-choice" id="planned-dose-field" data-planned-key="${e(dose.key)}"><input type="checkbox" name="planned_dose" value="${e(o.id)}" data-scheduled-at="${e(o.scheduled_at)}"${dose.checked?' checked':''}><span>${texts[0]}</span></label>`;
 }
 // Added before Repeat (where the planned-dose note was until 438a) and removed again
 // as the state changes. A new medicine, time or slot sets the default again (for the
 // choice of two doses: other doses); otherwise the choice stays.
+// zone-short-1: another zone can keep the same dose or doses, and then only their words are written again.
 export function refreshPlannedDose(form,data,now) {
-  const dose=plannedDose(data,Object.fromEntries(new FormData(form)),now),field=form.querySelector('#planned-dose-field');
+  const fields=Object.fromEntries(new FormData(form)),dose=plannedDose(data,fields,now),field=form.querySelector('#planned-dose-field'),zone=fields.timezone??data.settings.timezone;
   if(!dose){field?.remove();return;}
-  if(field?.dataset.plannedKey===dose.key)return;
-  const html=plannedDoseHTML(data,dose,now);
+  if(field?.dataset.plannedKey===dose.key){
+    const texts=plannedDoseTexts(data,dose,now,zone);
+    field.querySelectorAll('span').forEach((span,i)=>{span.textContent=texts[i];});
+    return;
+  }
+  const html=plannedDoseHTML(data,dose,now,zone);
   if(field)field.outerHTML=html;
   else form.querySelector('.repeat-jab').insertAdjacentHTML('beforebegin',html);
 }

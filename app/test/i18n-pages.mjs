@@ -566,8 +566,6 @@ import { noteDialog } from '../public/lib/coach-notes.js';
 import { dateRow, draftPlot, draftPlotMarkup, renderDraftCurve, renderMoveForm, renderNextDoses, renderPlanEditor, renderSaveNotice, stepRow, syncDoseRows, withSaveNotice } from '../public/lib/planner-ui.js';
 // Recap and the coach's entry details show a zone by its tz database name (Europe/Copenhagen), as stored.
 export const zoneNames=()=>[...new Set([logsFixture(),appetiteFixture(),signalsFixture('body')].map(data=>data.settings.timezone))];
-// link-details-1: beside a planned dose's time its plan's zone is named by the place alone ("17:00 Copenhagen time").
-export const zonePlaces=()=>[...new Set([logsFixture(),appetiteFixture()].flatMap(data=>data.plans).map(plan=>plan.timezone.split('/').at(-1)))];
 const COACHED={id:'coach:x',role:'planning',shared_name:'Κάπα',coach_rename:'Λάμδα',picker_code:'K4P8',link_version:1,subject_revision:1};
 // A plan with a skipped dose, a dose moved to the next day and one moved within its day.
 function movesFixture() {

@@ -1,5 +1,20 @@
 # Peakfade deployment
 
+## Short time zone names, also for the planned dose in Log dose: Worker and static assets (zone-short-1)
+
+**Decide first.** The AI chart resource, `mcp-ui/resource.json`, is not rebuilt, and this release needs a decision about it before it is deployed. The file has a copy of `shortZone()` from `public/lib/entry-time.js`, which this release changes, so `test/mcp-chart.test.mjs` fails until the file is rebuilt with `node scripts/build-mcp-chart.mjs`. The rebuild changes only that function. It also changes what an AI app shows: under the weight chart, a weight logged in New York reads "EST" instead of "GMT-5". European zones and the numbers stay the same.
+
+The Worker and the static assets: no migration, secret, binding, cron, dependency or endpoint change. SHELL_VERSION is `zone-short-1`, with the same 92 shell paths (no file added). It builds on `link-details-1`. No file under `server/` changes, but the Worker carries the version it sends with each shell file and draws the AI approval page with `public/lib/entry-time.js`, so deploy both parts together.
+
+Order:
+
+1. Read back the production migration ledger: 0001 to 0042 applied and none pending. Otherwise stop: `early-dose-1`, which this builds on, needs 0042.
+2. Deploy the Worker and the static assets together, as usual; normal waiting-worker activation applies. A window left open across the deploy keeps the old shell until it reloads and works as before, with the zone names of before.
+
+After deploying, on the operator's own account, without saving anything: the Support page (the Support link at the bottom of every page, also in Settings > Account) shows `zone-short-1` in the small text under "Include app details". The zone names on Overview and in the Logbook of an account in Copenhagen read CET or CEST as before. In Log dose, choosing New York as the time zone changes the button beside Now to "EST (UTC-5)", or "EDT (UTC-4)" in summer. If Log dose offers a planned dose there, choosing a zone with another clock adds the plan's zone to its time, for example "17:00 CET". Close the window without saving. Edit dose for a dose that counts as a planned dose does the same in its line. The coach's row needs an account that agreed to be used for this check and has such a dose; without one, leave that check out: the offline tests cover both coach roles. Daniel decides when to deploy.
+
+Rollback: deploy `link-details-1` again, Worker and static assets. No row needs repair: this release stores nothing new. In that build Edit dose and the coach's row name the plan's zone by its place ("New York time"), Log dose does not name it, and American zones read as offsets.
+
 ## The time zone and medicine of the planned dose that a logged dose counts as: Worker and static assets (link-details-1)
 
 The Worker (with the AI chart resource, `mcp-ui/resource.json`, unchanged) and the static assets: no migration, secret, binding, cron, dependency or endpoint change. SHELL_VERSION is `link-details-1`, with the same 92 shell paths (no file added). It builds on `coach-link-1`. No file under `server/` changes, but the Worker carries the version it sends with each shell file and shares `public/lib/jab-flow.js` with the app, so deploy both parts together.

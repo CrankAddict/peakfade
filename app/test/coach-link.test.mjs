@@ -90,8 +90,9 @@ test('a moved planned dose has its current time, in both roles',async t=>{
 test('a plan in another time zone: its own day and time, and the person’s clock format',async t=>{
   // 08:00 on Sat 26 Dec in Auckland is 20:00 on Fri 25 Dec in Copenhagen, where the person is.
   const zone='Pacific/Auckland',plan={...WEEKLY,timezone:zone,local_time:'08:00',start_date:'2026-12-26'},when=at('2026-12-26','08:00',zone);assert.equal(when,at('2026-12-25','20:00'));
-  // link-details-1: the time names the plan's zone, as the dose's own time is shown in the person's.
-  for(const [settings,clock] of [[{},'08:00 Auckland time'],[{time_format:'12'},'8:00 am Auckland time']]){
+  // link-details-1: the time names the plan's zone, as the dose's own time is shown in the person's. zone-short-1: Auckland
+  // has no name in letters, so it is an offset.
+  for(const [settings,clock] of [[{},'08:00 GMT+13'],[{time_format:'12'},'8:00 am GMT+13']]){
     const h=await boot(t,{plan,settings,today:async({ok,made})=>(await ok(`occurrences/${made.plan}:2026-12-26`,'POST',{jab:dose(TAKEN),scheduled_at:iso(when)})).logged_jab_id});
     assert.equal((await h.open()).rows[LABEL],'Planned dose for Sat 26 Dec · '+clock);assert.equal(await h.own(),'Sat 26 Dec · '+clock);
   }
@@ -151,7 +152,7 @@ test('the person’s own Edit dose is unchanged: the same line with its button, 
 });
 
 test('coach-link-1 shell and wiring: the version, no new shell file, one source for the day and time, nothing kept on the device',()=>{
-  assert.equal(SHELL_VERSION,'link-details-1');assert.equal(SHELL_PATHS.length,92);
+  assert.equal(SHELL_VERSION,'zone-short-1');assert.equal(SHELL_PATHS.length,92);
   const source=readFileSync(new URL('../public/lib/coach-view.js',import.meta.url),'utf8');
   assert.match(source,/import \{ plannedLink, plannedWhen \} from '\.\/jab-controller\.js';/);assert.doesNotMatch(source,/fetch\(|[lL]ocalStorage|sessionStorage|document\.cookie|data-remove-link|unlink/);
 });

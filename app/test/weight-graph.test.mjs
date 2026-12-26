@@ -41,7 +41,7 @@ test('date-only points snap without inventing a time, and coincident entries rem
 test('readout uses Settings units/time format and the saved entry zone, including legacy zone and DST',()=>{
   const data=weightGraphFixture();data.settings.timezone='Pacific/Auckland';
   assert.equal(plain(logsUI.renderWeightReadout(data,'weight-selected')),'72.1\u00a0kg · Fri 13 Nov 2026, 14:26 CET');
-  assert.equal(plain(logsUI.renderWeightReadout(data)),'72.2\u00a0kg · Fri 13 Nov 2026, 15:15 GMT-5');
+  assert.equal(plain(logsUI.renderWeightReadout(data)),'72.2\u00a0kg · Fri 13 Nov 2026, 15:15 EST');
   data.settings.weight_unit='lb';data.settings.time_format='12';
   assert.equal(plain(logsUI.renderWeightReadout(data,'weight-selected')),'158.953\u00a0lb · Fri 13 Nov 2026, 2:26 pm CET');
   delete data.weights[3].timezone;data.weights[3].entry_timezone='Europe/Copenhagen';

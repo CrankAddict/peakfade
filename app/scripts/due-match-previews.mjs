@@ -33,7 +33,7 @@ export function addDoseDialog(data,fields,now) {
   const dose=plannedDose(data,fields,now),repeat='<div class="repeat-jab">';
   let form=renderJabForm(data,{now,staticOpen:true});
   for(const [from,to] of [['data-time-empty="true"','data-time-empty="false"'],['name="time" type="time" required value=""',`name="time" type="time" required value="${fields.time}"`],
-    [/name="date" type="date" required value="[^"]*"/,`name="date" type="date" required value="${fields.date}"`],[/name="dose" required autocomplete="off"(?: value="[^"]*")?/,`name="dose" value="${fields.dose}" required autocomplete="off"`],[repeat,(dose?plannedDoseHTML(data,dose,now):'')+repeat]]){
+    [/name="date" type="date" required value="[^"]*"/,`name="date" type="date" required value="${fields.date}"`],[/name="dose" required autocomplete="off"(?: value="[^"]*")?/,`name="dose" value="${fields.dose}" required autocomplete="off"`],[repeat,(dose?plannedDoseHTML(data,dose,now,fields.timezone):'')+repeat]]){
     if(!(typeof from==='string'?form.includes(from):from.test(form)))throw Error('Due match preview: the Log dose form changed.');
     form=form.replace(from,()=>to);
   }

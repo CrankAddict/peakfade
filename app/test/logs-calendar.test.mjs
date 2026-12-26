@@ -61,7 +61,7 @@ test('R2 Settings-day grouping and relative headings cross midnight, year and a 
   assert.equal(logsUI.logDayLabel(groups[1].day,data.settings,now),'Yesterday');
   assert.equal(logsUI.logDayLabel('2030-10-26',data.settings,now),'Sat 26 Oct');
   assert.equal(logsUI.logDayLabel('2029-11-10',data.settings,now),'Sat 10 Nov 2029');
-  const html=logsUI.renderAllLogs(data,{now});assert.match(html,/27 Oct, 19:30 GMT-4/);assert.doesNotMatch(html,/UTC-4|America\/New_York/);
+  const html=logsUI.renderAllLogs(data,{now});assert.match(html,/27 Oct, 19:30 EDT/);assert.doesNotMatch(html,/UTC-4|GMT-4|America\/New_York/);
   const midnight=Date.parse('2030-10-27T23:00:00Z');
   assert.equal(logsUI.logDayLabel('2030-10-27',data.settings,midnight-1),'Today');
   assert.equal(logsUI.logDayLabel('2030-10-27',data.settings,midnight),'Yesterday');

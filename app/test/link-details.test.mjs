@@ -5,17 +5,17 @@ import { choose, paste } from './mini-dom.mjs';
 import { bootApp, settle } from './amount-app.mjs';
 import * as jabController from '../public/lib/jab-controller.js';
 import { renderJabForm } from '../public/lib/render.js';
-import { occurrence, wallInstant } from '../public/lib/planner.js';
+import { wallInstant } from '../public/lib/planner.js';
 import { SHELL_VERSION, SHELL_PATHS } from '../public/lib/shell-cache.js';
 
 // link-details-1, what Edit dose and a coach's dose details say about the planned dose that a logged dose counts as: the
-// plan's time zone, when the dose's own clock shows another time at that moment, and in Edit dose the planned medicine too,
+// plan's time zone (by its short name since zone-short-1, test/zone-short.test.mjs), when the dose's own clock shows another time at that moment, and in Edit dose the planned medicine too,
 // when the dose has another one. The real app.js, its modules, the server and a database. The main case: a weekly dose on
 // Fridays at 17:00 in New York, and the one of Fri 25 Dec 2026 taken in Copenhagen at 22:52, eight minutes before it.
 const HOME='Europe/Copenhagen',NY='America/New_York',MIN=60000,NBSP='\u00a0';
 const iso=value=>new Date(value).toISOString(),plain=text=>(text??'').replace(/\s+/g,' ').trim();
 const WEEKLY={medication_id:'tirzepatide',rule:'interval',interval_days:7,local_time:'17:00',timezone:NY,start_date:'2026-12-25',dose:2.5};
-const COUNTS='Counts as your planned dose for ',PLANNED='Planned dose for ',WHEN='Fri 25 Dec · 17:00 New York time',ROLES=[['Read only',0],['Planning coach',1]];
+const COUNTS='Counts as your planned dose for ',PLANNED='Planned dose for ',WHEN='Fri 25 Dec · 17:00 EST',ROLES=[['Read only',0],['Planning coach',1]];
 const OTHER='This isn\'t the planned medicine. Saving removes the link to your planned dose',SAVED='Dose saved.';
 
 // The person's account with one plan and one dose that counts as its first planned dose. coach: a coach's role, or null for
@@ -78,30 +78,32 @@ test('a dose logged in another time zone: Edit dose and both coach roles name th
   }
 });
 test('the other way round: a plan at home, and a dose logged while away',async t=>{
-  await both(t,'Fri 25 Dec · 17:00 Copenhagen time',{plan:{timezone:HOME},zone:NY});
+  await both(t,'Fri 25 Dec · 17:00 CET',{plan:{timezone:HOME},zone:NY});
 });
 test('the same time zone, or another zone with the same clock at that moment: the words of before',async t=>{
   for(const [plan,zone] of [[HOME,HOME],[NY,NY],['Europe/Oslo',HOME],[HOME,'Europe/Oslo'],['UTC','Europe/London'],['America/Denver','America/Phoenix'],['America/Phoenix','America/Denver']])
     await both(t,'Fri 25 Dec · 17:00',{plan:{timezone:plan},zone},`${plan} beside ${zone}`);
 });
 test('zones that differ only in summer time: named in June, not in December, by the planned dose’s own moment',async t=>{
-  for(const [plan,zone,place] of [['America/Denver','America/Phoenix','Denver time'],['America/Phoenix','America/Denver','Phoenix time'],['UTC','Europe/London','UTC'],['Europe/London','UTC','London time']])
-    await both(t,'Fri 26 Jun · 17:00 '+place,{plan:{timezone:plan,...JUNE},zone},`${plan} beside ${zone}`);
+  for(const [plan,zone,name] of [['America/Denver','America/Phoenix','MDT'],['America/Phoenix','America/Denver','MST'],['UTC','Europe/London','UTC'],['Europe/London','UTC','BST']])
+    await both(t,'Fri 26 Jun · 17:00 '+name,{plan:{timezone:plan,...JUNE},zone},`${plan} beside ${zone}`);
   // Looked at in December, the dose of June keeps its zone and gets its year only in another year.
   const h=await boot(t,{plan:{timezone:'America/Denver',...JUNE},zone:'America/Phoenix'}),{data}=await h.call('bootstrap'),jab=data.jabs.find(j=>j.id===h.made.dose);
-  assert.match(jabController.plannedLinkHTML(data,jab,Date.parse('2026-12-26T12:00:00Z')),/Fri 26 Jun · 17:00 Denver time</);assert.match(jabController.plannedLinkHTML(data,jab,Date.parse('2027-01-04T12:00:00Z')),/Fri 26 Jun 2026 · 17:00 Denver time</);
+  assert.match(jabController.plannedLinkHTML(data,jab,Date.parse('2026-12-26T12:00:00Z')),/Fri 26 Jun · 17:00 MDT</);assert.match(jabController.plannedLinkHTML(data,jab,Date.parse('2027-01-04T12:00:00Z')),/Fri 26 Jun 2026 · 17:00 MDT</);
 });
-test('how a zone is written: its place as in the app’s own list, or its offset when it has none',async t=>{
-  for(const [zone,when] of [['America/Argentina/Buenos_Aires','17:00 Argentina / Buenos Aires time'],['UTC','17:00 UTC'],['Asia/Kolkata','17:00 Kolkata time']])await both(t,'Fri 25 Dec · '+when,{plan:{timezone:zone}},zone);
+test('how a zone is written: its short name, or its offset when it has none (zone-short-1)',async t=>{
+  for(const [zone,when] of [['America/Argentina/Buenos_Aires','17:00 GMT-3'],['UTC','17:00 UTC'],['Asia/Kolkata','17:00 GMT+5:30'],['Asia/Tokyo','17:00 GMT+9'],['America/Los_Angeles','17:00 PST']])await both(t,'Fri 25 Dec · '+when,{plan:{timezone:zone}},zone);
+  // In summer by its summer name.
+  for(const [timezone,zone,name] of [[NY,HOME,'EDT'],[HOME,NY,'CEST']])await both(t,'Fri 26 Jun · 17:00 '+name,{plan:{timezone,...JUNE},zone},name);
   const h=await boot(t),{data}=await h.call('bootstrap'),o={at:h.made.slot,timezone:'Etc/GMT+5'};
-  assert.deepEqual(jabController.plannedWhen(data,o,h.now,HOME),{day:'Fri 25 Dec',time:'17:00 UTC-5'},'a zone name without a place, whose sign is the other way round');
+  assert.deepEqual(jabController.plannedWhen(data,o,h.now,HOME),{day:'Fri 25 Dec',time:'17:00 GMT-5'},'a zone whose own name has the sign the other way round');
 });
 test('the 12-hour clock',async t=>{
-  await both(t,'Fri 25 Dec · 5:00 pm New York time',{settings:{time_format:'12'}});await both(t,'Fri 25 Dec · 5:00 pm',{settings:{time_format:'12'},plan:{timezone:HOME}});
+  await both(t,'Fri 25 Dec · 5:00 pm EST',{settings:{time_format:'12'}});await both(t,'Fri 25 Dec · 5:00 pm',{settings:{time_format:'12'},plan:{timezone:HOME}});
 });
 test('a moved planned dose has its current day and time, and its plan’s zone',async t=>{
   const seed=async({ok,made})=>{await ok(made.at,'PUT',{action:'move',date:'2026-12-26',time:'09:30'});await ok(made.at,'PUT',{action:'link',jab_id:made.dose,scheduled_at:iso(wallInstant('2026-12-26','09:30',NY))});};
-  await both(t,'Sat 26 Dec · 09:30 New York time',{linked:false,seed});await both(t,'Sat 26 Dec · 09:30',{linked:false,plan:{timezone:HOME},seed:async({ok,made})=>{await ok(made.at,'PUT',{action:'move',date:'2026-12-26',time:'09:30'});await ok(made.at,'PUT',{action:'link',jab_id:made.dose,scheduled_at:iso(wallInstant('2026-12-26','09:30',HOME))});}});
+  await both(t,'Sat 26 Dec · 09:30 EST',{linked:false,seed});await both(t,'Sat 26 Dec · 09:30',{linked:false,plan:{timezone:HOME},seed:async({ok,made})=>{await ok(made.at,'PUT',{action:'move',date:'2026-12-26',time:'09:30'});await ok(made.at,'PUT',{action:'link',jab_id:made.dose,scheduled_at:iso(wallInstant('2026-12-26','09:30',HOME))});}});
 });
 test('a plan changed or ended after the dose was linked: the line keeps the zone of the plan it was linked to',async t=>{
   const changes={'another time':{plan:{...WEEKLY,local_time:'18:00'}},'another zone':{plan:{...WEEKLY,timezone:HOME,local_time:'23:30'}},ended:{action:'end'}};
@@ -145,7 +147,7 @@ test('the line and the note follow the time zone chosen for the dose',async t=>{
 test('a changed plan in another zone: the note and the message name the zone of the dose that is planned again',async t=>{
   const change=plan=>async({ok,set,made,now})=>{set(now-MIN);await ok('plans/'+made.plan,'PUT',{plan:{...WEEKLY,...plan}});};
   // The dose's own zone, too: beside the line's 17:00 in New York a bare 23:30 could be read as New York's.
-  for(const [plan,when] of [[{timezone:HOME,local_time:'23:30'},'Fri 25 Dec · 23:30 Copenhagen time'],[{local_time:'18:00'},'Fri 25 Dec · 18:00 New York time']]){
+  for(const [plan,when] of [[{timezone:HOME,local_time:'23:30'},'Fri 25 Dec · 23:30 CET'],[{local_time:'18:00'},'Fri 25 Dec · 18:00 EST']]){
     const h=await boot(t,{seed:change(plan)}),w=await h.edit();assert.equal(w.line(),COUNTS+WHEN);await w.pick('medication_id','ozempic');assert.equal(w.note(),`${OTHER}, and your dose for ${when} is planned again.`);
     assert.deepEqual(await w.submit(),put(h));assert.match(h.message(),new RegExp(`^Dose saved\\. Link removed\\. Your dose for ${when} is planned again\\.$`));
   }
@@ -165,24 +167,24 @@ test('a medicine change is saved in one request as before, and its message names
 test('Remove link: the question and the result name the zone, with the same request and nothing more to answer',async t=>{
   for(const [options,when] of [[{},WHEN],[{medication:'ozempic',amount:1},WHEN],[{plan:{timezone:HOME}},'Fri 25 Dec · 17:00']]){
     const h=await boot(t,options),w=await h.edit(),from=h.requests.length;w.button().click();await settle();
-    assert.equal(h.asked.length,1);assert.ok(h.asked[0].includes(when),h.asked[0]);assert.equal(h.asked[0].includes('New York time'),when===WHEN);assert.doesNotMatch(h.asked[0],/planned medicine/);
+    assert.equal(h.asked.length,1);assert.ok(h.asked[0].includes(when),h.asked[0]);assert.equal(h.asked[0].includes('EST'),when===WHEN);assert.doesNotMatch(h.asked[0],/planned medicine/);
     assert.deepEqual(h.requests.slice(from).map(r=>[r.method,r.path,r.body,r.status]),[['PUT',h.made.at,{action:'unlink',jab_id:h.made.dose,scheduled_at:iso(h.made.slot)},200]]);
     assert.ok(w.said().startsWith(`Link removed. Your dose for ${when} is planned again.`),w.said());assert.deepEqual(h.link(),['planned',null]);
     // The link is gone: neither choice brings a line back.
     const said=w.said();await w.pick('timezone','Asia/Tokyo');await w.pick('medication_id','retatrutide');assert.equal(w.said(),said);
   }
   // With the zone changed in the window, the question goes by the zone that the window shows.
-  const h=await boot(t),w=await h.edit();await w.pick('timezone',NY);w.button().click();await settle();assert.ok(h.asked[0].includes('Fri 25 Dec · 17:00'));assert.doesNotMatch(h.asked[0]+w.said(),/New York time/);
+  const h=await boot(t),w=await h.edit();await w.pick('timezone',NY);w.button().click();await settle();assert.ok(h.asked[0].includes('Fri 25 Dec · 17:00'));assert.doesNotMatch(h.asked[0]+w.said(),/EST/);
 });
 test('a refusal draws the line again as the window has it: the planned dose was moved on another device',async t=>{
   const h=await boot(t),w=await h.edit(),moved=wallInstant('2026-12-26','09:30',NY);
   await h.ok(h.made.at,'PUT',{action:'unlink',jab_id:h.made.dose,scheduled_at:iso(h.made.slot)});await h.ok(h.made.at,'PUT',{action:'move',date:'2026-12-26',time:'09:30'});await h.ok(h.made.at,'PUT',{action:'link',jab_id:h.made.dose,scheduled_at:iso(moved)});
-  w.button().click();await settle();assert.equal(w.line(),COUNTS+'Sat 26 Dec · 09:30 New York time');assert.notEqual(w.alert(),'');assert.equal(h.asked.length,1);assert.ok(h.asked[0].includes(WHEN),'the question was about the dose as it was shown');
+  w.button().click();await settle();assert.equal(w.line(),COUNTS+'Sat 26 Dec · 09:30 EST');assert.notEqual(w.alert(),'');assert.equal(h.asked.length,1);assert.ok(h.asked[0].includes(WHEN),'the question was about the dose as it was shown');
   await w.pick('timezone',NY);assert.equal(w.line(),COUNTS+'Sat 26 Dec · 09:30');assert.deepEqual(h.link(),['done',h.made.dose]);
 });
 
 test('a dose without a link: no line, and choosing a zone or a medicine adds none; the coach’s details are as before',async t=>{
-  const h=await boot(t,{linked:false}),w=await h.edit();assert.equal(w.host(),null);await w.pick('timezone','Asia/Tokyo');await w.pick('timezone',HOME);await w.pick('medication_id','ozempic');assert.equal(w.host(),null);assert.doesNotMatch(plain(w.form.textContent),/Counts as|New York time|planned medicine/);
+  const h=await boot(t,{linked:false}),w=await h.edit();assert.equal(w.host(),null);await w.pick('timezone','Asia/Tokyo');await w.pick('timezone',HOME);await w.pick('medication_id','ozempic');assert.equal(w.host(),null);assert.doesNotMatch(plain(w.form.textContent),/Counts as|17:00 EST|planned medicine/);
   assert.deepEqual(await w.submit(),put(h));assert.equal(h.message(),SAVED);
   for(const [name,coach] of ROLES)assert.deepEqual((await (await boot(t,{linked:false,coach})).details()).names,['Date','Medicine','Dose','Notes','Source'],name);
 });
@@ -200,13 +202,9 @@ test('the planned medicine in the plan’s own zone: Edit dose and the coach’s
   for(const [name,coach] of ROLES)for(const linked of [true,false])
     assert.equal((await (await boot(t,{plan:{timezone:HOME},coach,linked})).details()).list,`${date}${linked?'<dt>Counts as</dt><dd class="notes">Planned dose for Fri 25 Dec · 17:00</dd>':''}${rows}`,name);
 });
-test('Log dose is not part of this: its choice of a planned dose reads as before beside another zone',async t=>{
-  const h=await boot(t,{linked:false}),{data}=await h.call('bootstrap'),o=occurrence(data.plans[0],'2026-12-25',data.occurrence_overrides),one=jabController.plannedDoseHTML(data,{o,checked:true,key:'k'},h.now);
-  assert.match(one,/Fri 25 Dec/);assert.match(one,/17:00/);assert.doesNotMatch(one,/New York|planned medicine/);assert.match(jabController.plannedDoseHTML(data,{choices:[o],key:'k'},h.now),/<span>Fri 25 Dec · 17:00<\/span>/);
-});
 
 test('link-details-1 shell and wiring: the version, no new shell file, nothing asked for or kept',()=>{
-  assert.equal(SHELL_VERSION,'link-details-1');assert.equal(SHELL_PATHS.length,92);
+  assert.equal(SHELL_VERSION,'zone-short-1');assert.equal(SHELL_PATHS.length,92);
   for(const file of ['coach-view.js','jab-flow.js'])assert.doesNotMatch(readFileSync(new URL('../public/lib/'+file,import.meta.url),'utf8'),/fetch\(|[lL]ocalStorage|sessionStorage|document\.cookie/,file);
 });
 test('link-details-1 review pages: one h1, no script, form or vh units, the texts in both themes, and the dialog above the coach bar',async()=>{

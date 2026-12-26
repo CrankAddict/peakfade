@@ -360,7 +360,7 @@ test('the texts by themselves: a planned dose the app cannot name, a time that d
 });
 
 test('dose-medicine-1 shell and wiring: the version, no new shell file, one rule for app and server, nothing kept on the device',()=>{
-  assert.equal(SHELL_VERSION,'link-details-1');assert.equal(SHELL_PATHS.length,92);
+  assert.equal(SHELL_VERSION,'zone-short-1');assert.equal(SHELL_PATHS.length,92);
   const read=file=>readFileSync(new URL(file,import.meta.url),'utf8');
   for(const file of ['../server/dose-medicine.js','../public/lib/jab-controller.js'])assert.match(read(file),/unlinksPlanned\(\{from/,file);assert.doesNotMatch(read('../public/lib/jab-controller.js'),/fetch\(|[lL]ocalStorage|sessionStorage|document\.cookie/);
   const rule=(from,to,planned)=>jabFlow.unlinksPlanned({from,to,planned});

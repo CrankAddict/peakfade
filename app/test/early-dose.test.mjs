@@ -463,7 +463,8 @@ class FormDataDouble {
 async function logDose(h,values,t) {
   const data=await h.boot(),state={field:null,added:0},requests=[],decode=text=>text.replaceAll('&quot;','"').replaceAll('&#39;',"'").replaceAll('&lt;','<').replaceAll('&gt;','>').replaceAll('&amp;','&');
   const build=html=>{const attr=name=>decode(html.match(new RegExp(` ${name}="([^"]*)"`))[1]);
-    return {html,dataset:{plannedKey:attr('data-planned-key')},box:{value:attr('value'),checked:/ checked>/.test(html),dataset:{scheduledAt:attr('data-scheduled-at')}},remove(){state.field=null;},set outerHTML(next){state.field=build(next);}};};
+    const span={textContent:decode(html.match(/<span>([^<]*)<\/span>/)[1])};
+    return {html,span,dataset:{plannedKey:attr('data-planned-key')},box:{value:attr('value'),checked:/ checked>/.test(html),dataset:{scheduledAt:attr('data-scheduled-at')}},querySelectorAll:s=>{assert.equal(s,'span');return [span];},remove(){state.field=null;},set outerHTML(next){state.field=build(next);}};};
   const controls=Object.fromEntries(['[type="submit"]','#jab-error','.repeat-jab','#repeat-plan','[name="medication_id"]','#med-warning','#jab-site-field','#jab-pain-field','#pen-field'].map(k=>[k,element()]));
   controls['.repeat-jab'].insertAdjacentHTML=(_position,html)=>{state.added++;state.field=build(html);};
   const form={...element(),values:{...values},planned:()=>state.field?.box.checked?[['planned_dose',state.field.box.value]]:[],querySelectorAll:()=>[],
@@ -793,7 +794,7 @@ test('coaches: watching and planning coaches are refused an early link in the ap
 });
 
 test('early-dose-1 shell and wiring: the version, no new shell file and nothing kept on the device',()=>{
-  assert.equal(SHELL_VERSION,'link-details-1');assert.equal(SHELL_PATHS.length,92);
+  assert.equal(SHELL_VERSION,'zone-short-1');assert.equal(SHELL_PATHS.length,92);
   for(const file of ['../public/app.js','../public/lib/due.js','../public/lib/due-ui.js','../public/lib/jab-controller.js'])assert.doesNotMatch(readFileSync(new URL(file,import.meta.url),'utf8'),/kept-doses|KEPT_DOSES/,file);
   assert.doesNotMatch(readFileSync(new URL('../public/lib/due-ui.js',import.meta.url),'utf8'),/fetch\(|[lL]ocalStorage|deviceStorage|sessionStorage|document\.cookie/);
 });

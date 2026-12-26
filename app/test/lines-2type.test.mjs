@@ -13,6 +13,7 @@ import { renderApiKeysPreview } from '../scripts/api-keys-fixtures.mjs';
 import { LINES_VARIANTS, LINES_TEXT_SCALE } from '../scripts/lines-fixtures.mjs';
 import { THICK, THIN, parseHTML, cssModel, lines, isDivider, signature, borderRules, side } from './lines-model.mjs';
 import { undoRound5Part2a } from './round5-2a-words.mjs';
+import { undoZoneNames } from './zone-short-words.mjs';
 
 // Lines 2type (Daniel 57885, mock-up 221a): the app uses only the two divider types Settings already used.
 // THICK divides the blocks of a page, closes the menu area (under the submenu when there is one) and sits above the
@@ -101,7 +102,7 @@ test('Lines 2type: the thick line sits on the footer, the submenu and the menu-a
   for(const rule of ['.reminders-panel .reminder-other{min-width:0;padding:8px 0;border-top:1px solid var(--border)}','.page-settings .panel details{border-top:1px solid var(--border);padding:4px 0}','.mode-coach{background:var(--accent);color:var(--on-accent)}'])assert.ok(css.includes(rule),rule);
   assert.match(css,/\.wellness-tile\{[^}]*;border:1px solid var\(--border\);/);
   assert.doesNotMatch(css,/\.log-day>\.log-entry\{|\.page-settings :is\(\.coach-row,\.key-row,\.reminder-plan\)\{|\.page-settings :is\(\.site-form,\.list-name,\.own-effect-row\)\{/,'rules that only set the hairline are gone');
-  assert.equal(SHELL_VERSION,'link-details-1');
+  assert.equal(SHELL_VERSION,'zone-short-1');
 });
 
 test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages cover tablet and 130% text at 360 px',()=>{
@@ -113,7 +114,7 @@ test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages
   const contact='<span><a href="mailto:support@peakfade.com">support@peakfade.com</a></span>';
   const staticTip='<span><span target="_blank" rel="noopener noreferrer" data-preview-link>Tip on Ko-fi</span></span>';
   const staticContact='<span><span data-preview-link>support@peakfade.com</span></span>';
-  let centered=0,dosed=0,guided=0,asked=0;
+  let centered=0,dosed=0,guided=0,asked=0,zoned=0;
   // early-dose-1: "Did you take it early?" on the Overview pages whose made-up dose matches a dose planned later that day or week.
   const earlyQuestion=/<section class="panel due-card" aria-labelledby="early-title">[\s\S]*?<\/section>/g;
   const doseLine=/<small class="readout-note readout-dose(?: readout-spacer" aria-hidden="true">|">)[^<]*<\/small>/g;
@@ -122,7 +123,8 @@ test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages
   const guideLinks=['<span data-site-guide data-preview-link>Where is this?</span><span aria-hidden="true"> · </span>','<p class="fine"><span data-site-guide data-preview-link>Where is each site?</span></p>'];
   const guideSection=/\n    <section class="panel sources-group"><h[23] id="source-injection-sites" tabindex="-1">[\s\S]*?<\/section>/g;
   for(const name of earlier){
-    const html=readFileSync(new URL(name,root),'utf8'),drawn=html.slice(html.indexOf('<body>')),body=drawn.replace(earlyQuestion,'');
+    const html=readFileSync(new URL(name,root),'utf8'),current=html.slice(html.indexOf('<body>')),drawn=undoZoneNames(current).replace(/>EST(?=<\/(?:span|button)><\/p>)/g,'>GMT-5'),body=drawn.replace(earlyQuestion,'');
+    if(drawn!==current)zoned++;
     if(body!==drawn)asked++;
     // dose-readout-1 (Daniel D1, D3): first undo only the readout's new dose line under each level.
     if(body.includes('<small class="readout-note readout-dose'))dosed++;
@@ -238,7 +240,9 @@ test('Lines 2type: 2350 preview texts include rolling Recap, and 56 review pages
   // exactly those, with no other text change, reproduces both digests.
   // early-dose-1 adds the question about a dose logged before its planned time to 71 of these 2350 pages; removing exactly
   // that section, with no other text change, reproduces both digests.
-  assert.equal(earlier.length,2350);assert.equal(centered,53);assert.equal(dosed,287);assert.equal(guided,471);assert.equal(asked,71);
+  // zone-short-1 names American zones on 497 of these 2350 pages: in the zone list (473), and EST instead of GMT-5 on a
+  // weight logged in New York (24). Undoing exactly those names, with no other text change, reproduces both digests.
+  assert.equal(earlier.length,2350);assert.equal(centered,53);assert.equal(dosed,287);assert.equal(guided,471);assert.equal(asked,71);assert.equal(zoned,497);
   assert.equal(previous.digest('hex'),'7f80146446e79b80537de105bbea68fc1234aea07c2043aaaf226e96e3410d7b');
   assert.equal(hash.digest('hex'),'4e1861a235c07e97c303acf219994dcc98e48643f982caeaf13136c8ae1f00bc');
   assert.equal(LINES_VARIANTS.length,56);
