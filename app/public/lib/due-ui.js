@@ -5,13 +5,19 @@ import { pairedDose } from './composition.js';
 import { preferredVial, preferredOtherSupplies } from './logs.js';
 import { mg, keepMg, escapeHTML as e } from './chart.js';
 import { formatDay, formatClock, localInput } from './time.js';
-import { shortZone } from './entry-time.js';
+import { entrySettings, shortZone } from './entry-time.js';
+import { plannedWhen } from './jab-controller.js';
 import { wallInstant } from './planner.js';
 import { toggleText } from './list-disclosure.js';
 import { i18nOf, occurrenceLabel } from './i18n/labels.js';
 import { errorText } from './session.js';
 
 const name=(data,o)=>data.choices.find(m=>m.id===o.medication_id)?.name??o.medication_id;
+// overview-zone-1: the day and time of a logged dose on the clock of the plan of o, beside the planned time. By the rule of
+// plannedWhen, at the logged dose's own moment: the time names the plan's zone when the dose's own zone shows another time.
+// A dose without a saved zone has the account's, as in its own row (entrySettings). Without a dose (Not taken, or one that
+// is not in the data yet) there is no second clock.
+const loggedWhen=(data,o,at,now,jab)=>plannedWhen(data,{at,timezone:o.timezone},now,jab&&entrySettings(jab,data.settings).timezone);
 // early-dose-1: a logged dose that matches a dose planned for later has its own section and heading, first, since it
 // was just logged. `early` says that the last action was there, so its error shows there.
 export function renderDueCard(data,{now=Date.now(),expanded=false,busy=false,receipts=[],error='',early=false}={}) {
@@ -20,10 +26,10 @@ export function renderDueCard(data,{now=Date.now(),expanded=false,busy=false,rec
   const disabled=busy?' disabled':'',i18n=i18nOf(data),{th}=i18n;
   const button=(o,action,key,match=null,primary=false)=>`<button type="button"${primary?' class="primary"':''} data-due-id="${e(o.id)}" data-due-action="${action}"${match?` data-due-jab="${e(match.id)}"`:''}${disabled}>${th(key)}</button>`;
   const row=(o,match,actions)=>{
-    const settings={...data.settings,timezone:o.timezone},at=match&&Date.parse(match.occurred_at);
-    return `<article class="due-row"><div><h3>${e(keepMg(name(data,o)))} <span class="muted">· ${pairedDose(data,o,mg(e(o.dose),medicationUnit(data,o)))}</span></h3><p class="entry-date">${e(formatDay(o.at,settings,now,true))} · ${e(formatClock(o.at,settings))} · ${e(shortZone(o.at,o.timezone))}</p>${match?`<p class="due-match">${th('overview.due.match',{},{day:formatDay(at,settings,now,true),time:formatClock(at,settings)})}</p>`:''}${renderDoseNotes(data,o,{add:false})}</div><div class="row-actions">${actions}</div></article>`;
+    const settings={...data.settings,timezone:o.timezone},logged=match&&loggedWhen(data,o,Date.parse(match.occurred_at),now,match);
+    return `<article class="due-row"><div><h3>${e(keepMg(name(data,o)))} <span class="muted">· ${pairedDose(data,o,mg(e(o.dose),medicationUnit(data,o)))}</span></h3><p class="entry-date">${e(formatDay(o.at,settings,now,true))} · ${e(formatClock(o.at,settings))} · ${e(shortZone(o.at,o.timezone))}</p>${match?`<p class="due-match">${th('overview.due.match',{},{day:logged.day,time:logged.time})}</p>`:''}${renderDoseNotes(data,o,{add:false})}</div><div class="row-actions">${actions}</div></article>`;
   };
-  const end=ofEarly=>`${receipts.filter(r=>!!r.early===ofEarly).map(r=>`<div class="due-confirmation"><p role="status">${e(keepMg(name(data,r.o)))} · ${e(r.kind==='skipped'?i18n.t('overview.due.notTaken'):occurrenceLabel('Logged',i18n))} · ${e(formatClock(r.loggedAt??r.o.at,{...data.settings,timezone:r.o.timezone}))}</p><button type="button" data-due-undo="${e(r.o.id)}"${disabled}>${th('overview.due.undo')}</button></div>`).join('')}${error&&early===ofEarly?`<p class="form-error" role="alert">${e(error)}</p>`:''}</section>`;
+  const end=ofEarly=>`${receipts.filter(r=>!!r.early===ofEarly).map(r=>`<div class="due-confirmation"><p role="status">${e(keepMg(name(data,r.o)))} · ${e(r.kind==='skipped'?i18n.t('overview.due.notTaken'):occurrenceLabel('Logged',i18n))} · ${e(loggedWhen(data,r.o,r.loggedAt??r.o.at,now,data.jabs?.find(j=>j.id===r.jabId)).time)}</p><button type="button" data-due-undo="${e(r.o.id)}"${disabled}>${th('overview.due.undo')}</button></div>`).join('')}${error&&early===ofEarly?`<p class="form-error" role="alert">${e(error)}</p>`:''}</section>`;
   const shows=(list,ofEarly)=>list.length||receipts.some(r=>!!r.early===ofEarly)||error&&early===ofEarly;
   return `${shows(questions,true)?`<section class="panel due-card" aria-labelledby="early-title"><h2 id="early-title">${th('overview.due.earlyTitle')}</h2><div class="due-rows">${questions.map(({o,jab})=>row(o,jab,button(o,'link','overview.due.yes',jab,true)+button(o,'keep','overview.due.keep',jab))).join('')}</div>${end(true)}`:''}${shows(rows,false)?`<section class="panel due-card" aria-labelledby="due-title"><h2 id="due-title">${th('overview.due.title')}</h2><div class="due-rows" id="due-rows">${shown.map(o=>{
     const match=matchingJab(data,o,now);

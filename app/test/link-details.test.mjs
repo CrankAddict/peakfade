@@ -204,7 +204,7 @@ test('the planned medicine in the plan’s own zone: Edit dose and the coach’s
 });
 
 test('link-details-1 shell and wiring: the version, no new shell file, nothing asked for or kept',()=>{
-  assert.equal(SHELL_VERSION,'zone-short-1');assert.equal(SHELL_PATHS.length,92);
+  assert.equal(SHELL_VERSION,'overview-zone-1');assert.equal(SHELL_PATHS.length,92);
   for(const file of ['coach-view.js','jab-flow.js'])assert.doesNotMatch(readFileSync(new URL('../public/lib/'+file,import.meta.url),'utf8'),/fetch\(|[lL]ocalStorage|sessionStorage|document\.cookie/,file);
 });
 test('link-details-1 review pages: one h1, no script, form or vh units, the texts in both themes, and the dialog above the coach bar',async()=>{

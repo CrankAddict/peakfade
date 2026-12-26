@@ -122,7 +122,7 @@ test('composition-1: the app\'s level inputs on the shared fixtures are the old 
 });
 
 test('composition-1: the shell caches and preloads the helper under the new version',()=>{
-  assert.equal(SHELL_VERSION,'zone-short-1');assert.equal(SHELL_PATHS.length,92);assert.ok(SHELL_PATHS.includes('/lib/composition.js'));
+  assert.equal(SHELL_VERSION,'overview-zone-1');assert.equal(SHELL_PATHS.length,92);assert.ok(SHELL_PATHS.includes('/lib/composition.js'));
   assert.match(readFileSync(new URL('../public/index.html',import.meta.url),'utf8'),/<link rel="modulepreload" href="\/lib\/composition\.js">/);
 });
 

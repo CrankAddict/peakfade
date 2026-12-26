@@ -1,5 +1,18 @@
 # Peakfade deployment
 
+## The time zone in Overview's question about a logged dose: Worker and static assets (overview-zone-1)
+
+The Worker (with the AI chart resource, `mcp-ui/resource.json`, unchanged) and the static assets: no migration, secret, binding, cron, dependency or endpoint change. SHELL_VERSION is `overview-zone-1`, with the same 92 shell paths (no file added). It builds on `zone-short-1`. No file under `server/` changes, but the Worker carries the version it sends with each shell file, so deploy both parts together.
+
+Order:
+
+1. Read back the production migration ledger: 0001 to 0042 applied and none pending. Otherwise stop: `early-dose-1`, which this builds on, needs 0042.
+2. Deploy the Worker and the static assets together, as usual; normal waiting-worker activation applies. A window left open across the deploy keeps the old shell until it reloads and works as before, without the time zone in the question.
+
+After deploying, on the operator's own account, without saving anything: the Support page (the Support link at the bottom of every page, also in Settings > Account) shows `overview-zone-1` in the small text under "Include app details". Overview opens as before. The question "You logged one" shows only while a logged dose waits for an answer near a planned one. If it shows for a dose logged on the plan's clock, it reads as before; for a dose logged where the clock shows another time, its time ends in the plan's zone, for example "16:52 EST". Without such a dose, leave that check out: the offline tests cover it. Do not log, link or change a real dose to test it. Daniel decides when to deploy.
+
+Rollback: deploy `zone-short-1` again, Worker and static assets. No row needs repair: this release stores nothing new. In that build Overview's question and the line after answering give the time on the plan's clock without naming its zone.
+
 ## Short time zone names, also for the planned dose in Log dose: Worker and static assets (zone-short-1)
 
 **Decide first.** The AI chart resource, `mcp-ui/resource.json`, is not rebuilt, and this release needs a decision about it before it is deployed. The file has a copy of `shortZone()` from `public/lib/entry-time.js`, which this release changes, so `test/mcp-chart.test.mjs` fails until the file is rebuilt with `node scripts/build-mcp-chart.mjs`. The rebuild changes only that function. It also changes what an AI app shows: under the weight chart, a weight logged in New York reads "EST" instead of "GMT-5". European zones and the numbers stay the same.

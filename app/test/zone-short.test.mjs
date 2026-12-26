@@ -202,7 +202,7 @@ test('no place name is left for a planned dose’s zone: the text and the code t
   assert.equal(/planClock|utcOffset|readableZone\(o\./.test(source('public/lib/jab-controller.js')),false);
 });
 test('zone-short-1 shell and wiring: the version, no new shell file, nothing asked for or kept',()=>{
-  assert.equal(SHELL_VERSION,'zone-short-1');assert.equal(SHELL_PATHS.length,92);
+  assert.equal(SHELL_VERSION,'overview-zone-1');assert.equal(SHELL_PATHS.length,92);
   for(const file of ['entry-time.js'])assert.doesNotMatch(source('public/lib/'+file),/fetch\(|[lL]ocalStorage|sessionStorage|document\.cookie/,file);
 });
 test('zone-short-1 review pages: one h1, no script, form or vh units, the texts, in both themes',async()=>{

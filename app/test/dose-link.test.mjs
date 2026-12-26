@@ -308,7 +308,7 @@ test('a dose logged up to an hour ahead: nothing is said about Overview until th
 });
 
 test('dose-link-1 shell and wiring: the version, no new shell file and nothing kept on the device',()=>{
-  assert.equal(SHELL_VERSION,'zone-short-1');assert.equal(SHELL_PATHS.length,92);
+  assert.equal(SHELL_VERSION,'overview-zone-1');assert.equal(SHELL_PATHS.length,92);
   const read=file=>readFileSync(new URL(file,import.meta.url),'utf8'),app=read('../public/app.js');
   assert.equal(app.split('bindPlannedLink(').length,2);assert.doesNotMatch(read('../public/lib/jab-controller.js'),/fetch\(|[lL]ocalStorage|sessionStorage|document\.cookie/);
 });

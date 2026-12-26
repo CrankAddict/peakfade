@@ -356,7 +356,7 @@ test('dose-entry-1 (switch on): the dose of each ingredient opens in the device 
 });
 
 test('decimal-fields-1: the shell version; nothing under server/ names the mark',()=>{
-  assert.equal(SHELL_VERSION,'zone-short-1');assert.equal(SHELL_PATHS.length,92);
+  assert.equal(SHELL_VERSION,'overview-zone-1');assert.equal(SHELL_PATHS.length,92);
   for(const path of ['decimal','logs-ui','medication-ui','planner-ui','reference-ui','settings-ui','coach-view','wellness','render'])assert.ok(SHELL_PATHS.includes(`/lib/${path}.js`),path);
   for(const name of readdirSync(new URL('../server/',import.meta.url),{recursive:true}).filter(n=>n.endsWith('.js')))assert.doesNotMatch(read('../server/'+name),/decimalMark|decimalText/,name);
 });

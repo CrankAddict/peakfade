@@ -152,7 +152,7 @@ test('the person’s own Edit dose is unchanged: the same line with its button, 
 });
 
 test('coach-link-1 shell and wiring: the version, no new shell file, one source for the day and time, nothing kept on the device',()=>{
-  assert.equal(SHELL_VERSION,'zone-short-1');assert.equal(SHELL_PATHS.length,92);
+  assert.equal(SHELL_VERSION,'overview-zone-1');assert.equal(SHELL_PATHS.length,92);
   const source=readFileSync(new URL('../public/lib/coach-view.js',import.meta.url),'utf8');
   assert.match(source,/import \{ plannedLink, plannedWhen \} from '\.\/jab-controller\.js';/);assert.doesNotMatch(source,/fetch\(|[lL]ocalStorage|sessionStorage|document\.cookie|data-remove-link|unlink/);
 });

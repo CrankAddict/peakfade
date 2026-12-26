@@ -170,6 +170,7 @@ export function plannedDose(data,fields,now) {
 // zone when one of their clocks shows another time at that very moment. So Oslo beside Copenhagen is not named, and a zone
 // without daylight saving time only in the part of the year that it differs. Without zones the time is as it always was.
 // zone-short-1: the name is the short one of the rest of the app at that moment, "17:00 EST".
+// overview-zone-1: Overview's question writes the logged dose's own moment on the plan's clock with it (due-ui.js loggedWhen).
 export function plannedWhen(data,o,now,...zones) {
   const settings={...data.settings,timezone:o.timezone},time=formatClock(o.at,settings);
   const away=zones.some(zone=>zone&&offsetMinutes(o.at,zone)!==offsetMinutes(o.at,o.timezone));
