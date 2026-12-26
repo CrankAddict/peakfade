@@ -657,6 +657,8 @@ small{font-size:14px}
 /* dose-link-1: Edit dose's planned dose with Remove link beside it, or under it where the width is short. */
 .planned-link{display:flex;align-items:baseline;flex-wrap:wrap;gap:0 14px}
 .planned-link p{margin:8px 0 0;min-width:0;overflow-wrap:anywhere}
+/* dose-medicine-1: the message after saving can be three short sentences; it takes the width it may have before it wraps. */
+.message{width:max-content}
 @media(min-width:761px){
   .feeling-day-row{display:flex;align-items:flex-start;gap:16px;flex-wrap:wrap}
   .feeling-day-row>label{flex:0 1 220px;min-width:0;margin-top:8px;margin-bottom:0}

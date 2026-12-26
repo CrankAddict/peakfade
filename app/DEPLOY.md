@@ -1,5 +1,20 @@
 # Peakfade deployment
 
+## Changing the medicine of a linked dose reopens its planned dose: Worker and static assets (dose-medicine-1)
+
+The Worker (with the AI chart resource, `mcp-ui/resource.json`, unchanged) and the static assets: no migration, secret, binding, cron, dependency or endpoint change. SHELL_VERSION is `dose-medicine-1`, with the same 92 shell paths (no file added). It builds on `dose-link-1`. The Worker removes the link and the static assets say so, so deploy both parts together.
+
+Order:
+
+1. Read back the production migration ledger: 0001 to 0042 applied and none pending. Otherwise stop: `early-dose-1`, which this builds on, needs 0042.
+2. Deploy the Worker and the static assets together, as usual; normal waiting-worker activation applies. A window left open across the deploy keeps the old shell until it reloads. A change to another medicine saved there also removes the link, but that window does not say so before or after saving; Overview and the plan show the open planned dose.
+
+The change works from the deploy on, also for doses linked before it. No stored link is changed by the deploy itself: a dose that already has another medicine than its planned dose keeps its link until it gets a third medicine in Edit dose, through the API or by an AI app, or until Remove link. Another name of the same medicine, such as Mounjaro for Tirzepatide, keeps every link.
+
+After deploying, on the operator's own account, without saving anything: the Support page (the Support link at the bottom of every page, also in Settings > Account) shows `dose-medicine-1` in the small text under "Include app details". In Edit dose for a dose that shows "Counts as your planned dose for", choosing a medicine with another active ingredient shows "Saving removes the link to your planned dose" under that line and takes the button Remove link away; choosing the first medicine again, or another name of it (Mounjaro for Tirzepatide), brings the button back and shows no such text. Close the window without Save changes. Do not save a medicine change on a real dose to test it. Daniel decides when to deploy.
+
+Rollback: deploy `dose-link-1` again, Worker and static assets. No row needs repair: a removed link is the same row as after Remove link, so it stays removed and that build shows the planned dose as planned or Not logged. In that build every medicine change keeps the link again.
+
 ## Edit dose shows and removes the planned dose of a logged dose: Worker and static assets (dose-link-1)
 
 The Worker (with the AI chart resource, `mcp-ui/resource.json`, unchanged) and the static assets: no migration, secret, binding, cron, dependency or endpoint change. SHELL_VERSION is `dose-link-1`, with the same 92 shell paths (no file added). It builds on `early-dose-1`. No file under `server/` changes, but the Worker carries the version it sends with each shell file, so deploy both parts together.

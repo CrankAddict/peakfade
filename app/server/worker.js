@@ -21,6 +21,7 @@ import { deleteData } from './delete-data.js';
 import { linkJabs } from './link-jabs.js';
 import { addJab } from './add-jab.js';
 import { supplyUseStatements, saveWithSupplyUses } from './supply-uses.js';
+import { saveDoseMedicine } from './dose-medicine.js';
 import { validateProfile,validateWeightStart } from '../public/lib/logs.js';
 import { SHELL_VERSION, shellPath, shellType } from '../public/lib/shell-cache.js';
 import { entryZone } from './entry-zone.js';
@@ -369,8 +370,13 @@ export async function mutateRecord({request,db,uid,resource,id,body,now,changes=
       const savedAt = Date.parse(saved.occurred_at);
       if (tooLateForEdit(Date.parse(body?.occurred_at), savedAt, now())) fail(400, EDIT_TIME_ERROR, 'edit_time');
       const {values,guards} = await jabValues(db, uid, body, () => editLimit(savedAt, now()), id);
-      await saveWithSupplyUses(db,[...guards,statement(db, 'UPDATE jabs SET occurred_at=?,substance_id=?,brand_id=?,custom_id=?,dose=?,site_id=?,pain=?,notes=?,vial_id=?,timezone=? WHERE user_id=? AND id=?', ...values, uid, id),...await supplyUseStatements(db,uid,id,body.used_supply_ids,true),...feedStatements(db,uid,{kind:'doses',id,action:'upsert',at:now(),invalidate:['levels','period','supplies','waiting_doses']})]);
-      return json(await first(db, `SELECT *${unitColumn('jabs')} FROM jabs WHERE user_id = ? AND id = ?`, uid, id));
+      const uses = await supplyUseStatements(db,uid,id,body.used_supply_ids,true);
+      // dose-medicine-1: another medicine also removes the dose's planned-dose link, in this one transaction (dose-medicine.js).
+      const unlinked = await saveDoseMedicine({db,uid,id,medication:values[2]??values[3],at:now(),save:(guard,unlink,occurrence)=>{
+        changes.unlinked?.(occurrence);
+        return saveWithSupplyUses(db,[...guards,guard,statement(db, 'UPDATE jabs SET occurred_at=?,substance_id=?,brand_id=?,custom_id=?,dose=?,site_id=?,pain=?,notes=?,vial_id=?,timezone=? WHERE user_id=? AND id=?', ...values, uid, id),...uses,...feedStatements(db,uid,{kind:'doses',id,action:'upsert',at:now(),invalidate:['levels','period','supplies','waiting_doses']}),...unlink]);
+      }});
+      return json({...await first(db, `SELECT *${unitColumn('jabs')} FROM jabs WHERE user_id = ? AND id = ?`, uid, id),...(unlinked?{unlinked_occurrence_id:unlinked}:{})});
     }
   }
   if (resource === 'sites') {

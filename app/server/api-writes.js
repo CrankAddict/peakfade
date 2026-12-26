@@ -22,6 +22,8 @@ import { COMBINATION_ENABLED,released } from './combination.js';
 import { doseBasisBody } from './api-doses.js';
 
 export const WRITE_LIMITS=Object.freeze({records:100,bytes:128*1024,receipt_ms:86400000});
+// Said in the response, as early_matches_note is (api-read-data.js): the MCP tool list has no room left for it.
+export const UNLINKED_NOTE='The dose is saved. It counted as the planned dose in unlinked_occurrence_id, which is for another medicine, so its link to that planned dose was removed. That planned dose is no longer marked as taken: it can be listed as waiting and the person can be reminded of it, unless their plan was changed or ended since. Tell the person this. Do not answer it, or log a dose for it, unless they say so. Changing the medicine back does not restore the link.';
 const entryKinds=['doses','weights','side-effects','check-ins'];
 const recordKinds=[...entryKinds,'supplies','sites','effects','medications','plans','phase-texts','metrics'];
 const controls=new Set(['user_id','owner_id','actor_id','coach_id','subject','subject_id','context','email','source','source_id']);
@@ -101,7 +103,8 @@ function operationFor(request,path,r,body,facts){
 }
 // 390a: a plan update's removed moves and skips travel to the receipt (report.removed_overrides);
 // 391a: so do those of a log_and_plan or plan dose action that replaces a plan.
-function apiChanges(db,uid,at,coach,report={}){return {coach,save:(statements,event,guards=[])=>(event.removed_overrides&&(report.removed_overrides=event.removed_overrides),db.batch([...guards,...statements,stmt(db,'INSERT INTO coach_subject_versions(user_id,revision) VALUES(?,1) ON CONFLICT(user_id) DO UPDATE SET revision=revision+1',uid),...feedStatements(db,uid,{kind:{plan:'plans',occurrence:'occurrences',custom_medication:'medications',site:'sites',effect:'effects'}[event.kind],id:event.id,at,
+// dose-medicine-1: so does the planned dose whose link a dose update removed, because its medicine changed (dose-medicine.js).
+function apiChanges(db,uid,at,coach,report={}){return {coach,unlinked:id=>{report.unlinked_occurrence_id=id;},save:(statements,event,guards=[])=>(event.removed_overrides&&(report.removed_overrides=event.removed_overrides),db.batch([...guards,...statements,stmt(db,'INSERT INTO coach_subject_versions(user_id,revision) VALUES(?,1) ON CONFLICT(user_id) DO UPDATE SET revision=revision+1',uid),...feedStatements(db,uid,{kind:{plan:'plans',occurrence:'occurrences',custom_medication:'medications',site:'sites',effect:'effects'}[event.kind],id:event.id,at,
   action:event.kind==='custom_medication'&&event.action==='deleted'?'deleted':'invalidate'})]))};}
 async function prepareOne({db,mutate,uid,r,method,body,facts,at,requestId,report,combinationEnabled=COMBINATION_ENABLED}){
   // dose-api-1 (step 8): with the switch on, a combination dose states dose_basis per_component (api-doses.js); the
@@ -252,6 +255,8 @@ export function createApiWriter({enabled=API_REQUEST_CORE_ENABLED,now=Date.now,m
           ...(metricResult?[stmt(db,"UPDATE api_write_receipts SET outcome_json=json_set(outcome_json,'$.metrics',json(?),'$.source_id',?) WHERE grant_id=? AND user_id=? AND request_key=?",JSON.stringify(metricResult.counts),metricResult.source_id,credential.grant.id,uid,key)]:[]),
           // 390a: additive; every plan update names the moves and skips it could not carry (often none).
           ...(report.removed_overrides?[stmt(db,"UPDATE api_write_receipts SET outcome_json=json_set(outcome_json,'$.removed_overrides',json(?)) WHERE grant_id=? AND user_id=? AND request_key=?",JSON.stringify(report.removed_overrides),credential.grant.id,uid,key)]:[]),
+          // dose-medicine-1: additive; only a dose update that removed a link has these two fields.
+          ...(report.unlinked_occurrence_id?[stmt(db,"UPDATE api_write_receipts SET outcome_json=json_set(outcome_json,'$.unlinked_occurrence_id',?,'$.unlinked_note',?) WHERE grant_id=? AND user_id=? AND request_key=?",report.unlinked_occurrence_id,UNLINKED_NOTE,credential.grant.id,uid,key)]:[]),
           stmt(db,'DELETE FROM api_write_context WHERE user_id=? AND request_id=?',uid,requestId),
           ...(r.resource==='settings'?[stmt(db,'SELECT r.*,s.time_format FROM api_rate_accounts r JOIN settings s ON s.user_id=r.actor_id WHERE r.actor_id=?',credential.grant.actor_id)]:[])]);
         if(r.resource==='settings'){const rate=committed.at(-1).results[0];

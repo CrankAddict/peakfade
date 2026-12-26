@@ -354,7 +354,7 @@ function cycleFixture() {
 
 // i18n-3-3: the Log dose dialog, the Doses tab and the Wellness tab.
 import { renderJabForm, renderJabPain } from '../public/lib/render.js';
-import { addition, bindEffectManagement, bindSiteManagement, bindSupplyManagement, plannedDoseHTML, plannedLink, plannedLinkDone, plannedLinkError, plannedTimeLine, removedLinkText, removeLinkQuestion, siteGuideSources } from '../public/lib/jab-controller.js';
+import { addition, bindEffectManagement, bindSiteManagement, bindSupplyManagement, medicineLinkNote, medicineLinkText, savedDoseText, plannedDoseHTML, plannedLink, plannedLinkDone, plannedLinkError, plannedTimeLine, removedLinkText, removeLinkQuestion, siteGuideSources } from '../public/lib/jab-controller.js';
 import { doseLinkFixture } from '../scripts/dose-link-previews.mjs';
 import { EARLY_JAB, EARLY_NOW } from '../scripts/early-dose-previews.mjs';
 import { loadWellness, openWellness, renderWellness, renderWellnessForm, wellnessPayload } from '../public/lib/wellness.js';
@@ -373,7 +373,14 @@ function plannedLinkTexts(logs,o,linked,now,{t}=english) {
   return renderJabForm({...logs,occurrence_overrides:[{plan_id:o.plan_id,original_date:o.original_date,scheduled_at:null,status:'done',logged_jab_id:logs.jabs[0].id}]},{now,jab:logs.jabs[0]})
     +p([linked,{...linked,legacy_jab_links:[{logged_jab_id:jab.id}]}].map(d=>e(removeLinkQuestion(d,slot,jab,EARLY_NOW))))
     +[[linked,EARLY_NOW],[kept,EARLY_NOW],[linked,EARLY_NOW+86400000],[linked,EARLY_NOW,true]].map(([d,at,edited])=>plannedLinkDone(removedLinkText(d,slot,jab,at,edited))).join('')
-    +plannedLinkDone(t('logbook.plannedLink.removedBefore'))+[t('logbook.plannedLink.refused'),t('logbook.plannedLink.changed')].map(plannedLinkError).join('');
+    +plannedLinkDone(t('logbook.plannedLink.removedBefore'))+[t('logbook.plannedLink.refused'),t('logbook.plannedLink.changed')].map(plannedLinkError).join('')
+    +medicineLinkTexts(linked,slot);
+}
+// dose-medicine-1: what Edit dose says while another medicine is chosen for a linked dose, and the message after saving it.
+function medicineLinkTexts(linked,slot) {
+  const ended={...linked,plans:linked.plans.map(plan=>({...plan,active:0,valid_until_at:new Date(EARLY_NOW).toISOString()}))};
+  return [[linked,EARLY_NOW],[linked,EARLY_NOW+86400000],[ended,EARLY_NOW]].map(([d,at])=>medicineLinkNote(medicineLinkText(d,slot,at))+p([e(savedDoseText(d,slot.id,at))])).join('')
+    +p([e(savedDoseText(linked,'unknown-plan:'+slot.original_date,EARLY_NOW))]);
 }
 export function convertedPages3(i18n) {
   const language=data=>({...data,i18n,settings:{...data.settings,...(i18n?{locale:i18n.locale}:{})}});

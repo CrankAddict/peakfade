@@ -871,6 +871,7 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
   dialog.querySelector('form').addEventListener('submit',async event=>{
     if(!current())return;
     event.preventDefault();const form=event.currentTarget,button=form.querySelector('[type="submit"]');if(button.disabled||session.status!=='ready')return;button.disabled=true;
+    let unlinked;
     try {
       jabController.clearTimeError(form);
       const formData=new FormData(form),f=Object.fromEntries(formData),occurred_at=entryTime.entryInstant(original?.occurred_at??occurrence?.scheduled_at,f,timeSettings,timeSettings.timezone,words.t);
@@ -888,9 +889,10 @@ function openJab(id, occurrence = null, date = null, showZone = false, due = fal
         if(occurrence&&jabController.tooFarAhead(Date.parse(occurred_at),Date.now()))throw Object.assign(new RangeError(jabController.FUTURE_LOG_ERROR),{code:'future_log'});
         // 451a: Edit dose saves a logged dose up to the later of now and its saved time.
         if(original&&!occurrence&&jabController.tooLateForEdit(Date.parse(occurred_at),Date.parse(original.occurred_at),Date.now()))throw Object.assign(new RangeError(jabController.EDIT_TIME_ERROR),{code:'edit_time'});
-        await (due?dueApi:api)(occurrence?`occurrences/${occurrence.id}`:`jabs/${id}`,id?'PUT':'POST',occurrence?{jab:payload}:payload);
+        unlinked=(await (due?dueApi:api)(occurrence?`occurrences/${occurrence.id}`:`jabs/${id}`,id?'PUT':'POST',occurrence?{jab:payload}:payload))?.unlinked_occurrence_id;
       }
-      if(!current())return;dialog.close();await load();if(current())message(i18nOf(data).t('logbook.message.doseSaved'));
+      // dose-medicine-1: another medicine also removed the dose's planned-dose link; the message then says so.
+      if(!current())return;dialog.close();await load();if(current())message(jabController.savedDoseText(data,unlinked,Date.now()));
     } catch(error){if(current()&&!error.stale){
       // 438a: a time more than an hour ahead (here or from the server) is shown on the time field;
       // 451a: so is a time Edit dose refuses, in its own words.

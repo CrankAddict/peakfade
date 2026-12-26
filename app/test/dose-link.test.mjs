@@ -307,8 +307,8 @@ test('a dose logged up to an hour ahead: nothing is said about Overview until th
   assert.equal(jabController.linkAgain(data,o,jab,TAKEN-1800000),null);assert.equal(jabController.removedLinkText(data,o,jab,TAKEN-1800000),AHEAD);assert.equal(jabController.removeLinkQuestion(data,o,jab,TAKEN-1800000),ASK);
 });
 
-test('dose-link-1 shell and wiring: the version, no new shell file, no server change and nothing kept on the device',()=>{
-  assert.equal(SHELL_VERSION,'dose-link-1');assert.equal(SHELL_PATHS.length,92);
+test('dose-link-1 shell and wiring: the version, no new shell file and nothing kept on the device',()=>{
+  assert.equal(SHELL_VERSION,'dose-medicine-1');assert.equal(SHELL_PATHS.length,92);
   const read=file=>readFileSync(new URL(file,import.meta.url),'utf8'),app=read('../public/app.js');
   assert.equal(app.split('bindPlannedLink(').length,2);assert.doesNotMatch(read('../public/lib/jab-controller.js'),/fetch\(|[lL]ocalStorage|sessionStorage|document\.cookie/);
 });

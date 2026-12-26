@@ -1,4 +1,5 @@
 import { localInput } from './time.js';
+import { MEDICATIONS, COMBINATIONS } from './catalog.js';
 import { addDays, validDate, wallInstant, validatePlan, localDate, carryOverrides } from './planner.js';
 
 // 438a: Log dose never plans. A dose may be logged up to one hour after now
@@ -17,6 +18,23 @@ export const tooFarAhead=(at,now)=>at>logLimit(now);
 export const EDIT_TIME_ERROR="Use a time no later than now.";
 export const editLimit=(saved,now)=>Number.isFinite(saved)?Math.max(saved,now):now;
 export const tooLateForEdit=(at,saved,now)=>at>editLimit(saved,now);
+// dose-medicine-1: two entries of the medicine list are the same medicine under another name when they have the same active
+// ingredients and the same form, the catalog's route: Ozempic, Wegovy and Semaglutide. substance_id alone does not say so.
+// CagriSema and Glemway store semaglutide, the first of their two (COMBINATIONS). And the catalog has semaglutide three
+// times, because the level estimate needs to know how much is absorbed: injected, and from two kinds of tablet. Both
+// tablets are semaglutide by mouth, so Rybelsus 3/7/14 mg and Rybelsus 1.5/4/9 mg are the same medicine here. A custom
+// medicine is only itself. The matching rule (due.js) is narrower: it compares the entries themselves.
+const INGREDIENT={'semaglutide-oral':'semaglutide','semaglutide-oral-3-7-14':'semaglutide'};
+const medicineKey=id=>{
+  const entry=MEDICATIONS.find(m=>m.id===id);if(!entry)return null;
+  const substances=COMBINATIONS.find(c=>c.entries.includes(id))?.components??[entry.substance_id];
+  return [entry.route,...substances.map(s=>INGREDIENT[s]??s)].join('+');
+};
+export const sameMedicine=(a,b)=>a===b||medicineKey(a)!==null&&medicineKey(a)===medicineKey(b);
+// Whether an edit takes the dose's planned-dose link away: the new medicine (to) is neither the one the dose had (from)
+// nor the planned dose's (planned). So a dose that was logged for a planned dose of another medicine keeps its link until
+// it becomes a third one. Edit dose (jab-controller.js) and the server's dose update (dose-medicine.js) share this.
+export const unlinksPlanned=({from,to,planned})=>!sameMedicine(from,to)&&!sameMedicine(planned,to);
 // 128f: where a replacement plan starts on its date, the same in the app (planner-ui.js planCarry) and the server
 // (planner-api.js replacementStart): the date's first existing minute. That is its midnight (the earlier one if it
 // occurs twice), or, where the clocks skip midnight (daylight saving at 00:00, as in America/Santiago or
