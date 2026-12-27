@@ -145,7 +145,7 @@ test('several rows: each question goes by its own dose and its own plan',async t
 });
 
 test('overview-zone-1 shell and wiring: the version, no new shell file, one rule for the zone, nothing asked for or kept',()=>{
-  assert.equal(SHELL_VERSION,'plan-edit-zone-1');assert.equal(SHELL_PATHS.length,92);
+  assert.equal(SHELL_VERSION,'repeat-zone-1');assert.equal(SHELL_PATHS.length,92);
   const source=readFileSync(new URL('../public/lib/due-ui.js',import.meta.url),'utf8');assert.doesNotMatch(source,/fetch\(|[lL]ocalStorage|sessionStorage|document\.cookie/);assert.doesNotMatch(source,/offsetMinutes/,'the comparison stays in plannedWhen');
 });
 test('overview-zone-1 review pages: one h1, no script, form or vh units, the texts, in both themes',async()=>{

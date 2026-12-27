@@ -8,8 +8,7 @@ export { pageTitle } from './brand.js';
 import { doseUnit, levelText, medicationUnit, PAINS, DEFAULT_SITES, jabRoute, hasLevel } from './catalog.js';
 import { componentsOf, doseComponents, expandDoses, pairedDose } from './composition.js';
 import { medicationSelect, doseLabel, dosePreview, pkFields, customMedicationFields } from './medication-ui.js';
-import { jabTiming } from './jab-flow.js';
-import { repeatPlanHTML, plannedFill, plannedFillLine, plannedTimeHTML, plannedLinkHTML, lastAmount } from './jab-controller.js';
+import { repeatPlanHTML, repeatTiming, plannedFill, plannedFillLine, plannedTimeHTML, plannedLinkHTML, lastAmount } from './jab-controller.js';
 import { summary, DAY } from './engine.js';
 import { entryStamp, entrySettings, nativeInput, timeFields, zoneSelect } from './entry-time.js';
 import { mg, keepMg, escapeHTML as e, renderChart, renderReadout, renderKey, rangeFor } from './chart.js';
@@ -228,7 +227,7 @@ export function renderJabForm(data, { jab = null, occurrence = null, now = Date.
   // device's decimal mark too.
   const amount = occurrence ? decimalText(occurrence.dose,decimalMark(locale)) : jab ? decimalText(jab.dose,decimalMark(locale)) : lastAmount(data,medId,now,locale);
   // 438a: Log dose never plans. A time more than an hour ahead shows no replacement line.
-  let timing=null;try{timing=repeatDays?jabTiming({occurred_at:new Date(at).toISOString()},repeatDays,data.settings,now):null;}catch{timing=null;}
+  let timing=null;try{timing=repeatDays?repeatTiming(data,{medication_id:medId},{occurred_at:new Date(at).toISOString()},repeatDays,now):null;}catch{timing=null;}
   // i18n-3-3: the Log dose dialog through the catalog (logbook.dose.*); its date and time fields get `say`.
   // dose-entry-1: a combination product's field asks for the dose of each ingredient, with its preview under it.
   const i18n=i18nOf(data),{th}=i18n,unit=medicationUnit(data,medId),components=doseComponents(data,medId);

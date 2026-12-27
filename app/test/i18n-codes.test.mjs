@@ -339,8 +339,8 @@ test('A coach\'s view is made from markup alone, and its controls say what they 
   assert.match(plan(),/data-plan-delete="[^"]+">Delete plan</);assert.match(readOnlyMarkup(plan(coach('planning')),true),/data-plan-end="[^"]+">End plan</);
   // The plan editor's own wording for a coach, and its close button.
   const own=renderPlanEditor(oralFixture(),{now:FIXTURE_NOW}),dialog=planDialog({...oralFixture(),view_context:coach('planning')},{});
-  for(const text of ['Enter your own schedule and every dose.','Plans use the time zone in Settings.','data-action="plan-cancel">Back to plan<']){assert.ok(own.includes(text),text);assert.ok(!dialog.includes(text),text);}
-  for(const text of ['Enter the schedule and every dose.',"Plans use this person's time zone.",'data-action="close">Cancel<']){assert.ok(dialog.includes(text),text);assert.ok(!own.includes(text),text);}
+  for(const text of ['Enter your own schedule and every dose.','New plans use the time zone in Settings.','data-action="plan-cancel">Back to plan<']){assert.ok(own.includes(text),text);assert.ok(!dialog.includes(text),text);}
+  for(const text of ['Enter the schedule and every dose.',"New plans use this person's time zone.",'data-action="close">Cancel<']){assert.ok(dialog.includes(text),text);assert.ok(!own.includes(text),text);}
   assert.match(own,/<label>Start date<input name="start_date" type="date"/);
   // Whole headings instead of a word and a name.
   const context={...oralFixture(),view_context:coach('planning')};

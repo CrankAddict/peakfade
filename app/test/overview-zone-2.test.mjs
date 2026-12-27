@@ -226,7 +226,7 @@ test('the graph an AI app draws keeps its text: without doseTime a dot has its t
   for(const file of ['../mcp-ui/charts.js','../server/mcp-chart.js'])assert.doesNotMatch(readFileSync(new URL(file,import.meta.url),'utf8'),/doseTime|zoneName/,file);
 });
 test('overview-zone-2 shell and wiring: the version, no new shell file, one rule for the zone',()=>{
-  assert.equal(SHELL_VERSION,'plan-edit-zone-1');assert.equal(SHELL_PATHS.length,92);const source=file=>readFileSync(new URL('../public/'+file,import.meta.url),'utf8');
+  assert.equal(SHELL_VERSION,'repeat-zone-1');assert.equal(SHELL_PATHS.length,92);const source=file=>readFileSync(new URL('../public/'+file,import.meta.url),'utf8');
   for(const file of ['lib/due-ui.js','lib/jab-controller.js','lib/render.js','lib/chart.js','app.js'])assert.doesNotMatch(source(file),/offsetMinutes/,file+': the comparison is in planner-ui.js zoneName');
   assert.match(source('app.js'),/renderChart\([^\n]*doseTime: plannerUI\.doseTime\(data\.settings\)/);assert.match(source('lib/render.js'),/renderChart\([^\n]*doseTime: doseTime\(data\.settings\)/);
 });

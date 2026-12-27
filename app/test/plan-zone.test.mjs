@@ -281,7 +281,7 @@ test('2: the row itself: the name is the only new text, within the same element'
   }
 });
 test('plan-zone-1 shell and wiring: the version, no new shell file, one rule for the zone, the graph module as it was',()=>{
-  assert.equal(SHELL_VERSION,'plan-edit-zone-1');assert.equal(SHELL_PATHS.length,92);const source=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
+  assert.equal(SHELL_VERSION,'repeat-zone-1');assert.equal(SHELL_PATHS.length,92);const source=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8');
   for(const file of ['public/lib/due-ui.js','public/lib/day-view.js','public/app.js'])assert.doesNotMatch(source(file),/offsetMinutes/,file+': the comparison is in planner-ui.js zoneName');
   assert.equal(source('public/lib/planner-ui.js').match(/offsetMinutes\(/g).length,2,'both in zoneName');for(const file of ['mcp-ui/charts.js','server/mcp-chart.js'])assert.doesNotMatch(source(file),/doseTime|zoneName/,file);
 });

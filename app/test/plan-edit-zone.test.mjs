@@ -63,7 +63,7 @@ async function saves(h,change,extra={}) {
   const saved=data.plans.find(p=>p.replaces_id===old.id);assert.equal(saved.timezone,zone);return {old,saved,data};
 }
 const APART=(plan,account)=>`This plan is saved in the time zone ${plan}. Your account is set to ${account}.`,GAPS='Recurring clock-change gaps stay visible for you to move.',HINT='The clock time above stays the same, so doses can fall earlier or later. Next doses shows when.';
-const TODAY='Plans use the time zone in Settings. '+GAPS,CITY={[NY]:'New York (America)',[HOME]:'Copenhagen (Europe)',[TOKYO]:'Tokyo (Asia)',[OSLO]:'Oslo (Europe)',[PHOENIX]:'Phoenix (America)',[DENVER]:'Denver (America)'};
+const TODAY='New plans use the time zone in Settings. '+GAPS,CITY={[NY]:'New York (America)',[HOME]:'Copenhagen (Europe)',[TOKYO]:'Tokyo (Asia)',[OSLO]:'Oslo (Europe)',[PHOENIX]:'Phoenix (America)',[DENVER]:'Denver (America)'};
 // [what it is, options, the time field's zone, what a time names]. The first dose of all is at 17:00 on the plan's own clock.
 const CASES=[
   ['a plan in New York, an account in Copenhagen',{},'EST (UTC-5)',' EST'],
@@ -176,7 +176,7 @@ test('a planning coach edits in the plan’s own zone and reads whose account it
   const moved=await (await boot(t,{coach:true})).edit();await moved.move();assert.equal(moved.next()[0][1],'Fri 1 Jan 2027, 17:00 CET, 2.5 mg');await saves(moved,{timezone:HOME},{coach_note:''});
   const back=await (await boot(t,{coach:true})).edit();await back.move();await back.move(false);assert.deepEqual(await back.submit(),[]);
   const oslo=await (await boot(t,{coach:true,zone:OSLO})).edit();assert.equal(oslo.says()[0],`This plan is saved in the time zone ${CITY[OSLO]}. This person's account is set to ${CITY[HOME]}, which has the same clock.`);
-  const home=await (await boot(t,{coach:true,zone:HOME})).edit();assert.deepEqual(home.says(),["Plans use this person's time zone. "+GAPS]);assert.equal(home.choice(),null);
+  const home=await (await boot(t,{coach:true,zone:HOME})).edit();assert.deepEqual(home.says(),["New plans use this person's time zone. "+GAPS]);assert.equal(home.choice(),null);
 });
 
 // Moves and skips saved before the edit: 8 Jan moved to 20:30 that day, 15 Jan skipped, both on the plan's clock.
@@ -245,7 +245,7 @@ test('the time fields of every other form: the answer about a repeated time is a
   assert.deepEqual(seen,['reject','later']);
 });
 test('plan-edit-zone-1 shell and wiring: the version, no new shell file, no free zone field, the graph module as it was',()=>{
-  assert.equal(SHELL_VERSION,'plan-edit-zone-1');assert.equal(SHELL_PATHS.length,92);const source=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8'),app=source('public/app.js');
+  assert.equal(SHELL_VERSION,'repeat-zone-1');assert.equal(SHELL_PATHS.length,92);const source=file=>readFileSync(new URL('../'+file,import.meta.url),'utf8'),app=source('public/app.js');
   assert.doesNotMatch(app,/readPlanFields\(f,data\.settings/);assert.equal(app.match(/planSettings\(/g).length,7,'one function gives the zone to the form, the preview, the rows and the save');
   for(const file of ['mcp-ui/charts.js','server/mcp-chart.js','public/lib/chart.js'])assert.doesNotMatch(source(file),/editorZone|account_zone|zoneOf/,file);
 });

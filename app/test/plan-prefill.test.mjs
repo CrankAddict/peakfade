@@ -79,7 +79,7 @@ test('375a: Edit plan and Replace from date open with every saved amount for mg 
     // The form reads back as the exact saved dose and steps, with either mark.
     const p = readPlanFields(new FakeFormData(formValues(html)), data.settings, data);
     assert.equal(p.dose, plan.dose, name); assert.deepEqual(p.steps, plan.steps, name);
-    if (label.includes('coach')) { assert.match(html, /Saving for .+ · Planning coach/, name); assert.doesNotMatch(html, /Plans use the time zone in Settings/, name); }
+    if (label.includes('coach')) { assert.match(html, /Saving for .+ · Planning coach/, name); assert.doesNotMatch(html, /New plans use the time zone in Settings/, name); }
   }
 });
 

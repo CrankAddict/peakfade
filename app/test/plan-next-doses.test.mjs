@@ -19,7 +19,7 @@ import * as chart from '../public/lib/chart.js';
 import * as logsUI from '../public/lib/logs-ui.js';
 import * as logsController from '../public/lib/logs-controller.js';
 import * as jabController from '../public/lib/jab-controller.js';
-import { jabFlow, repeatCarry, repeatReplacementDate, FUTURE_LOG_ERROR } from '../public/lib/jab-flow.js';
+import { jabFlow, repeatCarry, FUTURE_LOG_ERROR } from '../public/lib/jab-flow.js';
 import * as sessionUI from '../public/lib/session.js';
 import * as entryTime from '../public/lib/entry-time.js';
 import * as setupUI from '../public/lib/setup.js';
@@ -446,7 +446,7 @@ test('391a item 3: a planned first dose with Repeat (the API and MCP plan action
   // 438a: Log dose never plans, so the app refuses that first dose before any notice.
   assert.throws(() => jabController.repeatRemoved(data, body, now), {message:FUTURE_LOG_ERROR});
   // The planned branch server/add-jab.js keeps for the plan action: the same carry as repeatRemoved, with the planned flow.
-  const flow = jabFlow(body.jab, 7, data.settings, now, {plan:true}), {from} = plannerUI.planCarry(data, flow.plan, {now, oldId:plan.id, fromDate:repeatReplacementDate(flow, data.settings, plan)});
+  const flow = jabFlow(body.jab, 7, data.settings, now, {plan:true}), {from} = plannerUI.planCarry(data, flow.plan, {now, oldId:plan.id, fromDate:flow.startDate});
   assert.deepEqual(repeatCarry(plan, flow, 'draft', data.occurrence_overrides, Date.parse(from)).removed.map(o => [o.original_date, o.status]), [['2025-12-11', 'skipped']]);
   // Logged now: every 10 days (series from 7 Dec) has no 11 Dec slot; every 7 days (from 4 Dec) carries both rows as ordinary later slots.
   assert.deepEqual(jabController.repeatRemoved(data, repeatBody(now), now).map(o => o.original_date), ['2025-12-11']);

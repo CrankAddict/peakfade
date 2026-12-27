@@ -1,5 +1,18 @@
 # Peakfade deployment
 
+## A repeat in Log dose keeps the time zone of the plan it replaces: Worker and static assets (repeat-zone-1)
+
+The Worker (with the AI chart resource, `mcp-ui/resource.json`, unchanged) and the static assets: no migration, secret, binding, cron, dependency or endpoint change. SHELL_VERSION is `repeat-zone-1`, with the same 92 shell paths (no file added). It builds on `plan-edit-zone-1`. `server/add-jab.js` changes and shares `public/lib/jab-flow.js` with the app, so deploy both parts together. The API and MCP follow with the Worker.
+
+Order:
+
+1. Read back the production migration ledger: 0001 to 0042 applied and none pending. Otherwise stop: `early-dose-1`, which this builds on, needs 0042.
+2. Deploy the Worker and the static assets together, as usual; normal waiting-worker activation applies. The server decides the new plan's zone, so a window left open across the deploy saves the same plan. Until it reloads, and only when the replaced plan is in another zone than the account, its line can name another day than the one saved, and its notice can name other moves and skips than the ones removed.
+
+After deploying, on the operator's own account, without saving anything: the Support page (the Support link at the bottom of every page, also in Settings > Account) shows `repeat-zone-1` in the small text under "Include app details". Log dose with a number in "Repeat every N days" shows the line "Replaces your current plan for this medicine from …" as before for a plan in the account's own zone. Close the dialog without saving. The zone of the new plan shows only after saving, so leave that check out: the offline tests cover it. Do not log or plan a real dose to test it, and do not change the time zone in Settings. Daniel decides when to deploy.
+
+Rollback: deploy `plan-edit-zone-1` again, Worker and static assets. No row needs repair: a plan saved in this release has a time zone, as every plan does. In that build a repeat that replaces a plan saves the new one in the account's zone again.
+
 ## Edit plan keeps the plan's time zone: Worker and static assets (plan-edit-zone-1)
 
 The Worker (with the AI chart resource, `mcp-ui/resource.json`, rebuilt) and the static assets: no migration, secret, binding, cron, dependency or endpoint change. SHELL_VERSION is `plan-edit-zone-1`, with the same 92 shell paths (no file added). It builds on `plan-zone-1`. No file under `server/` changes, but the Worker carries the version it sends with each shell file and the AI chart resource, so deploy both parts together.

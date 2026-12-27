@@ -1,5 +1,5 @@
 import { entryInstant, entrySettings, readableZone, nativeInput } from './entry-time.js';
-import { jabTiming, jabFlow, currentPlans, repeatReplacementDate, repeatCarry, tooFarAhead, unlinksPlanned, otherPlannedMedicine } from './jab-flow.js';
+import { jabTiming, jabFlow, currentPlans, repeatSettings, repeatCarry, tooFarAhead, unlinksPlanned, otherPlannedMedicine } from './jab-flow.js';
 import { localDate, occurrence, withLinkedHistory } from './planner.js';
 export { FUTURE_LOG_ERROR, tooFarAhead, EDIT_TIME_ERROR, tooLateForEdit } from './jab-flow.js';
 import { planCarry, carryKey, showSaveNotice, clearSaveNotice, renderSaveNotice, decimalMark, decimalText, zoneName } from './planner-ui.js';
@@ -53,11 +53,18 @@ function bindManagement(dialog,selector,question,navigate,confirmLeave) {
   });
 }
 
+// The current plan that a repeat replaces, as Log dose shows it: the chosen one, and the first until one is chosen.
+const replacedPlan=(plans,fields)=>plans.find(p=>p.id===fields.replace_plan_id)??plans[0];
+// repeat-zone-1: Log dose's time rule, with the start of a repeat on the clock of the plan it replaces, as the server saves it.
+export function repeatTiming(data,fields,jab,repeat_days,now) {
+  const old=repeat_days?replacedPlan(currentPlans(data.plans??[],fields.medication_id),fields):null;
+  return jabTiming(jab,repeat_days,repeatSettings(data.settings,old),now,{i18n:i18nOf(data)});
+}
 export function addition(fields,data,now) {
   const settings={...data.settings,timezone:fields.timezone??data.settings.timezone},occurred_at=entryInstant(undefined,fields,settings,settings.timezone,i18nOf(data).t);
   const repeat_days=fields.repeat_days===''||fields.repeat_days==null?null:Number(fields.repeat_days);
   // 438a: Log dose only logs; a time more than an hour ahead throws FUTURE_LOG_ERROR.
-  const timing=jabTiming({occurred_at},repeat_days,data.settings,now,{i18n:i18nOf(data)});
+  const timing=repeatTiming(data,fields,{occurred_at},repeat_days,now);
   const jab={occurred_at,timezone:settings.timezone,medication_id:fields.medication_id,...customDoseUnit(data,fields.medication_id),dose:parseDecimal(fields.dose,{min:.000001}),site_id:medicationRoute(data,fields.medication_id)==='By mouth'?null:fields.site_id,
     notes:fields.notes??'',...(medicationRoute(data,fields.medication_id)==='By mouth'?{}:{pain:fields.pain||null}),vial_id:fields.vial_id||null,
     ...(fields.used_supply_ids!==undefined?{used_supply_ids:fields.used_supply_ids}:{})};
@@ -67,10 +74,11 @@ export function addition(fields,data,now) {
 // plan it replaces, computed as the server saves them (repeatCarry, planCarry's cutoff).
 export function repeatRemoved(data,body,now) {
   if(!body?.repeat_days)return [];
-  const flow=jabFlow(body.jab,body.repeat_days,data.settings,now,{i18n:i18nOf(data)}),plans=currentPlans(data.plans??[],body.jab.medication_id);
+  const plans=currentPlans(data.plans??[],body.jab.medication_id);
   const old=body.replace_plan_id?plans.find(p=>p.id===body.replace_plan_id):plans.length===1?plans[0]:null;
+  const flow=jabFlow(body.jab,body.repeat_days,repeatSettings(data.settings,old),now,{i18n:i18nOf(data)});
   if(!old||!flow.plan)return [];
-  const {from}=planCarry(data,flow.plan,{now,oldId:old.id,fromDate:repeatReplacementDate(flow,data.settings,old)});
+  const {from}=planCarry(data,flow.plan,{now,oldId:old.id,fromDate:flow.startDate});
   return repeatCarry(old,flow,'draft',data.occurrence_overrides??[],Date.parse(from)).removed;
 }
 // Shows the plan editor's in-page notice (Save anyway / Cancel) in place of the
@@ -119,8 +127,7 @@ export function refreshAddition(form,data,now) {
   try {
     const {timing}=addition(fields,data,now);
     const host=form.querySelector('#repeat-plan'),plans=currentPlans(data.plans??[],fields.medication_id);
-    const old=plans.find(p=>p.id===fields.replace_plan_id)??plans[0];
-    const from=timing.repeat&&old?repeatReplacementDate(timing,data.settings,old):null;
+    const from=timing.repeat&&plans.length?timing.startDate:null;
     const key=JSON.stringify([timing.startDate,timing.repeat,from,fields.replace_plan_id,plans.map(p=>p.id)]);
     if(host.dataset.key!==key){
       host.dataset.key=key;
@@ -437,7 +444,6 @@ export function usePlannedTime(form,data,o) {
   form.querySelector('[data-time-now]')?.focus?.();
 }
 export function repeatPlanHTML(data,fields,timing,now) {
-  const plans=currentPlans(data.plans??[],fields.medication_id),old=plans.find(p=>p.id===fields.replace_plan_id)??plans[0];
-  const from=timing.repeat&&old?repeatReplacementDate(timing,data.settings,old):null,{th}=i18nOf(data);
+  const plans=currentPlans(data.plans??[],fields.medication_id),old=replacedPlan(plans,fields),from=timing.startDate,{th}=i18nOf(data);
   return timing.repeat&&plans.length?`${plans.length>1?`<label>${th('logbook.dose.replacePlan')}<select name="replace_plan_id" required><option value="">${th('logbook.dose.choosePlan')}</option>${plans.map(p=>`<option value="${e(p.id)}"${p.id===fields.replace_plan_id?' selected':''}>${e(calendarLabel(p.start_date,data.settings,now))} · ${e(p.local_time)} · ${pairedDose(data,p,mg(p.dose,medicationUnit(data,p)))}</option>`).join('')}</select></label>`:''}<p class="fine">${old.timezone!==data.settings.timezone?th('logbook.dose.replacesIn',{},{date:calendarLabel(from,data.settings,now),zone:readableZone(old.timezone)}):th('logbook.dose.replaces',{},{date:calendarLabel(from,data.settings,now)})}</p>`:'';
 }

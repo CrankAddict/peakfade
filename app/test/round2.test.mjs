@@ -115,7 +115,9 @@ test('replacement after a timezone change keeps the chosen first future instant'
   // 438a: four hours ahead is a planned series (the plan action); the app refuses it.
   assert.equal((await call('a','add-jab','POST',{jab:{...jab,occurred_at:first},repeat_days:7})).data.error,FUTURE_LOG_ERROR);
   const saved=expectStatus(await plan('a',{jab:{...jab,occurred_at:first},repeat_days:7}),201);
-  const o=expectStatus(await call('a',`occurrences/${saved.plan_id}:2030-03-15`),200);assert.equal(o.at,Date.parse(first));
+  // repeat-zone-1: the new plan keeps the old plan's zone, so its first dose has that zone's date.
+  const o=expectStatus(await call('a',`occurrences/${saved.plan_id}:2030-03-14`),200);assert.equal(o.at,Date.parse(first));
+  assert.equal((await call('a',`plans/${saved.plan_id}`)).data.timezone,'America/Los_Angeles');
   assert.equal((await call('a',`plans/${p.id}`)).data.valid_until_at,new Date(NOW).toISOString());
 });
 test('invalid repeat/real-only fields and cross-account site/vial references fail without writes',async t=>{

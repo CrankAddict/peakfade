@@ -90,9 +90,7 @@ export function repeatCarry(old,flow,planId,overrides,cutoff) {
     removed:[...carry.removed,...carry.carried.filter(o=>o.original_date===flow.startDate)].sort((a,b)=>a.original_date.localeCompare(b.original_date))};
 }
 export const currentPlans=(plans,medication)=>plans.filter(p=>p.active&&!p.valid_until_at&&(p.medication_id??p.brand_id??p.custom_id??p.substance_id)===medication);
-export function repeatReplacementDate(timing,settings,old) {
-  const first=timing.planned?timing.at:wallInstant(timing.startDate,timing.localTime,settings.timezone,timing.fold);
-  // Replace-from-date is defined in the old plan's timezone. Convert the
-  // first recurrence into that timezone so a settings change cannot clip it.
-  return first==null?timing.startDate:localDate(first,old.timezone);
-}
+// repeat-zone-1: a repeat that replaces a plan (old) keeps that plan's zone, not the account's: with these settings
+// jabTiming and jabFlow read the dose's moment on that plan's clock. The app and the server share this. Replacing a plan
+// from a date is defined on its own clock too, so timing.startDate is also the date the old plan is replaced from.
+export const repeatSettings=(settings,old)=>old?{...settings,timezone:old.timezone}:settings;

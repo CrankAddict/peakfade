@@ -1,6 +1,6 @@
 import { HttpError } from './auth.js';
 import { feedStatements } from './api-feed.js';
-import { jabFlow, currentPlans, repeatReplacementDate, repeatCarry } from '../public/lib/jab-flow.js';
+import { jabFlow, currentPlans, repeatSettings, repeatCarry } from '../public/lib/jab-flow.js';
 import { occurrence } from '../public/lib/planner.js';
 import { plannerState, planMedication, planInserts, replacementStart, overrideRows, overrideSnapshotSQL, removedOverride } from './planner-api.js';
 import { check } from './change-history.js';
@@ -14,7 +14,8 @@ export async function addJab({request,db,uid,body,now,jabValues,changes,intent=n
   if(request.method!=='POST')fail(405,'Method not allowed.','method_not_allowed');
   if(!body||typeof body!=='object'||Array.isArray(body)||Object.keys(body).some(k=>!['jab','repeat_days','replace_plan_id'].includes(k)))fail(400,'Unknown or invalid fields.','unknown_fields');
   const settings=await stmt(db,'SELECT timezone,time_format FROM settings WHERE user_id=?',uid).first(),time=now();
-  let flow;try{flow=jabFlow(body.jab??{},body.repeat_days,settings,time,{plan:intent==='plan'});}catch(error){fail(400,error.message,error.code);}
+  const flowIn=settings=>{try{return jabFlow(body.jab??{},body.repeat_days,settings,time,{plan:intent==='plan'});}catch(error){fail(400,error.message,error.code);}};
+  let flow=flowIn(settings);
   // Reuse every normal jab field/ownership check. jabFlow has applied the time
   // rule; the planned branch forbids fields that belong to actual injections.
   if(flow.planned&&(body.jab.pain!=null||body.jab.vial_id!=null))fail(400,'Pain and supplies can only be added to a logged dose, not a planned one.','planned_fields');
@@ -28,7 +29,9 @@ export async function addJab({request,db,uid,body,now,jabValues,changes,intent=n
     old=candidates.find(p=>p.id===body.replace_plan_id);if(!old)fail(409,'Current plan changed. Reload before saving.','current_plan_changed');
   }else if(candidates.length===1)old=candidates[0];
   else if(candidates.length>1)fail(400,'Choose the current plan to replace.','choose_plan_to_replace');
-  const from=old?replacementStart(old,repeatReplacementDate(flow,settings,old),time):null;
+  // repeat-zone-1: the plan to replace is known only here, after the checks above; the new plan is read again in its zone.
+  if(old)flow=flowIn(repeatSettings(settings,old));
+  const from=old?replacementStart(old,flow.startDate,time):null;
   const planId=flow.plan?crypto.randomUUID():null,statements=[...guards];
   // 391a item 3: the same carry rule as Edit plan and Replace from date (390a), in this batch.
   const carry=old?repeatCarry(old,flow,planId,state.occurrence_overrides,Date.parse(from)):{carried:[],removed:[]};
